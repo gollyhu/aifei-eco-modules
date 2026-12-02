@@ -13,6 +13,10 @@ import cn.hg.aifei.tools.ipdb.internal.IpSession;
  *
  * <p>每个会话独占一个内核引擎，线程安全由内核池保证；同一会话可并发查询，
  * 使用完毕须 {@link #close()}（幂等）。内核按 IP 版本自动路由 v4/v6 双库。</p>
+ *
+ * <p>会话在 {@link #open(String, String)} 时<strong>快照</strong>全局 GeoLite2 开关设置，
+ * 之后每次查询都按该快照执行，不再读取全局状态；因此 {@link IpKit#disableGeoIp()}
+ * 只影响之后新建的会话，已打开会话仍按打开时的设置工作，直到 {@link #close()} 释放资源。</p>
  */
 public final class IpSearcher implements AutoCloseable {
 

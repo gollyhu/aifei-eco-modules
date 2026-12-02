@@ -121,6 +121,8 @@
         <sms4j.version>3.3.6</sms4j.version>
         <easyexcel.version>3.3.2</easyexcel.version>
         <ip2region.version>3.3.7</ip2region.version>
+        <!-- GeoLite2 读取器内核：2.1.0 是最后一条 Java 8（major 52）线，零传递依赖 -->
+        <maxmind-db.version>2.1.0</maxmind-db.version>
         <zxing.version>3.5.3</zxing.version>
         <quartz.version>2.3.2</quartz.version>
         <sa-token.version>1.46.0</sa-token.version>
@@ -324,6 +326,11 @@
                 <groupId>org.lionsoul</groupId>
                 <artifactId>ip2region</artifactId>
                 <version>${ip2region.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.maxmind.db</groupId>
+                <artifactId>maxmind-db</artifactId>
+                <version>${maxmind-db.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.google.zxing</groupId>

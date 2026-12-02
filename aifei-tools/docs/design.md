@@ -10,7 +10,7 @@
 
 | 子包 | 公共类型 | internal（非承诺） |
 | --- | --- | --- |
-| `cn.hg.aifei.tools.ipdb` | `IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode`（N=5） | `IpDeps` / `IpErrors` / `IpSession` / `RegionParser` |
+| `cn.hg.aifei.tools.ipdb` | `IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode`（N=5） | `IpDeps` / `IpErrors` / `IpSession` / `RegionParser`；`GeoIpReader` / `MmdbGeoIpReader` / `GeoIpMapper` / `GeoIpReaderFactory` / `GeoIpState` |
 | `cn.hg.aifei.tools.captcha` | `Captcha` / `CaptchaKit` / `CaptchaType` / `CaptchaException`（N=4） | `CaptchaStore` / `LruCaptchaStore` / `ClusterCaptchaStore` / `CaptchaDeps` / `CaptchaErrors` / `TokenGenerator` / `ImageGenerator` |
 | `cn.hg.aifei.tools.qr` | `QrKit` / `QrOptions` / `QrErrorCorrection` / `QrException`（N=4） | `QrDeps` / `QrErrors` / `ImageCodec` |
 | `cn.hg.aifei.tools.mask` | `MaskUtil` / `MaskKit` / `MaskException`（N=3） | `MaskRegistry` / `MaskErrors` / `DefaultMasks` |
@@ -20,7 +20,7 @@
 
 无 Plugin、无配置键、无 SPI、无 `aifei` 接入包、零 `cn.aifei.*` 引用、零日志绑定、无 DB／Web 面。
 
-> **扩展指针**：后续追加新工具时，一律按 §10「后续工具扩展约定」执行——新增子包 + 门禁纯追加 + 不改既有签名 + 四文档同步。当前九子包 / 28 公共类型 / 33 例门禁（kdf 落地门禁 17 → 21、crypto/random/xml/codec 落地 21 → 33，见 §6.2 / §11.7）。
+> **扩展指针**：后续追加新工具时，一律按 §10「后续工具扩展约定」执行——新增子包 + 门禁纯追加 + 不改既有签名 + 四文档同步。当前九子包 / 28 公共类型 / **34 例门禁**（见 §6.2 / §13.8）。
 
 ### 1.2 技术选型
 - 语言/构建：Java 8 + Maven（`source/target=1.8`、UTF-8、surefire `workingDirectory=${project.basedir}`）。
@@ -28,9 +28,11 @@
 - captcha：纯 JDK `Graphics2D` + `ImageIO` 生成 PNG；`SecureRandom` 生成 token；默认进程内 LRU，集群存储走 optional `aifei-cache:1.2.0-SNAPSHOT`。
 - qr：`com.google.zxing:core:3.5.3`（optional），不引 javase；`BitMatrix`→PNG 自写。mask：纯 JDK + `ConcurrentHashMap`（零第三方）。
 - 图形/随机数零第三方；各内核依赖缺失均抛可读模块异常，不裸抛 `NoClassDefFoundError`。
+- ip 第二数据源：`com.maxmind.db:maxmind-db:2.1.0`（optional，免费开源 MaxMind DB 读取器 Apache-2.0）。实证：class major **52**（Java 8 可用）、**零传递依赖**、`Reader(File, FileMode)` + `<T> T get(InetAddress, Class<T>)` 直取 `Map`；同栈候选 `com.maxmind.geoip2:geoip2:2.17.0` 虽为 major 52，但拖入 httpclient 4.5.14 + commons-codec 1.15 + commons-logging 1.2 + jackson 2.16.0 三件套，已按「极简零传递依赖 + 零 Web 面 / 零日志门面」纪律弃用（理由见 §13.2）。数据文件 `GeoLite2-City.mmdb`（CC BY-SA 4.0）由消费方自备，不打包、不入仓、不联网下载。
 
 ### 1.3 数据流概述
 - **ip**：调用方显式传 v4/v6 xdb 路径 + 模式 → `IpSearcher` 会话内部 `IpSession` 用 `ConfigBuilder` 构建双 Config → `Ip2Region.create(v4Cfg,v6Cfg)` → `search(ip)` 内核自动路由 → 原始 region 字符串 → `RegionParser`（唯一定义点）解析五段、`"0"`/`"Reserved"` 归空串 → `IpRegion`。
+- **ip（双源）**：开关关闭（默认）→ 与上述单源链路逐字一致（无 mmdb 访问、无 MaxMind 类加载）。`IpKit.enableGeoIp(mmdbPath)` 打开全局开关（`GeoIpState` 以 `volatile` 持路径）→ `IpSearcher.open(...)` 在建会话时**快照**一次全局设置 → `IpDeps.requireGeoIp()` → `GeoIpReaderFactory` 创建会话独占的 `GeoIpReader`（`MmdbGeoIpReader` 内 `Reader(File, MEMORY_MAPPED)`）→ `search(ip)`：先 `GeoIpReader.lookup(ip)` 取记录 `Map` → `GeoIpMapper`（唯一定义点）映射五段（`names.en` → `names["zh-CN"]` → `""`，`isp` 恒 `""`）→ `isoCode == "CN"` 才二次走 ip2region 并以其五段返回，非 CN（含空串）直返 GeoLite2 五段；无记录 / 读取 IO 异常回退单源 ip2region；`close()` 同时释放两个资源、各恰好 1 次。
 - **captcha**：`CaptchaKit.generate(type)` → `TokenGenerator`（SecureRandom token + 字符/算式题及答案）→ `ImageGenerator`（Graphics2D PNG）→ 存答案进 `CaptchaStore`（默认 LRU / 可切集群）→ 返回 `Captcha`；`verify(token,input)` → 取答案比对（一次性消费，成功即删、失败计数超限失效）→ boolean。
 - **qr**：`QrKit.encode(text[, options])` → `QrDeps.requireZxing()`（缺失→可读 `QrException`）→ `QrOptions.defaults()`/`of(...)`（size=300/margin=4/EC=M，UTF-8 内部固定）→ ZXing `MultiFormatWriter` 出 `BitMatrix` → `ImageCodec.toPng(BitMatrix)`（`Graphics2D`/`ImageIO`）→ `byte[]` PNG；`decode(byte[]|InputStream)` → `ImageCodec` 还原 `BitMatrix` → ZXing `MultiFormatReader` → 文本（InputStream 变体**不关闭调用方流**）。
 - **mask**：`DefaultMasks` 初始化时把 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 九个默认规则注册进 `MaskRegistry`（唯一 `ConcurrentHashMap`）→ 业务 `MaskKit.register/replace/use` 操作注册表 → `MaskUtil.maskXxx(x)` 转发 `use("xxx").apply(x)`（`replace` 后默认规则自动跟随）；通用 `mask(value,keepLeft,keepRight[,maskChar])` 直接按保留位数打码。
@@ -56,10 +58,15 @@ aifei-tools/
     │   │   ├── IpException.java 统一异常
     │   │   ├── IpQueryMode.java 模式枚举
     │   │   └── internal/
-    │   │       ├── IpDeps.java 依赖探测（Class.forName 唯一点）
-    │   │       ├── IpErrors.java 异常唯一构造点+消息
-    │   │       ├── IpSession.java Config 构建+Ip2Region 封装+close 幂等
-    │   │       └── RegionParser.java region 五段解析唯一定义点
+    │   │       ├── IpDeps.java 依赖探测（Class.forName 唯一点，含 requireGeoIp）
+    │   │       ├── IpErrors.java 异常唯一构造点+消息（含 mmdb 三组消息）
+    │   │       ├── IpSession.java Config 构建+Ip2Region 封装+close 幂等+双源路由
+    │   │       ├── RegionParser.java region 五段解析唯一定义点
+    │   │       ├── GeoIpReader.java ★新增（§13）读取器抽象（测试可注入桩，签名只含 JDK 类型）
+    │   │       ├── MmdbGeoIpReader.java ★新增（§13）真实 MMDB 读取器（全模块唯一 import com.maxmind. 的文件）
+    │   │       ├── GeoIpMapper.java ★新增（§13）GeoLite2 记录 Map → IpRegion 五段映射唯一定义点
+    │   │       ├── GeoIpReaderFactory.java ★新增（§13）reader 创建唯一定义点（默认实现指向 MmdbGeoIpReader，测试可替换）
+    │   │       └── GeoIpState.java ★新增（§13）全局开关持有者（volatile 路径 + 幂等 + 会话快照来源）
     │   └── captcha/
     │       ├── Captcha.java 结果值对象
     │       ├── CaptchaKit.java 门面
@@ -127,7 +134,7 @@ aifei-tools/
         └── support/
             └── IpSampleData.java 内嵌 base64 最小 v4/v6 xdb 样本常量（不提交二进制）
 
-（**本轮不做**，后续可选）aifei-tools-demo/：pom.xml · DemoApp · DemoAppConfig · demo/arch/**（自写 HIO）· service/ToolsDemoService · webapp/view/tools/index.html · assets/{js,css} · start-demo.bat · stop-demo.bat
+（当前不配置，后续可选）aifei-tools-demo/：pom.xml · DemoApp · DemoAppConfig · demo/arch/**（自写 HIO）· service/ToolsDemoService · webapp/view/tools/index.html · assets/{js,css} · start-demo.bat · stop-demo.bat
 根目录 README.md 模块表新增 aifei-tools 条目。
 ```
 
@@ -148,6 +155,8 @@ public final class IpKit {                                        // 便捷门�
     private IpKit();
     public static IpRegion search(String v4Xdb, String v6Xdb, String ip);                 // 默认 VECTOR_INDEX
     public static IpRegion search(String v4Xdb, String v6Xdb, String ip, IpQueryMode mode);
+    public static void enableGeoIp(String mmdbPath);              // 全局开关，幂等，默认关闭
+    public static void disableGeoIp();                            // 幂等
 }
 public final class IpRegion {                                     // 五段值对象，字段永不为 null
     public static IpRegion of(String country, String province, String city, String isp, String isoCode); // 静态工厂：供 ipdb.internal 构造公共值对象；5 参 null 归一为 ""、空白串属合法内容原样保留，不暴露构造器
@@ -161,6 +170,8 @@ public final class IpException extends RuntimeException {
 }
 ```
 > 公共面方法级补充：`IpRegion.of(...)` 是供 `ipdb.internal` 构造公共值对象的静态工厂，五个 getter 与「字段永不为 null」契约不变；公共类型数仍为 16，门禁②③⑮⑰ 判定口径不变。
+>
+> `IpKit` **仅追加** `enableGeoIp(String)` / `disableGeoIp()` 两个 `public static void` 静态方法，既有 4 个方法（`search` 两参 / 四参）签名逐字不改；`IpSearcher` / `IpRegion` / `IpException` / `IpQueryMode` 的公共签名逐字不改（`IpSearcher` 仅补 javadoc 说明「会话在 `open` 时快照全局开关」）。公共类型数仍精确 5（门禁②集合相等不变），新方法参数/返回值均为 JDK 类型（`String` / `void`），门禁⑧ 口径不变、禁字面量清单追加 `com.maxmind.`。
 
 三模式→内核策略映射：**FILE_ONLY=NoCache**（每次磁盘 IO）、**VECTOR_INDEX=VIndexCache**（512KiB 索引缓存）、**CONTENT=FullCache**（全文件内存）。`IpSession` 负责 `ConfigBuilder`→`Config`→`Ip2Region.create(v4,v6)` 与 `close()` 幂等（`AtomicBoolean`）+ 内核 `IOException/InterruptedException` 包装。
 
@@ -455,9 +466,10 @@ sequenceDiagram
 | `org.lionsoul:ip2region:3.3.7` | **optional** | ip 内核，经 `ipdb/internal` 引用；阻断传递；缺失→`IpException` |
 | `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | **optional** | captcha 集群存储，经 `captcha/internal` 反射探测；阻断传递；缺失→`CaptchaException` |
 | `com.google.zxing:core:3.5.3` | **optional** | qr 内核，经 `qr/internal` 引用；零传递依赖；阻断传递；缺失→`QrException`；**不引 javase** |
+| `com.maxmind.db:maxmind-db:2.1.0` | **optional** | GeoLite2 读取器内核（Apache-2.0），经 `ipdb/internal` 引用；**已实证零传递依赖**（不拖 httpclient / jackson / commons-*）；阻断传递；缺失→`IpException`；仅开关打开且建会话时才参与类加载 |
 | `junit:junit:4.13.2` | **test** | 单测 + 门禁 |
 
-pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>3.5.3</zxing.version>` 并列管理。
+pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>3.5.3</zxing.version>` 并列管理；`<maxmind-db.version>2.1.0</maxmind-db.version>`，与前者并列、值收口到根 pom（= `aifei-eco-bom` 源码）。写法细节与 `dependency:tree` 期望见 §13.9。
 
 零日志绑定（禁 slf4j/logback/log4j）、零 DB、零 Web。**根 AGENTS.md 无需新增登记**（公共面零框架/第三方类型、无 compile 例外），同 `aifei-excel`。
 
@@ -479,7 +491,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | ⑧ | `publicSignaturesNoThirdParty` | 四子包公共层（非 internal）源码不得出现 `org.lionsoul.`/`com.google.zxing.`/`cn.aifei.`/`cn.hg.aifei.cache.` 字面量 |
 | ⑨ | `java8Compatibility` | 禁 `List.of(`/`Map.of(`/`Set.of(`/`record `/`var `/`"""`/`sealed `/`instanceof` 模式匹配 |
 | ⑩ | `classForNameOnlyInDeps` | `Class.forName` 仅允许 `IpDeps.java`/`CaptchaDeps.java` |
-| ⑪ | `errorMessagesOnlyInErrors` | `ip: `/`captcha: `/`qr: `/`mask: ` 消息前缀仅允许 `IpErrors.java`/`CaptchaErrors.java`/`QrErrors.java`/`MaskErrors.java`（测试断言与公共 javadoc 除外）——本轮收紧：仅扩充覆盖范围，不删减原 14 例任何断言 |
+| ⑪ | `errorMessagesOnlyInErrors` | `ip: `/`captcha: `/`qr: `/`mask: ` 消息前缀仅允许 `IpErrors.java`/`CaptchaErrors.java`/`QrErrors.java`/`MaskErrors.java`（测试断言与公共 javadoc 除外）——仅扩充覆盖范围，不删减原 14 例任何断言 |
 | ⑫ | `regionParsingOnlyInParser` | region 分隔符 `\|` 及 `"0"`/`"Reserved"` 归空串的唯一实现只在 `RegionParser.java` |
 | ⑬ | `noServiceProvider` | 禁 `ServiceLoader`/`META-INF/services`（无 SPI） |
 | ⑭ | `testSourcesOfflineOnly` | 测试源 URL host 仅 `127.0.0.1`/`localhost`；`IpSampleData` 的 base64 常量允许 |
@@ -493,6 +505,8 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 
 门禁例数 **17 → 21**（追加 4 例 ⑱⑲⑳⑳′；⑪⑧为扩充既有断言覆盖范围、不新增方法数）。验证命令期望例数同步改写：`mvn clean verify` 期望 0 failure / 0 error（含架构门禁 21 例）；`mvn test -Dtest=ArchitectureBoundaryTest` 期望 21 例。
 
+> 门禁共 **34** 例，含 `geoipOnlyInIpInternal`（㉞）；公共层禁字面量清单含 `com.maxmind.`。逐条口径见 §13.8。
+>
 > **门禁纯追加纪律（kdf）**：原 17 例的全部断言逐字保留、一律不删改、不放宽、不绕过；⑪与⑧仅扩充覆盖范围（`kdf: ` 前缀、kdf 公共层扫描），不删减原 `ip: `/`captcha: `/`qr: `/`mask: ` 四组断言与原四子包扫描断言。新增 4 例 `@Test` 方法与既有 17 例同风格（小驼峰、见名知义）。§6.2 门禁表与 `AGENTS.md`「包边界与门禁」表同步追加行并更新例数，**不得重排或改写既有 17 行**。
 
 ## 7. 跨文件约定 + 异常语义 + 测试样本
@@ -501,6 +515,8 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 - 后缀：`IpSearcher`/`Captcha` 会话对象与值对象用名词（命名例外，对齐 `Excel`/`HttpClient`）；`IpKit`/`CaptchaKit` = 有状态门面（操作有生命周期的会话/存储，全 static，无 Plugin 装配期——对齐 `TraceKit` 命名例外）；`QrKit` = 全静态门面（无状态，对齐 `IpKit`）；`QrOptions` 值对象；`MaskUtil` 无状态工具（全 static）；`MaskKit` 注册表门面（全 static，操作 `ConcurrentHashMap`）；`XxxException`/`XxxType`/`XxxMode`/`XxxRegion` 按 Java 习惯；internal 用 `Deps/Errors/Session/Parser/Store/Generator/Registry/Codec/Masks`。kdf：`KdfKit` = 全静态门面（无状态，KDF 是纯函数，对齐 `QrKit` 全静态门面命名例外）；`KdfSpec` = 派生参数值对象（algorithm + hash + salt + iterations + info + keyLen）；`KdfHash` = 枚举；internal 用 `Errors/Engine`（`HkdfEngine`/`Pbkdf2Engine`/`HmacEngine`）。
 - 唯一定义点：依赖探测=`*Deps`；异常构造与消息=`*Errors`；region 五段解析=`RegionParser`；Config 构建与 close 幂等=`IpSession`；token 随机与题目生成=`TokenGenerator`；ZXing 依赖探测=`QrDeps`；`BitMatrix`↔PNG 编解码=`ImageCodec`；mask 注册表（唯一 `ConcurrentHashMap`）=`MaskRegistry`；9 默认规则初始注册=`DefaultMasks`。kdf：`KdfException` 构造与全部 `kdf: ` 消息=`KdfErrors`；HKDF extract+expand=`HkdfEngine`；PBKDF2=`Pbkdf2Engine`；HMAC 派生原语=`HmacEngine`（三引擎均非公共 API、对外不可见；`KdfKit.derive` 按 `KdfSpec.getAlgorithm()` 分派）。
 - 冻结契约落实点：默认规则名 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 初始在册、不可删（唯一在 `DefaultMasks`）；`maskPhone(x)≡use("phone").apply(x)` 及 `replace` 后跟随（其余 8 条同构），落实在 `DefaultMasks` + `MaskUtil` 转发；`register`/`replace`/`use` 全拼写。
+- **唯一定义点**：读取器抽象=`GeoIpReader`；reader 创建（唯一工厂）=`GeoIpReaderFactory`，其默认实现 `MmdbGeoIpReader` 是**全模块唯一 import `com.maxmind.` 的文件**；GeoLite2 记录 → 五段映射（`names.en` → `names["zh-CN"]` → `""`、`subdivisions[0]` 作 province、`isp` 恒 `""`）=`GeoIpMapper`；全局开关状态（唯一 `volatile` 路径字段 + 幂等 enable/disable）=`GeoIpState`；GeoLite2 依赖探测=`IpDeps.requireGeoIp()`；mmdb 路径与缺失依赖的消息=`IpErrors`。IP 文本 → `InetAddress` 的解析**不自建第二份**：复用内核 `org.lionsoul.ip2region.xdb.Util.parseIP` + `InetAddress.getByAddress`（`MmdbGeoIpReader` 内唯一调用点）。
+- 新增 internal 命名后缀登记（§13 定档）：`GeoIpReader`（名词，接口）/ `MmdbGeoIpReader`（名词，实现）/ `GeoIpMapper`（映射器）/ `GeoIpReaderFactory`（工厂）/ `GeoIpState`（状态持有者）；不使用 `XxxHelper` / `XxxSupport` / `XxxTool`。
 - 每类规则只一处；公共 javadoc 简体中文、写全标签；文件头统一版权块；CRLF + UTF-8。
 
 ### 7.2 异常语义表（唯一措辞来源 `*Errors`）
@@ -515,6 +531,13 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | 依赖缺失 | `ip: org.lionsoul:ip2region:3.3.7 is required, add it to your dependencies` | 链接错误 |
 | 会话已 close 后再 search | `ip: session is closed, create a new IpSearcher` | — |
 | 解析失败 / 搜索异常 | `ip: failed to parse region "{raw}"` / `ip: search failed for "{ip}", cause: {msg}` | 原异常 |
+| `enableGeoIp(null)` | `ip: enableGeoIp argument mmdbPath must not be null` | — |
+| `enableGeoIp("")` / 全空白 | `ip: enableGeoIp argument mmdbPath must not be blank` | — |
+| mmdb 路径不存在 / 非普通文件 / 不可读（`enableGeoIp` 当场 fail-fast） | `ip: mmdb file not readable: {path}` | IO 异常（fail-fast 时无 cause） |
+| mmdb 内容非法（非 MMDB / 损坏）或打开失败（`IpSearcher.open` 建会话时） | `ip: mmdb file not readable: {path}` | `IOException`（含 `InvalidDatabaseException`） |
+| GeoLite2 读取器依赖缺失（`IpSearcher.open` 建会话时） | `ip: com.maxmind.db:maxmind-db:2.1.0 is required, add it to your dependencies` | `ClassNotFoundException` / `LinkageError` |
+| GeoIP 侧 IP 文本非法 | 复用既有 `ip: invalid ip address "{ip}"`（消息逐字不变，cause 仍为 `InetAddressException`） | `InetAddressException` |
+| GeoIP 单次查询 `IOException` / 无记录 | **不抛**，回退单源 ip2region（与开关关闭逐字一致，见 §13.7） | — |
 
 **captcha（前缀 `captcha: `）**
 | 场景 | 行为/消息 |
@@ -571,19 +594,26 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 ### 7.4 测试样本策略
 **内嵌 base64 最小 xdb 样本 → 测试期解码到 `target/`**（`support/IpSampleData.java` 存 base64 字符串常量）。理由：完全离线、可重复、零外链生产数据、不提交二进制文件（根 AGENTS.md 安全条款）。样本须覆盖：境内 IPv4 段（中文五段）、境外 IPv4 段（英文）、保留段（`Reserved…0`）、一个 IPv6 段。样本一次性用 ip2region maker（版本对齐 3.3.7）生成后 base64 固化；maker 版本对齐 3.3.7，生成后 base64 固化。退化方案（若 maker 不可用）：`RegionParser` 用固定字符串向量测试，真实 xdb 端到端用例改为默认关闭的集成测试（需外部提供 xdb，开启后连不上必须失败）。
 
+样本策略（GeoLite2 / mmdb）：
+
+- **不提交二进制、不联网下载、不写 `C:\Workspace\opensource\*` 到构建脚本**（延续本节纪律）。`GeoLite2-City.mmdb` 解压后约 49 MB，**严禁**入仓、入 `src/test/resources`、入 base64 常量。实证：`com.maxmind.db:maxmind-db:2.1.0` 主 jar **不含 `Writer`**（`unzip -l` 仅 35 个 class，无 `Writer`），故 mmdb 无法在仓库内生成，样本策略只能走「桩 + 默认关闭的集成用例」。
+- **默认 CI（必跑）**：经 internal 接口 `GeoIpReader` 注入桩（`GeoIpReaderFactory` 替换），桩返回构造好的记录 `Map`，覆盖 en / 仅 zh-CN / names 全缺 / isoCode=CN / isoCode 非 CN / isoCode 空 / 记录不存在（null）/ 抛 `IOException` / lookup 计数 / open 计数 / close 计数。路径校验用 **`target/` 下占位空壳文件**（1 字节，`support/GeoIpStub` 生成）与 **损坏文件**（`target/` 下 10 字节非 mmdb 内容）——均不含真实数据。
+- **真实 mmdb 断言（默认关闭的集成用例）**：`GeoIpIntegrationTest` 仅在 `-Dgeoip.integration=true` 时执行（JUnit4 `Assume` 跳过），且开启后 **连不上必须失败**（文件缺失/不可读用 `assertTrue`/`fail`，不得再用 `Assume` 吞掉）；mmdb 路径经 `-Dgeoip.mmdb=<path>` 传入，**不写死在源码里**。本地可用 `C:\Workspace\opensource\GeoLite2-City\GeoLite2-City.mmdb.gz` 解压后的文件验证。已实测固定断言（见 §13.10）。
+- 运行方式：`mvn test`（默认，集成用例 skipped=1）／`mvn test -Dgeoip.integration=true -Dgeoip.mmdb=<绝对路径>`（集成用例必须全部 executed & passed）。
+
 ## 9. P0 验收覆盖映射
 | 需求验收要点 | 落点 |
 | --- | --- |
-| 生成→校验成功→同 token 二次失败 | §3.2/§4.2/§7.2；T06/T07/T09 `CaptchaKitTest` |
-| TTL 到期、超错误次数失效、token 不可反推 | §7.2；T05/T09；`TokenGenerator`(SecureRandom) |
-| 未引 aifei-cache 单机可用、引入后集群校验 | §1.3/§6.1；T05 `LruCaptchaStore`/`ClusterCaptchaStore`；T09 |
+| 生成→校验成功→同 token 二次失败 | §3.2/§4.2/§7.2；`CaptchaKitTest` |
+| TTL 到期、超错误次数失效、token 不可反推 | §7.2；`TokenGenerator`(SecureRandom) |
+| 未引 aifei-cache 单机可用、引入后集群校验 | §1.3/§6.1；`LruCaptchaStore`/`ClusterCaptchaStore` |
 | 门禁：根包零类型 + 各子包精确 N | §6.2 门禁①③；T10 |
 | 文档四件套 + 根 README 补条目 + 第三方许可署名声明 | `THIRD_PARTY_NOTICES.md`（见 §6.1 第三方许可署名） |
 | 三模式同 IP 同 xdb 结果一致 | §3.1/§7.3；T08 `IpSearcherTest`；样本实测见 §7.4 |
 | v4/v6 双库命中、境内中文境外英文、未知段语义 | §3.1/§7.2；T08 `IpSearcherTest`/`IpRegionTest`/样本 |
-| 非法 IP/null/文件缺失/依赖缺失均抛可读 IpException | §7.2；T02/T03；T08 |
+| 非法 IP/null/文件缺失/依赖缺失均抛可读 IpException | §7.2 |
 | 并发无串扰 | §7.3；T08 |
-| close 幂等 + 关闭后可读异常 | §3.1/§7.2/§7.3；T03；T08 |
+| close 幂等 + 关闭后可读异常 | §3.1/§7.2/§7.3 |
 | 测试不提交 xdb 二进制、样本策略 | §7.4；T08 `support/IpSampleData.java` |
 | qr 生成→识别闭环（encode 文本→decode 还原一致） | §3.3/§4.3；T14/T17 `QrKitTest`；decode 保留与失败语义见 §7.2 |
 | QrOptions 默认值 size=300/margin=4/EC=M、UTF-8 内部固定 | §3.3；T14/T17 `PublicApiContractQrTest` |
@@ -602,7 +632,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | register 已存在抛 / replace 不存在抛 / use 未注册抛 | §3.4/§7.2；T16/T18 |
 | mask 公共面精确 3 | §6.2 门禁⑰；T10/T16 |
 | 四工具无 Plugin/配置键、公共签名零第三方/框架类型、零日志绑定、根包仍零类型 | §1.1/§3.3/§3.4；T10/T13–T18 |
-| 实现期 API 细化：`IpRegion.of(...)` 工厂（5 getter 冻结、null→空串且空白串原样保留）+ `CaptchaStore.remove` 三态（成功删/失败计数/超限删） | §3.1/§3.2；T05/T08/T09 `PublicApiContractIpTest`/`CaptchaStoreTest` |
+| 实现期 API 细化：`IpRegion.of(...)` 工厂（5 getter 冻结、null→空串且空白串原样保留）+ `CaptchaStore.remove` 三态（成功删/失败计数/超限删） | §3.1/§3.2；`PublicApiContractIpTest`/`CaptchaStoreTest` |
 | **kdf HKDF 对标 RFC5869 附录A测试向量（SHA256/SHA512 两档，逐字比对输出字节）** | §1.3/§3.5；T20/T22 `HkdfTest` |
 | **kdf PBKDF2 对标 RFC7914 §B.1 测试向量（PBKDF2-HMAC-SHA256 官方向量；不使用 RFC6070——那是 PBKDF1 不适用 PBKDF2）** | §1.3/§3.5；T20/T22 `Pbkdf2Test` |
 | **kdf HMAC 对标 RFC4231测试向量 + 三参重载 derive(spec,ikm,data) 的 data=message 路径（层B KDF(sn,challenge) 用 ikm=sn、data=challenge）** | §1.3/§3.5；T20/T22 `HmacTest` |
@@ -613,7 +643,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | **kdf 公共签名零第三方/框架类型（含零 JDK 加密类型，javax.crypto/java.security 仅 kdf/internal）** | §3.5/§6.2 门禁⑲⑳′；T10/T21 |
 | **文档四同步：design.md（本文 kdf 章节）+ README.md + AGENTS.md + docs/testing.md；CHANGELOG.md 首次建立记录版本 1.0.0** | §10.5/§10.7；T11 文档四件套补充 kdf + CHANGELOG 建立 |
 
-> 一句话总览：`aifei-tools` 单模块——根包零公共类型，九子包共 28 公共类型（`ipdb` 5 / `captcha` 4 / `qr` 4 / `mask` 3 / `kdf` 4 / `crypto` 2 / `random` 2 / `xml` 2 / `codec` 2）；ipdb 走 `ip2region:3.3.7`（Java 8 class 52，Java 11 基线的 3.3.8 不适用）双库自动路由、三模式映射内核四策略、默认 VECTOR_INDEX + 内核池化并发、region `"0"`→空串；captcha 纯 JDK 绘 PNG + 一次性消费 + LRU/可选 aifei-cache 双存储；qr 走 `zxing:core:3.5.3`（optional，Java 基线 class major 52）+ 自写 `BitMatrix`→PNG；mask 走 `ConcurrentHashMap` 注册表 + 9 默认规则（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）；kdf 走纯 JDK（`javax.crypto.Mac`/`MessageDigest`）HKDF+PBKDF2（手动 PRF 循环 RFC8018 §5.2）+HMAC（RFC2104 两入参，derive 两参/三参重载）三算法 + SHA256/SHA512 两档；crypto/random/xml/codec 为纯 JDK 通用原语子包；九子包公共面零第三方/框架类型，33 例门禁守护。
+> 一句话总览：`aifei-tools` 单模块——根包零公共类型，九子包共 28 公共类型（`ipdb` 5 / `captcha` 4 / `qr` 4 / `mask` 3 / `kdf` 4 / `crypto` 2 / `random` 2 / `xml` 2 / `codec` 2）；ipdb 走 `ip2region:3.3.7`（Java 8 class 52，Java 11 基线的 3.3.8 不适用）双库自动路由、三模式映射内核四策略、默认 VECTOR_INDEX + 内核池化并发、region `"0"`→空串；captcha 纯 JDK 绘 PNG + 一次性消费 + LRU/可选 aifei-cache 双存储；qr 走 `zxing:core:3.5.3`（optional，Java 基线 class major 52）+ 自写 `BitMatrix`→PNG；mask 走 `ConcurrentHashMap` 注册表 + 9 默认规则（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）；kdf 走纯 JDK（`javax.crypto.Mac`/`MessageDigest`）HKDF+PBKDF2（手动 PRF 循环 RFC8018 §5.2）+HMAC（RFC2104 两入参，derive 两参/三参重载）三算法 + SHA256/SHA512 两档；crypto/random/xml/codec 为纯 JDK 通用原语子包；九子包公共面零第三方/框架类型，**34 例门禁守护**（含 ㉞ `geoipOnlyInIpInternal`）。
 
 ## 10. 后续工具扩展约定（追加第 5、第 6 … 个极简工具）
 
@@ -623,7 +653,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 ### 10.1 新增工具 = 新增子包（结构约定）
 
 - **落点**：新工具落 `cn.hg.aifei.tools.<新工具>` 子包（全小写、见名知义，沿用 `ipdb`/`qr` 的缩写风格）。**公共类型一律放子包直接子级**，**internal 实现一律放 `<子包>/internal/`**；根包 `cn.hg.aifei.tools/` 直接子级**永不创建 `.java`**（门禁①恒定，包括 `package-info.java`）。
-- **同构骨架**（模板示意，非本轮文件清单条目；`<Tool>` 为新工具代号）：
+- **同构骨架**（模板示意，非当前文件清单条目；`<Tool>` 为新工具代号）：
 
 | 层 | 类型 | 职责与约定 |
 | --- | --- | --- |
@@ -694,11 +724,11 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | --- | --- |
 | 新增子包 | **四个独立子包**：`cn.hg.aifei.tools.crypto` / `.random` / `.xml` / `.codec`（codec 只放 gzip 解压）。不并入 codec、不建统一门面 / 共享接口 / 基类 / `common/` 层。 |
 | 子包总数 | 既有 5 子包 → 最终 **9 子包**：`ipdb` / `captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec`（既有 5 + 新增 4）。P0-1 的「4→5 补 kdf」仅为执行过程的**中间态**，**最终文档口径一律 9 子包**，避免根 README / 规划文档再次漂移。 |
-| 公共类型增量 | 每子包 **N=2**（`XxxUtil` 无状态工具 + `XxxException` 统一异常），共新增 **8 个公共类型**；全模块公共类型 20 → **28**。 |
+| 公共类型新增数 | 每子包 **N=2**（`XxxUtil` 无状态工具 + `XxxException` 统一异常），共新增 **8 个公共类型**；全模块公共类型 20 → **28**。 |
 | 公共原语 | crypto 5 个、random 2 个、xml 2 个、codec 1 个，共 **10 个公共方法**。 |
 | 参数 / 返回值类型 | **仅 `String` / `byte[]` / `boolean` / `int` / `java.util.Map<String,String>`**（均为 JDK 类型）；公共层零 `javax.crypto.` / `java.security.` / 第三方 / 框架字面量。 |
 | 技术基线 | Java 8（`source`/`target`=1.8、class major 52）、UTF-8、CRLF（`.md`）、纯 JDK、零新增依赖、零配置键、零 Plugin / SPI、零日志绑定、零 DB / Web 面。 |
-| 本期不做 | 不迁移协议语义（微信 `sortedSign` 字典序拼接 / RFC6455 GUID / 阿里云 canonical 串与 `signature` 字段名 / 微信 `<xml>` 根节点与字段名 / `http.gzip` 配置键 / `Accept-Encoding` 决策）；不迁移整块模块能力；captcha 题目 / 答案生成仍留 `captcha/internal`，既有 captcha 公共集合与签名不变。 |
+| 范围边界 | 不迁移协议语义（微信 `sortedSign` 字典序拼接 / RFC6455 GUID / 阿里云 canonical 串与 `signature` 字段名 / 微信 `<xml>` 根节点与字段名 / `http.gzip` 配置键 / `Accept-Encoding` 决策）；不迁移整块模块能力；captcha 题目 / 答案生成仍留 `captcha/internal`，既有 captcha 公共集合与签名不变。 |
 
 ### 11.2 授权与版权复核结论
 
@@ -847,7 +877,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 - 纯 JDK `java.util.zip`，零第三方；`http.gzip` 配置键、`Accept-Encoding` 决策、`HttpConfig` 依赖**不迁入**（调用方自行决定是否传压缩字节）。
 - 线程安全：`gunzip` 为纯函数（局部流与缓冲），可并发调用。
 
-### 11.4 异常语义表（增量，消息前缀唯一定义点 `*Errors.java`）
+### 11.4 异常语义表（消息前缀唯一定义点 `*Errors.java`）
 
 | 前缀 | 唯一定义点 | 场景 → 消息 |
 | --- | --- | --- |
@@ -861,7 +891,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 ### 11.5 依赖与线程安全口径
 
 - **零新增依赖**：pom 依赖清单（§6.1）不变，`aifei` 仍 provided，三个内核仍 optional，junit 仍 test；`THIRD_PARTY_NOTICES.md` 不新增条目（四新子包均为纯 JDK 工具）。
-- **JDK 包边界（门禁⑲扩充）**：`javax.crypto.` / `java.security.` 允许出现在 `kdf/internal`、`captcha/internal`（既有）、新增的 `crypto/internal`、`random/internal`；**其余位置一律禁止**。`javax.xml.parsers.` / `org.w3c.dom.` 仅允许 `xml/internal`；`java.util.zip.` 仅允许 `codec/internal`（二者当前无门禁约束，本轮**不新增** import 边界门禁以避免过度设计，由公共层零字面量门禁守护）。
+- **JDK 包边界（门禁⑲扩充）**：`javax.crypto.` / `java.security.` 允许出现在 `kdf/internal`、`captcha/internal`（既有）、新增的 `crypto/internal`、`random/internal`；**其余位置一律禁止**。`javax.xml.parsers.` / `org.w3c.dom.` 仅允许 `xml/internal`；`java.util.zip.` 仅允许 `codec/internal`（二者当前无门禁约束，**不新增** import 边界门禁以避免过度设计，由公共层零字面量门禁守护）。
 - **无状态**：四个 `XxxUtil` 全 static、无实例字段；`RandomEngine` 的 `SecureRandom` 是 JDK 保证线程安全的唯一共享状态；`XmlParser` 每次新建 `DocumentBuilder`。所有公共方法均可并发调用。
 - **公共签名类型白名单**：`String` / `byte[]` / `boolean` / `int` / `Map<String,String>` + 本模块类型；零第三方 / 零框架 / 零 JDK 加密类型。
 
@@ -885,10 +915,12 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 | 根包恒定（+0） | 复用 `rootPackageEmpty`（①） | 根包仍精确 0；不创建 `package-info.java` |
 
 **门禁 ⑧/⑳′ 的覆盖扩充以新增同构方法实现**（`publicSignaturesNoThirdPartyXxx` 四例），原 ⑧ `publicSignaturesNoThirdParty` 与 ⑳′ `publicSignaturesNoThirdPartyKdf` 的方法体 / `publicFiles` 集合 / 断言文本**逐字不改**，避免触碰既有断言集合。验证命令期望例数同步改写：`mvn clean verify` 期望 0 failure / 0 error（含门禁 **33** 例）；`mvn test -Dtest=ArchitectureBoundaryTest` 期望 **33** 例。全量回归期望 **178（原）+ 新增功能例** 全绿。
+>
+> 当前门禁例数为 **34**（含 ㉞ `geoipOnlyInIpInternal`），逐条口径见 §13.8。
 
 ### 11.9 跨文件约定
 
-1. **命名**：无状态工具 → `XxxUtil`（`CryptoUtil` / `RandomUtil` / `XmlUtil` / `CodecUtil`）；有状态门面 → `XxxKit`（本轮**不新增**）；异常 → `XxxException`；internal → `Errors` / `Engine` / `Parser`。不另立 `XxxHelper` / `XxxSupport` / `XxxTool`。
+1. **命名**：无状态工具 → `XxxUtil`（`CryptoUtil` / `RandomUtil` / `XmlUtil` / `CodecUtil`）；有状态门面 → `XxxKit`（**不新增**）；异常 → `XxxException`；internal → `Errors` / `Engine` / `Parser`。不另立 `XxxHelper` / `XxxSupport` / `XxxTool`。
 2. **版权头**：四新子包全部 `.java`（含测试）首部用 §11.2 统一版权头；`SourceReuseComplianceTest` 静态断言禁用 `aifei vip 订阅用户` / `詹波` / `aifei.cn` / `Copyright 2011-2035`。
 3. **消息前缀**：`crypto: ` / `random: ` / `xml: ` / `codec: ` **仅**在对应 `*Errors.java` 构造；公共 javadoc 可提及但须为注释（门禁 `stripComments` 会剥离）；测试逐字断言消息全文，不得用常量拼期望值。
 4. **JDK 加密字面量**：`javax.crypto.` / `java.security.` **只**出现在 `crypto/internal` / `random/internal`（及既有 `kdf/internal` / `captcha/internal`）；公共层零这类字面量。XML 用 `javax.xml.parsers.` / `org.w3c.dom.`，gzip 用 `java.util.zip.`，均只在各自 internal。
@@ -929,7 +961,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 | `aifei-sms/.../sms4j/AliyunReceiptVerifier.java` `verify(...)`（`AliyunReceiptVerifier.java:38`） | `cn.hg.aifei.tools.crypto.CryptoUtil.hmacSha1(accessKeySecret, canonical.toString())` 与 `CryptoUtil.constantTimeEquals(expected, provided)` 取代本地 `Mac` + `SecretKeySpec` + `Base64` + `MessageDigest.isEqual` | `SIGNATURE_KEY = "signature"` / `SIGNATURE_KEY_ALT = "Signature"` 键名与取值顺序、`ALGORITHM = "HmacSHA1"` 字面量（保留声明，不因委托而删）、剔除两个签名字段后 `Collections.sort(keys)` 再 `key+value` 拼 canonical 串、参数 / 密钥 / 签名缺失返回 `false`、异常返回 `false` 的流程逐字不动；`verify` 仍为实例方法且签名不变 |
 | `aifei-http/.../internal/HttpGzip.java` `decode(byte[])`（`HttpGzip.java:52`） | `cn.hg.aifei.tools.codec.CodecUtil.gunzip(raw)` 取代 `GZIPInputStream` + 8192 缓冲循环；**以全限定名调用、不写 import**（理由见 §12.8 第 6 条） | `acceptEncoding(HttpConfig)`、`http.gzip` 开关、`Accept-Encoding` 决策、`BUFFER_SIZE = 8192`、null / 空原样返回、`HttpException` 对外类型与消息「gzip 解压失败」逐字不动 |
 
-**本轮明确不做**（与 §11.1「本期不做」一致，逐项不得越界）：不迁移字典序拼接 / RFC6455 GUID / 阿里云 canonical 串与 `signature` 字段名 / `<xml>` 根节点与微信字段名 / `http.gzip` 配置键 / `Accept-Encoding` 头名；不改既有公共 API 签名；不复制来源源码；不把 `kdf` 并入 `crypto`；不重命名任何公共类型；不新增第三方依赖 / 配置键 / Plugin / SPI / 日志绑定；不调整 aifei-tools 既有五子包公共面；不执行 deploy / 正式发布。
+**范围边界**（与 §11.1 一致，逐项不得越界）：不迁移字典序拼接 / RFC6455 GUID / 阿里云 canonical 串与 `signature` 字段名 / `<xml>` 根节点与微信字段名 / `http.gzip` 配置键 / `Accept-Encoding` 头名；不改既有公共 API 签名；不复制来源源码；不把 `kdf` 并入 `crypto`；不重命名任何公共类型；不新增第三方依赖 / 配置键 / Plugin / SPI / 日志绑定；不调整 aifei-tools 既有五子包公共面；不执行 deploy / 正式发布。
 
 ### 12.3 适配层异常转换口径
 
@@ -965,7 +997,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 | 仓库根 `README.md` | `:36` 模块表 `aifei-tools` 坐标列 | 保持 `1.0.0-SNAPSHOT`；该行「9 子包」描述不动 |
 | 四个来源模块 `pom.xml` | 新增的 aifei-tools 依赖 `<version>` | 一律保持 `1.0.0-SNAPSHOT`（与被引模块 pom 当前版本一致）；模块自身 `<version>1.0.0-SNAPSHOT</version>` 不动 |
 | `aifei-tools/CHANGELOG.md` | 最新条目标题 `## [1.0.0-SNAPSHOT] - 2026-11-27`；该条目正文坐标示例 | 标题保持 `[1.0.0-SNAPSHOT] - 2026-11-27`，正文坐标示例写为 `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`；不新建条目、不升版本；`[1.0.0] - 2026-11-24` 历史段不动 |
-| 四个来源模块 `CHANGELOG.md` | — | 本轮不更新 |
+| 四个来源模块 `CHANGELOG.md` | — | 不更新 |
 
 ### 12.6 咨询结论一：`kdf` 不并入 `cn.hg.aifei.tools.crypto`
 
@@ -975,18 +1007,18 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 
 1. **门禁与计数破坏**：§11.1 / §11.6 定义九子包、28 公共类型；`ArchitectureBoundaryTest#cryptoPublicSurfaceExact` 断言 `crypto` 直接子级**精确 2**（`CryptoUtil.java` / `CryptoException.java`），`kdfPublicSurfaceExact` 断言 `kdf` **精确 4**。并入后 crypto 变 6、子包数变 8，必须改门禁期望集合——直接违反「门禁不得放宽 / 既有断言逐字不改」与 §10「纯追加纪律」。
 2. **语义不同族**：`crypto` 是无状态消息摘要 / MAC / 常量时间比较（入参 `String`，出参 `String` / `boolean`）；`kdf` 是 HKDF / PBKDF2 / HMAC 密钥派生，带 `KdfSpec` / `KdfHash` / `KdfKit` 公共协作模型与 `byte[]` 出参，属「带 Spec/Hash 协作类型的门面」语义。§12.7 的命名约定明确区分二者。
-3. **公共 API 破坏**：移动包名会破坏既有 `cn.hg.aifei.tools.kdf.*` 公共 API（§3.5 逐字签名冻结），造成下游源码与二进制双重不兼容；本轮硬约束是「公共 API 零变化」。
-4. **门禁与构建配置绑定**：`cryptoOnlyInKdfInternal`（原⑲）的 import 白名单与 `aifei-tools/pom.xml` 的 javadoc `excludePackageNames` 排除清单均绑定 `kdf.internal`；移动需同步改多处断言与排除清单，代价与风险都超出本期。
+3. **公共 API 破坏**：移动包名会破坏既有 `cn.hg.aifei.tools.kdf.*` 公共 API（§3.5 逐字签名冻结），造成下游源码与二进制双重不兼容；硬约束是「公共 API 零变化」。
+4. **门禁与构建配置绑定**：`cryptoOnlyInKdfInternal`（原⑲）的 import 白名单与 `aifei-tools/pom.xml` 的 javadoc `excludePackageNames` 排除清单均绑定 `kdf.internal`；移动需同步改多处断言与排除清单，代价与风险都超出当前范围。
 
-约束：本轮 `kdf` 四个公共类型、`kdf/internal` 全部实现与 §3.5 签名原样保留；`crypto` 公共面精确 2 不变；跨子包零引用（§11.6）继续成立。
+约束：`kdf` 四个公共类型、`kdf/internal` 全部实现与 §3.5 签名原样保留；`crypto` 公共面精确 2 不变；跨子包零引用（§11.6）继续成立。
 
-### 12.7 咨询结论二：`XxxUtil` 与 `XxxKit` 均合规，且已是仓库既定惯例，本期不改名
+### 12.7 咨询结论二：`XxxUtil` 与 `XxxKit` 均合规，且已是仓库既定惯例，不改名
 
 两种后缀均合规，按职责二选一；既有公共类型不改名，新增四子包用 `Util`。 该约定自本章起作为 aifei-tools 及本仓各库模块的**后续扩展命名约定**：
 
 | 后缀 | 定义 | 仓库既有示例 | 判定要点 |
 | --- | --- | --- | --- |
-| `XxxUtil` | **无状态静态函数集合**：公共静态方法、无实例字段、私有构造；失败抛本子包统一异常 | `CryptoUtil` / `RandomUtil` / `XmlUtil` / `CodecUtil` / `MaskUtil` | 本轮新增四子包全部命中此类，用 `Util` 正确 |
+| `XxxUtil` | **无状态静态函数集合**：公共静态方法、无实例字段、私有构造；失败抛本子包统一异常 | `CryptoUtil` / `RandomUtil` / `XmlUtil` / `CodecUtil` / `MaskUtil` | 四个通用原语子包命中此类，用 `Util` 正确 |
 | `XxxKit` | **带 `Options` / `Spec` / `Hash` 等协作类型，或实例风格 / 有状态门面 API** 的门面 | `KdfKit`（`KdfSpec` / `KdfHash`）、`QrKit`（`QrOptions` / `QrErrorCorrection`）、`HttpKit` / `SmsKit`（有状态门面） | 存在协作类型或装配生命周期时用 `Kit`，不用 `Util` |
 
 约束：不新增 `XxxHelper` / `XxxSupport` / `XxxTool` 等第三类后缀；不把 `Util` 改名为 `Kit` 或反之（会破坏公共 API 冻结）；`internal` 下的 `Errors` / `Engine` / `Parser` 命名沿用 §11.9；任何新增公共类型必须先在设计文档登记职责与后缀归属再实现。
@@ -996,8 +1028,396 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 1. **来源版权头逐字保留**：8 个来源 `.java` 的头部注释块（含 `Copyright 2011-2035 詹波 (aifei.cn)` / `授权：aifei vip 订阅用户` 与统一原创版权头）一字不改，不因委托改造而替换；aifei-tools 四新子包仍按 §11.2 用统一原创版权头、不得出现来源声明。
 2. **协议串隔离**：所有协议串 / 业务语义留在来源模块：`sortedSign` 字典序拼接、RFC6455 GUID 与头名、阿里云 `signature` 字段名与 canonical 串、`<xml>` 根节点与微信字段名、`http.gzip` / `Accept-Encoding` / `HttpConfig`。tools 侧源码（公共层与 internal）不得出现这些字面量（§11.9 第 5 条继续有效）。
 3. **公共 API 冻结**：四个来源模块的公共类型集合、逐字签名、`throws` 声明与 `aifei-tools` 九子包 28 公共类型全部冻结；适配只发生在方法体与 private 助手；不得新增公共类 / 公共方法 / 公共字段（含常量提升）；`ALGORITHM` 等既有私有常量即使委托后不再参与计算也保留声明。
-4. **门禁不得放宽**：aifei-tools 33 例、weixin 4 例、websocket 5 例、sms 14 例、http 10 例的方法体 / 断言消息 / 期望集合逐字不改；本轮**零门禁改动**（含 http 门禁①——见第 6 条用 FQN 规避 import，不是改门禁）。任何实现若发现门禁失败，先回写本章再改代码，严禁改断言放行。
+4. **门禁不得放宽**：aifei-tools 34 例、weixin 4 例、websocket 5 例、sms 14 例、http 10 例的方法体 / 断言消息 / 期望集合逐字不改；该轮**零门禁改动**（含 http 门禁①——见第 6 条用 FQN 规避 import，不是改门禁）。任何实现若发现门禁失败，先回写本章再改代码，严禁改断言放行。
 5. **测试与回归策略**：来源模块既有测试**不删改**（尤其 `HttpGzipTest` 的「gzip 解压失败」消息断言、`XmlUtilTest` 的「XML 解析失败」断言、`Rfc6455HandshakeTest` 的 RFC 向量断言）；不复制来源实现做参考实现。回归准入：aifei-tools `mvn clean verify` 235 例（门禁 33 + 功能 202）0 failure / 0 error；weixin / websocket / sms / http 各自 `mvn clean verify` 0 failure / 0 error，用例数与改前一致；`javap` 抽查 tools 公共类 major = 52；四个来源模块 `mvn dependency:tree` 仅比改前多一条 optional 的 aifei-tools；全部离线。
 6. **aifei-http 引用写法**：仅 `HttpGzip.java` 的 `decode` 内使用 `cn.hg.aifei.tools.codec.CodecUtil.gunzip(raw)` 全限定名调用，**不新增 import**，以保持门禁①白名单与断言文本逐字不变；其它三个模块按常规 import 书写。禁止为图省事改门禁①白名单。
 7. **零新增依赖 / Java 8 / 行尾**：依赖清单按 §12.4；Java 8 双约束（语法 + API，class major 52），禁 `var` / `record` / `List.of` / text block 等；`.md` 一律 CRLF，源码 UTF-8、4 空格缩进、简体中文注释；不新增配置键 / Plugin / SPI / 日志绑定。
 8. **异常映射唯一口径**：§12.3 表是来源侧异常转换的**唯一事实来源**；实现不得在多个方法重复写映射（用 private 助手收敛），不得让 tools 异常穿透到来源公共边界；测试逐字断言改前的异常类型与消息（消息前缀/措辞不得用 tools 的 `crypto: ` / `xml: ` / `codec: ` / `random: ` 替代）。
+
+## 13. ipdb 双源归属地（ip2region + GeoLite2）
+
+> 本章是 `docs/需求/aifei-tools-ipdb-geoip.md`（2026-12-01 更正版）与 `docs/prd.md` §九（P0-01～P0-12）的**设计事实来源**，优先级高于 §1–§12 中与本章冲突的表述。
+> 能力落点 `cn.hg.aifei.tools.ipdb`；`captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec` 八子包**零改动**。
+> 变更类型：**新增**（`IpKit` 两个静态方法、5 个 internal 类、1 例门禁、1 条 optional 依赖、文档章节）；**修改**（`IpDeps` / `IpErrors` / `IpSession` 内部实现、`IpKit` 方法体、`IpSearcher` javadoc）；**废弃**：无。
+> 结论：公共类型仍精确 28（`ipdb` 仍精确 5），门禁 **34** 例，`aifei-tools` 版本保持 `1.0.0-SNAPSHOT` 不升位。
+
+### 13.1 实现方案（模块划分 / 技术选型 / 数据流）
+
+**模块划分**：能力全部收在 `ipdb` 子包内，公共层不加类型，只加 2 个静态方法；新增 5 个 internal 类（`GeoIpReader` / `MmdbGeoIpReader` / `GeoIpMapper` / `GeoIpReaderFactory` / `GeoIpState`），改造 3 个既有 internal/公共文件（`IpSession` / `IpDeps` / `IpErrors` + `IpKit` / `IpSearcher` javadoc）。
+
+| 层 | 类型 | 职责（新增/修改） | 唯一定义点 |
+| --- | --- | --- | --- |
+| 公共层（`ipdb`） | `IpKit`（改，仅方法体 + 追加 2 方法） | `enableGeoIp(String)` / `disableGeoIp()` 纯转发 `GeoIpState`，方法体不含消息字面量 | — |
+| 公共层（`ipdb`） | `IpSearcher`（仅 javadoc） | 说明「会话在 `open` 时快照全局开关」，签名零变化 | — |
+| internal | `GeoIpState`（新） | 全局开关持有者：唯一 `volatile String mmdbPath`；`enable` 校验并写入、`disable` 置空（均幂等）；`currentPath()` 供会话快照；`openReader(path)` 经当前工厂创建；`useReaderFactory(...)` 测试注入接缝 | 全局开关状态 |
+| internal | `GeoIpReaderFactory`（新，接口） | `GeoIpReader open(String mmdbPath)`；**默认实现 = `MmdbGeoIpReader.open`**（未注入时使用） | reader 创建 |
+| internal | `GeoIpReader`（新，接口） | `Map<String, Object> lookup(String ip) throws IOException` + `void close() throws IOException`；签名只含 JDK 类型，供测试注入桩 | 读取器抽象 |
+| internal | `MmdbGeoIpReader`（新） | 真实读取器：`Reader(File, MEMORY_MAPPED)` 打开、`get(InetAddress, Map.class)` 查询、IP 文本 → `InetAddress`（`Util.parseIP` + `InetAddress.getByAddress`） | 唯一 `import com.maxmind.` 文件；IP 文本→`InetAddress` 唯一调用点 |
+| internal | `GeoIpMapper`（新） | `IpRegion toRegion(Map<String, Object> data)`：`names.en` → `names["zh-CN"]` → `""`；`subdivisions[0]` 作 province；`isp` 恒 `""`；只用 `country`，不读 `registered_country` / `continent` | GeoLite2 五段映射 |
+| internal | `IpSession`（改） | 建会话时快照开关 → 依赖探测 → 创建 reader；`search` 双源路由；`close` 释放两个资源（各恰好 1 次） | Config 构建 + close 幂等（既有，双源扩展） |
+| internal | `IpDeps`（改） | 追加 `requireGeoIp()`：`Class.forName("com.maxmind.db.Reader", false, loader)`（两参重载，不触发静态初始化） | 依赖探测（既有） |
+| internal | `IpErrors`（改） | 追加 `blankArgument` / `unreadableMmdb(path[,cause])` / `missingGeoDependency(cause)` 四个构造 | `ip: ` 消息（既有） |
+
+**技术选型**：`com.maxmind.db:maxmind-db:2.1.0`（optional，Apache-2.0），`optional` 阻断传递；不用高层 `com.maxmind.geoip2:geoip2`（理由与实测见 §13.2）。MMDB 以 `Reader.FileMode.MEMORY_MAPPED` 打开（不把 49 MB 读进堆；实测打开 41 ms、单次查询 9.4 µs，见 §13.2）。
+
+**数据流**：开关（`volatile` 路径）→ 建会话时**一次快照** → 会话独占 reader → `search` 先 GeoLite2 后按 `isoCode == "CN"` 决定是否二次 ip2region → 双源结果均汇入 `IpRegion.of(...)`，调用方无感知来源差异。
+
+本模块不偏离「Java 8 + Maven + 极简零第三方」默认栈；唯一新增依赖为免费开源读取器，`optional` 阻断传递、零传递依赖、`import` 限 `ipdb/internal`（证据见 §13.2 / §13.8）。**未引入任何商业 GeoIP2 组件 / 数据 / 账号 / 密钥**。
+
+### 13.2 选型依据
+
+读取器：`com.maxmind.db:maxmind-db:2.1.0`（`optional`，零传递依赖，class major 52 / Java 8）。数据：`GeoLite2-City.mmdb`（免费，CC BY-SA 4.0），由消费方自备，不入仓、不下载。
+
+未选 `com.maxmind.geoip2:geoip2` 的原因：Java 8 兼容的最高版本 2.17.0 会拖入 httpclient 4.5.14 + commons-codec + commons-logging + jackson 2.16.0 共 8 个传递依赖，与本模块「零日志绑定 / 零 Web 面 / 极简」纪律冲突；3.0.0 起要求 Java 11（class major 55），5.x 要求 Java 17（major 61），均不可用。`maxmind-db:2.1.0` 以 `Reader.get(InetAddress, Map.class)` 直接提供所需的 `iso_code` / `names` / `subdivisions` / `city` 字段，无功能缺口。
+
+IP 文本 → `InetAddress` 复用 ip2region 内核 `Util.parseIP` + `InetAddress.getByAddress`，禁用 `getByName`（避免名称解析与 cause 漂移）。同一个 `Reader` 实例线程安全，可由会话内多线程共享。
+
+### 13.3 公共面精确签名
+
+```java
+public final class IpKit {
+    private IpKit();
+    public static IpRegion search(String v4Xdb, String v6Xdb, String ip);                 // 既有，逐字不改
+    public static IpRegion search(String v4Xdb, String v6Xdb, String ip, IpQueryMode mode); // 既有，逐字不改
+    public static void enableGeoIp(String mmdbPath);   // 追加
+    public static void disableGeoIp();                 // 追加
+}
+```
+
+`enableGeoIp` javadoc 要点（公共层注释可提依赖坐标？**不可**——门禁⑧公共层禁 `com.maxmind.` 字面量；javadoc 只能写「GeoLite2 读取器（可选依赖）」）：默认关闭、幂等、显式传路径、不得为 null/空白、路径须存在且可读否则当场抛 `IpException`（含具体路径）、仅影响之后新建的会话、失败不静默降级。
+`disableGeoIp` javadoc 要点：幂等、可重复调用、不关闭已打开会话的 reader（已开会话沿用 open 时快照）、之后新建会话回到单源。
+
+| 场景 | `enableGeoIp` / `disableGeoIp` 行为 |
+| --- | --- |
+| 首次 `enableGeoIp(path)` | 校验通过 → 写入 `volatile` 路径，返回 void |
+| 重复 `enableGeoIp`（同路径 / 异路径） | 覆盖写，不抛异常；**已打开会话不受影响** |
+| `enableGeoIp(null)` | 抛 `IpException`：`ip: enableGeoIp argument mmdbPath must not be null` |
+| `enableGeoIp("")` / 全空白 | 抛 `IpException`：`ip: enableGeoIp argument mmdbPath must not be blank` |
+| `enableGeoIp(路径不存在 / 非普通文件 / 不可读)` | 抛 `IpException`：`ip: mmdb file not readable: {path}`（fail-fast，含具体路径） |
+| `disableGeoIp()`（任意次数） | 置空路径，不抛异常；不关闭任何 reader |
+
+### 13.4 internal 类精确签名与职责（非承诺）
+
+```java
+// GeoIpReader.java —— 读取器抽象（测试可注入桩；签名只含 JDK 类型）
+public interface GeoIpReader {
+    Map<String, Object> lookup(String ip) throws java.io.IOException;  // 无记录返回 null；IP 非法抛 IpException（不抛第三方受检异常）
+    void close() throws java.io.IOException;
+}
+
+// GeoIpReaderFactory.java —— reader 创建唯一定义点
+public interface GeoIpReaderFactory {
+    GeoIpReader open(String mmdbPath);                                 // 失败抛 IpException(unreadableMmdb)
+}
+
+// MmdbGeoIpReader.java —— 真实实现（全模块唯一 import com.maxmind. 的文件）
+public final class MmdbGeoIpReader implements GeoIpReader {
+    public static GeoIpReader open(String mmdbPath);                   // Reader(File, MEMORY_MAPPED) + getMetadata() 校验
+    public Map<String, Object> lookup(String ip) throws java.io.IOException;
+    public void close() throws java.io.IOException;
+}
+
+// GeoIpMapper.java —— 五段映射唯一定义点
+public final class GeoIpMapper {
+    public static IpRegion toRegion(Map<String, Object> data);          // data 为 null → 五段全空串（防御口径）
+}
+
+// GeoIpState.java —— 全局开关持有者（volatile + 幂等）
+public final class GeoIpState {
+    public static void enable(String mmdbPath);                        // 校验 null/blank/isFile/canRead → 写 volatile
+    public static void disable();                                      // 置 null，幂等
+    public static String currentPath();                                // null 表示关闭；会话快照唯一来源
+    public static GeoIpReader openReader(String mmdbPath);             // 经当前工厂创建（默认 MmdbGeoIpReader.open）
+    public static void useReaderFactory(GeoIpReaderFactory factory);    // 测试注入接缝；传 null 恢复默认工厂
+}
+
+// IpDeps.java 追加
+public static void requireGeoIp();                                     // Class.forName("com.maxmind.db.Reader", false, loader)
+
+// IpErrors.java 追加
+public static IpException blankArgument(String method, String name);
+public static IpException unreadableMmdb(String path);
+public static IpException unreadableMmdb(String path, Throwable cause);
+public static IpException missingGeoDependency(Throwable cause);
+```
+
+形参名定为 `data`，避开门禁⑨ 的 `record ` 禁字面量；方法名、形参类型与映射口径不变。
+
+**IP 文本 → `InetAddress` 口径（定稿）**：在 `MmdbGeoIpReader.lookup` 内**先用 `org.lionsoul.ip2region.xdb.Util.parseIP(ip)` 取协议字节，再 `InetAddress.getByAddress(bytes)`**。理由（三条，均经实测）：
+1. 与单源路径**同一个解析器**——`Ip2Region.search(String)` 内部同样走 `Util.parseIP`，因此「合法/非法」判定与 `InetAddressException` cause 类型在双源与单源两条路径上完全一致，`ip: invalid ip address "{ip}"` 消息可逐字保持不变（`IpSearcherTest#search_invalidIp_throwsWithCause` 与 `PublicApiContractIpTest` 的断言零改动仍通过）。
+2. **不引入新的名称解析**：`InetAddress.getByAddress` 本身不做名称解析；`InetAddress.getByName` 对非字面量会触发解析（实测 `getByName("999.999.999.999")` 走 `UnknownHostException` 且 cause 类型漂移），故**禁用 `getByName`**。名称解析风险仅来自 `Util.parseIP` 对 hostname 形式文本的**既有**宽松（见 §13.12 第 10 条）；本模块不新增任何名称解析路径。
+3. 不在模块内自建第二份 IP 文本解析（唯一定义点纪律）。
+> 已知既有宽松性：`Util.parseIP` 对 `"1.2.3"`、`"example.com"` 等输入会按内核既有规则接受（实测 `"1.2.3"` → `1.2.0.3`、`"example.com"` → 解析为 IP）。该宽松性是改造前单源路径的既有行为，双源路径沿用同一解析器，**未引入新的宽松性**；严格校验见 P2-05。
+
+**`MmdbGeoIpReader.open` 内部动作（顺序固定）**：`IpDeps.requireGeoIp()` 由调用方 `IpSession` 先行调用 → `new File(mmdbPath)` 存在性/可读性由 `GeoIpState.enable` 前置把关 → `new Reader(file, Reader.FileMode.MEMORY_MAPPED)` → `getMetadata()`（校验确为 MMDB；损坏库在此或构造期抛 `InvalidDatabaseException` ⊆ `IOException`）→ 任一步 `IOException` 一律 `throw IpErrors.unreadableMmdb(mmdbPath, e)`。
+**`close()` 幂等**：`MmdbGeoIpReader` 内部用 `AtomicBoolean closed`（对齐既有 `IpSession` 口径），二次 `close()` 直接返回；已关闭后再 `lookup` 抛 `IpErrors.closed()`（见 §13.7 边界）。
+
+**`GeoIpMapper` 取值口径（冻结）**：
+- `country` ← `data.country.names.en` → `data.country.names["zh-CN"]` → `""`；
+- `province` ← `data.subdivisions[0].names.en` → `[0].names["zh-CN"]` → `""`（无 `subdivisions` / 空数组 → `""`）；
+- `city` ← `data.city.names.en` → `data.city.names["zh-CN"]` → `""`；
+- `isoCode` ← `data.country.iso_code` → `""`（**只认 `country`，不读 `registered_country` / `continent`**）；
+- `isp` ← 恒 `""`（GeoLite2-City 无 ISP 字段，不引 ISP/ASN 库）；
+- 任何中间节点为 null / 类型非预期 → 该段 `""`（不抛 NPE、不返回 `"0"`）；最终经 `IpRegion.of(...)` 归一。
+- 不做 trim、不做大小写归一、不做语言探测（`names.en` 缺失才回落 `zh-CN`，**不因 locale 变化**）。
+
+### 13.5 双源路由流程
+
+```mermaid
+flowchart TD
+    A["search(ip)"] --> B{"会话已 close？"}
+    B -- "是" --> C["抛 IpException<br/>ip: session is closed, create a new IpSearcher"]
+    B -- "否" --> D{"ip == null？"}
+    D -- "是" --> E["抛 IpException<br/>ip: search argument ip must not be null"]
+    D -- "否" --> F{"会话快照的 GeoIpReader != null？"}
+    F -- "否（默认关闭 / 建会话时未启用）" --> Z["ip2region 单源<br/>region.search + RegionParser.parse<br/>与改造前逐字一致"]
+    F -- "是" --> G["GeoIpReader.lookup(ip)<br/>Util.parseIP → InetAddress.getByAddress → Reader.get"]
+    G -- "IP 文本非法 InetAddressException" --> H["抛 IpException<br/>ip: invalid ip address \"{ip}\"（逐字不变）"]
+    G -- "IOException（含 ClosedDatabase/InvalidDatabase）" --> Z
+    G -- "记录为 null（保留段 / 库中无该网段）" --> Z
+    G -- "记录 Map" --> I["GeoIpMapper.toRegion(entry)"]
+    I --> J{"isoCode == \"CN\"？"}
+    J -- "否（含空串）" --> K["直接返回 GeoLite2 五段<br/>isp 恒为空串"]
+    J -- "是" --> Z
+    Z --> L["返回 IpRegion（五段永不为 null）"]
+    K --> L
+```
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Biz as 业务代码
+    participant Kit as IpKit / IpSearcher
+    participant St as GeoIpState(internal)
+    participant Dep as IpDeps
+    participant F as GeoIpReaderFactory(internal)
+    participant Mr as MmdbGeoIpReader(internal)
+    participant X as MaxMind Reader(optional)
+    participant S as IpSession(internal)
+    Biz->>Kit: enableGeoIp(mmdbPath)
+    Kit->>St: enable(path)
+    St->>St: 校验 null / blank / isFile() / canRead()
+    Note over St: 失败即抛 IpException（含具体路径）；成功写入 volatile 路径
+    Biz->>Kit: IpSearcher.open(v4, v6[, mode])（既有两参签名）
+    Kit->>Dep: requireIp2Region()（既有）
+    Kit->>S: build(v4, v6, mode)
+    S->>S: Config 构建 + Ip2Region.create（既有，xdb 错误优先）
+    S->>St: currentPath()（建会话时一次快照）
+    St-->>S: mmdbPath 或 null
+    alt 快照路径非 null
+        S->>Dep: requireGeoIp()
+        Dep--xS: 缺失 → IpException（含坐标，保留 cause）
+        S->>F: open(path)
+        F->>Mr: open(path)
+        Mr->>X: new Reader(File, MEMORY_MAPPED) + getMetadata()
+        X--xMr: IOException / InvalidDatabaseException → ip: mmdb file not readable: {path}
+        Mr-->>S: GeoIpReader（会话独占，复用至 close）
+    end
+    S-->>Biz: IpSearcher
+    Biz->>S: search(ip)（同会话可并发）
+    S->>S: lookup → GeoIpMapper → isoCode 判定（CN 才二次 ip2region）
+    Biz->>S: close()
+    S->>S: GeoIpReader.close()（恰好 1 次）+ region.close()（恰好 1 次）
+```
+
+### 13.6 开关时序与校验时机
+
+**定稿一：会话在 `open` 时**快照**全局设置，`search` 不再读全局状态。** 理由：① 与「reader 随会话创建 / 复用 / 释放」的生命周期严格对齐——reader 是会话字段，全局状态只决定「建会话时是否建 reader」，二者必须同一时刻取定；② 避免查询中途换库导致同一会话内语义漂移（同一 IP 前后两次 search 走不同数据源）；③ 使 `close()` 的「两个资源各恰好 1 次」成为纯粹会话内因果，不需处理全局资源引用计数。**契约后果（须写入 javadoc 与 README）**：`disableGeoIp()` 后，**已打开**的会话继续按快照走双源；只有**之后新建**的会话回到单源。P0-01/P0-02 的验收语句均为「调用 `IpKit.search` 或 `IpSearcher.open`」（即都会新建会话），与快照语义一致。
+
+**定稿二：`mmdbPath` 的 null / 空串 / 不存在 / 不可读在 `enableGeoIp` 当场 fail-fast。** 理由：① 需求只约束「必须抛可读 `IpException` 且消息含具体路径，不得静默降级」；② 配置错误越早暴露越好，且此类校验**不需要**加载可选依赖、**不需要**长期持有资源（只做 `File.isFile()` / `File.canRead()`），没有 fail-fast 的代价；③ 延后到 search 会让「开关已打开但永远不生效」潜伏到生产流量里。**mmdb 内容合法性（是否真 MMDB / 是否损坏）无法在 enable 期判定**（需构造 `Reader`，会长期占资源），故归 `IpSearcher.open` 建会话期——两者消息**同一条** `ip: mmdb file not readable: {path}`，调用方无需区分时机。
+**定稿三：GeoLite2 读取器依赖缺失在 `IpSearcher.open` 建会话时探测**（`IpDeps.requireGeoIp()`），不在 `enableGeoIp` 期探测。理由：与既有 `requireIp2Region()` 的「首次使用能力即探测」口径一致；`enableGeoIp` 只承担「开关状态 + 路径」职责，保持单一职责；且 `open` 期失败能保证「拿到的会话一定能服务双源」，不存在「开关打开但会话降级」的中间态。
+**定稿四：全部会话 close 后再 enable 另一路径**——新路径只影响之后新建会话；reader 全部是会话私有，**不存在全局 reader 引用计数，因此无泄漏、无双关闭风险**。
+**`IpSession` 接线伪代码（顺序即契约）**：
+
+```java
+// 建会话：既有成功/失败顺序逐字保留，GeoIP 动作一律排在其后
+build(v4Xdb, v6Xdb, mode):
+    if (v4Xdb == null && v6Xdb == null) throw IpErrors.noPath();          // 既有
+    if (mode == null) throw IpErrors.nullArgument("open", "mode");        // 既有
+    v4Config/v6Config ← config(...)；失败 → IpErrors.unreadableXdb(...)   // 既有
+    region ← Ip2Region.create(v4Config, v6Config)；失败 → IpErrors.unreadableXdb(...)  // 既有
+    mmdbPath ← GeoIpState.currentPath();                                  // 快照，仅此一次
+    reader ← null
+    if (mmdbPath != null) {
+        try {
+            IpDeps.requireGeoIp();                                        // 缺失 → IpException（含坐标）
+            reader ← GeoIpState.openReader(mmdbPath);                     // 失败 → IpException(unreadableMmdb)
+        } catch (RuntimeException e) {
+            region.close();                                               // 不留半个会话：已建内核必须释放
+            throw e;
+        }
+    }
+    return new IpSession(region, reader)
+
+// 查询：closed / null 先判，判定顺序与既有实现一致
+search(ip):
+    if (closed.get()) throw IpErrors.closed();                            // 既有，逐字
+    if (ip == null) throw IpErrors.nullArgument("search", "ip");          // 既有，逐字
+    if (reader != null) {
+        Map entry = null
+        try { entry ← reader.lookup(ip) }                                 // IpException 原样上抛（invalidIp 消息不变）
+        catch (IOException e) { entry ← null }                            // 回退，不抛
+        catch (IpException e) { throw e }                                 // invalidIp / closed 原样上抛，**不得二次包裹**
+        catch (RuntimeException e) { throw IpErrors.searchFailed(ip, e) } // 系统性坏库不静默
+        if (entry != null) {
+            IpRegion geo ← GeoIpMapper.toRegion(entry)
+            if (!"CN".equals(geo.getIsoCode())) return geo                // 非 CN（含空串）直返
+        }
+        // 记录为 null / IO 回退 / isoCode == "CN" → 落到下面单源
+    }
+    raw ← region.search(ip)（既有 try/catch：InetAddressException→invalidIp、InterruptedException/IOException→searchFailed）
+    return RegionParser.parse(raw)                                        // 既有，逐字
+
+// 关闭：两资源各恰好 1 次；先 GeoLite2 后 ip2region；首个失败统一收敛
+close():
+    if (closed.compareAndSet(false, true)) {                              // 既有 CAS 口径
+        failure ← null
+        if (reader != null) { try { reader.close() } catch (IOException e) { failure ← e } }
+        try { region.close() } catch (InterruptedException e) { Thread.currentThread().interrupt(); if (failure == null) failure ← e }
+        if (failure != null) throw IpErrors.closeFailed(failure)
+    }
+```
+
+非 IO 运行时异常的收敛只在 `IpSession.search` 一处（`MmdbGeoIpReader.lookup` 不二次包裹）：`IpException` 原样上抛（`invalidIp` 消息逐字不变），其余运行时异常统一经 `IpErrors.searchFailed(ip, e)` 收敛并保留 cause；桩注入路径与真实读取器路径行为一致。
+
+**定稿五：并发可见性用 `volatile` 单字段**（`GeoIpState.mmdbPath`）与 `volatile` 工厂字段；`enable` / `disable` 为无锁覆盖写，天然幂等；`currentPath()` 单次读即可快照。**reader 由各会话各自打开、不全局共享**（实测单次打开 41 ms 属一次性开销；与 P0-08「mmdb 打开次数 == 1（每会话）」直接对应；全局共享一份会与「每个会话的 close 各关 1 次」冲突，需引入引用计数，得不偿失）。
+
+### 13.7 无记录 / 查询异常的回退语义
+
+**总原则**：**可用性优先、系统性故障必须可见**——按「能否归因到单个 IP 的数据缺失」二分：能 → 回退单源；不能 → 抛可读异常。
+
+| 类别 | 场景 | 定稿行为 | 依据 |
+| --- | --- | --- | --- |
+| (a) 依赖缺失 | 类路径无 MaxMind 读取器 | **抛** `IpException`：`ip: com.maxmind.db:maxmind-db:2.1.0 is required, add it to your dependencies`，保留 cause（`ClassNotFoundException` / `LinkageError`），**不裸抛 `NoClassDefFoundError`**；时机 = `IpSearcher.open` | P0-09；`IpDeps.requireGeoIp()` 用两参 `Class.forName` 不触发静态初始化（门禁⑩口径） |
+| (b) 记录不存在 | 保留段（`10.1.1.1`）/ 库中无该网段（实测 `get()` 返回 `null`） | **不抛**，回退单源 ip2region，最终结果与开关关闭时逐字一致（保留段 → 五段全空串）。**回退判据锚点必须用「xdb 有值」的命中样本**（`100.1.1.1` → `isp="电信"`），不得用未收录 IP（`203.0.113.5` 两侧同为 null，观察值无法区分「回退了」与「压根没查」） | 实测 `get()` 返回 null 而非异常；P0-07 要求保留段返回五段全空的非 null 对象；判据可执行性见 §13.11 |
+| (c) 单次查询 `IOException` | `ClosedDatabaseException` / `InvalidDatabaseException` / 其它 IO | **不抛**，回退单源 ip2region（与暂定假设一致，不向上抛） | 需求暂定；且「单 IP 查询失败」不应让整次 `search` 失败 |
+| (c′) 单次查询 `RuntimeException`（如 `DeserializationException`，仅在库结构损坏时出现） | 视为**系统性坏库**，不静默 | 抛 `IpException`：`ip: search failed for "{ip}", cause: {msg}`（复用既有消息，保留 cause） | 与 (c) 区分：IO 类可归因于瞬时/单条数据；反序列化失败意味着整库结构不可信，静默回退会长期掩盖数据问题（模块零日志绑定，无法留痕，只能抛） |
+| 兜底 | 库整体不可用（损坏 / 非 MMDB） | 已在 `open` 期 fail-fast（构造 + `getMetadata()` 校验），不进入逐次查询 | 把「系统性坏库」提前成建会话失败，是 (c′) 之外的第二道防线 |
+| 边界 | 会话 `close()` 后再 `search` | 先判 `closed` → 抛 `ip: session is closed, create a new IpSearcher`（**不走回退**，不把 `ClosedDatabaseException` 当数据缺失） | P0-08 |
+| 边界 | 中国判定 | `isoCode == "CN"`；**`isoCode` 为 `""` 视为非 CN** → 直接返回 GeoLite2 五段（此时五段可能全为 `""`，**不再查 ip2region**） | 需求 §三.5：不得用 country 字符串匹配（`zh-CN` 库返回「中国」、`en` 库返回 `China`，不稳定） |
+
+### 13.8 门禁（34 例）
+
+| # | 方法 | 判定口径（供测试工程师照写） |
+| --- | --- | --- |
+| ㉞（**+1**） | `geoipOnlyInIpInternal` | 遍历 `src/main/java` 全部 `.java`，取 `stripComments` 后的 `import` 行；凡 `line.startsWith("com.maxmind.")` 者，断言 `normalize(file).startsWith(IP_INTERNAL)`，失败消息 `"GeoLite2 读取器依赖泄漏出 ipdb/internal: " + path + " -> " + line`。口径对齐既有 ④⑯（包级允许范围 = `ipdb/internal/`，**不写死单文件名**，保留 internal 内重构空间） |
+| ⑧（**扩字面量，+0**） | `publicSignaturesNoThirdParty` | 既有五组公共文件扫描的 forbidden 字面量清单追加 `"com.maxmind."`（原四项 `org.lionsoul.` / `com.google.zxing.` / `cn.aifei.` / `cn.hg.aifei.cache.` 逐字保留）。**影响**：已 grep 确认当前公共层零命中该字面量，故为纯收紧、不可能造成既有失败；同时强制「公共层（含 javadoc 外的代码文本）不得出现读取器坐标」，坐标字面量只允许出现在 `IpErrors`。 |
+
+**既有断言逐条保持通过**：
+
+| 既有门禁 | 说明 |
+| --- | --- |
+| ① `rootPackageEmpty` | 根包未新增文件 |
+| ② `ipPublicSurfaceExact` | `ipdb/` 直接子级仍 5 个 `.java`（新类全在 `internal/`），集合相等不变 |
+| ④ `ip2regionOnlyInIpInternal` | `Util` / `InetAddressException` 的引用只在 `ipdb/internal/` |
+| ⑤⑥⑦⑬ | 无新增框架/Web/SQL/日志/SPI 引用；`maxmind-db` 零传递依赖（已实测），不入 httpclient/commons-logging |
+| ⑨ `java8Compatibility` | 新代码只用 Java 8 语法/API（`Map` / `File` / `AtomicBoolean` / `volatile`），无 `var` / `List.of(` 等 |
+| ⑩ `classForNameOnlyInDeps` | 新增探测写在既有 `IpDeps.java` 内（未新增第二个 `Class.forName` 文件） |
+| ⑪ `errorMessagesOnlyInErrors` | 新增消息全部在 `IpErrors`（`ip: ` 前缀唯一定义点） |
+| ⑫ `regionParsingOnlyInParser` | `GeoIpMapper` 不出现 region 分隔符字面量与 `"Reserved"` 字面量（映射走 `Map` 取值，不做字符串切分） |
+| ⑭ `testSourcesOfflineOnly` | 新测试源无 URL 字面量；集成用例路径经 `-Dgeoip.mmdb` 传入（**MaxMind 署名句含 URL，只能出现在 `README.md` / `THIRD_PARTY_NOTICES.md`，严禁进测试源**） |
+| ⑮～㉜、`SourceReuseComplianceTest` | 八子包零改动，扫描范围不含 `ipdb` |
+
+验证命令：`mvn test -Dtest=ArchitectureBoundaryTest` 期望 **34** 例；`mvn clean verify` 期望 **0 failure / 0 error**（含门禁 34 例），集成用例默认 **skipped=1**。
+
+### 13.9 依赖与版本
+
+**根 `pom.xml`（= `aifei-eco-bom` 源码）**：
+
+```xml
+<!-- <properties> 内，与 ip2region.version / zxing.version 并列 -->
+<maxmind-db.version>2.1.0</maxmind-db.version>
+```
+
+```xml
+<!-- <dependencyManagement> 内，紧跟 ip2region 条目之后 -->
+<dependency>
+    <groupId>com.maxmind.db</groupId>
+    <artifactId>maxmind-db</artifactId>
+    <version>${maxmind-db.version}</version>
+</dependency>
+```
+
+**`aifei-tools/pom.xml`**（无 `<version>`，由 BOM 管理；`<optional>true</optional>` 阻断传递）：
+
+```xml
+<!-- GeoLite2 读取器内核：optional 阻断传递、零传递依赖，仅 ipdb/internal 引用；缺失时抛可读 IpException -->
+<dependency>
+    <groupId>com.maxmind.db</groupId>
+    <artifactId>maxmind-db</artifactId>
+    <optional>true</optional>
+</dependency>
+```
+
+**`mvn dependency:tree` 期望输出（模块目录）**：
+
+```text
++- org.lionsoul:ip2region:jar:3.3.7:compile (optional)
++- io.github.gollyhu:aifei-cache:jar:1.2.0-SNAPSHOT:compile (optional)
++- com.google.zxing:core:jar:3.5.3:compile (optional)
++- com.maxmind.db:maxmind-db:jar:2.1.0:compile (optional)     # ← 新增，无子节点：零传递依赖
+\- junit:junit:jar:4.13.2:test
+```
+
+断言（P0-10 / 验收 7）：**不出现** `httpclient` / `httpcore` / `commons-codec` / `commons-logging` / `jackson-databind|core|annotations`；`maxmind-db` 下**无任何子节点**。
+**版本纪律**：`aifei-tools` 保持 `1.0.0-SNAPSHOT`，不升位；读取器版本三处同步（根 pom 属性、`IpErrors.missingGeoDependency` 的消息坐标、`THIRD_PARTY_NOTICES.md`）——与既有 `ip2region:3.3.7` 在 `IpErrors` 内硬编码的先例一致。
+**构建顺序提醒**：根 pom 改完后须先在仓库根 `mvn -N install`（安装 BOM 到本地仓库），否则模块单独构建解析不到新版本属性。
+
+### 13.10 测试样本策略
+
+| 场景 | 手段 | 覆盖点 |
+| --- | --- | --- |
+| 默认 CI（必跑） | `GeoIpReaderFactory` 注入桩 `GeoIpReader`（`support/GeoIpStub`），路径用 `target/` 下 1 字节占位文件过 `enable` 校验 | 映射三分支（en / zh-CN / 全缺）、isoCode CN/非 CN/空、记录 null、`IOException` 回退、lookup 计数、open 计数、close 计数 |
+| mmdb 打开失败 | `target/` 下 10 字节非 mmdb 文件 + **默认工厂**（不注入桩） | `IpSearcher.open` 抛 `ip: mmdb file not readable: {path}`（含具体路径、保留 cause） |
+| 依赖缺失 | `HiddenClassClassLoader("com.maxmind.db.")` + 反射调 `IpDeps.requireGeoIp()` | 消息含 `com.maxmind.db:maxmind-db:2.1.0`、cause 非空、无裸 `NoClassDefFoundError` |
+| 真实 mmdb（**默认 skipped**） | `-Dgeoip.integration=true -Dgeoip.mmdb=<path>`，`Assume.assumeTrue` 只在未开开关时跳过 | 映射层 4 个 IP + 端到端 4 条路由 |
+
+**实测固定断言（真实 mmdb，2026-12-01 本地 `GeoLite2-City.mmdb`，直接采信）**：
+
+| IP | `GeoIpMapper` 映射（`names.en` 优先） | 端到端（`IpSearcher` + 内嵌 xdb 样本） |
+| --- | --- | --- |
+| `128.101.101.101` | `United States` / `Minnesota` / `Minneapolis` / `""` / `US` | 非 CN 直返 → 同左 |
+| `223.5.5.5` | `China` / `Zhejiang` / `Hangzhou` / `""` / `CN` | 判定 CN → 二次 ip2region（内嵌样本未收录该 IP）→ **五段全空串** |
+| `114.114.114.114` | `China` / `""` / `""` / `""` / `CN` | 判定 CN → 二次 ip2region → **五段全空串** |
+| `1.2.3.4` | `Australia` / `""` / `""` / `""` / `AU` | 非 CN 直返 → `Australia` / `""` / `""` / `""` / `AU`（**注意**：内嵌 xdb 样本把 `1.2.3.4` 记为 `中国|北京市|北京市|联通|CN`，两者刻意相反，正好用来证伪「误用 ip2region 结果」） |
+| `10.1.1.1`（样本保留段） | — | 记录 null → 回退 ip2region → 五段全空串 |
+
+> **双源用例的锚点纪律（三档互不撞车，P0-07 定稿）**：① 保留段归一 → `10.1.1.1`（xdb 命中保留段，观察值全空）；② **回退确实发生** → 桩返回 null + **命中样本** `100.1.1.1`（回退后 `isp="电信"` 可观测）；③ 单源未收录 → `203.0.113.5`（**仅单源**：真实 mmdb 对它同样是 null，作双源判据会与②撞车，无法区分「回退了」与「压根没查」。
+>
+> **CN 二次查询分支的集成覆盖不可行**（内嵌 xdb 样本与真实 GeoLite2 的 CN 集合交集为空），该分支由桩用例覆盖，见 `docs/testing.md`。集成用例只断言上表内容。
+
+### 13.11 文件与职责
+
+| 文件 | 职责 |
+| --- | --- |
+| 仓库根 `pom.xml`（BOM） | `maxmind-db.version` 属性与 `dependencyManagement` 条目 |
+| `aifei-tools/pom.xml` | `com.maxmind.db:maxmind-db` optional 依赖（无版本） |
+| `ipdb/IpKit.java` | `enableGeoIp(String)` / `disableGeoIp()` 全局开关 |
+| `ipdb/IpSearcher.java` | 会话快照语义说明 |
+| `ipdb/internal/GeoIpState.java` | 全局开关状态与路径校验 |
+| `ipdb/internal/GeoIpReader.java` / `GeoIpReaderFactory.java` | 读取器抽象与创建 |
+| `ipdb/internal/MmdbGeoIpReader.java` | 真实 MMDB 读取，唯一 `import com.maxmind.` |
+| `ipdb/internal/GeoIpMapper.java` | 五段映射唯一定义点 |
+| `ipdb/internal/IpSession.java` | 双源路由与 reader 生命周期 |
+| `ipdb/internal/IpDeps.java` / `IpErrors.java` | 依赖探测与异常消息 |
+| `ArchitectureBoundaryTest.java` | 门禁 ㉞ 与 ⑧ 字面量清单 |
+| `docs/testing.md` | 用例台账与执行方式 |
+
+### 13.12 跨文件约定（工程与 QA 共同遵守）
+
+1. **命名**：新增 internal 类型固定 `GeoIpState` / `GeoIpReaderFactory` / `GeoIpReader` / `MmdbGeoIpReader` / `GeoIpMapper`；不新增 `GeoIpUtil` / `GeoIpHelper` / `GeoIpKit`。真实实现类前缀用 `Mmdb`（区分数据格式），不用 `MaxMind*`（避免与商业库同名混淆）。
+2. **消息措辞（英文，`ip: ` 前缀，唯一定义点 `IpErrors`）**：`ip: enableGeoIp argument mmdbPath must not be null` / `... must not be blank` / `ip: mmdb file not readable: {path}` / `ip: com.maxmind.db:maxmind-db:2.1.0 is required, add it to your dependencies`。**测试逐字断言全文，不得用常量拼接期望值。**
+3. **可见性**：新 internal 类型一律 `public final`（接口 `public interface`），包名 `cn.hg.aifei.tools.ipdb.internal`，javadoc 首句标注「（非承诺）实现细节」；公共层不得 import 任何 internal 类型到**签名**位置（`IpKit` 方法体可用）。
+4. **线程安全口径**：`GeoIpState` 只持 `volatile` 字段、无锁幂等；`MmdbGeoIpReader` 每次 `lookup` 只做 `Reader.get`（实测线程安全）；`AtomicBoolean` 守护 `close()` 幂等；`IpSession` 不新增共享可变状态。
+5. **`close()` 幂等实现方式**：沿用既有 `AtomicBoolean closed.compareAndSet(false,true)`；两资源释放顺序 **先 GeoLite2 reader，后 ip2region**，用 `try/finally` 保证前者的失败不会导致后者漏关，最终异常以首个失败为准统一包为 `IpErrors.closeFailed(cause)`。
+6. **公共层零字面量**：公共层（含 javadoc）**不写** `com.maxmind.`、不写 `mmdb` 依赖坐标、不写 `GeoLite2-City.mmdb` 具体路径；坐标只出现在 `IpErrors`、文档与署名声明的正文里。
+7. **Java 8 / 行尾 / 版权头**：新文件沿用仓库统一版权头（同目录既有文件头部逐字一致）、UTF-8、4 空格缩进、简体中文注释；`.md` 一律 CRLF；禁 `var` / `record` / `List.of(` / `Map.of(` / text block。
+8. **测试隔离**：任何 enable 过的用例必须 `try/finally` + `@After` 双保险 `IpKit.disableGeoIp()` 且 `GeoIpState.useReaderFactory(null)` 复位，避免全局状态污染既有 `IpSearcherTest` / `IpKitTest`（这两者**零修改**必须保持全绿）。
+9. **版本三处同步**：读取器版本变更须同时改 根 `pom.xml` 属性、`IpErrors.missingGeoDependency` 消息、`THIRD_PARTY_NOTICES.md`。
+10. **已知限制（入参侧）**：`Util.parseIP` 的宽松解析（`"1.2.3"` / hostname 形式文本，hostname 可能触发 DNS）是改造前既有行为，该行为保持不变；`README.md` 已如实记录该例外，严格校验见 `P2-05`。**测试不得用 hostname 用例作为「离线」证据**——门禁⑭ 只扫 URL 字面量，扫不出 DNS 语义。
+11. **判据纪律（上位规则）**：任何「证明某条路径被执行过」的断言，必须选**两侧可分辨**的锚点；若只能观测到两侧**同值**，则只断言「不抛异常 + 结果符合归一语义」，**不得**断言「发生过」。两个已修正的反例：`ip2region 查询次数`（不可观测）、`203.0.113.5` 用作双源回退证据（两侧同为 null）。第 10 条（hostname 不作离线证据）是本规则的具体项。**若某条 GWT 不可执行，回流需求侧改判据，不得在测试侧放宽断言或加 `@Ignore`**（PRD §9.3.1 已同步固化）。
+12. **P0-08「两资源各关闭恰好 1 次」的判据推导链（替代直接计数，不加生产接缝）**：ip2region 内核不暴露 close 计数、`Ip2Region` 实例也不可观测，而 GeoLite2 侧可经桩直接计数。判定**不作「两侧各自直接计数」的承诺**，改为如下三层可机械验证的合取，合起来等价于「两资源各关 1 次」：① 桩侧 `geoIpReader.closeCount() == 1`；② `close()` 连调 3 次不抛（幂等）；③ `close()` 后 `search` 抛 `ip: session is closed, create a new IpSearcher`（资源已不可用）。**推导桥梁**：`IpSession.close()` 的 `AtomicBoolean.compareAndSet(false,true)` 块内**含且仅含两处释放**——先 `geoIpReader.close()`（try）、后 `region.close()`（finally），故「CAS 块进入次数 == 1」（由 ① 反证）⇒「`region.close()` 被调用恰 1 次」；即使 ① 抛 `IOException`，`finally` 仍执行一次 `region.close()`，计数结论不变；② 证明不存在第二次进入（`close()` 再调只走 CAS 失败分支、不重入释放体）。**明确不做**：不为 ip2region 加只读计数接缝，也不在 `IpSession` 增加测试专用状态——生产代码不为可观测性引入非业务字段，且 `Ip2Region` 为第三方对象；若将来确需直接计数，属「改内核或新增 seam」的独立变更（另立项），不得在测试侧放宽为「假定只关 1 次」。
+
+### 13.13 已知限制
+
+- 内核 `Util.parseIP` 对 `"1.2.3"`、hostname 形式文本按既有规则宽松接受（hostname 可能触发名称解析）。该行为改造前即存在，双源路径原样沿用、不收紧；严格字面量校验由 P2-05 承接。

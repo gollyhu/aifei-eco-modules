@@ -27,6 +27,17 @@ public final class IpErrors {
     }
 
     /**
+     * 参数为空白。
+     *
+     * @param method 方法名
+     * @param name 参数名
+     * @return 统一异常
+     */
+    public static IpException blankArgument(String method, String name) {
+        return new IpException("ip: " + method + " argument " + name + " must not be blank");
+    }
+
+    /**
      * v4/v6 路径都未提供。
      *
      * @return 统一异常
@@ -65,6 +76,38 @@ public final class IpErrors {
      */
     public static IpException missingDependency(Throwable cause) {
         return new IpException("ip: org.lionsoul:ip2region:3.3.7 is required, add it to your dependencies", cause);
+    }
+
+    /**
+     * GeoLite2 数据文件不可读（不含根因，用于开关期路径校验）。
+     *
+     * @param path mmdb 路径
+     * @return 统一异常
+     */
+    public static IpException unreadableMmdb(String path) {
+        return new IpException("ip: mmdb file not readable: " + path);
+    }
+
+    /**
+     * GeoLite2 数据文件不可读或不是合法 MMDB。
+     *
+     * @param path mmdb 路径
+     * @param cause IO 异常
+     * @return 统一异常
+     */
+    public static IpException unreadableMmdb(String path, Throwable cause) {
+        return new IpException("ip: mmdb file not readable: " + path, cause);
+    }
+
+    /**
+     * GeoLite2 读取器依赖缺失。
+     *
+     * @param cause 链接错误
+     * @return 统一异常
+     */
+    public static IpException missingGeoDependency(Throwable cause) {
+        return new IpException(
+                "ip: com.maxmind.db:maxmind-db:2.1.0 is required, add it to your dependencies", cause);
     }
 
     /**

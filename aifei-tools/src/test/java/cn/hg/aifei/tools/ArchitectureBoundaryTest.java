@@ -25,7 +25,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 架构门禁（33 例）：按源码文本断言分层边界、公共面收敛与 Java 8 底线。
+ * 架构门禁（34 例）：按源码文本断言分层边界、公共面收敛与 Java 8 底线。
  *
  * <p>执行位置必须为 aifei-tools 模块根目录（依赖相对路径 src/main/java），
  * 由 surefire workingDirectory 固定为 ${project.basedir} 保证。</p>
@@ -162,7 +162,7 @@ public class ArchitectureBoundaryTest {
                 Path file = SOURCE_ROOT.resolve(group[0]).resolve(name);
                 String text = stripComments(read(file));
                 for (String forbidden : Arrays.asList("org.lionsoul.", "com.google.zxing.",
-                        "cn.aifei.", "cn.hg.aifei.cache.")) {
+                        "cn.aifei.", "cn.hg.aifei.cache.", "com.maxmind.")) {
                     assertFalse("公共类型不得含第三方/框架字面量: " + name + " -> " + forbidden,
                             text.contains(forbidden));
                 }
@@ -523,6 +523,19 @@ public class ArchitectureBoundaryTest {
                     "http.gzip", "Accept-Encoding", "HttpConfig")) {
                 assertFalse("codec 公共类型不得含 JDK 加密/第三方/配置键字面量: " + name + " -> " + forbidden,
                         text.contains(forbidden));
+            }
+        }
+    }
+
+    /** ㉞ GeoLite2 读取器 import 只允许在 ipdb/internal（口径对齐门禁④⑯，按包级允许范围判定）。 */
+    @Test
+    public void geoipOnlyInIpInternal() throws IOException {
+        for (Path file : javaFiles(SOURCE_ROOT)) {
+            for (String line : imports(stripComments(read(file)))) {
+                if (line.startsWith("com.maxmind.")) {
+                    assertTrue("GeoLite2 读取器依赖泄漏出 ipdb/internal: " + normalize(file) + " -> " + line,
+                            normalize(file).startsWith(IP_INTERNAL));
+                }
             }
         }
     }

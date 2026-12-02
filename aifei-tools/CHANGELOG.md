@@ -27,7 +27,21 @@
 ### 依赖口径
 
 - 模块坐标：`io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`
-- 依赖清单不变：`aifei`(provided) + `ip2region` / `zxing` / `aifei-cache`(optional) + `junit`(test)；四个新子包纯 JDK
+- 依赖清单：`ip2region` / `zxing` / `aifei-cache` / `maxmind-db`(optional) + `junit`(test)；`aifei` 经 `aifei-cache` 以 optional 传递引入、本模块源码零引用；四个新子包纯 JDK
+
+### ipdb 双源增强（GeoLite2，2026-12-01）
+
+`ipdb` 子包新增**可选**的 GeoLite2 第二数据源，与既有 ip2region 组成双源归属地查询。`ipdb` 公共类型仍精确 5、既有两个 `search` 签名与默认行为逐字不变；八子包（`captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec`）零改动；架构门禁共 **34** 例（含 `geoipOnlyInIpInternal`）。
+
+- 公共方法：`IpKit.enableGeoIp(String mmdbPath)` / `IpKit.disableGeoIp()`；默认关闭，未调用时行为与仅用 xdb 完全一致
+- 新增 internal 类型（非承诺）：`GeoIpState`（全局开关，`volatile` + 无锁幂等）/ `GeoIpReaderFactory` / `GeoIpReader` / `MmdbGeoIpReader`（全模块唯一引用读取器内核）/ `GeoIpMapper`（五段映射唯一定义点）
+- 改造：`IpDeps.requireGeoIp()`（两参 `Class.forName`，缺失收敛为可读 `IpException`）/ `IpErrors` 新增四条消息构造 / `IpSession` 快照开关 + reader 生命周期 + 双源路由 / `IpKit` 方法体转发 / `IpSearcher` javadoc 说明快照语义
+- 路由语义：先查 GeoLite2，`isoCode == "CN"` 才二次 ip2region 补充省份 / 城市 / 运营商；`isoCode` 为空串视为非 CN；运营商恒为空串（GeoLite2-City 无该字段）
+- 回退语义：库中无该网段（含保留段，`get()` 返回 null）与单条查询 `IOException` 均回退 xdb 单源，结果与关闭开关时一致；依赖缺失、数据文件损坏等系统性故障抛可读 `IpException` 并保留 cause，不静默降级
+- 资源语义：reader 随会话创建与释放（每会话 `open` 1 次、`close` 1 次），`close()` 先关 reader 后关 ip2region、各恰好 1 次且幂等；会话在 `open` 时快照开关，`disableGeoIp()` 只影响之后新建的会话
+- 依赖：新增 `com.maxmind.db:maxmind-db:2.1.0`（`optional`、零传递依赖、阻断传递、仅 `ipdb/internal` 引用）；版本由 BOM 属性 `maxmind-db.version` 管理；数据文件（GeoLite2-City `.mmdb`）由消费方自备、不打包不联网
+- 许可：读取器 `Apache-2.0`、数据 `CC BY-SA 4.0`（遵循 GeoLite2 EULA），**只用免费 GeoLite2、无任何商业授权要求**；署名见 `THIRD_PARTY_NOTICES.md`
+- 文档：同步 `README.md`（用法 / 依赖 / 数据与许可口径 / 异常说明）、`AGENTS.md`（依赖表 / 门禁㉞ / 唯一定义点 / 契约红线）、`THIRD_PARTY_NOTICES.md`（读取器与数据两块署名）、`docs/design.md` §13（含实现期参数命名补漏）
 
 ## [1.0.0] - 2026-11-24
 

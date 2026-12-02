@@ -17,12 +17,12 @@
 
 ## 2. 用例构成与结果
 
-实测口径来自 `mvn clean verify` 的 surefire 报告（`EXIT=0`、`BUILD SUCCESS`），全量 235 例（门禁 33 + 功能 202）。
+实测口径来自 `mvn clean verify` 的 surefire 报告（`EXIT=0`、`BUILD SUCCESS`），全量 **268** 例（门禁 34 + 功能 234；其中 `GeoIpIntegrationTest` 2 例默认 skipped，实跑 266 例）。
 
 | 分组 | 测试类 | 用例数 |
 | --- | --- | --- |
-| 架构门禁 | `ArchitectureBoundaryTest` | 33 |
-| ipdb | `IpSearcherTest` 15 / `IpRegionTest` 8 / `IpKitTest` 3 / `PublicApiContractIpTest` 9 | 35 |
+| 架构门禁 | `ArchitectureBoundaryTest` | 34 |
+| ipdb | `IpSearcherTest` 15 / `IpRegionTest` 8 / `IpKitTest` 3 / `PublicApiContractIpTest` 9 / `GeoIpSwitchTest` 13 / `GeoIpDualSourceTest` 17 / `GeoIpIntegrationTest` 2（默认 skipped） | 67 |
 | captcha | `CaptchaKitTest` 10 / `CaptchaStoreTest` 7 / `PublicApiContractCaptchaTest` 8 | 25 |
 | qr | `QrKitTest` 11 / `PublicApiContractQrTest` 8 | 19 |
 | mask | `MaskUtilTest` 12 / `MaskKitTest` 8 / `PublicApiContractMaskTest` 7 | 27 |
@@ -32,15 +32,15 @@
 | xml | `XmlUtilTest` 8 / `PublicApiContractXmlTest` 4 | 12 |
 | codec | `CodecUtilTest` 4 / `PublicApiContractCodecTest` 4 | 8 |
 | 合规 | `SourceReuseComplianceTest` 3 | 3 |
-| **合计** | 门禁 33 + 功能 202 | **235** |
+| **合计** | 门禁 34 + 功能 234（含集成 2 例默认 skipped） | **268** |
 
-**结果：`Tests run: 235, Failures: 0, Errors: 0, Skipped: 0`。** `target/aifei-tools-1.0.0.jar` 产出，主 JAR class major 52（门禁⑨ + 各 `PublicApiContract*Test.mainClasses_majorVersionIsJava8` 双重断言）。
+**结果：`Tests run: 268, Failures: 0, Errors: 0, Skipped: 2`。** `target/aifei-tools-1.0.0.jar` 产出，主 JAR class major 52（门禁⑨ + 各 `PublicApiContract*Test.mainClasses_majorVersionIsJava8` 双重断言）。
 
-> 数字口径：用例总数 **235（门禁 33 + 功能 202）**，其中 kdf 子包 51 例。数字以磁盘源码 `@Test` 与 surefire 报告为准，`mvn clean verify` 无任何跳过。
+> 数字口径：用例总数 **268（门禁 34 + 功能 234）**，其中 kdf 子包 51 例、ipdb 双源 32 例（2 例默认 skipped）。数字以磁盘源码 `@Test` 与 surefire 报告为准；除集成用例的显式开关外无任何跳过。
 
 ## 3. 用例清单（按子包）
 
-### 3.1 架构门禁 `ArchitectureBoundaryTest`（33 例）
+### 3.1 架构门禁 `ArchitectureBoundaryTest`（34 例）
 
 对应 §6.2 定档的 21 条，原 17 例断言逐字保留，kdf 追加 ⑱⑲⑳⑳′ 四例：
 
@@ -100,7 +100,7 @@
 
 对应 §9「通用 mask / 9 默认规则 / 三态 / replace 跟随 / 公共面」验收要点：
 
-- **`MaskUtilTest`（12）**：通用 mask 保留左/右位与自定义掩码字符（保留合计超长度时原样）；9 规则统一口径（value null→null、空串→空串）；负数保留位抛 `mask: keepLeft and keepRight must not be negative`；9 默认规则全部示例值（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）；`maskFixedPhone` 无 `-` 退化为前 4 后 4；`maskPassword` 恒定 6 星不随长度变化；`maskAddress` 短值全打码；`maskIp` IPv4 与 IPv6 压缩式；IPv6 压缩式与展开式等价且 7 个 `*`；畸形文本健壮退化不抛异常；§8-D14 权威向量逐字断言（本轮补强新增的 1 例：三写法逐字断言为 `2001:*:*:*:*:*:*:*`）。
+- **`MaskUtilTest`（12）**：通用 mask 保留左/右位与自定义掩码字符（保留合计超长度时原样）；9 规则统一口径（value null→null、空串→空串）；负数保留位抛 `mask: keepLeft and keepRight must not be negative`；9 默认规则全部示例值（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）；`maskFixedPhone` 无 `-` 退化为前 4 后 4；`maskPassword` 恒定 6 星不随长度变化；`maskAddress` 短值全打码；`maskIp` IPv4 与 IPv6 压缩式；IPv6 压缩式与展开式等价且 7 个 `*`；畸形文本健壮退化不抛异常；§8-D14 权威向量逐字断言（三写法逐字断言为 `2001:*:*:*:*:*:*:*`）。
 - **`MaskKitTest`（8）**：`register` 已存在抛、`replace` 不存在抛、`use` 未注册抛、name/fn 为 null 抛；默认规则初始在册、不可删；`replace` 后 `MaskUtil.maskXxx` 跟随新规则（`maskXxx(x) ≡ use("xxx").apply(x)` 冻结契约）。
 - **`PublicApiContractMaskTest`（7）**：`MaskUtil` / `MaskKit` / `MaskException` 类型 final、逐字签名（含 9 个默认方法与通用 mask 重载）、异常仅两公共构造、公共方法无 `throws`、零第三方类型、class major 52。
 
@@ -124,15 +124,16 @@
 
 ```bash
 cd aifei-tools
-mvn clean verify                                  # 全部 178 例，0 failure / 0 error
-mvn test -Dtest=ArchitectureBoundaryTest           # 仅门禁 21 例
+mvn clean verify                                  # 全部 268 例（集成 2 例默认 skipped），0 failure / 0 error
+mvn test -Dtest=ArchitectureBoundaryTest           # 仅门禁 34 例
 mvn test -Dtest=IpSearcherTest                     # 仅 ip 会话功能 15 例
+mvn test -Dtest="GeoIpSwitchTest,GeoIpDualSourceTest"  # ipdb 双源桩用例 30 例（默认跑）
 mvn test -Dtest="cn.hg.aifei.tools.qr.*"           # 仅 qr 子包
 mvn test -Dtest="HkdfTest,Pbkdf2Test,HmacTest,KdfKitTest,PublicApiContractKdfTest"  # 仅 kdf 子包 51 例
 mvn dependency:tree                               # 依赖口径核对（kdf 无新增第三方）
 ```
 
-- **无需任何开关**：ip 测试走内嵌 xdb 样本（解码到 `target/`），不依赖外部数据文件与网络；captcha 集群用内存 Mock，不连 Redis。设计 §8-A1 提及的「默认关闭的 xdb 集成测试退化方案」**未启用**（因 maker 一次性生成样本已成功固化，无需外部 xdb），故不存在 `-Dip.integration` 之类的开关；开启外部集成测试不是本模块交付内容。
+- **默认无需任何开关**：ip 测试走内嵌 xdb 样本（解码到 `target/`），不依赖外部数据文件与网络；GeoLite2 侧默认由桩覆盖分支；captcha 集群用内存 Mock，不连 Redis。设计 §8-A1 提及的「默认关闭的 xdb 集成测试退化方案」**未启用**（因 maker 一次性生成样本已成功固化，无需外部 xdb）。唯一的存在性开关为 `-Dgeoip.integration=true` + `-Dgeoip.mmdb=<path>`（真实 GeoLite2 数据端到端用例，默认关闭；未提供数据文件时不执行，提供了却读不了则失败），详见 §6.3。
 - surefire `workingDirectory=${project.basedir}`，保证门禁相对路径稳定。
 - 构建期断言（门禁外）：主 JAR 全 class major 52；`dependency:tree` 仅 §6.1 清单（含 zxing core、无 javase / jcommander / jai-imageio）。
 
@@ -148,10 +149,11 @@ mvn dependency:tree                               # 依赖口径核对（kdf 无
 | 通用 mask、9 默认规则、座机/密码/地址/IP 新规则、IPv6 7 星与畸形健壮 | `MaskUtilTest` | PASS |
 | 三态异常、默认规则在册不可删、replace 跟随 | `MaskKitTest` | PASS |
 | 公共面形态 / 签名逐字一致 / 零第三方 / class major 52 | 五 `PublicApiContract*Test` | PASS |
-| 根包零类型 + 各子包精确 N、依赖边界、Java8、离线 | `ArchitectureBoundaryTest`（21） | PASS |
+| 根包零类型 + 各子包精确 N、依赖边界、Java8、离线 | `ArchitectureBoundaryTest`（34） | PASS |
 | kdf HKDF/PBKDF2/HMAC 对标 RFC 测试向量逐字比对、三算法门面分派、参数非法、任意 keyLen | `HkdfTest` / `Pbkdf2Test` / `HmacTest` / `KdfKitTest` | PASS |
+| ipdb 双源：开关默认关闭 / fail-fast / 快照语义 / 五段映射 / CN 与非 CN 路由 / 回退四类 / 资源释放（P0-01～P0-12 映射见 §6.4） | `GeoIpSwitchTest` / `GeoIpDualSourceTest` / `GeoIpIntegrationTest`（默认 skipped） | PASS |
 
-> 全部 235 例 0 failure / 0 error；门禁断言不得放宽；冻结契约的判定规则与异常消息变更须先更新断言（根 `AGENTS.md`）。
+> 全部 268 例 0 failure / 0 error（集成 2 例默认 skipped，见 §6）；门禁断言不得放宽；冻结契约的判定规则与异常消息变更须先更新断言（根 `AGENTS.md`）。
 
 ## 3.7 crypto（14 例）
 
@@ -201,9 +203,9 @@ mvn dependency:tree                               # 依赖口径核对（kdf 无
 2. `noAifeiVipLicenseNotice`：不出现 `aifei vip 订阅用户` / `詹波` / `aifei.cn` / `Copyright 2011-2035`（逐字面量断言）。
 3. `noProtocolStringsLeaked`：不出现 `sortedSign` / `258EAFA5-E914-47DA-95CA-C5AB0DC85B11` / `canonical` / `"signature"` / `"<xml>"` / `ToUserName` / `FromUserName` / `http.gzip` / `Accept-Encoding` / `HttpConfig` / `Captcha` / `TokenGenerator` / `ImageGenerator`（测试以 RFC 字面量表达向量时，把该字面量放测试内独立常量并在扫描白名单中按文件排除；被测源码零例外）。
 
-> 静态检查是**授权复核结论的落地 guard**（设计 §11.2）：本轮只按公开算法 / 规范自行重写，任何来源源码注释、协议串、字段名进入新子包即失败。
+> 静态检查是**授权复核结论的落地 guard**（设计 §11.2）：按公开算法 / 规范自行重写，任何来源源码注释、协议串、字段名进入新子包即失败。
 
-## 3.12 门禁扩充（`ArchitectureBoundaryTest`，33 例）
+## 3.12 门禁扩充（`ArchitectureBoundaryTest`，34 例）
 
 对应 `docs/design.md` §11.7。原有断言保留，`cryptoOnlyInKdfInternal`（原 ⑲）的 import 允许路径作了扩充。
 
@@ -214,15 +216,15 @@ mvn dependency:tree                               # 依赖口径核对（kdf 无
 | 公共层零字面量（+4） | `publicSignaturesNoThirdPartyCrypto` / `...Random` / `...Xml` / `...Codec` | 公共层零 `javax.crypto.`/`java.security.`/第三方 / 框架字面量 + 各子包协议串禁用（§11.7） |
 | import 边界（修改 1，不新增方法） | `cryptoOnlyInKdfInternal` | 放宽为允许 `kdf/internal` / `captcha/internal` / `crypto/internal` / `random/internal` 使用 `javax.crypto.`/`java.security.`；既有断言文本与集合不改 |
 
-**例数口径**：门禁 **33** + 功能 202 = **235 例**，0 failure / 0 error。`rootPackageEmpty`（①）断言根包精确 0，不创建 `package-info.java`。
+**例数口径**：门禁 **34** + 功能 234 = **268 例**（其中 GeoLite2 集成 2 例默认 skipped），0 failure / 0 error。`rootPackageEmpty`（①）断言根包精确 0，不创建 `package-info.java`。
 
 ## 4.1 新增子包运行方法（补充）
 
 在 `aifei-tools/` 模块目录执行（门禁依赖相对路径 `src/main/java`）：
 
 ```bash
-mvn clean verify                                              # 全量（期望 235 例，0 failure / 0 error）
-mvn test -Dtest=ArchitectureBoundaryTest                       # 门禁 33 例
+mvn clean verify                                              # 全量（期望 268 例，集成 2 例 skipped，0 failure / 0 error）
+mvn test -Dtest=ArchitectureBoundaryTest                       # 门禁 34 例
 mvn test -Dtest="CryptoTest,PublicApiContractCryptoTest"        # crypto
 mvn test -Dtest="RandomUtilTest,PublicApiContractRandomTest"    # random
 mvn test -Dtest="XmlUtilTest,PublicApiContractXmlTest"          # xml
@@ -230,3 +232,106 @@ mvn test -Dtest="CodecUtilTest,PublicApiContractCodecTest"      # codec
 mvn test -Dtest=SourceReuseComplianceTest                       # 授权 / 版权静态合规
 javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findstr "major version"  # 52
 ```
+
+## 6. ipdb 双源归属地（ip2region + GeoLite2）
+
+对照 `docs/prd.md` §九（P0-01～P0-12）与 `docs/design.md` §13。测试源码**零二进制、零外链**：GeoLite2 侧全部分支由 `support/GeoIpStub` 注入桩覆盖；真实数据用例默认关闭，数据文件路径一律由 `-Dgeoip.mmdb` 传入，仓库内不存放、不下载任何 `.mmdb`。
+
+### 6.1 用例构成（32 例 = 13 + 17 + 2）
+
+| 测试类 | 例数 | 覆盖 |
+| --- | --- | --- |
+| `GeoIpSwitchTest` | 13 | 开关默认关闭、enable / disable 幂等、四类 fail-fast 消息逐字、`getCause()` 语义、open / lookup 计数、快照语义、关闭后重开、依赖缺失在 open 期收敛 |
+| `GeoIpDualSourceTest` | 17 | 五段映射 6 例 + 双源路由 11 例（CN 判定、非 CN 直返、回退四类、close 幂等、并发无串扰） |
+| `GeoIpIntegrationTest` | 2 | 真实 mmdb：映射层 4 个 IP + 端到端路由；**默认 skipped** |
+
+支撑件（非用例）：`support/GeoIpStub` 同时实现 `GeoIpReader` 与 `GeoIpReaderFactory`，可编排「返回记录 / 返回 null / 抛 `IOException` / 抛 `RuntimeException`」四档，并对 `open` / `lookup` / `close` 计数；另提供 `target/` 下 1 字节占位文件（过 `enable` 路径校验）与 10 字节非 MMDB 文件（验证默认工厂的打开期失败）。
+
+### 6.2 用例明细
+
+**`GeoIpSwitchTest`（13 例）**
+
+| # | 方法 | 断言要点 |
+| --- | --- | --- |
+| 1 | `defaultOff_singleSourceAndNoReaderOpened` | 默认关闭：结果与单源基线逐字一致，且桩 `open` / `lookup` 计数均为 0（不打开 mmdb） |
+| 2 | `enable_samePath_idempotent` | 同路径重复 `enable` 不抛，`currentPath` 不变 |
+| 3 | `enable_differentPath_overwrites` | 异路径 `enable` 不抛，`currentPath` 取后一次 |
+| 4 | `disable_idempotent` | `disable` 连续 3 次不抛，`currentPath` 为 null |
+| 5 | `enable_null_failFastMessage` | `ip: enableGeoIp argument mmdbPath must not be null`；`getCause()` 为 null；开关状态不变 |
+| 6 | `enable_blank_failFastMessage` | `ip: enableGeoIp argument mmdbPath must not be blank`（`""` / `" "` / `"   "` / `"\t"` 四个等价类）；`getCause()` 为 null |
+| 7 | `enable_missingFile_failFastMessage` | `ip: mmdb file not readable: target/__no_such_mmdb__.mmdb`（含具体路径）；`getCause()` 为 null |
+| 8 | `enable_directoryPath_failFastMessage` | 目录路径同一消息（路径为 `target`），验证 `isFile()` 口径 |
+| 9 | `open_brokenMmdb_readableExceptionWithCause` | 10 字节非 MMDB + **默认工厂**：`ip: mmdb file not readable: {path}` 且 `cause` 非 null |
+| 10 | `openOncePerSession_lookupPerSearch` | 同会话 2 次 `search`：`open` 1 次、`lookup` 2 次；工厂收到开关登记的路径 |
+| 11 | `disableAfterOpen_sessionKeepsDualSource_newSessionSingleSource` | `disable` 后已开会话仍双源（`Australia`）且不再新建读取器；**新建**会话回单源（`中国` / `北京市` / `联通`）且不再 `lookup` |
+| 12 | `reEnableAfterDisable_dualSourceAgain` | 关闭后重开另一路径：新会话重新双源，工厂收到新路径 |
+| 13 | `dependencyMissing_atOpenTime_readableExceptionWithCause` | 隐藏 `com.maxmind.db.` 后经隔离加载器调 `IpSearcher.open` → `ip: com.maxmind.db:maxmind-db:2.1.0 is required, add it to your dependencies`，根因为 `ClassNotFoundException`，**不**裸抛 `NoClassDefFoundError` |
+
+**`GeoIpDualSourceTest`（17 例）**
+
+| # | 方法 | 断言要点 |
+| --- | --- | --- |
+| 1 | `mapper_enPreferredOverZhCn` | `names.en` 与 `names["zh-CN"]` 同时存在时三段取 `en`；`isp` 为 `""` |
+| 2 | `mapper_zhCnFallback` | 仅 `names["zh-CN"]` 时三段取 `zh-CN` |
+| 3 | `mapper_namesMissing_allEmpty` | 三段 `names` 全缺 → 均为 `""`（非 null、非 `"0"`）；`iso_code` 不受影响 |
+| 4 | `mapper_provinceFromFirstSubdivision` | 省份取 `subdivisions[0]`（多元素时忽略其余）；无 `subdivisions` → `""` |
+| 5 | `mapper_ispAlwaysEmpty` | 记录中出现同名顶层键 `isp` 也不被读取，`isp` 恒 `""` |
+| 6 | `mapper_nullRecord_allEmpty` | `toRegion(null)` → 非 null 且五段全空 |
+| 7 | `search_isoCn_finalEqualsSingleSource` | `isoCode="CN"`（桩给 `Nowhere`）→ 最终五段 == 开关关闭态（`中国` / `北京市` / `北京市` / `联通` / `CN`），`lookup` 1 次 |
+| 8 | `search_isoCn_ispFromIp2region` | `100.1.1.1` + 桩 `CN`：`province` / `city` 为 `""`（**不是**桩值）、`isp="电信"` —— ISP 与省市来自 ip2region |
+| 9 | `search_chinaNameWithUsIso_returnsGeoIpValues` | `names.en="China"` 但 `isoCode="US"` → 直返 GeoLite2 五段，不出现中文五段（不得按国家字符串匹配） |
+| 10 | `search_isoEmpty_treatedAsNonCn` | `iso_code=""` 与 `iso_code` 键缺失两种等价类均视为非 CN → 直返 GeoLite2 五段 |
+| 11 | `search_nonCn_returnsGeoIpDistinctFromXdb` | 桩 `Australia` vs xdb `中国` 两侧刻意相反：结果 == `Australia` / `""` / `""` / `""` / `AU`，`lookup` 1 次 |
+| 12 | `search_recordNull_fallsBackObservably` | 记录 null + **命中样本** `100.1.1.1`：结果 == 开关关闭态且 `isp="电信"`，`lookup` 1 次 —— 回退**确实发生** |
+| 13 | `search_reservedIp_allEmptyNoThrow` | 保留段 `10.1.1.1` + 记录 null：不抛、五段全空（**仅**断言归一语义，不作回退证据） |
+| 14 | `search_lookupIoException_fallsBack` | 桩抛 `IOException`：不向上抛，结果 == 开关关闭态 |
+| 15 | `search_lookupRuntimeException_readableFailure` | 桩抛非 IO 运行时异常：抛 `ip: search failed for "1.2.3.4", cause: boom`，`cause` 保留，**不静默降级** |
+| 16 | `session_openOnceCloseOnce_andClosedAfterClose` | 3 次 `search` → `open` 1 次、`lookup` 3 次；`close` 3 次后读取器恰好关闭 1 次；关闭后 `search` 抛 `ip: session is closed, create a new IpSearcher` |
+| 17 | `concurrent_dualSourceNoCrosstalk` | 8 线程 80 次、按 IP 分派不同记录（CN / 非 CN 混合）：逐任务校验结果无串扰，`lookup` 80 次、`open` 1 次 |
+
+**`GeoIpIntegrationTest`（2 例，默认 skipped）**
+
+| # | 方法 | 断言要点 |
+| --- | --- | --- |
+| 1 | `realMmdb_mappingLayer_fourIps` | `128.101.101.101` → `United States` / `Minnesota` / `Minneapolis` / `""` / `US`；`223.5.5.5` → `China` / `Zhejiang` / `Hangzhou` / `CN`；`114.114.114.114` → `China` / `""` / `""` / `CN`；`1.2.3.4` → `Australia` / `AU`（与内嵌 xdb 的 `中国` 刻意相反）；`10.1.1.1` 记录为 null |
+| 2 | `realMmdb_endToEnd_routing` | `128.101.101.101` 非 CN 直返（`isp=""`）；`1.2.3.4` == `Australia` 且 ≠ `中国`；`223.5.5.5`（真实库为 CN）最终五段与开关关闭态逐字段相等，且 ≠ GeoLite2 的 `China` / `Hangzhou` 值；`10.1.1.1` 五段全空且不抛 |
+
+### 6.3 运行方式
+
+```bash
+cd aifei-tools
+mvn clean verify                                   # 全量 268 例；集成 2 例 skipped
+mvn test -Dtest=ArchitectureBoundaryTest            # 门禁 34 例（含 ㉞ geoipOnlyInIpInternal）
+mvn test -Dtest="GeoIpSwitchTest,GeoIpDualSourceTest"   # 双源桩用例 30 例（默认跑）
+
+# 真实数据集成（需自备 GeoLite2-City.mmdb，路径放系统临时目录，禁止入仓）
+mvn test -Dtest=GeoIpIntegrationTest -Dgeoip.integration=true -Dgeoip.mmdb="<mmdb 绝对路径>"
+```
+
+- 集成用例的跳过条件**只有**「未开启 `-Dgeoip.integration=true`」；一旦开启，路径缺失 / 不可读 / 内容非法一律**失败**（实测反证：`-Dgeoip.mmdb=<不存在路径>` → 2 例 `Errors: 2`，消息 `ip: mmdb file not readable: ...`）。
+- 全局状态纪律：任何 enable 过开关的用例均以 `try/finally` + `@After` 双保险复位（`GeoIpState.useReaderFactory(null)` + `IpKit.disableGeoIp()`），保证既有 `IpSearcherTest` / `IpKitTest` 不受污染。
+
+### 6.4 P0 覆盖映射（P0-01～P0-12，一条不落）
+
+| PRD 条目 | 覆盖用例 |
+| --- | --- |
+| P0-01 全局开关 / 幂等 / 默认关闭兼容 | `GeoIpSwitchTest` #1（默认关闭零 mmdb 访问）、#2、#3、#4；`PublicApiContractIpTest#ipKit_signaturesExactly`（期望集合含两个新方法）、门禁② |
+| P0-02 会话自动感知（既有两参 `open` 签名 + open 时快照） | `GeoIpSwitchTest` #1（单源不打开 mmdb）、#10、#11（快照语义：已开会话仍双源 / 新会话回单源）、#12 |
+| P0-03 GeoLite2 查询与五段映射（含语言口径） | `GeoIpDualSourceTest` #1、#2、#3、#4、#5；`GeoIpIntegrationTest` #1（真实库四 IP） |
+| P0-04 中国判定 = `isoCode == "CN"`（空串视为非 CN） | `GeoIpDualSourceTest` #9（`China` + `US` 不二次查）、#10（`""` / 键缺失）、#7（`CN` 才二次查） |
+| P0-05 CN 二次查询与最终返回（ISP 来自 ip2region） | `GeoIpDualSourceTest` #7（== 开关关闭态）、#8（`100.1.1.1` → `isp="电信"`、`province=""`） |
+| P0-06 非 CN 直返（不触发 ip2region） | `GeoIpDualSourceTest` #11（`Australia` vs `中国` 刻意相反）、#10、#9；`GeoIpIntegrationTest` #2 |
+| P0-07 结果归一与缺失语义（回退四类） | `GeoIpDualSourceTest` #12（记录 null + 命中样本 → 回退可观测）、#13（保留段归一全空）、#14（`IOException` 回退）、#15（非 IO 运行时异常 → `ip: search failed for "{ip}"` + cause）、#6、#8 |
+| P0-08 reader 复用与资源释放（判据为推导链，见 §6.5 第 5 条） | `GeoIpSwitchTest` #10（每会话 `open` 1 次）；`GeoIpDualSourceTest` #16（3 次 search 共享 1 个读取器、`close` 幂等后 reader 关闭 1 次、关闭后 `search` 抛 `ip: session is closed, create a new IpSearcher`）、#17 |
+| P0-09 依赖缺失与路径校验异常收敛 | `GeoIpSwitchTest` #5～#8（四类 fail-fast 逐字消息 + `getCause()` 语义）、#9（内容非法在 open 期）、#13（依赖缺失在 open 期，含坐标与根因） |
+| P0-10 零商业依赖与第三方署名 | 静态核验：`mvn dependency:tree` 中 `com.maxmind.db:maxmind-db:jar:2.1.0:compile (optional)` 且**无子节点**，无 `httpclient` / `commons-logging` / `jackson`；署名见 `THIRD_PARTY_NOTICES.md` |
+| P0-11 公共面冻结与门禁边界 | 门禁②`ipPublicSurfaceExact`、④`ip2regionOnlyInIpInternal`、⑧`publicSignaturesNoThirdParty`（含 `com.maxmind.` 字面量）、㉞`geoipOnlyInIpInternal`；`PublicApiContractIpTest`（9 例，含 `ipKit_signaturesExactly`） |
+| P0-12 Java 8 / 文档同步 / 仓库纪律 | 门禁⑨`java8Compatibility`；`javap` 实测主 JAR 与新测试类 major 均为 52；门禁⑭`testSourcesOfflineOnly`；`git status` 确认无 `.mmdb` / `.mmdb.gz` 入仓 |
+
+### 6.5 判据口径
+
+1. **回退证据只用可分辨锚点**：`10.1.1.1` 仅断言「保留段归一为全空」，不作回退证据（两侧观察值同为全空）；`203.0.113.5`（两侧同为未收录）不参与任何双源判据；「回退确实发生」由「桩 `lookup` 计数 == 1 + `100.1.1.1` 回退后 `isp="电信"` 可观测」共同证明。
+2. **ip2region 查询次数不可观测**：`IpSearcher` 不暴露计数，故 P0-04 / P0-05 / P0-06 采用**可分辨结果判据**（两侧取值刻意相反），计数断言只用于 GeoLite2 侧（桩可计数）。
+3. **集成层不可覆盖 CN 二次查询**：内嵌 xdb 样本与真实 GeoLite2 的 CN 集合交集为空，该分支由 `GeoIpDualSourceTest` #7 / #8 以桩覆盖；`GeoIpIntegrationTest` #2 只断言「结果与开关关闭态逐字段相等」，并用「不得等于 GeoLite2 的 `China` / `Hangzhou`」作反向可分辨锚点。
+4. **已知限制**：`Util.parseIP` 对 `"1.2.3"` / hostname 形式文本的宽松解析是改造前既有行为，该行为保持不变；测试**不**把 hostname 用例当作「离线」证据（门禁⑭ 只扫 URL，扫不出 DNS 语义）。
+5. **P0-08「两资源各关闭恰好 1 次」用推导链而非直接计数**：ip2region 内核不暴露 close 计数、`Ip2Region` 实例不可观测，故不作「两侧各自直接计数」的承诺，改为三层合取——① 桩侧 `geoIpReader.closeCount()==1`；② `close()` 连调 3 次不抛；③ 关闭后 `search` 抛 `ip: session is closed, create a new IpSearcher`。推导依据：`IpSession.close()` 的 CAS 块内含且仅含两处释放（reader 在 try、ip2region 在 finally），块进入次数为 1 ⇒ 两者各执行恰 1 次；reader 侧抛 `IOException` 时 `finally` 仍执行一次，结论不变；内核侧 `SearcherPool.close` 二次调用幂等。**不为 ip2region 加计数接缝、不在 `IpSession` 加测试专用状态**（生产代码不为可观测性引入非业务字段）。详见 `design.md` §13.12 第 12 条。

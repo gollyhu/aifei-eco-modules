@@ -59,7 +59,9 @@ public class PublicApiContractIpTest {
     public void ipKit_signaturesExactly() {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static cn.hg.aifei.tools.ipdb.IpRegion search(java.lang.String, java.lang.String, java.lang.String)",
-                "static cn.hg.aifei.tools.ipdb.IpRegion search(java.lang.String, java.lang.String, java.lang.String, cn.hg.aifei.tools.ipdb.IpQueryMode)")),
+                "static cn.hg.aifei.tools.ipdb.IpRegion search(java.lang.String, java.lang.String, java.lang.String, cn.hg.aifei.tools.ipdb.IpQueryMode)",
+                "static void enableGeoIp(java.lang.String)",
+                "static void disableGeoIp()")),
                 publicDeclared(IpKit.class));
         Constructor<?>[] ctors = IpKit.class.getDeclaredConstructors();
         assertEquals("IpKit 仅 1 个私有构造", 1, ctors.length);

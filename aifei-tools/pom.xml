@@ -109,6 +109,13 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- GeoLite2 读取器内核：optional 阻断传递、零传递依赖，仅 ipdb/internal 引用；缺失时抛可读 IpException -->
+        <dependency>
+            <groupId>com.maxmind.db</groupId>
+            <artifactId>maxmind-db</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>

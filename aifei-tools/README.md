@@ -6,7 +6,7 @@
 
 - 坐标：`io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`（`packaging=jar`）
 - 包名：`cn.hg.aifei.tools`；Java 8（class major 52）；根包零公共类型
-- 九个工具：`captcha` 验证码 / `ipdb` IP 归属地 / `qr` 二维码 / `mask` 脱敏 / `kdf` 密钥派生 / `crypto` 摘要与认证码 / `random` 安全随机 / `xml` 解析与转义 / `codec` gzip 解压
+- 九个工具：`captcha` 验证码 / `ipdb` IP 归属地（可选 GeoLite2 双源） / `qr` 二维码 / `mask` 脱敏 / `kdf` 密钥派生 / `crypto` 摘要与认证码 / `random` 安全随机 / `xml` 解析与转义 / `codec` gzip 解压
 
 **适合**：单体或小应用里需要上述某一项能力、又不愿为它单独引一个框架或起一个服务；**不适合**：滑块 / 点选行为验证、短信邮件验证码发送、联网 IP 库、经纬度与风控画像——这些都不在本模块范围内。
 
@@ -22,7 +22,7 @@
 </dependency>
 ```
 
-`aifei:1.1.2` 由消费方自带（本模块对它 `provided`、不传递）。九个工具各给一个最小闭环，按需取用即可。
+`aifei:1.1.2` 由消费方自带（本模块源码零引用、不传递）。九个工具各给一个最小闭环，按需取用即可。
 
 **脱敏（纯 JDK，零额外依赖）**
 
@@ -84,7 +84,34 @@ IpRegion region = IpKit.search("/data/ip2region_v4.xdb", "/data/ip2region_v6.xdb
 String country = region.getCountry();   // 中国
 ```
 
-> `ip` 与 `qr` 的内核是**可选依赖**，不会随本模块传递。要用这两个工具，须在你的工程里显式加上对应依赖（见 §5、§7 依赖表）。未引入时首次调用抛可读异常，提示补齐坐标，而不是裸 `NoClassDefFoundError`。`captcha` 单机、`mask`、`crypto`、`random`、`xml`、`codec` 全程零依赖。
+**GeoLite2 双源增强（可选，需显式引入 `com.maxmind.db:maxmind-db:2.1.0`；mmdb 数据文件同样自备、显式传路径）**
+
+> **有海外业务时建议开启 GeoLite2**：GeoLite2-City 的境外覆盖与准确度优于免费 xdb，境外查询建议以它为准；境内流量仍由 ip2region 提供更细的中文省份 / 城市与运营商。开关默认关闭仅为兼容既有调用方——若你的业务涉及海外用户或境外 IP，建议显式调用 `IpKit.enableGeoIp(...)` 打开。
+
+```xml
+<dependency>
+    <groupId>com.maxmind.db</groupId>
+    <artifactId>maxmind-db</artifactId>
+    <version>2.1.0</version>
+</dependency>
+```
+
+```java
+import cn.hg.aifei.tools.ipdb.IpKit;
+import cn.hg.aifei.tools.ipdb.IpRegion;
+
+// 默认关闭：不调用 enableGeoIp 时，行为与只用 xdb 时完全一致
+IpKit.enableGeoIp("/data/GeoLite2-City.mmdb");   // 全局开关：只影响之后新建的会话
+try {
+    IpRegion r = IpKit.search("/data/ip2region_v4.xdb", "/data/ip2region_v6.xdb", "223.5.5.5");
+} finally {
+    IpKit.disableGeoIp();                        // 幂等；不关闭已打开的会话
+}
+```
+
+打开开关后查询先走 GeoLite2：归属非中国时直接返回（国家 / 省份 / 城市 / ISO 码来自 GeoLite2，运营商为空串），境外覆盖与准确度优于免费 xdb；判定为中国（ISO 码 `CN`）时再用 xdb 补充省份 / 城市 / 运营商，境内数据更细且为中文。数据与许可口径见 §5「IP 数据文件」。
+
+> `ip` / `qr` 的内核以及 `ip` 的 GeoLite2 增强读取器都是**可选依赖**，不会随本模块传递。要用这两个工具，须在你的工程里显式加上对应依赖（见 §5、§7 依赖表）。未引入时首次调用抛可读异常，提示补齐坐标，而不是裸 `NoClassDefFoundError`。`captcha` 单机、`mask`、`crypto`、`random`、`xml`、`codec` 全程零依赖。
 
 **摘要与认证码 / 安全随机 / XML / gzip 解压（纯 JDK，零额外依赖）**
 
@@ -138,6 +165,25 @@ try (IpSearcher searcher = IpSearcher.open("/data/ip2region_v4.xdb", "/data/ip2r
 ```
 
 只查一次可用便捷门面 `IpKit.search(v4Xdb, v6Xdb, ip)`（内部即“开会话 → 查 → 关”）。
+
+打开 GeoLite2 双源（既有两个 `search` 签名与行为不变）：
+
+```java
+import cn.hg.aifei.tools.ipdb.IpKit;
+
+IpKit.enableGeoIp("/data/GeoLite2-City.mmdb");   // 打开开关，仅影响之后新建的会话
+// ... 业务查询 ...
+IpKit.disableGeoIp();                            // 关闭开关，回到单源
+```
+
+| 操作 | 行为 |
+| --- | --- |
+| 首次 / 重复 `enableGeoIp(path)` | 校验通过后覆盖写全局路径，同路径或异路径都不抛异常；已打开会话不受影响 |
+| `enableGeoIp(null)` / 全空白 | 当场抛可读 `IpException`（分别提示不得为 null / 不得为空白） |
+| `enableGeoIp(不存在 / 非普通文件 / 不可读)` | 当场抛可读 `IpException`，消息含具体路径，不静默降级 |
+| `disableGeoIp()`（任意次数） | 幂等置空，不关闭任何已打开的读取器；之后新建会话回到单源 |
+
+会话在打开时**快照**开关设置：`disableGeoIp()` 之后，已打开的 `IpSearcher` 仍按打开时的设置工作，只有之后新建的会话回到单源。
 
 ### 二维码：`QrKit`
 
@@ -345,11 +391,12 @@ public class CustomerExportService {
 
 ### 可选依赖策略
 
-本模块坚持“零强制第三方运行依赖”：`aifei` 为 `provided`，三个能力内核为 `optional`，都不向下游传递。
+本模块坚持“零强制第三方运行依赖”：能力内核全部为 `optional`、都不向下游传递（`aifei:1.1.2` 经 `aifei-cache` 以 optional 传递引入，本模块源码零引用）。
 
 | 能力 | 内核依赖 | 缺失时 |
 | --- | --- | --- |
 | IP 归属地 | `org.lionsoul:ip2region:3.3.7` | 首次调用 `IpSearcher` / `IpKit` 抛可读 `IpException` |
+| IP 归属地（GeoLite2 双源增强） | `com.maxmind.db:maxmind-db:2.1.0` | 启用双源后建会话时抛可读 `IpException`（消息含依赖坐标） |
 | 二维码 | `com.google.zxing:core:3.5.3` | 首次调用 `QrKit` 抛可读 `QrException` |
 | 验证码集群存储 | `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | 调用 `enableClusterStore()` 抛可读 `CaptchaException` |
 | 密钥派生 | 无（纯 JDK `javax.crypto` / `java.security`） | 始终可用，无缺失场景 |
@@ -361,11 +408,15 @@ public class CustomerExportService {
 - 验证码单机模式、脱敏、密钥派生与 `crypto` / `random` / `xml` / `codec` 四个子包不依赖任何内核，引了本模块即可用，**零依赖、零配置键**。
 - `zxing` 只引 `core`，**不引 `javase`**（后者会额外拖入命令行与图像 IO 库）；二维码 PNG 由模块内部绘制。
 - 缺失内核时抛的是本模块异常、消息里写明需要补齐的坐标，且保留底层 cause——这是“能力按需引入”，不是“功能降级”。
-- 版本口径：`ip2region` / `zxing` 版本由本模块 pom 的属性（`ip2region.version` / `zxing.version`）管理；`aifei-cache` 版本在 pom 中直接写死为 `1.1.0`（无对应属性）。消费方需与上表坐标一致。
+- 版本口径：`ip2region` / `zxing` / `maxmind-db` 版本由仓库根 pom（兼 BOM）的属性（`ip2region.version` / `zxing.version` / `maxmind-db.version`）管理；`aifei-cache` 版本由属性 `aifei-cache.version` 管理。消费方需与上表坐标一致。
 
 ### IP 数据文件
 
 `ip2region` 的 xdb 是独立二进制数据文件，不打包进 JAR、不设配置键、不联网下载，由消费方自备并在调用时显式传路径。IPv4 / IPv6 分别对应 v4 / v6 两份文件；本模块只按 ip2region 3.3.7 的 xdb 格式读取，数据文件的生成与更新请用 ip2region 官方 maker。
+
+GeoLite2 的 `.mmdb` 同样是独立数据文件：不打包进 JAR、不设配置键、不联网下载，由消费方自备并经 `IpKit.enableGeoIp(path)` 显式传入；本模块只按 MMDB 格式读取，以内存映射方式打开、不把整份数据读入堆内存。
+
+**免费数据口径（显式声明）**：GeoLite2 双源增强**只用 MaxMind 免费的 GeoLite2 城市库，无任何商业授权要求**——不涉及 GeoIP2 商业库、商业数据、账号或密钥；双源依赖为读取器 `com.maxmind.db:maxmind-db`（Apache-2.0）。数据文件为 GeoLite2-City（CC BY-SA 4.0，遵循 GeoLite2 EULA），获取与更新请遵循 MaxMind 官方发布渠道与许可条款，署名要求见 `THIRD_PARTY_NOTICES.md`。
 
 ## 6. 注意事项与技术难点
 
@@ -373,12 +424,16 @@ public class CustomerExportService {
 - **验证码 token 一次性消费**：`verify` 成功即删除答案，同一 token 二次提交必定失败；答错只累计失败次数、不消费 token，失败次数超过上限（默认 5）后即使答对也失效；过期（默认 120 秒）同样失效。这三类业务失败都返回 `false`，不抛异常。
 - **验证码容量与 TTL 默认**：TTL 默认 120 秒、进程内存储容量默认 10000、失败上限默认 5，均可经 `CaptchaKit.setTtlSeconds` / `setCapacity` / `setMaxFailures` 调整（须为正数）。容量满时按最近最少使用淘汰。
 - **IP归属地五段语义**：字段永不为 null；内核的保留值 `0` / `Reserved` 归一为空串 `""`，查不到的地址返回五段全空串的对象（非 null）。调用方无需识别内核哨兵。
+- **IP 文本解析沿用内核既有宽松性**：双源与单源共用 `ip2region` 内核的同一解析器，`"1.2.3"` 这类短段文本、以及 hostname 形式文本会按内核既有规则被接受（`"1.2.3"` → `1.2.0.3`）；hostname 形式**可能触发名称解析（DNS）**。该行为在引入 GeoLite2 双源之前即已存在，此处原样沿用、不新增也不收紧（严格校验见 PRD P2-05）；需要严格口径请在调用前自行校验入参为字面量 IPv4 / IPv6。模块自身仍不下载数据、不发起业务网络请求。
 - **IP 会话生命周期**：`close()` 幂等，可重复调用；关闭后再 `search` 抛可读 `IpException`。一个 `IpSearcher` 会话可被多线程并发查询、结果互不串扰，但请用一个会话对应一个内核实例，用完关闭。
 - **xdb 由消费方自备**：显式传路径、不打包、不联网下载；路径不可读会以可读异常报出具体路径。
+- **GeoLite2 开关是会话快照**：会话在 `IpSearcher.open` / `IpKit.search` 时快照全局设置，`disableGeoIp()` 只影响之后新建的会话，已打开会话沿用打开时的设置直到 `close()`；`enableGeoIp` 对 null / 空白 / 不存在 / 非普通文件 / 不可读路径当场抛可读 `IpException`（含具体路径），不静默降级；数据文件内容非法（非 MMDB / 损坏）在建会话时同样以 `IpException` 报出。
+- **GeoLite2 记录缺失与单条查询失败都回退单源**：库中无该网段（含保留段）或单次查询 IO 失败时自动回退 xdb，结果与关闭开关时逐字一致；只有依赖缺失、库结构损坏这类系统性故障才抛可读 `IpException`。
 - **二维码解码的私有区哨兵边缘**：为让空串能正常往返，内部用一个 Unicode 私有区字符（U+E000）作占位；若待编码文本**恰好是单个 U+E000 字符**，解码会被还原成空串。该字符属私有区、不作为常规文本使用，此边缘行为已知且接受。
 - **二维码解码失败不静默**：无法识别的图片抛 `QrException` 并保留 cause，不返回 null；`decode(InputStream)` 不关闭调用方传入的流，流的开关由调用方负责。
 - **脱敏是宽松文本处理**：`maskIp` 对非法文本不抛异常——按分隔符特征打码，`::` 压缩形式会先展开为完整 8 段再打码（如 `2001:db8:85a3::8a2e:370:7334` → `2001:*:*:*:*:*:*:*`），等价写法结果一致，畸形输入健壮退化。`value` 为 null 返回 null、空串返回空串；`MaskException` 只用于规则注册类错误与负数保留位。
 - **双许可署名**：`ip2region` 采用 **Apache-2.0 OR MIT** 双许可。消费方引入该内核时，须按其许可要求随产品保留相应署名与许可声明；许可文本随依赖自带，本模块不复制。完整署名与许可信息见 `THIRD_PARTY_NOTICES.md`。
+- **GeoLite2 署名**：启用双源增强的产品须保留 MaxMind 要求的署名句——This product includes GeoLite2 Data created by MaxMind, available from https://www.maxmind.com.
 - **密钥派生与新增原语纯 JDK**：`kdf` 子包用 JDK 8 自带的 `javax.crypto.Mac` / `java.security` 实现 HKDF（RFC 5869）、PBKDF2（RFC 8018）、HMAC（RFC 4231）三算法，零第三方依赖；`javax.crypto` / `java.security` import 仅出现在 `kdf/internal/`、`crypto/internal/`、`random/internal/`，公共签名零 JDK 加密类型。四个新子包互不引用、零新增第三方依赖。
 
 ## 7. 参考
@@ -401,8 +456,9 @@ public class CustomerExportService {
 
 | 依赖 | scope | 传递 | 用途 |
 | --- | --- | --- | --- |
-| `cn.aifei:aifei:1.1.2` | provided | 否 | 生态底座，本模块源码零引用，消费方自带 |
+| `cn.aifei:aifei:1.1.2` | 经 `aifei-cache` 以 optional 传递引入（本模块 pom 未直接声明） | 否 | 生态底座，本模块源码零引用 |
 | `org.lionsoul:ip2region:3.3.7` | optional | 否 | IP 归属地内核 |
+| `com.maxmind.db:maxmind-db:2.1.0` | optional | 否 | GeoLite2 读取器（IP 双源增强），零传递依赖 |
 | `com.google.zxing:core:3.5.3` | optional | 否 | 二维码内核，零传递依赖、不引 javase |
 | `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | optional | 否 | 验证码集群共享存储 |
 | `junit:junit:4.13.2` | test | 否 | 单测与架构门禁 |
@@ -415,7 +471,7 @@ public class CustomerExportService {
 
 | 异常 | 典型场景 | 备注 |
 | --- | --- | --- |
-| `IpException` | 参数非法 / IP 文本非法 / xdb 不可读 / 内核缺失 / 会话已关闭 / 查询失败 | 消息前缀 `ip: `，保留 cause |
+| `IpException` | 参数非法 / IP 文本非法 / xdb 或 mmdb 不可读 / 内核缺失（ip2region 或 GeoLite2 读取器）/ 会话已关闭 / 查询失败 | 消息前缀 `ip: `，保留 cause |
 | `CaptchaException` | 配置项非正 / 集群存储缺 `aifei-cache` / 存储不可用 | 消息前缀 `captcha: `；token 业务失败返回 `false` 不抛异常 |
 | `QrException` | 内核缺失 / null 或空输入 / 编解码失败 | 消息前缀 `qr: `，失败保留 cause、不返回 null |
 | `MaskException` | 规则重复注册 / 替换或取用未注册规则 / 名称或函数 null / 保留位为负 | 消息前缀 `mask: `；文本内容非法不抛异常 |
@@ -438,8 +494,8 @@ public class CustomerExportService {
 ```bash
 cd aifei-tools
 mvn clean verify                 # 0 failure / 0 error
-mvn test -Dtest=ArchitectureBoundaryTest   # 仅跑架构门禁（33 例）
-mvn dependency:tree              # 核对：仅 aifei(provided) + 三个 optional 内核 + junit(test)，四个新子包无新增第三方
+mvn test -Dtest=ArchitectureBoundaryTest   # 仅跑架构门禁（34 例）
+mvn dependency:tree              # 核对：ip2region / aifei-cache / zxing / maxmind-db 均为 optional 且不传递 + junit(test)；maxmind-db 下无子节点
 javap -verbose target/classes/cn/hg/aifei/tools/ipdb/IpSearcher.class | findstr "major version"   # 期望 52
 javap -verbose target/classes/cn/hg/aifei/tools/kdf/KdfKit.class | findstr "major version"        # 期望 52
 javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findstr "major version"  # 期望 52
