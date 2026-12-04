@@ -12,7 +12,10 @@ import java.util.List;
 
 /**
  * 回退链唯一定义点：
- * {@code 按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文}，固定不可配、无 strict 模式。
+ * {@code 按 locale 逐来源 → 默认 locale 逐来源 → 未命中}，固定不可配、无 strict 模式。
+ *
+ * <p>两个入口共用同一轮询逻辑：{@link #get} 未命中原样返回 key（既有语义），{@link #getOrNull} 未命中返回
+ * {@code null}，供「key 内联默认文本」区分「未命中」与「译文恰好等于 key」——命中判定不得靠比较返回值。</p>
  *
  * <p>日志分级：未命中 DEBUG（含 key + locale），来源运行期故障 WARN（含稳定名 + key）后按「本次无译文」
  * 继续回退，绝不向上抛（取文案路径不得让业务接口 500）。</p>
@@ -23,9 +26,9 @@ public final class FallbackChain {
     }
 
     /**
-     * 两轮逐来源取文案。
+     * 两轮逐来源取文案，未命中返回 {@code key} 原文。
      *
-     * @param key           文案 key
+     * @param key           真 key（不含内联默认文本）
      * @param localeTag     已规范化的生效 locale
      * @param sources       按叠加顺序排列的来源
      * @param defaultLocale 已规范化的默认 locale（回退链终点前一轮）
@@ -34,6 +37,22 @@ public final class FallbackChain {
      */
     public static String get(String key, String localeTag, List<MessageSource> sources,
                              String defaultLocale, CacheLayer cache) {
+        String hit = getOrNull(key, localeTag, sources, defaultLocale, cache);
+        return hit != null ? hit : key;
+    }
+
+    /**
+     * 两轮逐来源取文案，未命中返回 {@code null}。
+     *
+     * @param key           真 key（不含内联默认文本）
+     * @param localeTag     已规范化的生效 locale
+     * @param sources       按叠加顺序排列的来源
+     * @param defaultLocale 已规范化的默认 locale（回退链终点前一轮）
+     * @param cache         本地缓存层
+     * @return 命中的译文原文（可为空串，空串即命中）；全部未命中返回 {@code null}（并打未命中 DEBUG）
+     */
+    public static String getOrNull(String key, String localeTag, List<MessageSource> sources,
+                                   String defaultLocale, CacheLayer cache) {
         String hit = lookup(key, localeTag, sources, cache);
         if (hit != null) {
             return hit;
@@ -45,7 +64,7 @@ public final class FallbackChain {
             }
         }
         debug(key, localeTag);
-        return key;
+        return null;
     }
 
     /**

@@ -256,6 +256,17 @@ public class DirectiveTest {
                 render("#i18n('hello','Bob')|#lang()"));
     }
 
+    /** #i18n 的 key 支持内联默认文本，指令层零改动透传：命中忽略默认文本，未命中清空占位符。 */
+    @Test
+    public void testInlineDefaultTextPassThrough() {
+        assertEquals("命中忽略默认文本并按 args 插值", ZH_HELLO,
+                render("#i18n('hello|你好 {0}', lang='zh-CN', 'Bob')"));
+        assertEquals("未命中清空占位符（含尾随空格）", "你好 ",
+                render("#i18n('no.such.key|你好 {0}', lang='zh-CN', 'Bob')"));
+        assertEquals("无分隔符仍是 key 原文", "no.such.key",
+                render("#i18n('no.such.key', lang='zh-CN')"));
+    }
+
     /** 请求头 en-US + 页面 zh-CN + 局部 ar-SA；高优先级存在时不向下回退。 */
     @Test
     public void testPriorityChainNoFallback() {

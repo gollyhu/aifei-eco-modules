@@ -132,7 +132,7 @@ public final class I18nKit {
 | 方法 | 契约 | 非法入参 |
 | --- | --- | --- |
 | `local(localeTag)` | 显式 locale 的唯一入口：当场把 `localeTag` 交 `LocaleNormalizer.normalize` 规范化，返回不可变 `Localizer`（§5.1.1）；链式 `I18nKit.local(localeTag).message(key[, args])` | `localeTag` 为 `null`/空白/非法 BCP 47 → `IllegalArgumentException`（§8.3 逐字）；`zh_CN` → `zh-CN` |
-| `message(key, args)` | 默认 local 入口：locale 走 §5.5 四级优先级解析（`args` 缺省即无参数）；命中后用 `MessageFormat` 风格 `{0}` 位置插值，**缺参占位符原样保留、不抛**（E-6）；`args` 为 `null` 或空数组等价无参数 | `key == null`/空白 → `IllegalArgumentException`（§8.3 逐字，`I18nEngine#message` 统一抛）；无显式 locale 参数 |
+| `message(key, args)` | 默认 local 入口：locale 走 §5.5 四级优先级解析（`args` 缺省即无参数）；命中后用 `MessageFormat` 风格 `{0}` 位置插值，**缺参占位符原样保留、不抛**（E-6）；`args` 为 `null` 或空数组等价无参数。`key` 支持**内联默认文本** `真key|默认文本`（§8.1）：命中译文时默认文本被完全忽略；未命中且带默认文本时返回「占位符替换为空串」的默认文本；不带 `|` 时未命中仍返回 key 原文 | `key` 的**真 key** 为 `null`/空白 → `IllegalArgumentException`（§8.3 逐字，`I18nEngine#message` 统一抛）；无显式 locale 参数 |
 | `bundle(localeTag)` | 整包导出：**显式 locale，不受上下文影响**（AC-09-4）；四字段 + 有序 messages；不可列举来源跳过 + WARN；`dir` 不可用时 `ltr` + WARN | `localeTag` 非法 → `IllegalArgumentException`（AC-14-3） |
 | `refresh()` | 显式全清所有来源本地缓存（含 db/kv 懒缓存与 `properties` 快照重建标记）；`properties` 资源仍须重启才变（AC-07-4） | — |
 
@@ -158,7 +158,7 @@ public final class Localizer {
 | 构造 | 包级构造，入参是**已规范化**的 locale tag（由 `I18nKit.local` 当场经 `LocaleNormalizer.normalize` 产出）；外部不可直接 new、无 getter |
 | 不可变 / 可复用 | 仅持一个 `final String localeTag`，无状态变更；同一 `Localizer` 可反复调用 `message`、可跨线程复用 |
 | `message(key)` | 等价 `message(key, new Object[0])`：转发 `I18nHolder.engine().message(key, localeTag, args)` |
-| `message(key, args)` | 命中后用 `{0}` 位置插值（缺参原样保留）；`key` 校验由 `I18nEngine#message` 统一抛（§8.3 逐字） |
+| `message(key, args)` | 命中后用 `{0}` 位置插值（缺参原样保留）；`key` 支持内联默认文本 `真key|默认文本`（§8.1，命中忽略默认文本、未命中返回占位符清空后的默认文本）；真 key 校验由 `I18nEngine#message` 统一抛（§8.3 逐字） |
 | 二次规范化幂等 | `local` 已规范化一次；`I18nEngine#message` 内 `LocaleResolver.resolve` 再对已规范化 tag 规范化，结果不变（幂等），链路无第二套规则 |
 | 公共面纯净 | 仅 import `internal.I18nHolder` 与 JDK 类型；公共签名零第三方/框架类型；不复制规范化/回退/插值规则（各有唯一定义点） |
 
@@ -423,13 +423,14 @@ cn.hg.aifei.i18n.defaultSource   3 默认来源实现（PropertiesSource / DbSou
 | `internal.LocaleContext` | **★ ThreadLocal 持有唯一定义点**：`set(String)` / `get()` / `clear()`；普通 `ThreadLocal<String>`（非 Inheritable） |
 | `internal.I18nHolder` | **★ 运行期引擎持有唯一定义点**：`install(I18nEngine)` / `engine()`（未装配 → I18nException）/ `clear()` |
 | `internal.SourceRegistry` | **★ 稳定名注册与重名判定唯一定义点**：`build(config, List<MessageSource>)`（按 `i18n.sources` 顺序解析、重名/未注册/依赖缺失 → I18nException）、`orderedSources()` |
-| `internal.FallbackChain` | **★ 回退链唯一定义点**：`get(key, localeTag, sources, defaultLocale, cache)`——两轮（生效 locale 逐来源 → 默认 locale 逐来源）+ 未命中 DEBUG + 故障 WARN + 返回 key 原文 |
+| `internal.FallbackChain` | **★ 回退链唯一定义点**：`getOrNull(key, localeTag, sources, defaultLocale, cache)`——两轮（生效 locale 逐来源 → 默认 locale 逐来源）+ 未命中 DEBUG + 故障 WARN + 未命中返回 `null`；`get(...)` 委托 `getOrNull` 并兜底 key 原文（既有语义零变化） |
 | `internal.CacheLayer` | **★ 缓存键拼装 + TTL 判定 + 全清唯一定义点**：`get(key, localeTag, loader)` / `clearAll()`；TTL≤0 直接回源；空串命中与未命中哨兵区分 |
-| `internal.MessageInterpolator` | **★ `{0}` 占位插值唯一定义点**：`format(pattern, args)` 委派 `java.text.MessageFormat`（缺参原样保留，E-6） |
+| `internal.MessageInterpolator` | **★ `{0}` 占位插值唯一定义点**：`format(pattern, args)` 委派 `java.text.MessageFormat`（缺参原样保留，E-6）；`formatEmpty(pattern)` 把占位符清空为空串（默认文本未命中分支，无法填充的格式类型退化为删除元素，绝不抛） |
+| `internal.DefaultTextResolver` | **★ key 内联默认文本切分唯一定义点**：`split(String)` → 静态嵌套类 `Split`（`key()` / `defaultText()`），只按第一个 `|` 切分；不做 key 非空校验（仍在 `I18nEngine#message`），不新增根包公共类型 |
 | `internal.BundleExporter` | **★ 整包导出唯一定义点**：`export(localeTag, sources)`——按序合并可列举来源（先命中先返回）+ `TreeMap` 稳定排序+ 原文 value + 不可列举/故障跳过 WARN + 装配四字段 |
 | `internal.LocaleMeta` | **★ `localeName` / `dir` 判定唯一定义点**：`localeName(Locale)`（`getDisplayName`）；`dir(Locale)`（`ComponentOrientation` + `catch(LinkageError\|RuntimeException)` 降级 `ltr` + WARN，D-4） |
 | `internal.FormatSupport` | **★ 格式化薄封装唯一定义点**：`number` / `percent` / `currency` / `date` / `dateTime` + `toJdkStyle`（枚举映射）+ 参数校验（null/币种/时区/档位） + 小数位取自 `Currency`（E-5） + locale 经 `LocaleResolver` 解析 |
-| `internal.I18nEngine` | **★ 编排门面后端 + key 非空校验唯一定义点**：持有 config / sources / cache；`message` 首行校验 `key`（空/空白 → IAE，§8.3 逐字）后再委派 `LocaleResolver`；`message` / `bundle` / `refresh` 转发到上述规则类；本身不实现回退/解析/插值规则 |
+| `internal.I18nEngine` | **★ 编排门面后端 + 真 key 非空校验唯一定义点**：持有 config / sources / cache；`message` 先经 `DefaultTextResolver.split` 切分、校验**真 key**（空/空白 → IAE，§8.3 逐字），再委派 `LocaleResolver` / `FallbackChain#getOrNull` / `MessageInterpolator`（命中 → `format`；未命中且有默认文本 → `formatEmpty`；无默认文本 → 原有 `format(key, args)`）；`message` / `bundle` / `refresh` 转发到上述规则类；本身不实现回退/解析/插值/切分规则 |
 | `defaultSource.PropertiesSource` | classpath 资源启动期全量载入内存（`name=properties`）；`refresh()` 无操作（须重启）；零第三方 |
 | `defaultSource.DbSource` | 只读查询（`name=db`），参数化 SQL，不执行 DDL；按 key 懒缓存；可列举（D-6）；SQL 由消费方建表（§9.5） |
 | `defaultSource.KvSource` | 经 `CacheKit`（`aifei-cache`，optional）命中（`name=kv`）；按 key 懒缓存；不可列举（`list()` 返回 `null`，D-6）；类加载期依赖防护见 §6.1 |
@@ -439,14 +440,15 @@ cn.hg.aifei.i18n.defaultSource   3 默认来源实现（PropertiesSource / DbSou
 
 | 规则 | 唯一定义点 |
 | --- | --- |
-| `key` 非空校验（空/空白 → IAE，消息 §8.3 逐字） | `internal.I18nEngine#message` |
+| `key` 内联默认文本切分（只按第一个 `|` 切分，真 key / 默认文本二分） | `internal.DefaultTextResolver#split` |
+| 真 key 非空校验（空/空白 → IAE，消息 §8.3 逐字；切分后校验） | `internal.I18nEngine#message` |
 | 配置键名 / 默认值 / 解析 / 校验 / 非法消息 | `internal.I18nConfig` |
 | locale 规范化（`_`→`-`、语言小写、地区大写、脚本首字母大写）与严格 BCP47 校验 | `internal.LocaleNormalizer` |
 | 生效 locale 四级优先级 + Accept-Language 首个受支持语种解析 | `internal.LocaleResolver` |
 | ThreadLocal 持有与 set/get/clear | `internal.LocaleContext` |
-| 回退链（两轮逐来源 + key 原文 + DEBUG/WARN 分级） | `internal.FallbackChain` |
+| 回退链（两轮逐来源 + 未命中哨兵 `null` / key 原文 + DEBUG/WARN 分级） | `internal.FallbackChain`（`getOrNull` 未命中返回 `null`，`get` 委托并兜底 key） |
 | 缓存键拼装、TTL 判定、全清、空串/未命中区分 | `internal.CacheLayer` |
-| `{0}` 位置插值（缺参原样保留） | `internal.MessageInterpolator` |
+| `{0}` 位置插值（缺参原样保留）与占位符清空（默认文本未命中分支） | `internal.MessageInterpolator`（`format` / `formatEmpty`） |
 | 整包 key 排序（`TreeMap` 自然序）、叠加合并、原文下发、跳过 WARN | `internal.BundleExporter` |
 | `localeName` 与 `dir`（JDK API + 降级） | `internal.LocaleMeta` |
 | 档位枚举→JDK 常量映射、币种小数位、币种/时区校验、格式化 locale 解析 | `internal.FormatSupport`（locale 解析再委派 `LocaleResolver`，不另写） |
@@ -479,6 +481,7 @@ cn.hg.aifei.i18n.defaultSource   3 默认来源实现（PropertiesSource / DbSou
 
 - **回退链固定**：`按 locale 逐来源 → 默认 locale 逐来源 → key 原文`；未命中返回 key + DEBUG（含 key 与 locale），无 strict 模式（AC-03-3：未知键不识别）。
 - **空串是命中**：来源返回 `""` 视为命中，不回退（A-1 / AC-02-3）。
+- **key 内联默认文本**（`真key|默认文本`，切分唯一定义点 `internal.DefaultTextResolver#split`）：① 只按**第一个** `|` 切分（`realKey|A|B` → 真 key `realKey` + 默认文本 `A|B`），不加转义，约定真 key 不含 `|`；② 无 `|` → 默认文本为 `null`，行为与既往完全一致；③ `realKey|` → 默认文本为空串 `""`，未命中返回 `""`；④ 真 key 为空/空白 → IAE（§8.3 逐字，校验点仍在 `I18nEngine#message`）；⑤ **命中**译文时完全忽略默认文本，按译文 + `args` 插值；⑥ **未命中且有默认文本**时，默认文本里的 `{0}` 等占位符替换为**空串**（不用 `args` 填充；`{0,number}` 等无法用空串填充的格式类型由 `MessageInterpolator#formatEmpty` 兜底清空，绝不抛）；⑦ 缓存键与 DEBUG 日志一律只用**真 key**（判定命中只看回退链是否返回 `null`，不比较返回值与 key）。
 - **来源故障不中断**：来源抛运行时异常 = 该来源本次无译文，继续回退 + WARN（含稳定名与 key，AC-15-1~15-4）；全部故障仍返回 key 原文（AC-15-2）。
 - **叠加顺序**：`i18n.sources` 声明顺序，先命中先返回；默认来源无特权（AC-05-1 / AC-06-4）。
 - **Locale 优先级**：显式 > 上下文 > Accept-Language > `i18n.defaultLocale`；唯一定义点 `LocaleResolver`，格式化复用同一实现（AC-16-4）。
