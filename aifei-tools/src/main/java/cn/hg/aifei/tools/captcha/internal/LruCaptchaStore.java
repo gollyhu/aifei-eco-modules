@@ -32,7 +32,8 @@ public final class LruCaptchaStore implements CaptchaStore {
             private static final long serialVersionUID = 1L;
 
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+            // 此处必须限定 LruCaptchaStore.Entry，避免被匿名类继承的 Map.Entry 遮蔽
+            protected boolean removeEldestEntry(Map.Entry<String, LruCaptchaStore.Entry> eldest) {
                 return size() > capacity;
             }
         };
