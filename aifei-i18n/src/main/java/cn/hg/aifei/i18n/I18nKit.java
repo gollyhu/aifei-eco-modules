@@ -38,9 +38,12 @@ public final class I18nKit {
      * 默认 local 入口取文案：locale 走四级优先级解析；{@code {0}} 位置插值，缺参占位符原样保留、不抛；
      * {@code args} 为 {@code null} 或空数组等价无参数。
      *
-     * @param key  文案 key，非空 / 非空白（校验由 {@link I18nEngine} 统一抛）
+     * <p>{@code key} 支持内联默认文本 {@code 真key|默认文本}：命中译文时默认文本被完全忽略；未命中时返回默认文本，
+     * 且默认文本中的占位符替换为<b>空串</b>（不用 {@code args} 填充）；不带 {@code |} 时未命中仍返回 key 原文。</p>
+     *
+     * @param key  文案 key（可带内联默认文本），真 key 非空 / 非空白（校验由 {@link I18nEngine} 统一抛）
      * @param args 插值参数，可为 {@code null} / 空数组
-     * @return 译文（未命中返回 key 原文）
+     * @return 译文 / 默认文本 / key 原文
      */
     public static String message(String key, Object... args) {
         return I18nHolder.engine().message(key, null, args);

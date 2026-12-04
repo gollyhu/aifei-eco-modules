@@ -46,20 +46,34 @@ public final class I18nEngine {
     }
 
     /**
-     * 取文案：解析生效 locale → 回退链 → 命中后插值。
+     * 取文案：切分内联默认文本 → 校验真 key → 解析生效 locale → 回退链 → 按命中/未命中分支返回。
      *
-     * @param key       文案 key
+     * <p>{@code key} 支持 {@code 真key|默认文本} 内联默认文本（切分规则见 {@link DefaultTextResolver}）：
+     * 命中译文时默认文本被完全忽略；未命中且带默认文本时返回「占位符清空后的默认文本」；未命中且无默认文本时
+     * 与既有语义逐字一致（返回 key 原文）。命中判定只看回退链是否返回 {@code null}，不比较返回值与 key。</p>
+     *
+     * @param key       文案 key（可带内联默认文本）
      * @param localeTag 显式 locale（可为 {@code null}）
      * @param args      插值参数
-     * @return 译文或 key 原文
+     * @return 译文或默认文本或 key 原文
+     * @throws IllegalArgumentException 真 key 为空 / 空白（消息逐字：key 不能为空）
      */
     public String message(String key, String localeTag, Object... args) {
-        if (key == null || key.trim().isEmpty()) {
+        DefaultTextResolver.Split split = DefaultTextResolver.split(key);
+        String realKey = split.key();
+        if (realKey == null || realKey.trim().isEmpty()) {
             throw new IllegalArgumentException("key 不能为空");
         }
         String locale = LocaleResolver.resolve(localeTag);
-        String raw = FallbackChain.get(key, locale, sources, config.defaultLocale(), cache);
-        return MessageInterpolator.format(raw, args);
+        String hit = FallbackChain.getOrNull(realKey, locale, sources, config.defaultLocale(), cache);
+        if (hit != null) {
+            return MessageInterpolator.format(hit, args);
+        }
+        String defaultText = split.defaultText();
+        if (defaultText != null) {
+            return MessageInterpolator.formatEmpty(defaultText);
+        }
+        return MessageInterpolator.format(realKey, args);
     }
 
     /**

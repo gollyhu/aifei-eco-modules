@@ -188,7 +188,49 @@ CREATE TABLE IF NOT EXISTS i18n_message (
   Java 9+ 用 jlink 裁剪运行时镜像时**须保留 `java.desktop`**，否则 `dir` 判定不可用，模块会降级为 `ltr` + WARN，
   不阻断导出；Java 8 无模块系统不受影响。
 
-## 六、Enjoy 模板指令（可选，非承诺 API）
+## 六、key 内联默认文本（调用点缺省文案）
+
+`message` 的 `key` 支持 `真key|默认文本`：调用点可就地给出兜底文案。**首选推荐写法**是配合 `local(...)` 使用，让代码就地自带兜底文案，开发/调试期不必先建来源条目就能跑通：
+
+```java
+I18nKit.local("zh-CN").message("greet|你好 {0}", "Bob");     // 首选：命中 → 译文；未命中 → "你好 "
+I18nKit.message("login.title|登录");                        // 未命中 → 登录
+```
+
+> **强制同步约束（务必遵守）**：内联默认文本**只是开发期兜底，不是跳过翻译、不维护资源文件的理由**。
+> 每一条内联默认文本都**必须同步到资源文件**（在 properties / db / kv 等来源里建立对应 key 的译文）。
+> 否则其他语言拿不到译文、会造成资源漂移。**开发友好 ≠ 可以不维护资源**：开发期可以先写内联文本跑通，但最终必须补上来源条目。
+
+Enjoy 模板同样支持，指令层零改动（用户原样透传）：
+
+```java
+#i18n('greet|你好 {0}', 'Bob')
+```
+
+约定与语义（切分唯一定义点 `internal.DefaultTextResolver`，与 `docs/design.md` §8.1 逐条一致）：
+
+| 场景 | 结果 |
+| --- | --- |
+| 只按**第一个** `\|` 切分 | `realKey\|A\|B` → 真 key `realKey`，默认文本 `A\|B` |
+| 无 `\|` | 默认文本为 `null`，行为与不带默认文本时**完全一致**（未命中返回 key 原文） |
+| `realKey\|` | 默认文本为空串，未命中返回 `""` |
+| `\|你好` / 真 key 空白 | `IllegalArgumentException("key 不能为空")`（沿用既有文案与唯一校验点） |
+| 命中译文 | **完全忽略**内联默认文本，按译文 + `args` 插值 |
+| 未命中且有默认文本 | 默认文本中的 `{0}` 等占位符替换为**空串**（不用 `args` 填充），如 `"你好 "`（含尾随空格） |
+
+- **单引号口径**：默认文本的引号区 / 单引号折叠行为随有无占位符而变——`'{0}'` → `{0}`（引号内花括号不清空）、
+  `don''t` → `don''t`（无占位符不折叠）、`it''s {0}` → `it's `（有占位符折叠）；与命中插值委派 `MessageFormat` 的口径一致。
+- **不加转义**：约定真 key 不含 `|`；需要字面量 `|` 时请建正式来源条目。
+- **缓存与日志**：缓存键与未命中 DEBUG 日志只含真 key；同一真 key 配不同默认文本只占一个缓存条目，日志不含默认文本。
+- **整包导出**：`bundle(localeTag)` 只下发来源数据，不含内联默认文本（它是调用点兜底，不是来源数据）。
+
+**同步检查建议**：内联文本散落在代码各处，容易与资源文件脱节，建议建立常态化核对机制——
+
+- **提交前**：开发者自查本次新增 / 修改的 `真key|默认文本`，确认对应 key 已在来源文件中建立译文。
+- **CI**：流水线上扫描代码中的内联默认文本，与资源文件 key 比对，缺失译文时告警或卡点。
+- **每日核对**：定时任务每日汇总代码内联文本清单与资源文件差异，输出报告供维护人跟进，防止长期资源漂移。
+
+## 七、Enjoy 模板指令（可选，非承诺 API）
 
 面向使用 Enjoy 做服务端渲染的应用，模块在 `enjoy/directive/` 提供三条指令。它们依赖
 `aifei` 已内含的 `cn.aifei:aifei-enjoy`，**零新增依赖坐标**；Enjoy 类型不进入任何公共签名。
@@ -225,14 +267,14 @@ try {
 `DirectiveRegistrar` / `DirectivePageState` / `DirectiveSupport` 与三条指令类均为 `enjoy.directive`
 下的非承诺 API（可 public 供注册，不计入公共面 10 类型）。完整可运行示例见 `aifei-i18n-demo`。
 
-## 七、公开 API
+## 八、公开 API
 
 根包 7 个公共类型：`I18nKit` / `Localizer` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException`；
 `web` 包 2 个：`I18nHandler` / `LocaleExtractor`；`aifei` 包 1 个：`I18nPlugin`，合计 10 个。
 `I18nKit.local(localeTag)` 返回不可变 `Localizer`，链式 `message(key[, args])` 绑定显式 locale；`I18nKit.message(key[, args])` 为默认 local 入口。
 公共签名只出现 JDK 与本模块类型（框架类型仅出现在 `web` 接入与 `aifei` 装配包、以及 `enjoy.directive` 指令实现）。
 
-## 八、构建与验证
+## 九、构建与验证
 
 ```bash
 cd aifei-i18n
