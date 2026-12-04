@@ -35,6 +35,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-audit](aifei-audit/README.md) | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：`@Audit` 声明式采集 + `AuditKit` 手动埋点，事件交 `AuditSink` SPI，零存储 / 零线程池 / 零生态依赖 |
 | [aifei-audit-demo](aifei-audit-demo/README.md) | （示例工程，不发布） | aifei-audit 的完整接入示例：8 场景单页演示——注解与未标注对照 / 手动埋点 / 脱敏对照 / sink 切换 / 业务异常 / traceId 关联 / 空态 / 失败隔离（端口 18160，零外网） |
 | [aifei-tools](aifei-tools/README.md) | `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT` | 极简工具集：9 子包（ipdb / captcha / qr / mask / kdf / crypto / random / xml / codec），子包隔离各自独立可用，零强制第三方（内核 optional） |
+| [aifei-tools-demo](aifei-tools-demo/README.md) | （示例工程，不发布） | aifei-tools 九工具离线演示：左侧菜单十入口、xdb/mmdb 随包、数据来源与许可（端口 18200） |
 | [aifei-sms](aifei-sms/README.md) | `io.github.gollyhu:aifei-sms:1.0.0-SNAPSHOT` | 短信通道统一门面：基于 sms4j 二次封装，模板化发送 + 回执接收 + HMAC-SHA1 验签，换厂商只改配置，唯一内核 optional |
 | [aifei-sms-demo](aifei-sms-demo/README.md) | （示例工程，不发布） | aifei-sms 的完整接入示例：发送 / 多通道 / 配置错误态 / 依赖缺失态 / 回执接收 / 空态六场景单页演示（端口 18180，零外网） |
 | [aifei-pay](aifei-pay/README.md) | `io.github.gollyhu:aifei-pay:1.0.0-SNAPSHOT` | 基于 IJPay 的多支付通道聚合 SDK：扫码 / H5 / PC 下单 + 查单 / 退款 + 回调验签，多通道 / 多应用隔离，内核 `optional` |

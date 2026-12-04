@@ -1,0 +1,15 @@
+# aifei-tools-demo 唯一配置源（classpath 根）
+# HTTP 端口 / 地址不在此处：由启动脚本 -Dundertow.port=18200 -Dundertow.host=127.0.0.1 传入
+
+# Enjoy 模板热加载（沿用 demo 习惯）
+enjoyDevMode = true
+
+# 可选：替换为完整 GeoLite2-City.mmdb 的绝对/相对路径；留空表示使用随包测试样本
+# 相对路径按进程工作目录解析（启动脚本已 cd /d "%~dp0"）
+demo.mmdb.path =
+
+# aifei-cache：进程内 caffeine，零外部服务（仅 cache.type 必填）
+cache.type = caffeine
+cache.ttlMillis = 60000
+cache.namespace = aifei-tools-demo
+cache.caffeine.maxSize = 10000

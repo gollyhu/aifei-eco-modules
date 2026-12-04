@@ -83,6 +83,7 @@
         <module>aifei-sms</module>
         <module>aifei-sms-demo</module>
         <module>aifei-tools</module>
+        <module>aifei-tools-demo</module>
         <module>aifei-trace</module>
         <module>aifei-trace-demo</module>
         <module>aifei-websocket</module>

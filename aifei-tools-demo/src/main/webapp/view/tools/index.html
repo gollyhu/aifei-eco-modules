@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>aifei-tools 演示 · 九工具十入口（示例工程，不发布）</title>
+    <link rel="stylesheet" href="/assets/css/tools-demo.css">
+    <script src="/assets/lib/vue.global.prod.js"></script>
+</head>
+<body>
+<main id="tools-demo-app" v-cloak>
+
+    <!-- 左侧固定菜单：零依赖 7 + 可选内核 3 + 底部许可 -->
+    <aside class="tools-nav" aria-label="工具导航">
+        <div class="nav-brand">
+            <div class="brand-title">aifei-tools 演示</div>
+            <div class="brand-sub">示例工程，不发布 · {{ demoVersion }}</div>
+            <div class="brand-meta">
+                <span class="chip chip-ghost">端口 {{ meta.port || 18200 }}</span>
+                <span class="chip chip-ghost">离线</span>
+            </div>
+        </div>
+
+        <nav class="nav-groups">
+            <div class="nav-group">
+                <div class="nav-group-title">零依赖</div>
+                <ul>
+                    <li v-for="item in zeroEntries" :key="item.id">
+                        <a :href="'#' + item.section"
+                           :class="['nav-link', { 'is-active': active === item.section }]"
+                           @click.prevent="go(item.section)">{{ item.label }}</a>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="nav-group">
+                <div class="nav-group-title">可选内核</div>
+                <ul>
+                    <li v-for="item in kernelEntries" :key="item.id">
+                        <a :href="'#' + item.section"
+                           :class="['nav-link', { 'is-active': active === item.section }]"
+                           @click.prevent="go(item.section)">{{ item.label }}</a>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+
+        <div class="nav-footer">
+            <a href="#sec-license"
+               :class="['nav-link nav-license', { 'is-active': active === 'sec-license' }]"
+               @click.prevent="go('sec-license')">数据来源与许可</a>
+        </div>
+    </aside>
+
+    <div class="content">
+
+        <header class="topbar">
+            <h1 class="page-title">aifei-tools 九工具离线演示</h1>
+            <div class="topbar-chips">
+                <span class="chip">示例工程，不发布</span>
+                <span class="chip chip-ghost">九工具 · 十入口</span>
+                <span class="chip chip-ghost">版本 {{ demoVersion }}</span>
+                <span class="chip chip-ghost">aifei-tools {{ meta.toolsVersion || '1.0.0-SNAPSHOT' }}</span>
+                <span class="chip" :class="metaOk ? 'state-ok' : 'state-err'">{{ metaOk ? '服务已连通' : '服务状态未知' }}</span>
+            </div>
+            <p class="topbar-note">
+                每个按钮都调用 <code>/tools/demo/*</code> 真实端点；响应统一为
+                <code>{ code, msg, data }</code>，HTTP 恒 200。页面仅渲染 <code>data</code>，
+                错误就地展示 <code>msg</code>。全程零外网、零 CDN、零外部服务。
+            </p>
+        </header>
+
+        <!-- ========================= mask ========================= -->
+        <section id="sec-mask" class="card" data-section>
+            <div class="card-head">
+                <h2>mask · 脱敏</h2>
+                <span class="chip chip-ghost">零依赖</span>
+            </div>
+            <p class="card-desc">
+                按内置规则脱敏。端点 <code>GET /tools/demo/mask/apply?rule=&amp;value=</code>，
+                规则列表 <code>GET /tools/demo/mask/rules</code>。
+            </p>
+
+            <div class="field-row">
+                <label class="field">
+                    <span>规则 rule</span>
+                    <select v-model="mask.rule">
+                        <option v-for="r in maskRules" :key="r" :value="r">{{ r }}</option>
+                    </select>
+                </label>
+                <label class="field field-grow">
+                    <span>原值 value</span>
+                    <input type="text" v-model="mask.value" placeholder="13800138000">
+                </label>
+                <button class="btn" type="button" :class="{ 'is-busy': mask.busy }"
+                        :disabled="mask.busy" @click="runMask()">执行脱敏</button>
+            </div>
+
+            <div class="quick-row">
+                <button class="btn btn-ghost" type="button" @click="maskDemo('phone', '13800138000')">手机号示例</button>
+                <button class="btn btn-ghost" type="button" @click="maskDemo('ip', '192.168.2.1')">IP 示例</button>
+                <button class="btn btn-ghost" type="button" @click="loadMaskRules()">读取规则列表</button>
+            </div>
+
+            <p class="alert-bar state-err" v-if="mask.error">{{ mask.error }}</p>
+            <div class="result" v-if="mask.result">
+                <div class="result-line"><span class="result-key">输出</span><strong class="result-strong">{{ mask.result.output }}</strong></div>
+                <pre>{{ pretty(mask.result) }}</pre>
+            </div>
+            <p class="empty" v-else-if="!mask.busy">输入后点击执行</p>
+        </section>
+
+        <!-- ========================= captcha 单机 ========================= -->
+        <section id="sec-captcha-local" class="card" data-section>
+            <div class="card-head">
+                <h2>captcha · 验证码（单机存储）</h2>
+                <span class="chip" :class="modeOk ? 'state-ok' : 'state-err'">存储：{{ storeModeText }}</span>
+            </div>
+            <p class="card-desc">
+                生成 <code>GET /tools/demo/captcha/generate?type=</code>，校验
+                <code>POST /tools/demo/captcha/verify</code>（成功即消费，一次性使用）。
+            </p>
+
+            <div class="field-row">
+                <label class="field">
+                    <span>题目类型 type</span>
+                    <select v-model="captcha.type">
+                        <option value="CHAR">CHAR（字符题）</option>
+                        <option value="ARITHMETIC">ARITHMETIC（算式题）</option>
+                    </select>
+                </label>
+                <button class="btn" type="button" :disabled="captcha.busy" @click="generateCaptcha()">
+                    {{ captcha.busy ? '生成中…' : '生成验证码' }}
+                </button>
+            </div>
+
+            <p class="alert-bar state-err" v-if="captcha.error">{{ captcha.error }}</p>
+
+            <div class="captcha-box" v-if="captcha.imageBase64">
+                <img :src="'data:image/png;base64,' + captcha.imageBase64" alt="验证码图片">
+                <div class="captcha-meta">
+                    <div>token：<code class="mono-break">{{ captcha.token }}</code></div>
+                    <div>有效期：{{ captcha.ttlSeconds }} 秒（expireAt {{ captcha.expireAt }}）</div>
+                    <div>生成时存储：{{ captcha.storeMode }}</div>
+                </div>
+            </div>
+
+            <div class="field-row" v-if="captcha.token">
+                <label class="field field-grow">
+                    <span>输入答案 input</span>
+                    <input type="text" v-model="captcha.input" placeholder="按图片输入答案">
+                </label>
+                <button class="btn" type="button" :disabled="captcha.verifyBusy" @click="verifyCaptcha()">
+                    {{ captcha.verifyBusy ? '校验中…' : '校验' }}
+                </button>
+            </div>
+
+            <p class="alert-bar state-ok" v-if="captcha.passed">校验通过（该 token 已消费，再次提交必定失败）</p>
+            <p class="alert-bar state-err" v-if="captcha.verifyError">{{ captcha.verifyError }}</p>
+            <p class="empty" v-if="!captcha.token && !captcha.error">点击生成，图片与 token 来自后端真实返回</p>
+        </section>
+
+        <!-- ========================= kdf ========================= -->
+        <section id="sec-kdf" class="card" data-section>
+            <div class="card-head">
+                <h2>kdf · 密钥派生</h2>
+                <span class="chip chip-ghost">零依赖</span>
+            </div>
+            <p class="card-desc">
+                HKDF / PBKDF2 / HMAC 三种派生。端点
+                <code>/tools/demo/kdf/hkdf</code>、<code>/pbkdf2</code>、<code>/hmac</code>。
+                同输入同输出，三种算法结果互不相同。
+            </p>
+
+            <div class="tool-grid">
+                <div class="subcard">
+                    <h3>HKDF（SHA256 / 32 字节）</h3>
+                    <div class="field-row">
+                        <label class="field field-grow"><span>ikm</span><input type="text" v-model="kdf.hkdf.ikm"></label>
+                        <label class="field field-grow"><span>salt</span><input type="text" v-model="kdf.hkdf.salt"></label>
+                    </div>
+                    <div class="field-row">
+                        <label class="field field-grow"><span>info</span><input type="text" v-model="kdf.hkdf.info"></label>
+                        <label class="field field-narrow"><span>keyLen</span><input type="number" v-model.number="kdf.hkdf.keyLen"></label>
+                        <button class="btn" type="button" :disabled="kdf.hkdf.busy" @click="runHkdf()">派生</button>
+                    </div>
+                    <p class="alert-bar state-err" v-if="kdf.hkdf.error">{{ kdf.hkdf.error }}</p>
+                    <pre class="result" v-if="kdf.hkdf.result">{{ pretty(kdf.hkdf.result) }}</pre>
+                </div>
+
+                <div class="subcard">
+                    <h3>PBKDF2（SHA256 / 10000 次）</h3>
+                    <div class="field-row">
+                        <label class="field field-grow"><span>password</span><input type="text" v-model="kdf.pbkdf2.password"></label>
+                        <label class="field field-grow"><span>salt</span><input type="text" v-model="kdf.pbkdf2.salt"></label>
+                    </div>
+                    <div class="field-row">
+                        <label class="field field-narrow"><span>iterations</span><input type="number" v-model.number="kdf.pbkdf2.iterations"></label>
+                        <label class="field field-narrow"><span>keyLen</span><input type="number" v-model.number="kdf.pbkdf2.keyLen"></label>
+                        <button class="btn" type="button" :disabled="kdf.pbkdf2.busy" @click="runPbkdf2()">派生</button>
+                    </div>
+                    <p class="alert-bar state-err" v-if="kdf.pbkdf2.error">{{ kdf.pbkdf2.error }}</p>
+                    <pre class="result" v-if="kdf.pbkdf2.result">{{ pretty(kdf.pbkdf2.result) }}</pre>
+                </div>
+
+                <div class="subcard">
+                    <h3>HMAC（SHA512 / 64 字节）</h3>
+                    <div class="field-row">
+                        <label class="field field-grow"><span>secret</span><input type="text" v-model="kdf.hmac.secret"></label>
+                        <label class="field field-narrow"><span>keyLen</span><input type="number" v-model.number="kdf.hmac.keyLen"></label>
+                        <button class="btn" type="button" :disabled="kdf.hmac.busy" @click="runHmac()">派生</button>
+                    </div>
+                    <p class="alert-bar state-err" v-if="kdf.hmac.error">{{ kdf.hmac.error }}</p>
+                    <pre class="result" v-if="kdf.hmac.result">{{ pretty(kdf.hmac.result) }}</pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================= crypto ========================= -->
+        <section id="sec-crypto" class="card" data-section>
+            <div class="card-head">
+                <h2>crypto · 摘要与消息认证码</h2>
+                <span class="chip chip-ghost">零依赖</span>
+            </div>
+            <p class="card-desc">
+                SHA-1（40 位小写十六进制 / Base64）、HMAC-SHA256（标准 Base64）与常量时间比较。
+                端点 <code>/tools/demo/crypto/digest</code>、<code>/compare</code>。
+            </p>
+
+            <div class="field-row">
+                <label class="field field-grow"><span>text</span><input type="text" v-model="crypto.text"></label>
+                <label class="field field-grow"><span>key</span><input type="text" v-model="crypto.key"></label>
+                <button class="btn" type="button" :disabled="crypto.busy" @click="runDigest()">计算</button>
+            </div>
+            <p class="alert-bar state-err" v-if="crypto.error">{{ crypto.error }}</p>
+            <div class="result" v-if="crypto.result">
+                <div class="result-line"><span class="result-key">SHA-1</span><code>{{ crypto.result.sha1Hex }}</code></div>
+                <div class="result-line"><span class="result-key">HMAC-SHA256</span><code class="mono-break">{{ crypto.result.hmacSha256 }}</code></div>
+            </div>
+
+            <h3 class="sub-title">常量时间比较</h3>
+            <div class="field-row">
+                <label class="field field-grow"><span>expected</span><input type="text" v-model="crypto.expected"></label>
+                <label class="field field-grow"><span>actual</span><input type="text" v-model="crypto.actual"></label>
+                <button class="btn" type="button" :disabled="crypto.compareBusy" @click="runCompare()">比较</button>
+            </div>
+            <div class="quick-row">
+                <button class="btn btn-ghost" type="button" @click="compareDemo(true)">一等一不等：填入相等值</button>
+                <button class="btn btn-ghost" type="button" @click="compareDemo(false)">填入不等值</button>
+            </div>
+            <p class="alert-bar state-err" v-if="crypto.compareError">{{ crypto.compareError }}</p>
+            <p class="alert-bar" :class="crypto.compare.result && crypto.compare.result.equal ? 'state-ok' : 'state-err'"
+               v-if="crypto.compare.result">
+                比较结果：{{ crypto.compare.result.equal ? '相等' : '不等' }}
+            </p>
+            <pre class="result" v-if="crypto.compare.result">{{ pretty(crypto.compare.result) }}</pre>
+        </section>
+
+        <!-- ========================= random ========================= -->
+        <section id="sec-random" class="card" data-section>
+            <div class="card-head">
+                <h2>random · 安全随机</h2>
+                <span class="chip chip-ghost">零依赖</span>
+            </div>
+            <p class="card-desc">
+                字符集 <code>A-Z / a-z / 0-9</code>；令牌为 43 字符 Base64URL（无 <code>=</code>）。
+                端点 <code>/tools/demo/random/string</code>、<code>/token</code>。
+            </p>
+
+            <div class="field-row">
+                <label class="field field-narrow"><span>length（1..256）</span><input type="number" v-model.number="random.length"></label>
+                <button class="btn" type="button" :disabled="random.busy" @click="runRandom()">生成随机串</button>
+                <button class="btn" type="button" :disabled="random.tokenBusy" @click="runToken()">生成 token</button>
+            </div>
+            <p class="alert-bar state-err" v-if="random.error">{{ random.error }}</p>
+            <div class="result" v-if="random.result">
+                <div class="result-line"><span class="result-key">{{ random.result.length }} 位</span><code class="mono-break">{{ random.result.value }}</code></div>
+            </div>
+            <div class="result" v-if="random.tokenResult">
+                <div class="result-line"><span class="result-key">token（{{ random.tokenResult.length }}）</span><code class="mono-break">{{ random.tokenResult.token }}</code></div>
+            </div>
+            <p class="empty" v-if="!random.result && !random.tokenResult && !random.error">点击生成；连续两次结果不同</p>
+        </section>
+
+        <!-- ========================= xml ========================= -->
+        <section id="sec-xml" class="card" data-section>
+            <div class="card-head">
+                <h2>xml · 安全解析与转义</h2>
+                <span class="chip chip-ghost">零依赖</span>
+            </div>
+            <p class="card-desc">
+                <code>POST /tools/demo/xml/parse</code>（禁用 DOCTYPE 与外部实体）、
+                <code>GET /tools/demo/xml/escape</code>（五实体转义）。字段表保序。
+            </p>
+
+            <label class="field">
+                <span>XML 文本</span>
+                <textarea rows="4" v-model="xml.text"></textarea>
+            </label>
+            <div class="quick-row">
+                <button class="btn" type="button" :disabled="xml.busy" @click="runXmlParse()">安全解析</button>
+                <button class="btn btn-ghost" type="button" @click="xmlXxeDemo()">填入 XXE 攻击样例</button>
+            </div>
+            <p class="alert-bar state-err" v-if="xml.error">{{ xml.error }}</p>
+
+            <div class="table-wrap" v-if="xml.result">
+                <table>
+                    <thead><tr><th>#</th><th>name</th><th>value</th></tr></thead>
+                    <tbody>
+                    <tr v-for="(f, i) in xml.result.fields" :key="i">
+                        <td>{{ i + 1 }}</td>
+                        <td>{{ f.name }}</td>
+                        <td>{{ f.value }}</td>
+                    </tr>
+                    </tbody>
+                </table>
+                <p class="table-note">共 {{ xml.result.count }} 个直接子元素（同名取首个，顺序即文档顺序）</p>
+            </div>
+
+            <h3 class="sub-title">五实体转义</h3>
+            <div class="field-row">
+                <label class="field field-grow"><span>text</span><input type="text" v-model="xml.escapeText"></label>
+                <button class="btn" type="button" :disabled="xml.escapeBusy" @click="runXmlEscape()">转义</button>
+            </div>
+            <p class="alert-bar state-err" v-if="xml.escapeError">{{ xml.escapeError }}</p>
+            <p class="result result-inline" v-if="xml.escapeResult"><code class="mono-break">{{ xml.escapeResult.escaped }}</code></p>
+        </section>
+
+        <!-- ========================= codec ========================= -->
+        <section id="sec-codec" class="card" data-section>
+            <div class="card-head">
+                <h2>codec · gzip 解压</h2>
+                <span class="chip chip-ghost">零依赖</span>
+            </div>
+            <p class="card-desc">
+                演示字节由 JDK <code>GZIPOutputStream</code> 生成（不属于工具能力）；
+                解压必须走 <code>CodecUtil.gunzip</code>。端点 <code>/tools/demo/codec/gzip</code>、<code>/gunzip</code>。
+            </p>
+
+            <div class="field-row">
+                <label class="field field-grow"><span>原文 text（≤ 8 KB）</span><input type="text" v-model="codec.text"></label>
+                <button class="btn" type="button" :disabled="codec.busy" @click="runGzip()">生成 gzip</button>
+            </div>
+            <p class="alert-bar state-err" v-if="codec.error">{{ codec.error }}</p>
+            <div class="result" v-if="codec.gzipResult">
+                <div class="result-line"><span class="result-key">字节</span><span>{{ codec.gzipResult.inputBytes }} B → {{ codec.gzipResult.gzipBytes }} B</span></div>
+                <pre class="mono-break">{{ codec.gzipResult.gzipBase64 }}</pre>
+            </div>
+
+            <div class="field-row" v-if="codec.gzipResult">
+                <button class="btn" type="button" :disabled="codec.gunzipBusy" @click="runGunzip()">解压上面的字节</button>
+                <button class="btn btn-ghost" type="button" @click="runGunzipInvalid()">传入非法字节（错误演示）</button>
+            </div>
+            <p class="alert-bar state-err" v-if="codec.gunzipError">{{ codec.gunzipError }}</p>
+            <div class="result" v-if="codec.gunzipResult">
+                <div class="result-line"><span class="result-key">解压后（{{ codec.gunzipResult.bytes }} B）</span><strong>{{ codec.gunzipResult.text }}</strong></div>
+            </div>
+        </section>
+
+        <!-- ========================= qr ========================= -->
+        <section id="sec-qr" class="card" data-section>
+            <div class="card-head">
+                <h2>qr · 二维码（ZXing core）</h2>
+                <span class="chip chip-ghost">可选内核</span>
+            </div>
+            <p class="card-desc">
+                <code>POST /tools/demo/qr/encode</code> 返回 PNG 的 BASE64；
+                <code>POST /tools/demo/qr/decode</code> 用同一份 PNG 字节解码。图片不落盘、不上传外网。
+            </p>
+
+            <div class="field-row">
+                <label class="field field-grow"><span>text</span><input type="text" v-model="qr.text"></label>
+                <label class="field field-narrow"><span>size（100..1000）</span><input type="number" v-model.number="qr.size"></label>
+                <label class="field field-narrow"><span>margin（0..16）</span><input type="number" v-model.number="qr.margin"></label>
+                <label class="field field-narrow">
+                    <span>ecc</span>
+                    <select v-model="qr.ecc">
+                        <option value="L">L</option><option value="M">M</option>
+                        <option value="Q">Q</option><option value="H">H</option>
+                    </select>
+                </label>
+            </div>
+            <div class="quick-row">
+                <button class="btn" type="button" :disabled="qr.busy" @click="runQrEncode()">编码</button>
+                <button class="btn btn-ghost" type="button" @click="qrChineseDemo()">中文用例</button>
+                <button class="btn" type="button" :disabled="qr.decodeBusy || !qr.imageBase64" @click="runQrDecode()">解码上面的图片</button>
+                <button class="btn btn-ghost" type="button" @click="runQrDecodeInvalid()">非法图片（错误演示）</button>
+            </div>
+
+            <p class="alert-bar state-err" v-if="qr.error">{{ qr.error }}</p>
+
+            <div class="qr-box" v-if="qr.imageBase64">
+                <img :src="'data:image/png;base64,' + qr.imageBase64" alt="二维码图片">
+                <div class="qr-meta">
+                    <div>参数：size={{ qr.result.size }} / margin={{ qr.result.margin }} / ecc={{ qr.result.ecc }}</div>
+                    <div>PNG 字节：{{ qr.result.pngBytes }} B</div>
+                    <div>原文：<code class="mono-break">{{ qr.result.text }}</code></div>
+                </div>
+            </div>
+
+            <p class="alert-bar state-err" v-if="qr.decodeError">{{ qr.decodeError }}</p>
+            <div class="result" v-if="qr.decodeResult">
+                <div class="result-line"><span class="result-key">解码结果</span><strong>{{ qr.decodeResult.text }}</strong></div>
+                <div class="result-line"><span class="result-key">图片字节</span><span>{{ qr.decodeResult.bytes }} B</span></div>
+            </div>
+        </section>
+
+        <!-- ========================= ipdb ========================= -->
+        <section id="sec-ipdb" class="card" data-section>
+            <div class="card-head">
+                <h2>ipdb · IP 归属地（ip2region + 可选 GeoLite2）</h2>
+                <span class="chip chip-ghost">可选内核</span>
+                <span class="chip" :class="ipdbReady ? 'state-ok' : 'state-err'">
+                    {{ ipdbReady ? '数据就绪' : '数据未就绪' }}
+                </span>
+            </div>
+            <p class="card-desc">
+                <strong>数据文件随 Demo 打包，无需自备</strong>；<strong>mmdb 为样本/测试数据</strong>，
+                非完整 GeoLite2-City。端点 <code>/tools/demo/ipdb/state</code>、<code>/search</code>、
+                <code>POST /geoip</code>。
+            </p>
+
+            <p class="alert-bar state-warn" v-if="ipdbState.checksumWarning">指纹自检：{{ ipdbState.checksumWarning }}</p>
+            <p class="alert-bar state-err" v-if="ipdbState.ready === false">{{ ipdbState.error || 'IP 数据文件尚未就绪' }}</p>
+
+            <div class="state-grid" v-if="ipdbState.ready === true && ipdbState.v4">
+                <div class="state-item">
+                    <div class="state-label">v4 xdb</div>
+                    <div class="state-value mono-break">{{ ipdbState.v4.name }} · {{ ipdbState.v4.bytes }} B</div>
+                    <div class="state-hash">{{ ipdbState.v4.sha256 }}</div>
+                </div>
+                <div class="state-item">
+                    <div class="state-label">v6 xdb</div>
+                    <div class="state-value mono-break">{{ ipdbState.v6.name }} · {{ ipdbState.v6.bytes }} B</div>
+                    <div class="state-hash">{{ ipdbState.v6.sha256 }}</div>
+                </div>
+                <div class="state-item">
+                    <div class="state-label">mmdb（{{ ipdbState.mmdb.bundled ? '随包' : '配置' }}）</div>
+                    <div class="state-value mono-break">{{ ipdbState.mmdb.name }} · {{ ipdbState.mmdb.bytes }} B</div>
+                    <div class="state-hash">{{ ipdbState.mmdb.sha256 }}</div>
+                    <div class="state-hint" v-if="ipdbState.mmdb.testSample">样本/测试数据，非完整 GeoLite2-City</div>
+                </div>
+            </div>
+
+            <div class="switch-row">
+                <label class="switch">
+                    <input type="checkbox" :checked="ipdbGeoIp" @change="toggleGeoIp($event)">
+                    <span>GeoLite2 双源（{{ ipdbGeoIp ? '开' : '关' }}）</span>
+                </label>
+                <span class="chip chip-ghost">模式 {{ ipdbState.mode || 'VECTOR_INDEX' }}</span>
+                <button class="btn btn-ghost" type="button" @click="loadIpdbState()">刷新状态</button>
+            </div>
+            <p class="alert-bar state-err" v-if="ipdbSwitchError">{{ ipdbSwitchError }}</p>
+
+            <div class="field-row">
+                <label class="field field-grow"><span>IP 字面量</span><input type="text" v-model="ipdb.ip" placeholder="81.2.69.142"></label>
+                <button class="btn" type="button" :disabled="ipdb.busy" @click="runIpSearch()">查询</button>
+            </div>
+            <div class="quick-row">
+                <button class="btn btn-ghost" type="button" @click="ipSample('81.2.69.142')">境外 81.2.69.142</button>
+                <button class="btn btn-ghost" type="button" @click="ipSample('175.16.199.1')">境内 CN 分支 175.16.199.1</button>
+                <button class="btn btn-ghost" type="button" @click="ipSample('2001:250::1')">IPv6 2001:250::1</button>
+                <button class="btn btn-ghost" type="button" @click="ipSample('223.5.5.5')">单源 223.5.5.5</button>
+                <button class="btn btn-ghost" type="button" @click="ipSample('10.1.1.1')">未收录 10.1.1.1</button>
+                <button class="btn btn-ghost" type="button" @click="ipSample('999.1.1.1')">非法 999.1.1.1</button>
+            </div>
+
+            <p class="alert-bar state-err" v-if="ipdb.error">{{ ipdb.error }}</p>
+            <div class="result" v-if="ipdb.result">
+                <div class="result-line">
+                    <span class="result-key">{{ ipdb.result.ip }}</span>
+                    <span :class="ipdb.result.matched ? 'state-ok' : 'state-warn'">
+                        {{ ipdb.result.matched ? '已收录' : '未收录' }}
+                    </span>
+                    <span class="result-hint">耗时 {{ ipdb.result.costMillis }} ms · GeoLite2 {{ ipdb.result.geoIpEnabled ? '开' : '关' }}</span>
+                </div>
+                <div class="kv-grid">
+                    <div><span>country</span><code>{{ ipdb.result.country }}</code></div>
+                    <div><span>province</span><code>{{ ipdb.result.province }}</code></div>
+                    <div><span>city</span><code>{{ ipdb.result.city }}</code></div>
+                    <div><span>isp</span><code>{{ ipdb.result.isp }}</code></div>
+                    <div><span>isoCode</span><code>{{ ipdb.result.isoCode }}</code></div>
+                </div>
+                <p class="table-note">{{ ipdbState.note }}</p>
+            </div>
+            <p class="empty" v-if="!ipdb.result && !ipdb.error">默认样本：境外 81.2.69.142 / 境内 175.16.199.1 / IPv6 2001:250::1</p>
+        </section>
+
+        <!-- ========================= captcha 集群 ========================= -->
+        <section id="sec-captcha-cluster" class="card" data-section>
+            <div class="card-head">
+                <h2>captcha · 验证码（集群存储）</h2>
+                <span class="chip" :class="modeOk ? 'state-ok' : 'state-err'">存储：{{ storeModeText }}</span>
+            </div>
+            <p class="card-desc">
+                同一工具的第二形态：调用 <code>CaptchaKit.enableClusterStore()</code>，
+                依赖 aifei-cache {{ captchaMode.cacheVersion || '1.2.0-SNAPSHOT' }}（本 Demo 用进程内 caffeine 模拟共享缓存，
+                不接外部 Redis / 数据库）。
+            </p>
+
+            <p class="alert-bar state-warn">
+                <strong>不可逆</strong>：{{ captchaMode.note || '切换后本进程所有验证码均走集群存储，恢复单机需重启 Demo' }}
+            </p>
+
+            <div class="field-row">
+                <button class="btn" type="button" :disabled="clusterBusy || captchaMode.cluster" @click="enableCluster()">
+                    {{ captchaMode.cluster ? '已切换为集群存储' : (clusterBusy ? '切换中…' : '切换集群存储') }}
+                </button>
+                <span class="chip chip-ghost" v-if="captchaMode.cluster">进程内 caffeine · 真实多实例需 Redis（不在本期）</span>
+            </div>
+            <p class="alert-bar state-err" v-if="clusterError">{{ clusterError }}</p>
+            <p class="alert-bar state-ok" v-if="clusterNotice">{{ clusterNotice }}</p>
+
+            <p class="card-desc">
+                切换后请<strong>重新生成</strong>验证码：切换前发出的 token 存在旧存储，校验必然失败（不做迁移）。
+                生成与校验端点与单机区块相同，页面两处共用同一份模式与 token 状态。
+            </p>
+
+            <div class="field-row">
+                <button class="btn" type="button" :disabled="captcha.busy" @click="generateCaptcha()">生成验证码</button>
+                <span class="chip chip-ghost">当前模式：{{ storeModeText }}</span>
+            </div>
+
+            <div class="captcha-box" v-if="captcha.imageBase64">
+                <img :src="'data:image/png;base64,' + captcha.imageBase64" alt="验证码图片">
+                <div class="captcha-meta">
+                    <div>token：<code class="mono-break">{{ captcha.token }}</code></div>
+                    <div>有效期：{{ captcha.ttlSeconds }} 秒 · 生成时存储：{{ captcha.storeMode }}</div>
+                </div>
+            </div>
+            <div class="field-row" v-if="captcha.token">
+                <label class="field field-grow"><span>输入答案 input</span><input type="text" v-model="captcha.input"></label>
+                <button class="btn" type="button" :disabled="captcha.verifyBusy" @click="verifyCaptcha()">校验</button>
+            </div>
+            <p class="alert-bar state-ok" v-if="captcha.passed">校验通过（token 已消费）</p>
+            <p class="alert-bar state-err" v-if="captcha.verifyError">{{ captcha.verifyError }}</p>
+            <p class="empty" v-if="!captcha.token">切换成功后请点击生成</p>
+        </section>
+
+        <!-- ========================= 许可 ========================= -->
+        <section id="sec-license" class="card" data-section>
+            <div class="card-head">
+                <h2>数据来源与许可</h2>
+                <span class="chip chip-ghost">离线可读</span>
+            </div>
+            <p class="card-desc">
+                本页为纯文本说明（不引入外链资源）；上游链接仅作文字展示，离线亦可完整阅读。
+            </p>
+
+            <div class="license-block">
+                <h3>一、xdb 数据（ip2region）</h3>
+                <ul>
+                    <li>来源：ip2region 官方（https://github.com/lionsoul2014/ip2region）</li>
+                    <li>代码许可：Apache-2.0 OR MIT</li>
+                    <li>数据版权归数据提供方所有</li>
+                    <li>上游不保证更新频率与准确性</li>
+                    <li>本 Demo 仅作演示，不构成对数据的任何权利主张</li>
+                    <li>随包文件：ip2region_v4.xdb（11,123,858 B）、ip2region_v6.xdb（37,283,761 B）</li>
+                </ul>
+            </div>
+
+            <div class="license-block">
+                <h3>二、mmdb 数据（MaxMind）</h3>
+                <ul>
+                    <li>数据：MaxMind GeoLite2-City</li>
+                    <li>许可：CC BY-SA 4.0，并遵循 GeoLite2 EULA</li>
+                    <li>随包文件为 MaxMind 官方测试样本（GeoLite2-City-Test.mmdb），非完整 GeoLite2-City，仅供演示</li>
+                    <li>上游项目：MaxMind-DB（https://github.com/maxmind/MaxMind-DB）</li>
+                </ul>
+                <p class="license-quote">This product includes GeoLite2 Data created by MaxMind, available from https://www.maxmind.com.</p>
+            </div>
+
+            <div class="license-block">
+                <h3>三、代码内核许可</h3>
+                <ul>
+                    <li>ip2region：Apache-2.0 OR MIT</li>
+                    <li>maxmind-db：Apache-2.0</li>
+                    <li>ZXing core：Apache-2.0</li>
+                </ul>
+            </div>
+
+            <div class="license-block">
+                <h3>四、无商业组件声明</h3>
+                <p>本 Demo 不含 GeoIP2 商业组件、商业数据、账号或下载密钥。</p>
+                <p class="table-note">
+                    示例工程，不发布 · 版本 {{ demoVersion }}。数据文件随 Demo 打包，运行期不下载任何数据。
+                </p>
+            </div>
+        </section>
+
+        <footer class="page-footer">
+            <span>aifei-tools 演示 · 示例工程，不发布 · {{ demoVersion }}</span>
+            <span>零外网 / 零 CDN / 零外部服务 · 端口 18200</span>
+        </footer>
+    </div>
+</main>
+
+<script src="/assets/js/tools-demo.js"></script>
+</body>
+</html>

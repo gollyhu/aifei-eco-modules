@@ -1,0 +1,6 @@
+# aifei-tools-demo 随包数据文件清单与指纹
+# 格式：文件名|字节数|SHA-256|来源|许可
+# 说明：构建期与运行期均不下载；本文件用于启动时自检与验收比对。
+ip2region_v4.xdb|11123858|a29fb3e8b204dfdf45b9bc082e12845b5eaac18cd467849d2888baa9fde383c8|https://github.com/lionsoul2014/ip2region|数据版权归数据提供方；代码 Apache-2.0 OR MIT
+ip2region_v6.xdb|37283761|1f0be1ffbbc3e4eeef10f354e01355f22f57ec649a496a17fd602539f3d384c1|https://github.com/lionsoul2014/ip2region|数据版权归数据提供方；代码 Apache-2.0 OR MIT
+GeoLite2-City-Test.mmdb|16560|8b6b4983c0d6c61d293f6da4a01f037c22b7c4457621e64289220dc86cd2506f|https://github.com/maxmind/MaxMind-DB/tree/main/test-data|CC BY-SA 4.0 + GeoLite2 EULA；样本/测试数据，非完整 GeoLite2-City
