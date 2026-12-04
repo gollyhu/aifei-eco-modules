@@ -1036,7 +1036,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 
 ## 13. ipdb 双源归属地（ip2region + GeoLite2）
 
-> 本章是 `docs/需求/aifei-tools-ipdb-geoip.md`（2026-12-01 更正版）与 `docs/prd.md` §九（P0-01～P0-12）的**设计事实来源**，优先级高于 §1–§12 中与本章冲突的表述。
+> 本章是 `docs/prd.md` §九（P0-01～P0-12）的**设计事实来源**，优先级高于 §1–§12 中与本章冲突的表述。
 > 能力落点 `cn.hg.aifei.tools.ipdb`；`captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec` 八子包**零改动**。
 > 变更类型：**新增**（`IpKit` 两个静态方法、5 个 internal 类、1 例门禁、1 条 optional 依赖、文档章节）；**修改**（`IpDeps` / `IpErrors` / `IpSession` 内部实现、`IpKit` 方法体、`IpSearcher` javadoc）；**废弃**：无。
 > 结论：公共类型仍精确 28（`ipdb` 仍精确 5），门禁 **34** 例，`aifei-tools` 版本保持 `1.0.0-SNAPSHOT` 不升位。

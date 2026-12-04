@@ -277,7 +277,7 @@ flowchart TD
 
 ### 9.9 关联文档
 
-- 需求原件：`docs/需求/aifei-tools-ipdb-geoip.md`
+- 需求原件：本文 §九（P0-01～P0-12）
 - 契约与实现细节：`aifei-tools/docs/design.md`（§3.1 ipdb、§6.1 依赖、§7.3 并发、§7.4 测试样本策略、§13 ipdb 双源归属地）
 - 使用说明：`aifei-tools/README.md`；署名：`THIRD_PARTY_NOTICES.md`
 

@@ -14,7 +14,7 @@
 
 ### 2.1 已交付模块
 
-19 个库模块、13 个 demo，均独立发版；仓库根 pom 兼作聚合器与 BOM，先 `mvn -N install` 安装根 BOM 后可按模块构建或在根执行全量 reactor。
+19 个库模块、14 个 demo，均独立发版；仓库根 pom 兼作聚合器与 BOM，先 `mvn -N install` 安装根 BOM 后可按模块构建或在根执行全量 reactor。
 
 | 模块 | 版本 | 首次入库 | 定位 |
 | --- | --- | --- | --- |
@@ -37,14 +37,14 @@
 | `aifei-sms` | 1.0.0 | 2026-11-26 | 短信通道：sms4j-core 二次封装，模板发送 + 回执验签，`optional` 内核 |
 | `aifei-pay` | 1.0.0 | 2026-11-26 | 支付宝支付：IJPay V3 内核 `optional`，下单 / 查单 / 退款 / 回调验签 |
 
-12 个 demo（不发布）：`aifei-sentinel-demo` / `aifei-websocket-demo` / `aifei-mq-demo` / `aifei-oss-demo` / `aifei-job-demo` / `aifei-id-demo` / `aifei-http-demo` / `aifei-trace-demo` / `aifei-excel-demo` / `aifei-i18n-demo` / `aifei-audit-demo` / `aifei-sms-demo`。`aifei-cache` / `aifei-lock` / `aifei-sa-token` / `aifei-weixin` / `aifei-tools` / `aifei-pay` 无独立 demo。
+14 个 demo（不发布）：`aifei-sentinel-demo` / `aifei-websocket-demo` / `aifei-mq-demo` / `aifei-oss-demo` / `aifei-job-demo` / `aifei-id-demo` / `aifei-http-demo` / `aifei-trace-demo` / `aifei-excel-demo` / `aifei-i18n-demo` / `aifei-audit-demo` / `aifei-sms-demo` / `aifei-email-demo` / `aifei-tools-demo`。`aifei-cache` / `aifei-lock` / `aifei-sa-token` / `aifei-weixin` / `aifei-pay` 无独立 demo。
 
 框架内核基线：`aifei-cache` 依赖 `cn.aifei:aifei:1.1.2`（无 scope），其余库模块依赖 `cn.aifei:aifei-all:1.1.2`（`provided`）。
 
 ### 2.2 需求输入与文档规范
 
 - `需求` 下任务输入：`../需求/aifei-cache-1.1.0.md`、`aifei-http.md`、`aifei-job.md`、`aifei-lock.md`、`aifei-audit.md`、`aifei-i18n.md`、`aifei-tools.md`、`aifei-sms.md`、`aifei-pay.md`、`aifei-email.md`、`archive/aifei-mq.md`、`archive/aifei-excel.md`，以及本文件（`aifei-i18n-directive.md` 已废弃归档，唯一现行版本为 `aifei-i18n.md` §11）。
-- 文档四件套：18 个已交付库模块中，除 `aifei-lock` 外均具备 `../../README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`；`aifei-lock` 按其设计决策不单设 `docs/testing.md`，测试策略与用例清单位于其 `docs/design.md` §7 与 `AGENTS.md`；12 个 demo 均有 `README.md`。`aifei-email` 仅有 `需求` 与 `docs/design.md`，未计入已交付模块。
+- 文档四件套：19 个已交付库模块中，除 `aifei-lock` 外均具备 `../../README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`；`aifei-lock` 按其设计决策不单设 `docs/testing.md`，测试策略与用例清单位于其 `docs/design.md` §7 与 `AGENTS.md`；14 个 demo 均有 `README.md`。
 - 已登记例外见根 `../../AGENTS.md`：4 项 `compile`（`aifei-oss` 的 x-file-storage-core、`aifei-sa-token` 的 sa-token-core、`aifei-job` 的 quartz 与 slf4j-api）、1 项公共面框架类型（`aifei-trace`）。`aifei-sentinel` 的 sentinel-core / parameter-flow-control / datasource-extension 三项为 `compile`，**已作为例外登记于根 `AGENTS.md`**（随 SDK 传递，与根 `README.md`「依赖说明」口径一致），理由见 `aifei-sentinel/docs/design.md` §3.3。
 
 ### 2.3 能力缺口盘点
@@ -103,8 +103,8 @@
 
 | 层级 | 模块 |
 | --- | --- |
-| 库模块（SDK，18 个） | `aifei-cache` `aifei-lock` `aifei-sentinel` `aifei-weixin` `aifei-sa-token` `aifei-websocket` `aifei-mq` `aifei-oss` `aifei-job` `aifei-http` `aifei-excel` `aifei-id` `aifei-trace` `aifei-audit` `aifei-i18n` `aifei-tools` `aifei-sms` `aifei-pay` |
-| 示例工程（12 个，不发布） | `aifei-sentinel-demo` `aifei-websocket-demo` `aifei-mq-demo` `aifei-oss-demo` `aifei-job-demo` `aifei-id-demo` `aifei-http-demo` `aifei-trace-demo` `aifei-excel-demo` `aifei-i18n-demo` `aifei-audit-demo` `aifei-sms-demo` |
+| 库模块（SDK，19 个） | `aifei-cache` `aifei-lock` `aifei-sentinel` `aifei-weixin` `aifei-sa-token` `aifei-websocket` `aifei-mq` `aifei-oss` `aifei-job` `aifei-http` `aifei-excel` `aifei-id` `aifei-trace` `aifei-audit` `aifei-i18n` `aifei-tools` `aifei-sms` `aifei-pay` `aifei-email` |
+| 示例工程（14 个，不发布） | `aifei-sentinel-demo` `aifei-websocket-demo` `aifei-mq-demo` `aifei-oss-demo` `aifei-job-demo` `aifei-id-demo` `aifei-http-demo` `aifei-trace-demo` `aifei-excel-demo` `aifei-i18n-demo` `aifei-audit-demo` `aifei-sms-demo` `aifei-email-demo` `aifei-tools-demo` |
 
 ### 4.2 已落地的代码级依赖（3 条，全部 `optional`）
 
@@ -153,7 +153,7 @@ graph TD
 1. **方向只能自底向上**：`cache` → `lock` → `job` / `id` / `sa-token` 这条链单向。任何让 `cache` 反向引用上层模块的改动都会引入循环依赖，破坏其基座定位。
 2. **`optional` + 探测是刻意取舍**：跨模块依赖不向下传递，消费者必须显式声明所需坐标。"能形成依赖"不等于"自动获得依赖"——例如 `aifei-id-demo` 只声明 `aifei-id`，雪花模式可跑，号段模式还需引入 `aifei-cache`，否则启动期给出可读错误，属于契约式关联而非隐式耦合。
 3. **能力协同不应升级为代码依赖**：`trace` 贯通 `mq` / `ws` / `job`、`http` 对齐 `sentinel`，正确做法是通过公共数据契约（消息头 / 帧头 / 资源名字符串）解耦，而非库模块互相 `import`——否则会撞上「公共 API 零第三方类型、零框架类型、根包公共类型数量精确」的门禁。
-4. **版本管理已收敛**：已发布的 `aifei-cache:1.1.0` 冻结，源码主线为 `1.2.0-SNAPSHOT`；其余 18 个库模块为 `1.0.0-SNAPSHOT`。根 pom 兼作 BOM 统一依赖版本，`lock` / `sa-token` / `id` / `i18n` / `tools` 不再各自写死 cache 版本，后续升级只改 BOM 即可。
+4. **版本管理已收敛**：已发布的 `aifei-cache:1.1.0` 冻结，源码主线为 `1.2.0-SNAPSHOT`；其余 19 个库模块为 `1.0.0-SNAPSHOT`。根 pom 兼作 BOM 统一依赖版本，`lock` / `sa-token` / `id` / `i18n` / `tools` 不再各自写死 cache 版本，后续升级只改 BOM 即可。
 
 ## 五、排期
 

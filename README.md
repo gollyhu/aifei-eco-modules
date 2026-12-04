@@ -237,7 +237,7 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 ## 构建
 
-所有模块编译目标为 **Java 8**，需要 Maven 3.6+。根 `pom.xml` 兼作 BOM 与 reactor 聚合器（列出全部 32 个模块）。
+所有模块编译目标为 **Java 8**，需要 Maven 3.6+。根 `pom.xml` 兼作 BOM 与 reactor 聚合器（列出全部 33 个模块）。
 
 ```bash
 # 第一步：安装根 BOM 到本地仓库（逐模块构建的前提；BOM 需先 release 才能发布子模块）
@@ -250,13 +250,13 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 
 **命令口径**：`mvn clean install` 把模块安装到本地仓库（**运行 demo 前必须先执行**）；`mvn clean verify` / `mvn clean test` 只做本地编译与门禁验证、**不安装到本地仓库**。
 
-**发布能力**：根 BOM 与 19 个库模块均配置了 `central-release` profile 与 `distributionManagement`（仅 snapshotRepository），使用 `mvn -Pcentral-release clean deploy` 提交 Maven Central；13 个 `*-demo` 示例工程不配置发布。具备发布配置 ≠ 已正式发布：`aifei-cache` 已发布版本 `1.1.0` 为冻结基线，源码主线为 **`1.2.0-SNAPSHOT`**；其余模块保持 `1.0.0-SNAPSHOT`，正式发布前不得去掉后缀。
+**发布能力**：根 BOM 与 19 个库模块均配置了 `central-release` profile 与 `distributionManagement`（仅 snapshotRepository），使用 `mvn -Pcentral-release clean deploy` 提交 Maven Central；14 个 `*-demo` 示例工程不配置发布。具备发布配置 ≠ 已正式发布：`aifei-cache` 已发布版本 `1.1.0` 为冻结基线，源码主线为 **`1.2.0-SNAPSHOT`**；其余模块保持 `1.0.0-SNAPSHOT`，正式发布前不得去掉后缀。
 
 完整的本地验证步骤、定版流程与 Maven Central 发布顺序见 [docs/本地验证与发布.md](docs/本地验证与发布.md)。
 
 ## 运行示例
 
-仓库含 13 个可运行 demo（均为**示例工程，不发布**），统一在各 demo 目录下用脚本启停：脚本先 `mvn compile dependency:build-classpath` 生成 classpath，再以 `java -cp ... cn.hg.aifei.<模块>.demo.DemoApp` 启动。运行前须先安装被演示的库模块（见上节"构建"，各 demo README 的"前置"小节亦有说明）。
+仓库含 14 个可运行 demo（均为**示例工程，不发布**），统一在各 demo 目录下用脚本启停：脚本先 `mvn compile dependency:build-classpath` 生成 classpath，再以 `java -cp ... cn.hg.aifei.<模块>.demo.DemoApp` 启动。运行前须先安装被演示的库模块（见上节"构建"，各 demo README 的"前置"小节亦有说明）。
 
 | demo 目录 | 启动 / 停止脚本 | 端口 | 验证地址 | 外部依赖 |
 | --- | --- | --- | --- | --- |
@@ -273,6 +273,7 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 | `aifei-i18n-demo` | `start-demo.bat` / `stop-demo.bat` | 18170 | `http://localhost:18170/` | 无 |
 | `aifei-sms-demo` | `start-demo.bat` / `stop-demo.bat` | 18180 | `http://localhost:18180/sms/demo/page` | 无（mock 发送，零外网） |
 | `aifei-email-demo` | `start-demo.bat` / `stop-demo.bat` | 18190 | `http://localhost:18190/email/demo/page` | 无（mock 发送，零外网） |
+| `aifei-tools-demo` | `start-demo.bat` / `stop-demo.bat` | 18200 | `http://localhost:18200/` | 无（离线，数据随包，零外网） |
 
 **正式部署**：库模块以 Maven 依赖方式集成进消费方应用，由消费方自行打包启动；本仓库不提供 `aifei-*.sh` / `aifei-*.bat` 的 `start` / `stop` / `restart` 部署脚本，示例工程也不作为部署形态。
 

@@ -6,8 +6,8 @@
 
 ## 适用范围与文档分工
 
-- 本仓库是多个 aifei 生态组件集合。根 `pom.xml` 兼作 **BOM + reactor 聚合器**：`dependencyManagement` 统一管理依赖版本，`<modules>` 列出全部 32 个模块；子模块不设 parent，各自 import 根 BOM（`<aifei.eco.bom.version>`）。
-- 构建顺序：**先 `mvn -N install` 安装根 BOM**，之后可 `mvn clean verify` 全量 reactor 构建，或进入模块目录单独构建。BOM 必须先 release 发布，子模块才能发布；13 个 `*-demo` 不发布。
+- 本仓库是多个 aifei 生态组件集合。根 `pom.xml` 兼作 **BOM + reactor 聚合器**：`dependencyManagement` 统一管理依赖版本，`<modules>` 列出全部 33 个模块；子模块不设 parent，各自 import 根 BOM（`<aifei.eco.bom.version>`）。
+- 构建顺序：**先 `mvn -N install` 安装根 BOM**，之后可 `mvn clean verify` 全量 reactor 构建，或进入模块目录单独构建。BOM 必须先 release 发布，子模块才能发布；14 个 `*-demo` 不发布。
 - 文档分工固定，不得混用：
   - `README.md`：面向使用者（怎么装、怎么用、怎么配）。
   - `docs/design.md`：面向设计者与实现者（契约、决策、验收），是**事实来源**。
