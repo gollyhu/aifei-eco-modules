@@ -101,17 +101,17 @@ public class KvSourceIntegrationTest {
 
     @Test
     public void singleHitAndBundleSkipsNonListableSource() {
-        assertEquals("标题-zh", I18nKit.local("zh-CN").message("it.title"));
+        assertEquals("标题-zh", I18nKit.message("zh-CN", "it.title", null));
         LanguageBundle bundle = I18nKit.bundle("zh-CN");
         assertEquals("kv 不可列举，整包不应含该来源 key", 0, bundle.messages().size());
     }
 
     @Test
     public void refreshInvalidatesCache() {
-        assertEquals("标题-zh", I18nKit.local("zh-CN").message("it.title"));
+        assertEquals("标题-zh", I18nKit.message("zh-CN", "it.title", null));
         CacheKit.put(CACHE_NAME, CACHE_KEY, "标题-zh-v2");
-        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.local("zh-CN").message("it.title"));
+        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.message("zh-CN", "it.title", null));
         I18nKit.refresh();
-        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.local("zh-CN").message("it.title"));
+        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.message("zh-CN", "it.title", null));
     }
 }

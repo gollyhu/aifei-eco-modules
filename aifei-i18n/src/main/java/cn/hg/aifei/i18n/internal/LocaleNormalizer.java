@@ -26,33 +26,33 @@ public final class LocaleNormalizer {
     /**
      * 严格规范化：非法即抛 IAE（显式入参路径）。
      *
-     * @param localeTag 原始 locale tag，非空
+     * @param locale 原始 locale tag，非空
      * @return 规范化后的 BCP 47 tag（如 {@code zh_CN → zh-CN}、{@code zh-hant-tw → zh-Hant-TW}）
-     * @throws IllegalArgumentException {@code localeTag} 为 {@code null} / 空白 / 非法 BCP 47
+     * @throws IllegalArgumentException {@code locale} 为 {@code null} / 空白 / 非法 BCP 47
      */
-    public static String normalize(String localeTag) {
-        if (localeTag == null || localeTag.trim().isEmpty()) {
-            throw new IllegalArgumentException("locale 非法: " + localeTag + "（不是合法 BCP 47）");
+    public static String normalize(String locale) {
+        if (locale == null || locale.trim().isEmpty()) {
+            throw new IllegalArgumentException("locale 非法: " + locale + "（不是合法 BCP 47）");
         }
-        String dashed = localeTag.trim().replace('_', '-');
+        String dashed = locale.trim().replace('_', '-');
         try {
             return new Locale.Builder().setLanguageTag(dashed).build().toLanguageTag();
         } catch (IllformedLocaleException e) {
-            throw new IllegalArgumentException("locale 非法: " + localeTag + "（不是合法 BCP 47）", e);
+            throw new IllegalArgumentException("locale 非法: " + locale + "（不是合法 BCP 47）", e);
         }
     }
 
     /**
      * 容错规范化：非法返回 {@code null} 而不抛（Accept-Language 请求头外部输入路径）。
      *
-     * @param localeTag 原始 locale 片段，可为 {@code null}
+     * @param locale 原始 locale 片段，可为 {@code null}
      * @return 规范化后的 BCP 47 tag；非法 / 空白 / {@code null} 返回 {@code null}
      */
-    public static String tryNormalize(String localeTag) {
-        if (localeTag == null || localeTag.trim().isEmpty()) {
+    public static String tryNormalize(String locale) {
+        if (locale == null || locale.trim().isEmpty()) {
             return null;
         }
-        String dashed = localeTag.trim().replace('_', '-');
+        String dashed = locale.trim().replace('_', '-');
         try {
             return new Locale.Builder().setLanguageTag(dashed).build().toLanguageTag();
         } catch (IllformedLocaleException e) {

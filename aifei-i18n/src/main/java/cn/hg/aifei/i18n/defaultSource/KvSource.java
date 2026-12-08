@@ -32,8 +32,8 @@ public final class KvSource implements MessageSource {
     }
 
     @Override
-    public String get(String key, String localeTag) {
-        String cacheKey = localeTag + KEY_SEPARATOR + key;
+    public String get(String key, String locale) {
+        String cacheKey = locale + KEY_SEPARATOR + key;
         Object value = cn.hg.aifei.cache.CacheKit.get(CACHE_NAME, cacheKey);
         return value == null ? null : String.valueOf(value);
     }
@@ -41,11 +41,11 @@ public final class KvSource implements MessageSource {
     /**
      * kv 来源不支持整包列举：返回 {@code null}，整包导出时跳过 + WARN。
      *
-     * @param localeTag 已规范化的 locale tag
+     * @param locale 已规范化的 locale tag
      * @return {@code null}
      */
     @Override
-    public Map<String, String> list(String localeTag) {
+    public Map<String, String> list(String locale) {
         return null;
     }
 }

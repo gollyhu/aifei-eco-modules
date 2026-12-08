@@ -25,6 +25,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -117,7 +118,7 @@ public class BundleExportTest {
         FakeMessageSource nonListable = new FakeMessageSource("remote").listable(false).put("zh-CN", "only", "remote-value");
         export(nonListable);
         // 单点取文案仍可命中不可列举来源
-        assertEquals("remote-value", I18nKit.local("zh-CN").message("only"));
+        assertEquals("remote-value", I18nKit.message("zh-CN", "only", null));
         // 整包不含该 key
         assertFalse(I18nKit.bundle("zh-CN").messages().containsKey("only"));
     }
@@ -137,7 +138,7 @@ public class BundleExportTest {
         LanguageBundle bundle = I18nKit.bundle("zh-CN");
         for (Map.Entry<String, String> entry : bundle.messages().entrySet()) {
             assertEquals("单点与整包取值应一致: " + entry.getKey(),
-                    entry.getValue(), I18nKit.local("zh-CN").message(entry.getKey()));
+                    entry.getValue(), I18nKit.message("zh-CN", entry.getKey(), null));
         }
     }
 
@@ -160,10 +161,28 @@ public class BundleExportTest {
         assertEquals("导出仍成功", "v", bundle.messages().get("k"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void illegalLocaleThrows() {
         export(new FakeMessageSource("properties"));
-        I18nKit.bundle("zh_CN_");
+        assertEquals("导出必须显式 locale，非法串逐字报错",
+                "locale 非法: zh_CN_（不是合法 BCP 47）",
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle("zh_CN_")).getMessage());
+    }
+
+    /** 导出不适用「未提供」语义：null 与空白 locale 均 IAE，消息复用规范化逐字模板。 */
+    @Test
+    public void nullOrBlankLocaleThrows() {
+        LocaleContext.set("en");
+        export(new FakeMessageSource("properties").put("zh-CN", "k", "v"));
+        assertEquals("null locale 必须 IAE，不受上下文影响",
+                "locale 非法: null（不是合法 BCP 47）",
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle(null)).getMessage());
+        assertEquals("空串 locale 必须 IAE",
+                "locale 非法: （不是合法 BCP 47）",
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle("")).getMessage());
+        assertEquals("纯空白 locale 必须 IAE",
+                "locale 非法:    （不是合法 BCP 47）",
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle("   ")).getMessage());
     }
 
     @Test

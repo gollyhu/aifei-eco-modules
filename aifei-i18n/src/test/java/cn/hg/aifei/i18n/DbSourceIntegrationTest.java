@@ -77,7 +77,7 @@ public class DbSourceIntegrationTest {
 
     @Test
     public void singleHitAndBundleList() {
-        assertEquals("标题-zh", I18nKit.local("zh-CN").message(KEY));
+        assertEquals("标题-zh", I18nKit.message("zh-CN", KEY, null));
         LanguageBundle bundle = I18nKit.bundle("zh-CN");
         assertEquals("标题-zh", bundle.messages().get(KEY));
         assertEquals(2, bundle.messages().size());
@@ -85,11 +85,11 @@ public class DbSourceIntegrationTest {
 
     @Test
     public void refreshInvalidatesCache() throws SQLException {
-        assertEquals("标题-zh", I18nKit.local("zh-CN").message(KEY));
+        assertEquals("标题-zh", I18nKit.message("zh-CN", KEY, null));
         execute("UPDATE i18n_message SET content='标题-zh-v2' WHERE locale='zh-CN' AND msg_key='" + KEY + "'");
-        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.local("zh-CN").message(KEY));
+        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.message("zh-CN", KEY, null));
         I18nKit.refresh();
-        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.local("zh-CN").message(KEY));
+        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.message("zh-CN", KEY, null));
     }
 
     private static void createAndSeed() throws SQLException {

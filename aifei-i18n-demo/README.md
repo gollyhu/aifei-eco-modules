@@ -20,7 +20,7 @@ stop-demo.bat         :: 按端口 18170 结束进程
 | `GET /i18n/demo/page?lang=xx` | 演示主页面（真实 Enjoy 渲染），`lang` 可选（首屏落 `i18n.defaultLocale=zh-CN`） |
 | `GET /i18n/demo/bundle?locale=xx` | 语言包四字段 JSON（`locale`/`localeName`/`dir`/`messages`），前端控件文案来源 |
 | `GET /i18n/demo/rtl` | RTL iframe 页，模板顶部 `#lang('ar-SA')` → `#i18n(key)` → `#dir()` |
-| `GET /i18n/demo/money?locale=xx&amount=yy` | `FormatKit` 货币展示，符号/小数位由 JDK 产出（英文显 `$`，不写死） |
+| `GET /i18n/demo/money?locale=xx&amount=yy` | `FormatKit.formatCurrency(locale, amount, currencyCode)`，符号/小数位由 JDK 产出（英文显美元符，不写死） |
 | `GET /i18n/demo/header`（头 `Accept-Language: ja-JP`） | 请求头经 `I18nHandler` 绑定 locale，文案自动切换（demo 只用公开 API） |
 | `GET /i18n/demo/editable?locale=xx` | Db 中该 locale 已有 key 列表 `{locale, items:[{key,value}]}`，供编辑区回填 |
 | `POST /i18n/demo/save` | JSON `{locale,key,value}`：只 UPDATE 已有行，命中后 `I18nKit.refresh()`；未命中/参数空白返回 fail |
@@ -37,13 +37,16 @@ stop-demo.bat         :: 按端口 18170 结束进程
 ## 三条指令演示
 
 ```text
-#i18n('hello', lang='ar-SA', 'Bob')   → 局部覆盖：固定阿拉伯语，不改页面默认值
-#i18n('hello', 'Bob')                  → 页面级 #lang('xxx') 设值后跟随
+#i18n('hello', locale='ar-SA', 'Bob')   → 局部覆盖：固定阿拉伯语，不改页面默认值
+#i18n('hello', 'Bob')                  → 页面级 #lang('xxx') 设值后跟随（第 2 位置永远是 args[0]）
+#i18n('demo.fallback.key', default='兜底文案 {0}', 'Bob')  → 未命中时用 default 文案并按 args 插值
 #lang() / #lang('zh-CN')                → 页面语言读 / 写
 #dir() / #dir('rtl')                    → 页面方向读 / 显式覆盖（仅 ltr/rtl）
 ```
 
-语言取值唯一优先级链：`#i18n(..., lang='xxx')` > `#lang('xxx')` > `#lang()`（当前生效 locale）。
+语言取值唯一优先级链：`#i18n(..., locale='xxx')` > `#lang('xxx')` > `#lang()`（当前生效 locale）。
+
+`default=` 与 `locale=` 都是位置无关的具名参数；`default=` 右值为空字符串是合法默认文案，为 `null` 表示未提供。
 
 ## 演示点核对
 

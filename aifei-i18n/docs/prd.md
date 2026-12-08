@@ -44,7 +44,7 @@
 
 1. **前端 i18n SDK 与语言包运行时**：本仓库是后端 Java 生态仓库，前端消费方式只交付 JSON 契约文档。
 2. **翻译管理后台、审校流程、机器翻译接入**。
-3. **ICU 复数 / 性别 / 序数规则**：v1 只做 `MessageFormat` 风格 `{0}` 位置占位（见 §5.6 与 §6.3）。
+3. **ICU 复数 / 性别 / 序数规则**：v1 只做**纯 `{n}` 位置替换**（自实现，**不委派 JDK `MessageFormat`**：不做 `{0,number}` 等格式类型、不做单引号转义；见 §12.5.3 与 §6.3）。
 4. **多租户维度**（`aifei-tenant` 已明确不建）：分租户文案用 key 前缀规避。
 5. **运行期建表与数据库迁移**：`db` 来源只读，建表 SQL 随文档给出，模块不执行 DDL。
 6. **文案版本号与增量下发**：v1 整包全量导出。
@@ -137,7 +137,7 @@ flowchart LR
 ### 5.3 叠加、回退与跨路径一致性
 
 - 叠加顺序：由配置项 `i18n.sources` 的**声明顺序**决定，**先命中先返回**（不可配其它语义）。
-- 回退链**唯一且不可配**：`按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文`。未命中返回 key、**不抛异常**（缺翻译不得让接口 500），DEBUG 级记日志；**不提供 strict 模式**（避免两套语义）。
+- 回退链**唯一且不可配**：`按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文`。未命中返回 key 原文、**不抛异常**（缺翻译不得让接口 500），DEBUG 级记日志；**不提供 strict 模式**（避免两套语义）。**v1.1 分支**：调用方提供了显式默认文案时，未命中返回该默认文案并按 `args` 插值；未提供默认文案时返回的 key 原文**不做插值**（见 §12.5.1 / AC-2 / AC-3）。
 - **跨路径一致**：同一 `key` 在多个来源都有值时，「单条取文案」与「整包导出」**必须取同一来源的值**，不得出现「单点取到 A、整包导出是 B」。
 - **来源运行期故障不中断**：来源抛异常（DB 超时、KV 不可用）视为该来源本次无译文并继续回退，不向上抛，WARN 记日志（见 REQ-P0-15）。
 
@@ -277,7 +277,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 
 #### REQ-P0-01 单条文案取用
 
-按 `key + locale` 返回译文；`db` / `kv` 未命中当前 locale 时按回退链处理；支持 `{0}` 风格位置占位。
+按 `locale + key` 返回译文；`db` / `kv` 未命中当前 locale 时按回退链处理；支持 `{n}` 位置占位。**v1.1**：参数形态（locale 首参、可选 `defaultMessage`）与命中 / 未命中 / 默认文案三分支见 §12.5.1 与 AC-1~AC-3；既有 AC-01-1~01-3 继续有效。
 
 - **AC-01-1** Given 某来源对 `key=login.title` / `locale=zh-CN` 有译文「登录」，When 以该 key 与 locale 取文案，Then 返回「登录」。
 - **AC-01-2** Given 译文为 `hello {0}`，When 取文案并传入参数 `Bob`，Then 返回 `hello Bob`；Given 传入参数少于占位符个数，Then 缺参的占位符**原样保留**、不抛异常。
@@ -285,7 +285,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 
 #### REQ-P0-02 未命中不抛异常
 
-- **AC-02-1** Given 所有来源对 `key=no.such.key` 均无该 locale 译文，When 取文案，Then 返回字符串 `no.such.key` 本身，**不抛任何异常**。
+- **AC-02-1** Given 所有来源对 `key=no.such.key` 均无该 locale 译文、且调用方**未提供默认文案**，When 取文案，Then 返回字符串 `no.such.key` 本身，**不抛任何异常**（v1.1：提供了默认文案时的分支改由 AC-2 承接，见 §12.7）。
 - **AC-02-2** Given 未命中，When 查看日志，Then 有 DEBUG 级记录（含 key 与 locale），无 WARN / ERROR。
 - **AC-02-3** Given 某来源对某 key 的译文是**空串**，When 取文案，Then 返回空串且**视为命中**——不回退到默认 locale、不返回 key（要素 ③ 的直接验收点）。
 
@@ -333,7 +333,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 - **AC-08-4** Given 显式、上下文、请求头全部缺失或无法解析，When 取文案，Then 用 `i18n.defaultLocale`。
 - **AC-08-5** Given 同一 Web 线程先后处理两个 `Accept-Language` 不同的请求，When 两次取文案，Then 各自返回对应语种结果，第二个请求**不继承**第一个请求的 locale（`finally` 清理生效）。
 - **AC-08-6** Given 下游业务抛异常，When 请求结束，Then 上下文仍被清理（清理后同线程读取上下文为空）。
-- **AC-08-7** Given **显式传入**非法 locale 标识（如 `zh_CN_`、空串），When 取文案，Then 抛 `IllegalArgumentException`（调用方写错，不静默吞掉）。
+- **AC-08-7** Given **显式传入非空且非法**的 locale 标识（如 `zh_CN_`），When 取文案，Then 抛 `IllegalArgumentException`（调用方写错，不静默吞掉）。**v1.1 修正**：本条拒绝面**不再包含「空串」**——`locale` 为 `null` 或**空白**视为「未提供」并走四级优先级，该分支改由 **AC-4** 承接（见 §12.7 影响清单；此为本次唯一需显式说明的既有 AC 改写点）。
 - **AC-08-8** Given 请求头 `Accept-Language` 含非法片段（如 `zh_CN_`），When 解析，Then **静默忽略该片段**并在其余片段中继续精确匹配；全部不可用时按回退链落到 `i18n.defaultLocale`，不抛异常。
 - **AC-08-9** Given 以 `zh_CN`（下划线）取文案且来源以规范值 `zh-CN` 存有译文，When 返回，Then 命中该译文（规范化先于匹配）。
 
@@ -375,7 +375,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 #### REQ-P0-13 公共面收敛
 
 - **AC-13-1** Given 公共 API 全量签名，When 审查，Then 零第三方类型、零框架类型（`cn.aifei.*` 不出现在公共签名）。
-- **AC-13-2** Given 模块源码，When 运行架构门禁，Then 根包公共类型数量精确等于设计关定档的数量且集合精确匹配；门禁以源码文本扫描断言，不得放宽。
+- **AC-13-2** Given 模块源码，When 运行架构门禁，Then 根包公共类型数量精确等于设计关定档的数量且集合精确匹配；门禁以源码文本扫描断言，不得放宽。**v1.1 定档**：根包 **6**、`web` 2、`aifei` 1，合计 **9**；`Localizer` 不在集合内（见 AC-8 / §12.5.1）。
 - **AC-13-3** Given 编译产物，When 检查，Then 全部 class major = 52（Java 8 语法与 API 双约束）。
 
 #### REQ-P0-14 语言包 locale 元数据
@@ -398,7 +398,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 
 #### REQ-P0-16 最小格式化能力（Locale 贯通薄封装）
 
-按「值 + 维度参数 + locale」三参形态提供**数值（含百分比）/ 货币 / 日期 / 日期时间**四项格式化；日期类另接受 SHORT / MEDIUM / LONG / FULL 档位（不传时取 MEDIUM，见 §5.8 ⑧）；locale 复用 §5.5 的解析优先级，规则数据完全由 JDK 提供，模块**不自建任何格式规则数据**（契约见 §5.8）。
+按「locale + 值 + 维度参数」三参形态提供**数值（含百分比）/ 货币 / 日期 / 日期时间**四项格式化（**v1.1**：locale 改为**首参、可 null**，逐字签名与重载收敛见 §12.5.2 / AC-9）；日期类另接受 SHORT / MEDIUM / LONG / FULL 档位（不传或传 `null` 时取 MEDIUM，见 §5.8 ⑧）；locale 复用 §5.5 的解析优先级，规则数据完全由 JDK 提供，模块**不自建任何格式规则数据**（契约见 §5.8）。
 
 - **AC-16-1** Given 同一数值 `1234.5`，When 分别在 `de-DE` 与 `en-US` 下格式化，Then `de-DE` 结果中千位分隔符为 `.`、小数分隔符为 `,`（`1.234,5` 风格），`en-US` 为 `,` 与 `.`（`1,234.5` 风格），两者互不混用。
 - **AC-16-2** Given 同一 locale `zh-CN`，When 分别以币种 `USD` 与 `CNY` 格式化同一金额，Then 两次输出**互不相等**且各自含对应币种的可辨识符号（只断言「不相等 + 含本币种符号」这类**跨 provider 稳定**的性质，**不写死符号字符**——`US$` 是 JRE provider 的产物，CLDR provider 下可能不同，见 §5.8 ⑤）；Given 同一金额以 `JPY` 格式化，Then 输出**0 位小数**（USD / CNY 为 2 位），小数位由**币种**决定而**非 locale**；Given 同一币种分别在 `zh-CN` 与 `en-US` 下格式化，Then 符号位置与写法遵循各自 locale，两次输出**不相同**。
@@ -437,14 +437,14 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 
 | # | 入口 | 使用者 | 关键交互 | 归属 |
 | --- | --- | --- | --- | --- |
-| 1 | 单条取文案入口 | 后端 Service / Handler（同线程） | `key` + 可选 locale → 译文；未命中返回 key | 模块公共 API |
+| 1 | 单条取文案入口 | 后端 Service / Handler（同线程） | `locale`（可选，首参）+ `key` + 可选默认文案 + `args` → 译文 / 默认文案 / key 原文（v1.1 参数形态见 §12.5.1） | 模块公共 API |
 | 2 | 模板渲染取文案入口（Enjoy） | 模板层（服务端渲染） | 与 1 同一入口、同一回退语义 | 模块公共 API + 消费方模板函数 |
 | 3 | 整包导出入口 | 后端 → 前端 | 显式 locale → 固定 JSON；不依赖上下文 | 模块公共 API |
 | 4 | 语言包下发端点 | 前端 | `GET` 语言包 JSON | **消费方 Just Service 一行实现**，模块不提供 |
 | 5 | Web 入口 Locale 绑定 | 框架 Handler 链 | 请求进入绑定、结束清理 | 模块接入构件 |
 | 6 | 刷新入口 | 运维 / 后台改文案后 | 全清缓存，立即生效 | 模块公共 API |
 | 7 | 来源接入点 | 消费方架构师 | 自建来源 + 按稳定名声明顺序 | 模块扩展点 |
-| 8 | 格式化入口 | 后端 Service / 模板 / 导出 | 值 + 维度参数（币种 / 时区 / 风格档位，默认 MEDIUM）+ 可选 locale → 本地化字符串 | 模块公共 API |
+| 8 | 格式化入口 | 后端 Service / 模板 / 导出 | `locale`（可选，首参）+ 值 + 维度参数（币种 / 时区 / 风格档位，默认 MEDIUM）→ 本地化字符串（v1.1 参数形态见 §12.5.2） | 模块公共 API |
 
 ```mermaid
 flowchart LR
@@ -501,13 +501,13 @@ flowchart LR
 **给谁用**：使用 aifei + Enjoy 做服务端渲染的应用开发者。
 
 **成功标准**（3 条）：
-1. 三条指令在**真实 Enjoy 引擎**中跑通，`lang` 具名参数位置无关提取的规则单一、可测试；
-2. 指令层只做「抽 `lang` + 切位置 + 分发到 `I18nKit` 新 API（`local` 链式 / `message` 默认 local）」，零新增解析逻辑；
-3. 模块公共面精确 10 类型与「公共签名零第三方类型」约束不变。
+1. 三条指令在**真实 Enjoy 引擎**中跑通，`locale=` 具名参数位置无关提取的规则单一、可测试；
+2. 指令层只做「抽 `locale` / `default` + 切位置 + 分发到 `I18nKit` 全量定式入口」，零新增解析逻辑（**v1.1**：`local` 链式 / `Localizer` 已删除，分发形态见 §12.5.5）；
+3. 模块公共面精确数量与「公共签名零第三方类型」约束不变（**v1.1 定档 9 类型**：根 6 / `web` 2 / `aifei` 1，见 §12.7）。
 
 **本期做**：三条指令 + 参数解析规则 + 页面级/局部语言分层 + 真实 Enjoy 端到端用例（含 demo）。
 
-**本期不做**：前端运行时指令（前端仍走语言包 JSON）、格式化指令（复用 `FormatKit` 由 Service 侧调用，模板层本期不暴露）、`lang=` 之外的具名参数、整包导出指令。
+**本期不做**：前端运行时指令（前端仍走语言包 JSON）、格式化指令（复用 `FormatKit` 由 Service 侧调用，模板层本期不暴露）、`locale=` 之外的具名参数、整包导出指令。
 
 ---
 
@@ -516,7 +516,7 @@ flowchart LR
 - 新增 `aifei-i18n-demo` 示例工程，以真实 Enjoy 渲染验证三条指令（示例工程、不发布）。
 - 复用 `aifei-all:1.1.2` 已内含的 `aifei-enjoy`，零新增依赖坐标、零 pom 改动。
 - 「零第三方」口径指零非 aifei 生态第三方；Enjoy 类型仅在指令实现与 demo 内可见，**不进入任何公共 API 签名**，根包零第三方类型约束不变。
-- 所有指令最终都走 `I18nKit` 既有入口（`local` 链式 / `message` 默认 local），不另起解析。
+- 所有指令最终都走 `I18nKit` 既有入口（**v1.1** 起为全量定式 `message(locale, key, defaultMessage, args...)`；`local(...)` 与 `Localizer` 已删除，见 §12.5.1），不另起解析。
 
 ---
 
@@ -524,52 +524,53 @@ flowchart LR
 
 #### 11.3.1 `#i18n(...)` —— 取文案
 
-**参数解析规则（单一、位置无关）**：
-1. 扫描所有实参，抽出唯一的具名参数 `lang=`；
-2. 剩余实参按原顺序：**第一个 = key，第二个起 = args...**（`{0}` 位置参数）；
-3. 未给 `lang` → 用当前页面/请求 locale。
+**参数解析规则（单一、位置无关）**（**v1.1**：新增具名 `default=`，且具名语言参数由 `lang=` 更名为 `locale=`，完整契约见 §12.5.5）：
+1. 扫描所有实参，抽出唯一的具名参数 `locale=` 与唯一的具名参数 `default=`（各自重复 → IAE）；
+2. 剩余实参按原顺序：**第一个 = key，第二个起 = args...**（`{n}` 位置参数）；
+3. 未给 `locale=` → 用当前页面/请求 locale；未给 `default` → 无默认文案（未命中返回 key 原文）；
+4. **第二位置参数恒为 `args[0]`，永不被解释为默认文案**（既有 `#i18n('hello','Bob')` 因此逐字不变）。
 
 **三式等价**（必须全部成立）：
 
 ```
-#i18n('hello', lang='zh-CN', 'Bob')
-#i18n(lang='zh-CN', 'hello', 'Bob')
-#i18n('hello', 'Bob', lang='zh-CN')
-→ 均为 key=hello, lang=zh-CN, args=[Bob]
+#i18n('hello', locale='zh-CN', 'Bob')
+#i18n(locale='zh-CN', 'hello', 'Bob')
+#i18n('hello', 'Bob', locale='zh-CN')
+→ 均为 key=hello, locale=zh-CN, args=[Bob]
 ```
 
-**分发映射**（薄封装，零新逻辑；`effLang` = 局部 lang 或当前生效 locale）：
+**分发映射**（薄封装，零新逻辑；`effLang` = 局部 `locale=` 或当前生效 locale）：
 
-| 解析结果 | 分发到 |
+| 解析结果 | 分发到（**v1.1**） |
 | --- | --- |
-| 有 lang（局部） | `I18nKit.local(lang).message(key[, args...])` |
-| 无 lang（当前生效 locale） | `I18nKit.local(effLang).message(key[, args...])` |
+| 有 `locale=`（局部） | `I18nKit.message(locale, key, defaultVal, args)` |
+| 无 `locale=`（当前生效 locale） | `I18nKit.message(effLang, key, defaultVal, args)` |
 
-语言取值经 `effectivePageLang()` 选出后统一走 `local(effLang)` 绑定；有 args 用 `message(key, args...)` 插值，无 args 用 `message(key)`。
+语言取值经 `effectivePageLang()` 选出后统一走全量定式 `message(...)` 分发：`defaultVal` = 具名 `default=` 的值（未给则 `null`），`args` 为空时传空数组（与 `null` 等价）；命中 / 未命中 / 默认文案三分支与插值全部由 `I18nKit` 内部唯一定义点完成（AC-1~AC-3、AC-6）。
 
-> **API 形态**：`message(key, lang, args...)` / `message(key, lang)` / `message(key, null, args...)` 这类「把 locale 作为独立入参」的签名**已随 I18nKit 重构为 `local` 链式入口而废弃，不得再引用**——`I18nKit` 的 public API 仅有 `local(String)` / `message(String, Object...)` / `bundle(String)` / `refresh()`，`Localizer` 仅有 `message(key)` / `message(key, args...)`；`message(key, localeTag, args...)` 仅存在于内部 `I18nEngine`，非承诺 API。指令实现与文档一律以本节两入口为准。
+> **API 形态（v1.1 定档）**：`I18nKit` 的 public API 为 `message(String key)` / `message(String locale, String key, String defaultMessage, Object... args)` / `bundle(String locale)` / `refresh()`（逐字签名见 §12.5.1）；**`local(String)` 与 `Localizer` 已删除**，`message(key, args...)`、`message(key, lang, args...)`、`message(key, localeTag, args...)` 等形态**一律不存在**（`I18nEngine` 内部签名亦随之调整为 `message(locale, key, defaultMessage, args)`，仍非承诺 API）。指令实现与文档一律以本节两入口为准。
 
-**边界**：`lang` 重复 → IAE；`lang` 非法（`''` / `zh_CN_` 等）→ IAE（沿用 §6.1 AC-08-7 口径），`zh_CN` 合法并规范化为 `zh-CN`；缺 key → IAE；字符串字面量中的 `lang=` 文本不得被误判为具名参数。
+**边界**：`locale=` 重复或 `default` 重复 → IAE；`locale=` **非空且非法**（如 `zh_CN_`）→ IAE（沿用 §6.1 AC-08-7 口径），`zh_CN` 合法并规范化为 `zh-CN`；`locale=` 为**空白** → 视为未提供、走页面级 / 请求 locale、**不抛**（**v1.1** 统一口径，假设 A-4，见 §12.7）；缺 key → IAE；字符串字面量中的 `locale=` / `default=` 文本不得被误判为具名参数。**注**：本条只针对 `#i18n` 的具名参数；`#lang('')`（页面语言指令）仍为 `IllegalArgumentException`，两者语义不同、不可混同。
 
 #### 11.3.2 `#lang()` / `#lang('xxx')` —— 页面语言（读写对称）
 
 - `#lang()` → 读当前渲染页面生效 locale；
-- `#lang('zh-CN')` → **设置页面级默认语言**，其后无 `lang` 的 `#i18n` 均跟随该值；非法 BCP 47 → IAE。
+- `#lang('zh-CN')` → **设置页面级默认语言**，其后无 `locale=` 的 `#i18n` 均跟随该值；非法 BCP 47（含空串 `''`）→ IAE。
 
 #### 11.3.3 `#dir()` / `#dir('xxx')` —— 页面方向（读写对称）
 
 - `#dir()` → 读当前 dir（`ltr` / `rtl`）；
 - `#dir('rtl')` → **显式覆盖页面方向**，仅接受 `ltr` / `rtl`，其它 → IAE；判定只走 JDK 公开 API，禁自建方向表（只走 JDK 公开 API）。
 
-**分层（关键）**：`#lang('xxx')` / `#dir('xxx')` 是**页面级默认**；`#i18n(..., lang='xxx')` 是**单条局部覆盖**，不改变页面默认值。二者互补，不可相互替代。
+**分层（关键）**：`#lang('xxx')` / `#dir('xxx')` 是**页面级默认**；`#i18n(..., locale='xxx')` 是**单条局部覆盖**，不改变页面默认值。二者互补，不可相互替代。
 
 #### 11.3.4 语言取值优先级（唯一定义点）
 
 语言取值遵循**唯一优先级链**，指令层与实现层不得另起一套：
 
-`#i18n(..., lang='xxx')`（单条局部具名参数，只影响该条文案、不改页面默认值） > `#lang('xxx')`（页面级默认语言） > `#lang()`（无参读值 = 当前生效 locale，即请求头 / defaultLocale 等既有四级优先级的结果）
+`#i18n(..., locale='xxx')`（单条局部具名参数，只影响该条文案、不改页面默认值） > `#lang('xxx')`（页面级默认语言） > `#lang()`（无参读值 = 当前生效 locale，即请求头 / defaultLocale 等既有四级优先级的结果）
 
-- 高优先级存在即命中、不再向下回退：局部未给 `lang` 才取页面级默认，页面级未设置才落到当前生效 locale。
+- 高优先级存在即命中、不再向下回退：局部未给 `locale=` 才取页面级默认，页面级未设置才落到当前生效 locale。
 - 本链只决定「选用哪一层语言值」；选中底层 locale 后，其四级解析优先级、回退链与 locale 规范化仍走本文 §5.3 / §5.5 / §8 的既有唯一定义点（见本章），指令层不得复制或另设。
 
 ---
@@ -581,17 +582,17 @@ flowchart LR
 ```
 #lang('zh-CN')                          // 页面默认中文
 <h1>#i18n('page.title')</h1>            // 中文（跟随页面默认）
-<aside dir="rtl">#i18n('hello', lang='ar-SA', 'Bob')</aside>  // 仅此条阿拉伯语
+<aside dir="rtl">#i18n('hello', locale='ar-SA', 'Bob')</aside>  // 仅此条阿拉伯语
 ```
 
-**场景 2｜带 `{0}` 参数、lang 位置无关**：
+**场景 2｜带 `{0}` 参数、`locale=` 位置无关**：
 
 ```
-#i18n('hello', lang='zh-CN', 'Bob')   // "你好，Bob"
-#lang('zh-CN') → #i18n('hello', 'Bob', lang='zh-CN')  // 与上逐字等价
+#i18n('hello', locale='zh-CN', 'Bob')   // "你好，Bob"
+#lang('zh-CN') → #i18n('hello', 'Bob', locale='zh-CN')  // 与上逐字等价
 ```
 
-**优先级**：两场景共同体现 §11.3.4 的取值顺序——局部 `lang=` > 页面级 `#lang('xxx')` > 当前生效 locale；局部覆盖只影响该条，`#lang()` 读回的仍是页面默认值。
+**优先级**：两场景共同体现 §11.3.4 的取值顺序——局部 `locale=` > 页面级 `#lang('xxx')` > 当前生效 locale；局部覆盖只影响该条，`#lang()` 读回的仍是页面默认值。
 
 ---
 
@@ -599,20 +600,20 @@ flowchart LR
 
 | 编号 | 需求 | AC（Given / When / Then 要点） |
 | --- | --- | --- |
-| **REQ-INC-P0-01** | 具名参数位置无关 | AC-INC-01：Given §11.3.1 三式写法；When 各取同一 key；Then 三者输出逐字相等<br>AC-INC-02：Given `lang` 置于首/中/尾；When 解析；Then 均提取到 lang、剩余参数顺序不变 |
-| **REQ-INC-P0-02** | 参数分发与插值 | AC-INC-03：Given `hello {0}` + args=[Bob]；When 取文案；Then 返回 `hello Bob`，缺参占位符原样保留（沿用 §6.1 AC-01-2）<br>AC-INC-04：Given 无 lang；When 取文案；Then 走当前页面/请求 locale |
-| **REQ-INC-P0-03** | 页面级与局部语言分层 | AC-INC-05：Given `#lang('zh-CN')`；When 取无 lang 文案；Then 跟随 zh-CN<br>AC-INC-06：Given 页面 lang=zh-CN 且单条 `lang='ar-SA'`；When 两者都取；Then 单条为阿拉伯语且 `#lang()` 仍为 zh-CN（页面值未被污染）<br>AC-INC-13：Given 同页同时存在 `#i18n('hello', lang='ar-SA')`、`#lang('zh-CN')` 且请求头 locale=en-US；When 取局部条、无 lang 条并 `#lang()` 读值；Then 局部条=ar-SA、无 lang 条与 `#lang()` 均=zh-CN，按 §11.3.4 优先级命中且高优先级存在时不向下回退 |
+| **REQ-INC-P0-01** | 具名参数位置无关 | AC-INC-01：Given §11.3.1 三式写法；When 各取同一 key；Then 三者输出逐字相等<br>AC-INC-02：Given `locale=` 置于首/中/尾；When 解析；Then 均提取到 `locale`、剩余参数顺序不变 |
+| **REQ-INC-P0-02** | 参数分发与插值 | AC-INC-03：Given `hello {0}` + args=[Bob]；When 取文案；Then 返回 `hello Bob`，缺参占位符原样保留（沿用 §6.1 AC-01-2）<br>AC-INC-04：Given 无 `locale=`；When 取文案；Then 走当前页面/请求 locale |
+| **REQ-INC-P0-03** | 页面级与局部语言分层 | AC-INC-05：Given `#lang('zh-CN')`；When 取无 `locale=` 文案；Then 跟随 zh-CN<br>AC-INC-06：Given 页面级 `#lang('zh-CN')` 且单条 `locale='ar-SA'`；When 两者都取；Then 单条为阿拉伯语且 `#lang()` 仍为 zh-CN（页面值未被污染）<br>AC-INC-13：Given 同页同时存在 `#i18n('hello', locale='ar-SA')`、`#lang('zh-CN')` 且请求头 locale=en-US；When 取局部条、无 `locale=` 条并 `#lang()` 读值；Then 局部条=ar-SA、无 `locale=` 条与 `#lang()` 均=zh-CN，按 §11.3.4 优先级命中且高优先级存在时不向下回退 |
 | **REQ-INC-P0-04** | `#dir()` 读写与降级 | AC-INC-07：Given `#dir('rtl')`；When `#dir()`；Then 返回 rtl；非法值 → IAE<br>AC-INC-08：Given dir 判定能力不可用；When 渲染；Then dir=ltr + WARN，不抛（沿用 §6.1 AC-14-5） |
-| **REQ-INC-P0-05** | 异常与边界 | AC-INC-09：Given `lang` 重复 / 非法 / 缺 key；When 渲染；Then IAE，消息可定位<br>AC-INC-10：Given args 中含字符串字面量 `"lang='x'"`；When 解析；Then 该串视为普通参数、不被当作具名参数 |
+| **REQ-INC-P0-05** | 异常与边界 | AC-INC-09：Given `locale=` 重复 / 非法 / 缺 key；When 渲染；Then IAE，消息可定位<br>AC-INC-10：Given args 中含字符串字面量 `"locale='x'"`；When 解析；Then 该串视为普通参数、不被当作具名参数 |
 | **REQ-INC-P0-06** | 真实引擎端到端 | AC-INC-11：Given demo 内真实 Enjoy 渲染 §11.4 场景；When 发起多语言请求；Then 输出与预期逐字相等，零联网<br>AC-INC-12：Given 同线程两次不同语言请求；When 渲染；Then 各自语言正确、不串（沿用 §6.1 AC-08-5 finally 清理） |
 
 ---
 
 ### 11.6 关键约束与唯一定义点
 
-- **薄封装**：指令只抽 `lang`、切位置、分发到 `I18nKit` 新 API（`local` 链式 / `message` 默认 local）；回退链、locale 规范化、locale 解析优先级、消息插值各仍只有原唯一定义点，指令层不得复制。
+- **薄封装**：指令只抽 `locale` / `default`、切位置、分发到 `I18nKit` 全量定式 `message(...)`（**v1.1**，见 §12.5.5）；回退链、locale 规范化、locale 解析优先级、消息插值各仍只有原唯一定义点，指令层不得复制。
 - **dir 数据源**：只走 JDK `ComponentOrientation`，禁语言码→方向映射表；`#dir('xxx')` 的显式覆盖仅作用于本次页面渲染的元数据输出，**不改变** `I18nKit.bundle(...)` 导出语言包的 `dir` 值。
-- **公共面不变**：指令类置于 `enjoy/directive/` 包（非承诺 API，可 public 供注册），不计入根/web/aifei 三包的公共面 10 类型门禁；Enjoy 类型不出现在任何公共签名。
+- **公共面不变**：指令类置于 `enjoy/directive/` 包（非承诺 API，可 public 供注册），不计入根/web/aifei 三包的公共面 **9** 类型门禁（**v1.1** 定档：根 6 / `web` 2 / `aifei` 1，见 §12.7）；Enjoy 类型不出现在任何公共签名。
 - **依赖口径**：Enjoy 仅作指令实现与 demo 的依赖，不向消费方传递；不引非 aifei 生态第三方。
 - **异常语义**：全部沿用既有 IAE / WARN / DEBUG 口径，不为模板另设一套。
 
@@ -624,13 +625,372 @@ flowchart LR
 
 | 结论项 | 结论 |
 | --- | --- |
-| ① 具名参数 `lang=` | 具名参数即 `Assign` 赋值表达式，原生支持声明与取值 |
+| ① 具名参数 `locale=` | 具名参数即 `Assign` 赋值表达式，原生支持声明与取值 |
 | ② 混合参数与顺序 | `exprList` 保留书写顺序，按 `instanceof Assign` 逐个判别具名参数，`evalExprList(scope)` 按序求值返回 `Object[]` |
-| ③ 字符串字面量不误判 | `"lang='x'"` 是字符串常量表达式而非 `Assign` 节点，天然不误判（满足 §11.5 AC-INC-10） |
+| ③ 字符串字面量不误判 | `"locale='x'"` 是字符串常量表达式而非 `Assign` 节点，天然不误判（满足 §11.5 AC-INC-10） |
 | ④ 基类与注册入口 | 基类 `cn.aifei.enjoy.Directive extends Stat`；注册 `Engine.addDirective(name, Class<? extends Directive>, keepLineBlank)`；具名参数名取 `Assign.getId()`，值取 `Assign.getRight().eval(scope)` |
 
 - **零依赖改动**：`aifei-all:1.1.2` 的 shade 配置已打包 `cn.aifei:aifei-enjoy`，现有 `aifei-all(provided)` 已提供全部 Enjoy 类型，无需新增依赖坐标或改 pom。
-- **实现路径**：指令继承 `Directive` → `setExprList` 中用 `instanceof Assign && getId().equals("lang")` 抽 lang（重复则 IAE）、其余按位置切 key/args → `exec` 调 `I18nKit.local(effLang).message(...)` → `writer.write(...)` 输出，与 §11.3 分发映射吻合。
-- **具名参数语义**：`Assign.eval(scope)` 会把值写入 scope（wisdom/local/global）；取 lang 值须走 `getRight().eval(scope)` 读值，避免具名参数污染页面作用域。
+- **实现路径**：指令继承 `Directive` → `setExprList` 中用 `instanceof Assign && getId().equals("locale"/"default")` 抽两个具名参数（各自重复则 IAE）、其余按位置切 key/args → `exec` 调 `I18nKit.message(effLang, key, defaultVal, args)`（**v1.1**，见 §12.5.5）→ `writer.write(...)` 输出，与 §11.3 分发映射吻合。
+- **具名参数语义**：`Assign.eval(scope)` 会把值写入 scope（wisdom/local/global）；取 `locale` 值须走 `getRight().eval(scope)` 读值，避免具名参数污染页面作用域。
 
 ---
+
+## 十二、契约统一增量（v1.1）
+
+> **本章性质**：**增量章节**。只描述相对既有条款的**变更部分**（新增 / 修改 / 废弃），并逐条标注对既有验收标准的影响（见 §12.7）。**未在本章提及的条款原样继续有效**——回退链（§5.3）、来源叠加与开放扩展（§5.2 / §5.3）、缓存与刷新（§5.4）、语言包 JSON 契约（§5.6）、配置键恰 4 个（§5.7）、Locale 四级优先级（§5.5）、`#lang` / `#dir`（§11.3.2 / §11.3.3）均不改。
+>
+> **生效口径**：Maven 坐标仍为 `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT`（模块**未正式发布**，故本次可直接破坏性变更、**不提供兼容层**）；`v1.1` 仅本章的**增量代号**，版本号是否抬升由发布关定档（假设 A-7）。
+
+### 12.1 产品目标（增量）
+
+**一句话**：把「取文案 / 格式化 / 模板指令」三处入口收敛成**唯一调用形态**——`locale` 恒为首参且可省略、`key` 内不再有任何 `|` 魔法、兜底文案改由显式 `defaultMessage` / `default=` 承担、插值改为零陷阱的纯 `{n}` 位置替换，使消费方在服务层、模板层、格式化层看到同一套参数顺序与同一套语义。
+
+- **给谁用**：已接入或即将接入本模块的后端开发者、服务端模板（Enjoy）开发者、以及维护文案的运营 / 翻译人员。
+- **成功标准**：
+  1. **调用形态唯一**：取文案只有「全量定式」与「单参便捷」两种入口，`I18nKit.local(...)` 与公共类型 `Localizer` **不存在**，消费方不需要判断「该用哪条入口」；
+  2. **无魔法**：`key` 不再承担「携带默认文案」的职责（`|` 是普通字符），默认文案只有一个显式入口；模块内**只有一种**插值语义（「占位符清空」这一第二语义消失）；
+  3. **插值零陷阱**：单引号与 `{0,number}` 之类不再产生静默改写，缺参原样保留，任何文案内容都不会让调用方拿到「看似成功但已被改过」的输出；
+  4. **一处解析**：`locale` 省略（`null` / 空白）在**取文案与格式化两条路径上行为一致**，且仍复用 §5.5 的同一套四级优先级（不新增第二套解析）。
+
+### 12.2 本期做 / 本期不做
+
+**本期做**（均为 P0，见 §12.4）：
+
+1. 取文案 API 采用**方案 A：全量定式 + 单参便捷**——`message(String key)` + `message(String locale, String key, String defaultMessage, Object... args)`；删除 `I18nKit.local(String)` 与公共类型 `Localizer`（公共面 **10 → 9**，根包 **7 → 6**）。
+2. 公共入口的 locale 形参名统一为 `locale`（含 `bundle`），可下划线写法；`locale` 可选（`null` / 空白 = 未提供）→ 走既有四级优先级；**非空非法** → `IllegalArgumentException`（沿用 `LocaleNormalizer` 逐字消息）。
+3. 删除 `key` 内联默认文本机制（`|` 切分规则及其定义点 `internal.DefaultTextResolver` 整体删除），新增显式可选 `defaultMessage`。
+4. 插值改为**自实现纯 `{n}` 位置替换**：废弃「默认文案占位符清空」语义（`MessageInterpolator#formatEmpty` 删除），插值不再委派 JDK `MessageFormat`，仍**零第三方**。
+5. `FormatKit` 全量改为 **locale 首参、可 null**，删除既有 14 个「值在前、locale 尾置」重载，收敛为 **7 个**方法（`style=null` → 默认 MEDIUM）。
+6. Enjoy `#i18n` 新增具名 `default=`，**具名语言参数由 `lang=` 更名为 `locale=`**；位置参数维持 `key, args...`（**第 2 位置永不是默认文案**）；`#lang` / `#dir` 指令名与契约不改（`#lang()` 对应 HTML 的 `lang` 属性，与 `locale=` 更名无关）。
+7. 门禁计数、demo 调用点、README 示例随之迁移；`CHANGELOG.md` 记录破坏性变更（含迁移映射）。
+
+**本期不做**（明确排除，防范围蔓延）：
+
+1. **复数 / 性别 / 序数规则**：仍不做（§3.2 第 3、8 条不变）。本次只把插值实现换成纯 `{n}`，**不补齐**任何复数 / 变体能力，`messages` 的 value 仍恒为字符串。
+2. **`{0,number}` / `{0,date}` 等格式类型**：不做。需要数字 / 日期本地化时**先用 `FormatKit` 格式化、再作为普通参数传入**（US-V11-04）；函数式 `{0,number,#.##}` 亦不做。
+3. **单引号转义语义**：不做。`don't` 原样输出，不再需要 `don''t` 双写（旧写法在新实现下会输出两个单引号，属**已知语义变更** S-5，见 §12.6）。
+4. **兼容层 / 废弃别名**：不提供。`local(...)`、`Localizer`、`key|默认`、FormatKit 旧重载**一律直接删除**，不留 `@Deprecated` 转发（依据决策 8：未发布，可破坏性变更）。
+5. **新增配置键**：不新增。默认档位 MEDIUM 仍为硬编码契约，配置键仍恰为 §5.7 的 4 个（AC-12-1 不变）。
+6. **`#lang` / `#dir` 变更**：不改；也不为 `#i18n` 之外的具名参数新增语义。
+7. **存量数据迁移工具**：不提供。历史上以 `k|默认` 形式写死的调用需消费方自查（`|` 之后的部分不再被解释）；模块不扫描源码、不迁移 DB 存量数据。
+8. **语言级宽松匹配、`Accept-Language` q 权重择优**：仍属 P1（§6.2 REQ-P1-01 / REQ-P1-03），本次不动。
+9. **整包导出补齐缺译、导出走上下文**：不做（§5.6 与「导出不受上下文影响」不变）；本次只改导出入口的形参名（`localeTag` → `locale`）。
+10. **前端 i18n 运行时 / 翻译流程 / 格式化指令**：均不在本次范围（同 §11.1「本期不做」）。
+
+### 12.3 用户故事（增量）
+
+- **US-V11-01** 作为**后端开发者**，我希望取文案只有一种心智模型（要么显式给 `locale`、要么不给），以便我不用先判断「这次该用 `local(...)` 链式还是默认入口」，也不用持有中间对象。
+- **US-V11-02** 作为**后端开发者**，我希望「取不到译文时的兜底文案」用独立参数传，以便 `key` 里不再出现 `|`，`key` 与文案各自可读、可 diff、可交给翻译管理。
+- **US-V11-03** 作为**后端开发者**，我希望兜底文案也能吃到 `args` 插值，以便「命中」与「未命中」两条路径的渲染形态一致，不必为缺译场景另写一套带参文案。
+- **US-V11-04** 作为**后端开发者**，我希望**先**用 `FormatKit` 把数字 / 日期按 locale 格式化成字符串、**再**作为 `args` 传入文案，以便我不用记 `MessageFormat` 的格式类型语法，也不会因文案里多写一个 `'` 就静默变形。
+- **US-V11-05** 作为**服务端模板（Enjoy）开发者**，我希望 `#i18n` 既能局部指定语言、也能就地给兜底文案，且**既有写法 `#i18n('hello','Bob')` 一字不改**，以便升级模块不必回改全站模板。
+- **US-V11-06** 作为**格式化调用方**，我希望所有格式化方法都是「`locale` 在最前、可省略」，以便我按同一顺序写调用、不必逐个查参数顺序，也不会把 `locale` 与币种 / 时区搞混。
+- **US-V11-07** 作为**运营 / 翻译人员**，我希望 `key` 就是 `key`、文案就是文案，以便我在文案平台按 `key` 精确检索，不因 `|` 分隔符导致「一条记录被当成两个字段」。
+
+### 12.4 P0 需求与验收标准（增量）
+
+#### 12.4.1 需求索引
+
+| 编号 | 需求 | 验收标准 |
+| --- | --- | --- |
+| **REQ-V11-P0-01** | 取文案 API 收敛为「全量定式 + 单参便捷」，公共面 9 类型 | AC-7 / AC-8 |
+| **REQ-V11-P0-02** | 命中 / 未命中 / 默认文案三分支语义 | AC-1 / AC-2 / AC-3 |
+| **REQ-V11-P0-03** | `locale` 可选（`null` / 空白）与非法校验统一 | AC-4 |
+| **REQ-V11-P0-04** | `key` 无 `|` 魔法 + 纯 `{n}` 插值 | AC-5 / AC-6 |
+| **REQ-V11-P0-05** | `FormatKit` locale 首参 + 重载收敛（14 → 7） | AC-9 |
+| **REQ-V11-P0-06** | Enjoy `#i18n` 新增具名 `default=`、具名语言参数 `lang=` 更名 `locale=`，位置参数不破坏 | AC-10 |
+
+> **编号纪律**：本章新增 AC 一律用 `AC-<n>`（无连字符分段），与既有 `AC-xx-n`、`AC-INC-nn` 两套风格显式区分；**不重排、不复用**任何既有编号（见 §12.7 末注）。
+
+#### 12.4.2 验收标准（Given / When / Then）
+
+**AC-1｜命中译文时 `defaultMessage` 被忽略且 `args` 正常插值**（REQ-V11-P0-02）
+
+- Given 某来源对 `key=greet` / `locale=zh-CN` 有译文 `你好 {0}`，When `I18nKit.message("zh-CN", "greet", "备用文案 {0}", "Bob")`，Then 返回 `你好 Bob`，输出**不含** `备用文案` 且 `Bob` 已落入 `{0}`。
+- Given 同上译文、`args` 为空数组，When `I18nKit.message("zh-CN", "greet", "备用文案", new Object[0])`，Then 返回译文原文 `你好 {0}`（占位符原样保留，**不**用 `defaultMessage` 顶替、**不**抛）。
+- Given `defaultMessage=null` 且译文命中，When 取文案，Then 仍返回按 `args` 插值后的译文（与 AC-1 第一条同值）。
+
+**AC-2｜未命中且有 `defaultMessage` 时用 `args` 正常插值**（REQ-V11-P0-02）
+
+- Given `key=no.such.key` 在该 locale 与默认 locale 均无译文，When `I18nKit.message("zh-CN", "no.such.key", "你好 {0}", "Bob")`，Then 返回 `你好 Bob`——`{0}` 被 `args` 填充，**不出现空槽、不出现空串替换**。
+- Given 同上、`defaultMessage="你好 {0} {1}"`、`args=[Bob]`，When 取文案，Then 返回 `你好 Bob {1}`（缺参占位符原样保留、**不抛**）。
+- Given 同上、`defaultMessage` 含单引号或花括号（如 `don't {0}`、`{0,number}`），When 取文案，Then 输出与 AC-6 同一插值口径（单引号原样、`{0,number}` 原样保留）。
+- Given 旧语义「默认文案中的占位符被清为空串」，When 以新 API 取默认文案，Then **不再存在**任何「占位符被清空」的输出（`MessageInterpolator#formatEmpty` 行为已废弃，见 §12.5.4）——该旧语义的验收点作废、由本条承接。
+
+**AC-3｜未命中且无 `defaultMessage` 时返回 `key` 原文**（REQ-V11-P0-02）
+
+- Given 所有来源均无 `key=no.such.key` 译文且 `defaultMessage=null`，When `I18nKit.message(null, "no.such.key", null)`，Then 返回字符串 `no.such.key` 本身、**不抛异常**（沿用 AC-02-1）。
+- Given `key=raw{0}` 无译文、`defaultMessage=null`、`args=[Bob]`，When 取文案，Then 返回 `raw{0}`——**`key` 原文不做插值**（对既有 `format(realKey, args)` 的行为变更，S-4）。
+- Given 未命中且无默认文案，When 查看日志，Then 仍为 DEBUG（含 `key` 与 `locale`）、无 WARN / ERROR（沿用 AC-02-2）。
+
+**AC-4｜`locale` 可选：`null` / 空白走四级优先级；非空非法抛 IAE**（REQ-V11-P0-03）
+
+- Given 上下文已绑定 `en`，When `I18nKit.message(null, "k", null)`，Then 用 `en`（显式缺失 → 上下文，沿用 AC-08-2）。
+- Given 上下文已绑定 `en` 且显式传 `zh-CN`，When 取文案，Then 用 `zh-CN`（沿用 AC-08-1）。
+- Given 上下文为空、请求头 `Accept-Language: zh-CN` 经 `I18nHandler` 绑定，When `locale` 传 `"   "`（纯空白），Then 用 `zh-CN`（空白视为未提供、逐级下探、**不抛**）。
+- Given 显式、上下文、请求头全缺，When `locale` 为 `null` 或空白，Then 用 `i18n.defaultLocale`（沿用 AC-08-4）。
+- Given `locale="zh_CN"`，When 取文案且来源以 `zh-CN` 存有译文，Then 命中（规范化先于匹配，沿用 AC-08-9）。
+- Given `locale="zh_CN_"`（非空非法），When 取文案，Then 抛 `IllegalArgumentException`，消息逐字 `locale 非法: zh_CN_（不是合法 BCP 47）`（沿用 AC-08-7 的拒绝面）。
+- Given `locale=""`（空白），When 取文案，Then **不抛**、走四级优先级（与上一条形成显式区分；既有 AC-08-7 把「空串」列为 IAE 的表述已按本条修正，见 §12.7）。
+
+**AC-5｜`key` 含 `|` 按普通字符处理，不再切分**（REQ-V11-P0-04）
+
+- Given 来源对 `key=a|b` / `zh-CN` 有译文 `X`，When `I18nKit.message("zh-CN", "a|b", null)`，Then 返回 `X`（按整串 `a|b` 命中）。
+- Given `key=a|b` 无译文、`defaultMessage=null`，When 取文案，Then 返回 `a|b`（**不**返回 `a`、**不**把 `b` 当默认文案）。
+- Given `key=a|`（尾随 `|`）无译文、`defaultMessage=null`，When 取文案，Then 返回 `a|`（旧语义返回空串 `""` 的行为作废）。
+- Given 模块源码，When 审查，Then `internal.DefaultTextResolver` **不存在**（源码与编译产物均无），且取文案路径中**不存在**按 `|` 切分 `key` 的代码。
+
+**AC-6｜纯 `{n}` 插值：缺参原样保留、单引号不做转义**（REQ-V11-P0-04）
+
+- Given 译文 `don't {0}`、`args=[Bob]`，When 取文案，Then 返回 `don't Bob`（单引号原样；**不**输出 `dont`、**不**要求调用方写 `don''t`）。
+- Given 译文 `{0} {1} {2}`、`args=[A, B]`，When 取文案，Then 返回 `A B {2}`（缺参原样保留、不抛）。
+- Given 译文 `{0,number}`、`args=[1234]`，When 取文案，Then 返回原文 `{0,number}`（**不**做格式类型解析，也**不**抛）。
+- Given 译文含孤立 `{` 或 `}`（如 `ab{c`、`x}`），When 取文案，Then 该段原样输出、不抛。
+- Given `args=null` 或长度 0 的数组，When 取文案，Then 原文原样返回（占位符不替换）。
+- Given 译文 `{0}`、`args=[null]`，When 取文案，Then 输出字面量 `null`（假设 A-3）。
+- Given 模块源码，When 审查，Then 插值路径不 `import java.text.MessageFormat`、不引入任何第三方，且 `MessageInterpolator#formatEmpty` 已删除（模块内只剩一种插值语义）。
+
+**AC-7｜`message(String key)` 便捷重载等价 `message(null, key, null)`**（REQ-V11-P0-01）
+
+- Given 上下文绑定 `en` 且来源有 `en` 译文 `Hello`，When 分别调 `I18nKit.message("greet")` 与 `I18nKit.message(null, "greet", null)`，Then 两次返回逐字相等。
+- Given 未命中且无默认文案，When 两种形态分别调用，Then 均返回 `key` 原文，逐字相等。
+- Given 上下文为空，When `I18nKit.message("greet")`，Then 落 `i18n.defaultLocale`（等价性对第四条优先级同样成立）。
+- Given 便捷重载的签名，When 审查，Then 恰为 `message(String key)` 单参形态——**不带** `args`、**不带** `defaultMessage`、**不带** `locale`；需要参数或默认文案时必须走全量定式。
+
+**AC-8｜公共面精确 9 类型（根 6 / web 2 / aifei 1），`Localizer` 不存在**（REQ-V11-P0-01）
+
+- Given 模块源码，When 运行架构门禁，Then 根包直接子类型恰为 `I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException`（**6**），`web` 2、`aifei` 1，合计 **9**，集合精确匹配（断言方式沿用 AC-13-2）。
+- Given 源码与编译产物，When 检索，Then `cn.hg.aifei.i18n.Localizer` 的 `.java` 与 `.class` **均不存在**，且 `I18nKit` 无 `local(` 方法（反射亦查不到）。
+- Given 公共签名，When 审查，Then 零第三方类型、零框架类型（沿用 AC-13-1，`cn.aifei.*` 不出现在公共签名）。
+- Given 门禁常量，When 审查，Then 根包期望集合为上述 6 项、总数期望为 9（设计关定档），门禁**不得**为兼容旧数量而放宽。
+
+**AC-9｜`FormatKit` 全部 locale 首参、`locale=null` 走四级优先级、`style=null` 默认 MEDIUM**（REQ-V11-P0-05）
+
+- Given 上下文绑定 `en-US`，When `FormatKit.formatNumber(null, 1234.5)`，Then 与 `FormatKit.formatNumber("en-US", 1234.5)` 逐字相等（分隔符口径沿用 AC-16-1）。
+- Given 上下文为空、请求头缺失，When `FormatKit.formatPercent(null, 0.85)`，Then 落 `i18n.defaultLocale` 正常输出、**不抛**（沿用 AC-16-4 / AC-16-5）。
+- Given `FormatKit.formatDate("en-US", value, (DateStyle) null)`，When 执行，Then 与 `formatDate("en-US", value, DateStyle.MEDIUM)` 逐字相等（沿用 AC-16-8）；且 `formatDate("en-US", value)` 与该结果亦逐字相等。
+- Given `FormatKit.formatDateTime("zh-CN", value, zone, (DateStyle) null)`，When 执行，Then 与显式传 MEDIUM 的结果逐字相等。
+- Given 显式非法 `locale`（如 `zh_CN_`），When 调用任一格式化方法，Then 抛 IAE（消息逐字同 AC-4）。
+- Given `null` 值 / `null` 币种 / `null` 时区 / 非法币种 / 非法时区，When 调用，Then 抛 IAE，消息逐字见表 §12.5.2（沿用 AC-16-5 / AC-16-9）。
+- Given 反射扫描 `FormatKit` 的 public static 方法，When 校验，Then 恰为 §12.5.2 列出的 **7** 个签名，旧「值在前、locale 尾置」的 **14** 个重载**全部不存在**。
+- Given 格式化路径，When 审查源码，Then locale 解析仍只走 `LocaleResolver` 同一实现（沿用 AC-16-4），零自建规则数据门禁（AC-16-6）继续有效。
+
+**AC-10｜Enjoy `#i18n` 支持 `locale=` / `default=` 具名，且既有位置参数写法不被破坏**（REQ-V11-P0-06）
+
+> 口径说明：`#i18n` 的具名语言参数为 **`locale=`**（本次由 `lang=` 更名）；`#lang()` / `#lang('xx')` 是**页面语言指令**，指令名**不变**（对应 HTML 的 `lang` 属性），与 `locale=` 是两回事，不可混用、也不随之改名。
+
+- Given 模板 `#i18n('greet', default='你好 {0}', 'Bob')` 且 `greet` 在生效 locale 无译文，When 渲染，Then 输出 `你好 Bob`。
+- Given 有译文 `你好 {0}`，When 同一条加 `default='备用'` 渲染，Then 输出 `你好 Bob`（`default=` 被忽略，与 AC-1 同口径）。
+- Given `#i18n('hello', 'Bob')`（**既有写法**、无具名参数），When 渲染，Then 输出与 v1.1 之前**逐字相同**：`Bob` 是 `args[0]`，**不**被当作默认文案。
+- Given `#i18n('hello')`，When 渲染，Then 无参数形态，输出译文原文。
+- Given `#i18n('greet', locale='zh-CN', default='备用', 'Bob')` 与 `#i18n('greet', default='备用', 'Bob', locale='zh-CN')`，When 分别渲染，Then 两者输出逐字相等（具名参数位置无关，沿用 AC-INC-01）。
+- Given `locale=` 或 `default=` 重复出现，When 渲染，Then 抛 IAE、消息可定位（口径沿用 AC-INC-09）。
+- Given `#i18n(default='备用')`（缺 key），When 渲染，Then 抛 IAE，消息逐字 `key 不能为空`。
+- Given 位置参数中含字符串字面量 `"default='x'"` / `"locale='x'"`，When 解析，Then 视为普通参数、不被判为具名参数（沿用 AC-INC-10）。
+- Given `#lang()` / `#lang('xx')` / `#dir()` / `#dir('xx')`，When 渲染，Then 行为与 v1.1 之前完全一致（本期不改）：**`#lang()` 指令名保持不变**，页面级默认仍由 `#lang('xx')` 设置；`#lang('')` 仍抛 `IllegalArgumentException`（与 `locale=` 空白视为「未提供」是两条不同规则）。
+- Given 模板同时使用页面级 `#lang('zh-CN')` 与单条 `#i18n('hello', locale='ar-SA', 'Bob')`，When 渲染，Then 单条走 `ar-SA`、其余条仍跟随 `zh-CN`，`#lang()` 读回仍为 `zh-CN`（分层不变，沿用 AC-INC-06 / AC-INC-13）。
+
+### 12.5 契约（v1.1 定档）
+
+#### 12.5.1 `I18nKit`（逐字签名）
+
+```java
+public final class I18nKit {
+
+    public static String message(String key);
+
+    public static String message(String locale, String key, String defaultMessage, Object... args);
+
+    public static LanguageBundle bundle(String locale);
+
+    public static void refresh();
+}
+```
+
+| 方法 | 语义 | 非法入参 |
+| --- | --- | --- |
+| `message(key)` | 便捷形态，**严格等价** `message(null, key, null)`：locale 走四级优先级、无默认文案、无插值参数 | `key` 为 `null` / 空白 → IAE，消息逐字 `key 不能为空` |
+| `message(locale, key, defaultMessage, args)` | 全量定式。① `locale` 为 `null` / 空白 → 视为未提供，走 §5.5 四级优先级；非空 → `LocaleNormalizer.normalize` 后参与匹配。② `key` 必填非空白，`\|` 为普通字符、**不切分**。③ `defaultMessage` 为 `null` → 无默认文案。④ **命中译文** → 返回「译文 + `args` 插值」，忽略 `defaultMessage`。⑤ **未命中且 `defaultMessage` 非 null** → 返回「`defaultMessage` + `args` 插值」。⑥ **未命中且 `defaultMessage` 为 null** → 返回 `key` 原文（**不插值**）。⑦ `args` 为 `null` / 空数组等价无参数 | `key` 为 `null` / 空白 → IAE（`key 不能为空`）；`locale` 非空但非法 → IAE（逐字 `locale 非法: <原值>（不是合法 BCP 47）`） |
+| `bundle(locale)` | 整包导出：**显式 locale、不受上下文影响**（AC-09-4）；JSON 形状、`messages` 稳定排序、不可列举 / 故障来源跳过 + WARN、`dir` 降级全部不变（仅形参名 `localeTag` → `locale`） | `locale` 为 `null` / 空白 / 非法 → IAE（见 §12.8 Q-1：导出不适用「未提供」语义） |
+| `refresh()` | 不变：全清缓存 + 逐来源刷新 + 幂等 + 单来源故障 WARN 跳过 | — |
+
+> **形参名统一**：全模块公共入口的 locale 形参名一律为 `locale`（不再出现 `localeTag`）；其余形参名沿用 `key` / `defaultMessage` / `args` / `value` / `amount` / `ratio` / `currencyCode` / `zone` / `style`。
+
+#### 12.5.2 `FormatKit`（逐字签名，恰 7 个方法）
+
+```java
+public final class FormatKit {
+
+    public static String formatNumber(String locale, double value);
+
+    public static String formatPercent(String locale, double ratio);
+
+    public static String formatCurrency(String locale, double amount, String currencyCode);
+
+    public static String formatDate(String locale, Date value, DateStyle style);
+
+    public static String formatDate(String locale, Date value);
+
+    public static String formatDateTime(String locale, Date value, TimeZone zone, DateStyle style);
+
+    public static String formatDateTime(String locale, Date value, TimeZone zone);
+}
+```
+
+| 方法 | 维度参数 | `locale` / `style` 语义 | 非法入参（消息逐字） |
+| --- | --- | --- | --- |
+| `formatNumber(locale, value)` | 无 | `locale` 为 `null` / 空白 → 四级优先级；非空非法 → IAE | `locale 非法: <原值>（不是合法 BCP 47）` |
+| `formatPercent(locale, ratio)` | 无 | 同上；`0.85` → `85%`（写法由 JDK 按 locale 决定） | 同上 |
+| `formatCurrency(locale, amount, currencyCode)` | `currencyCode` 独立，**不从 locale 反推**；小数位由币种决定 | 同上 | `币种代码不能为 null` / `币种代码非法: <原值>` / `locale 非法: ...` |
+| `formatDate(locale, value, style)` | `style` 四档（SHORT / MEDIUM / LONG / FULL） | **`style=null` → 默认 MEDIUM**（硬编码、不可配置，AC-16-8 不变） | `值不能为 null` / `locale 非法: ...` |
+| `formatDate(locale, value)` | 档位省略 | 等价于显式 MEDIUM | 同上 |
+| `formatDateTime(locale, value, zone, style)` | `zone` 独立，与 locale 正交 | **`style=null` → 默认 MEDIUM** | `值不能为 null` / `时区不能为 null` / `时区非法: <原值>` / `locale 非法: ...` |
+| `formatDateTime(locale, value, zone)` | 档位省略 | 等价于显式 MEDIUM | 同上 |
+
+- **删除**：既有 14 个「值在前、locale 尾置」重载**全部删除**，不留转发、不留 `@Deprecated`。
+- **不变**：零自建规则数据（AC-16-6 门禁继续有效）、跨 JDK 一致性口径（§5.8 ⑤）、档位与 JDK `FormatStyle` 一一对应、无 pattern 透传（REQ-P2-06）、不新增配置键（AC-12-1 仍 4 键）。
+
+#### 12.5.3 插值契约（`MessageInterpolator`，唯一插值定义点）
+
+1. 只把**严格** `{` + 十进制数字序列 + `}`（`{0}`、`{1}`、…）替换为 `String.valueOf(args[n])`；
+2. 缺参（`n >= args.length`）→ 该占位符**原样保留**、不抛；
+3. `args == null` 或长度为 0 → 原文原样返回；
+4. **不做**格式类型（`{0,number}` / `{0,date}` 等原样保留）、**不做**单引号转义 / 引号区语义、**不做**嵌套；
+5. **不委派** `java.text.MessageFormat`，不引入任何第三方（Zero third-party 不变）；
+6. 废弃 `MessageInterpolator#formatEmpty`（占位符清空）——模块内**只有一种**插值语义；
+7. 整包导出仍下发**文案原文（含 `{n}`）**，插值只在单条取文案路径发生（§5.6 末条不变）。
+
+#### 12.5.4 模块内增删（非承诺 API，供设计关落实现）
+
+| 项 | 动作 |
+| --- | --- |
+| `I18nKit#local(String)` | **删除** |
+| 根包 `Localizer` | **删除**（源码 + 编译产物） |
+| `internal.DefaultTextResolver`（含 `Split`） | **删除**（`\|` 切分定义点消失） |
+| `MessageInterpolator#formatEmpty` / `maxArgumentIndex` / `erasePlaceholders` | **删除** |
+| `MessageInterpolator#format(String, Object...)` | **改写**为自实现 `{n}` 扫描（签名可保留） |
+| `I18nEngine#message(key, localeTag, args)` | **签名调整**为 `message(locale, key, defaultMessage, args)`，并删除 `\|` 切分与 `formatEmpty` 调用 |
+| `FormatSupport` 七个入口 | **首参改为 `locale`**（原「值…, localeTag」顺序调换）；规则数据与档位映射不变 |
+| 门禁常量 `EXPECTED_ROOT_TYPES` / `EXPECTED_PUBLIC_TYPES` | **改为 6 / 9** |
+
+> 具体落地形态（类结构、调用链）由设计关按 `docs/design.md` 定档；需求层面只要求上表**能力边界成立**：该删的删、该改首参的改首参、**不留兼容层**。
+
+#### 12.5.5 Enjoy `#i18n` 契约（增量）
+
+`#i18n(key, args..., [locale='xx'], [default='文案'])`
+
+逐字示例（具名参数位置无关，三式等价）：
+
+```
+#i18n('hello', locale='zh-CN', 'Bob')
+#i18n(locale='zh-CN', 'hello', 'Bob')
+→ 均为 key=hello, locale=zh-CN, default=null, args=[Bob]
+```
+
+| 项 | 契约 |
+| --- | --- |
+| 位置参数 | 第 1 个 = `key`；第 2 个起 = `args...`；**第 2 位置永不是默认文案**（既有 `#i18n('hello','Bob')` 逐字不变） |
+| 具名 `locale=` | 局部语言覆盖（**v1.1 由 `lang=` 更名**）；位置无关、**唯一**（重复 → IAE）；空白 → 视为未提供（假设 A-4）；非空非法 → IAE（`locale 非法: <原值>…`）；`zh_CN` 合法并规范化为 `zh-CN`。与 `#lang()` 指令无关：`#lang()` 是页面语言指令（对应 HTML `lang` 属性），指令名**不改**；`#lang('')` 仍 IAE |
+| 具名 `default=` | 默认文案；位置无关、**唯一**（重复 → IAE）；未给 → `null`（即无默认文案）；非字符串值按 `String.valueOf`（假设 A-5） |
+| 分发 | `I18nKit.message(effLang, key, defaultVal, args)`；`effLang` 仍按 §11.3.4 三级链（局部 `locale=` > 页面级 `#lang('xxx')` > 当前生效 locale）选出，链本身**不变** |
+| 不变 | `#lang()` / `#lang('xx')` / `#dir()` / `#dir('xx')` 的契约、分层（页面级默认 vs 单条局部覆盖）与优先级完全不变 |
+
+### 12.6 破坏性变更清单（含调用点迁移映射）
+
+#### 12.6.1 B 系列（类型 / 签名 / 模板文本级）
+
+| # | 旧 | 新 | 迁移方式 |
+| --- | --- | --- | --- |
+| **B-1** | `I18nKit.local(x).message(k, args...)` | 删除 | `I18nKit.message(x, k, null, args...)` |
+| **B-2** | 公共类型 `Localizer` | 删除 | 同上；不再持有链式载体 |
+| **B-3** | `I18nKit.message(k, args...)` | 删除（仅剩 `message(String key)`） | `I18nKit.message(null, k, null, args...)` |
+| **B-4** | `I18nKit.bundle(localeTag)` | `bundle(locale)` | 形参名变更（源码级一致，二进制签名不变） |
+| **B-5** | `FormatKit` 14 个旧重载 | 7 个 locale 首参方法 | 见 §12.6.2 逐条映射 |
+| **B-6** | 模板 `#i18n(...)` 无 `default=` | 新增具名 `default=` | **既有位置参数写法无需改动**（位置参数语义不变）；若模板用了具名语言参数，改名为 `locale=`，见 **B-8** |
+| **B-7** | 公共面 10 类型（根 7 / web 2 / aifei 1） | 9 类型（根 6 / web 2 / aifei 1） | 上游若 `import cn.hg.aifei.i18n.Localizer` 必须改 |
+| **B-8** | 模板 `#i18n` 具名语言参数 `lang='xx'` | `locale='xx'` | **模板文本级破坏**（编译期不报错）：`#i18n('hello', lang='zh-CN', 'Bob')` → `#i18n('hello', locale='zh-CN', 'Bob')`；具名参数位置无关，首 / 中 / 尾三种写法均须替换。**模板文件必须同步全量改名**，否则旧 `lang=` 退化为「未知具名参数」（按 §12.8 Q-2 默认口径视为位置参数，将静默产出错误文案）。**不变项**：`#lang()` / `#lang('xx')` 指令名、`#lang('')` 仍 IAE、`default=`、位置参数 `key, args...`（第 2 位置恒为 `args[0]`） |
+
+#### 12.6.2 `FormatKit` 旧 → 新 逐条映射（14 条）
+
+| # | 旧调用 | 新调用 |
+| --- | --- | --- |
+| 1 | `formatNumber(v)` | `formatNumber(null, v)` |
+| 2 | `formatNumber(v, l)` | `formatNumber(l, v)` |
+| 3 | `formatPercent(r)` | `formatPercent(null, r)` |
+| 4 | `formatPercent(r, l)` | `formatPercent(l, r)` |
+| 5 | `formatCurrency(a, code)` | `formatCurrency(null, a, code)` |
+| 6 | `formatCurrency(a, code, l)` | `formatCurrency(l, a, code)` |
+| 7 | `formatDate(v)` | `formatDate(null, v)` |
+| 8 | `formatDate(v, l)` | `formatDate(l, v)` |
+| 9 | `formatDate(v, style)` | `formatDate(null, v, style)` |
+| 10 | `formatDate(v, style, l)` | `formatDate(l, v, style)` |
+| 11 | `formatDateTime(v, zone)` | `formatDateTime(null, v, zone)` |
+| 12 | `formatDateTime(v, zone, l)` | `formatDateTime(l, v, zone)` |
+| 13 | `formatDateTime(v, zone, style)` | `formatDateTime(null, v, zone, style)` |
+| 14 | `formatDateTime(v, zone, style, l)` | `formatDateTime(l, v, zone, style)` |
+
+> 约定：`l` = locale、`v` = 值、`r` = 比例、`a` = 金额、`code` = 币种、`zone` = 时区、`style` = 档位。旧调用**全部不可编译**（无兼容转发），属**编译期即可发现**的破坏。
+
+#### 12.6.3 S 系列（签名相同、语义变更——**最易被忽略，须逐条对外声明**）
+
+| # | 变更点 | 旧行为 | 新行为 |
+| --- | --- | --- | --- |
+| **S-1** | `locale` 传空串 | `IllegalArgumentException` | 视为未提供，走四级优先级、**不抛**（AC-4） |
+| **S-2** | `key` 含 `\|` | 按**第一个** `\|` 切分为「真 key + 默认文本」 | `\|` 为普通字符，整串查（AC-5） |
+| **S-3** | 未命中 + 默认文案 | 默认文案里的 `{n}` 被**清为空串** | 默认文案按 `args` **正常插值**（AC-2） |
+| **S-4** | 未命中 + 无默认文案 + 传 `args` | 对 `key` 原文做插值 | 返回 `key` 原文、**不插值**（AC-3） |
+| **S-5** | 单引号 | 走 `MessageFormat` 转义（`don't` → `dont`，需写 `don''t`） | 原样输出（`don't` → `don't`）；旧的双写 `don''t` 将输出两个单引号，**须改为单写**（AC-6） |
+| **S-6** | `{0,number}` 等格式类型 | 按 JDK 格式类型渲染 | 原样保留；需要本地化数字 / 日期时改为「先 `FormatKit.formatNumber(locale, v)`、再作为参数传入」（AC-6 / US-V11-04） |
+| **S-7** | 模板 `locale=''`（旧写法即 `lang=''`） | `IllegalArgumentException` | 视为未提供，走页面级 / 请求 locale（假设 A-4）；**注意** `#lang('')` 指令仍抛 IAE，与本行不同 |
+| **S-8** | 模板 `default=` | 参数不存在 | 新分支：命中忽略、未命中按 `args` 插值 |
+
+#### 12.6.4 发布要求
+
+- 模块 `CHANGELOG.md` 必须增设「破坏性变更」条目，**逐条**列 B-1~B-8、S-1~S-8，并给出至少 4 个迁移示例（`local` 链式、`key|默认`、FormatKit 旧调用、模板具名参数 `lang=` → `locale=`）。
+- 因模块**未正式发布**（决策 8）：**不提供兼容层、不留 `@Deprecated` 转发、不写迁移期双入口**；版本号是否由 `1.0.0-SNAPSHOT` 抬升由发布关定档（假设 A-7 / Q-3）。
+
+### 12.7 对既有验收标准 / 章节的影响（增量影响清单）
+
+| 既有条目 | 影响 | 处置 |
+| --- | --- | --- |
+| §3.1 交付范围 | 原文仅写「根包公共类型数量由设计关定档」，未写具体数字 | **不改**（v1.1 定档 6 / 9 由 AC-8 与 §12.5.1 给出） |
+| §3.2 第 3 条 | 「`MessageFormat` 风格 `{0}` 位置占位」不再成立 | **已同步**为「纯 `{n}` 位置替换（不委派 `MessageFormat`）」 |
+| §5.3 回退链 | 「未命中返回 key」需区分是否提供了默认文案 | **已同步**补 v1.1 分支说明 |
+| REQ-P0-01 正文 | 未覆盖参数形态与默认文案分支 | **已同步**追加指引（AC-1~AC-3） |
+| **AC-01-2** | 「缺参原样保留」**不变**；单引号 / 格式类型语义变 | 沿用即可；新增语义面由 **AC-6** 承接 |
+| **AC-02-1** | 与「提供了默认文案」分支需显式区分 | **已同步**限定为「未提供默认文案」时 |
+| **AC-08-7** | **与决策 3 冲突**：原文把「空串」列为抛 IAE 的情形，而决策 3 规定「`null` / 空白 = 未提供」 | **已同步**：本条拒绝面收窄为「**非空**非法」；空白分支移交 **AC-4**。**这是本次唯一需要显式说明的既有 AC 改写点** |
+| **AC-13-2** | 数量口径 10 → 9（根 7 → 6） | **已同步**追加 v1.1 定档句；AC 编号与断言方式不变 |
+| REQ-P0-16 / AC-16-1~16-9 | 三参正交、档位四档、非法值 / 币种 / 时区语义**全部不变**；两处细则调整：① 参数顺序改为 locale 首参；② **`style=null` 由「IAE」改为「默认 MEDIUM」**（决策 7）——AC-16-9 只断言「四档之外的取值」与 `null` 值 / 币种 / 时区，故该条仍成立 | REQ-P0-16 正文**已同步**；AC-16-1~16-9 **编号与语义不改**，细则由 **AC-9** 承接 |
+| §7 入口表 1 / 入口 8 | 参数形态表述落后于新契约 | **已同步**为 locale 首参 + 可选默认文案 |
+| §11.1 成功标准 ② / ③ | 仍写「`local` 链式」与「公共面 10 类型」 | **已同步**为全量定式入口 + 9 类型 |
+| §11.2 依赖口径末条 | 仍写「`local` 链式 / `message` 默认 local」 | **已同步** |
+| §11.3.1 解析规则 / 分发映射 /「API 形态」注 | `local(...)` 与 `Localizer` 已不存在；缺 `default=` 规则 | **已同步**为 `message(locale, key, defaultMessage, args)`；新增 `default=` 与「第 2 位置恒为 `args[0]`」两条硬规则 |
+| §11.3.1 边界句 | 「模板具名空白值（旧写 `lang=''`，新写 `locale=''`）→ IAE」与决策 3 口径不一致 | **已同步**为「空白 = 未提供」（假设 A-4）；非空非法仍 IAE。**`#lang('')` 指令不改、仍 IAE** |
+| **AC-10** / §11.1 / §11.3.1 / §11.3.2 / §11.3.4 / §11.4 / §11.5 / §11.6 / §11.7 | `#i18n` 具名语言参数 `lang=` 更名 `locale=` | **已同步**为 `locale=`；AC-10 追加口径说明（`#lang()` 指令名不变、`#lang('')` 仍 IAE）。**AC 编号、条数、既有位置参数语义均不变**，仅断言文案改名 |
+| §11.5 AC-INC-01~13 | 编号与语义**全部继续有效**（三式等价、局部不覆盖页面、同线程不串、dir 读写与降级） | **不新增、不删除、不重排** AC-INC 编号；仅 AC-INC-03 的插值实现口径由 AC-6 承接 |
+| §11.6「公共面不变」 | 数量变 | **已同步**为 9 类型 |
+| §11.6「薄封装」/ §11.7「实现路径」 | 伪码含 `local(effLang).message(...)` | **已同步**为 `message(effLang, key, defaultVal, args)` |
+
+> **编号纪律（重申）**：本章新增 AC 用 `AC-<n>`；既有 `AC-xx-n`（16 条 P0 / 75 条 AC）与 `AC-INC-nn`（13 条）编号**不重排、不复用、不跳号**。本次只**动了 3 处既有 AC 的表述**：AC-02-1 追加限定条件、AC-08-7 拒绝面收窄（**唯一实质冲突点**）、AC-13-2 追加数量定档句；其余既有 AC 原样有效。
+
+### 12.8 假设与待确认
+
+**假设**（已按此推进；若不成立请指出，不阻塞本期开发）：
+
+- **A-1**：`key` 空白校验仍只有一处抛出点，消息逐字沿用 `key 不能为空`（不因新增 `defaultMessage` 而改变措辞）。
+- **A-2**：`FormatKit` 的 `locale` 除 `null` 外，**空白同样视为未提供**（与 AC-4 同口径，避免同模块两套空白语义）。
+- **A-3**：`args` 元素为 `null` 时按 `String.valueOf` 输出字面量 `null`（与旧 `MessageFormat` 输出一致）；`args == null` 与空数组等价。
+- **A-4**：模板 `locale=''`（纯空白，旧写即 `lang=''`）按「未提供」处理、走 `effectivePageLang()`，**不再 IAE**——该口径由决策 3「空白 = 未提供」向模板层统一推导；若需保留模板层「显式空白即报错」，需另行拍板。**注**：`#lang('')` 是页面语言指令、不属本条，仍为 IAE。
+- **A-5**：`default=` / `locale=` 右值非字符串时按 `String.valueOf` 处理；`default=` 显式求值为 `null` 等价「未提供」。
+- **A-6**：非严格 `{十进制数字}` 形态（如 `{00}`、`{ 0 }`、嵌套 `{0{1}}`、未闭合 `{`）一律**原样保留、不抛**（纯扫描的自然结果，本期不细化其语义）。
+- **A-7**：本章标题中的 `v1.1` 为**增量代号**；Maven 坐标仍为 `1.0.0-SNAPSHOT`，是否抬升版本由发布关定档（决策 8）。
+- **A-8**：本次 PRD 只交付需求变更；`docs/design.md` / `AGENTS.md` / `README.md` / `CHANGELOG.md` / demo 的同步由架构、开发、发布关接力（本 PRD 不改设计文档与代码）。其中**必须同步的设计口径**至少 4 处：① `design.md` §5 的 `Localizer` 条目删除与 `I18nKit` / `FormatKit` 逐字签名改写；② §8.1「key 内联默认文本」整条删除、§8.2 异常表与 §8.3 逐字消息表同步；③ §5.5 的「`null` 档位 → IAE」改为「默认 MEDIUM」（决策 7）；④ §11.1 门禁常量 `EXPECTED_ROOT_TYPES` / `EXPECTED_PUBLIC_TYPES` 改为 6 / 9。
+
+**待确认**（真实空白，均有默认实现可先推进）：
+
+- **Q-1**：`bundle(locale)` 的 `locale` 是否也接受 `null` / 空白？**默认取「不接受」**：`null` / 空白 → IAE。理由：§5.5 与 AC-09-4 明确「整包导出必须显式传 locale、不受上下文影响」；若导出也落四级优先级，将与该条直接冲突。
+- **Q-2**：`#i18n` 出现 `locale=` / `default=` 之外的第三类具名参数（如 `#i18n('k', foo=1)`）如何处置？**默认取「视为位置参数」**（沿用既有实现行为、风险最低）；若要求 IAE，需在 §12.5.5 追加一条拒绝规则。**注**：升级后残留在模板里的旧 `lang=` 正好落入本条口径（被当作位置参数、静默产出错误文案），故模板必须按 B-8 全量改名。
+- **Q-3**：`CHANGELOG.md` 除 B / S 清单外，是否还需要给出「旧语义对照示例」（如 `don''t` → `don't`、`{0,number}` → 先 `FormatKit` 后传参）？**默认取「需要」**，因这两条最容易被升级方忽略（S-5 / S-6）。
+- **Q-4**：历史以 `k|默认` 形式写死在业务代码里的调用，是否需要模块提供一个「可疑调用扫描清单」（如文档里列 5 个典型写法的 grep 关键词）？**默认取「提供文档级清单、不提供代码工具」**（本期不做迁移工具，见 §12.2 第 7 条）。

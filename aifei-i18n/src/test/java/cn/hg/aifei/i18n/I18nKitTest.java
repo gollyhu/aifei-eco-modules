@@ -21,10 +21,11 @@ import org.junit.After;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 取文案核心路径单测（服务层与模板渲染端到端用例）。
+ * 取文案核心路径单测（回退链、叠加顺序、缓存、并发、入参校验）。
  */
 public class I18nKitTest {
 
@@ -46,26 +47,26 @@ public class I18nKitTest {
     @Test
     public void messageHitWithLocale() {
         install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "login.title", "登录"));
-        assertEquals("登录", I18nKit.local("zh-CN").message("login.title"));
+        assertEquals("登录", I18nKit.message("zh-CN", "login.title", null));
     }
 
     @Test
     public void messagePlaceholderMissingArgKeptAsIs() {
         install("en", 60000, new FakeMessageSource("properties").put("en", "hello", "hello {0}"));
-        assertEquals("hello Bob", I18nKit.local("en").message("hello", "Bob"));
-        assertEquals("hello {0}", I18nKit.local("en").message("hello"));
+        assertEquals("hello Bob", I18nKit.message("en", "hello", null, "Bob"));
+        assertEquals("hello {0}", I18nKit.message("en", "hello", null));
     }
 
     @Test
     public void messageMissReturnsKeyNoThrow() {
         install("en", 60000, new FakeMessageSource("properties"));
-        assertEquals("no.such.key", I18nKit.local("zh-CN").message("no.such.key"));
+        assertEquals("no.such.key", I18nKit.message("zh-CN", "no.such.key", null));
     }
 
     @Test
     public void emptyStringIsHit() {
         install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "empty", ""));
-        assertEquals("", I18nKit.local("zh-CN").message("empty"));
+        assertEquals("", I18nKit.message("zh-CN", "empty", null));
     }
 
     @Test
@@ -73,7 +74,7 @@ public class I18nKitTest {
         install("en", 60000,
                 new FakeMessageSource("db"),
                 new FakeMessageSource("properties").put("en", "k", "default-value"));
-        assertEquals("default-value", I18nKit.local("zh-CN").message("k"));
+        assertEquals("default-value", I18nKit.message("zh-CN", "k", null));
     }
 
     @Test
@@ -81,15 +82,15 @@ public class I18nKitTest {
         install("en", 60000,
                 new FakeMessageSource("first").put("zh-CN", "k", "first-value"),
                 new FakeMessageSource("second").put("zh-CN", "k", "second-value"));
-        assertEquals("first-value", I18nKit.local("zh-CN").message("k"));
+        assertEquals("first-value", I18nKit.message("zh-CN", "k", null));
     }
 
     @Test
     public void cacheHitWithinTtl() {
         FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
         install("en", 60000, source);
-        I18nKit.local("zh-CN").message("k");
-        I18nKit.local("zh-CN").message("k");
+        I18nKit.message("zh-CN", "k", null);
+        I18nKit.message("zh-CN", "k", null);
         assertEquals("TTL 内来源只被调用一次", 1, source.getCalls());
     }
 
@@ -97,8 +98,8 @@ public class I18nKitTest {
     public void ttlZeroBypassesCache() {
         FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
         install("en", 0, source);
-        I18nKit.local("zh-CN").message("k");
-        I18nKit.local("zh-CN").message("k");
+        I18nKit.message("zh-CN", "k", null);
+        I18nKit.message("zh-CN", "k", null);
         assertEquals("TTL≤0 每次回源", 2, source.getCalls());
     }
 
@@ -108,10 +109,10 @@ public class I18nKitTest {
         // 采用极小 TTL + 有界轮询（nanoTime 截止时间），时间推进后即触发回源。
         FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
         install("en", 1L, source);
-        I18nKit.local("zh-CN").message("k"); // 首次加载并写入缓存
+        I18nKit.message("zh-CN", "k", null); // 首次加载并写入缓存
         long deadlineNanos = System.nanoTime() + 2_000_000_000L; // 2 秒上限，防止死循环
         while (source.getCalls() < 2 && System.nanoTime() < deadlineNanos) {
-            I18nKit.local("zh-CN").message("k");
+            I18nKit.message("zh-CN", "k", null);
         }
         assertEquals("TTL 到期后回源", 2, source.getCalls());
     }
@@ -120,9 +121,9 @@ public class I18nKitTest {
     public void refreshClearsCache() {
         FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
         install("en", 60000, source);
-        assertEquals("v", I18nKit.local("zh-CN").message("k"));
+        assertEquals("v", I18nKit.message("zh-CN", "k", null));
         I18nKit.refresh();
-        assertEquals("v", I18nKit.local("zh-CN").message("k"));
+        assertEquals("v", I18nKit.message("zh-CN", "k", null));
         assertEquals("refresh 后重新回源", 2, source.getCalls());
     }
 
@@ -131,7 +132,7 @@ public class I18nKitTest {
         install("en", 60000,
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("properties").put("zh-CN", "k", "ok"));
-        assertEquals("ok", I18nKit.local("zh-CN").message("k"));
+        assertEquals("ok", I18nKit.message("zh-CN", "k", null));
     }
 
     @Test
@@ -139,7 +140,7 @@ public class I18nKitTest {
         install("en", 60000,
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("kv").failing(true));
-        assertEquals("k", I18nKit.local("zh-CN").message("k"));
+        assertEquals("k", I18nKit.message("zh-CN", "k", null));
     }
 
     @Test
@@ -147,25 +148,30 @@ public class I18nKitTest {
         install("en", 60000,
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("properties").put("en", "k", "en-value"));
-        assertEquals("en-value", I18nKit.local("zh-CN").message("k"));
+        assertEquals("en-value", I18nKit.message("zh-CN", "k", null));
     }
 
     @Test
     public void normalizedLocaleHit() {
         install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "k", "规范值"));
-        assertEquals("规范值", I18nKit.local("zh_CN").message("k"));
+        assertEquals("规范值", I18nKit.message("zh_CN", "k", null));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void explicitIllegalLocaleThrows() {
         install("en", 60000, new FakeMessageSource("properties"));
-        I18nKit.local("zh_CN_").message("k");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> I18nKit.message("zh_CN_", "k", null));
+        assertEquals("locale 非法: zh_CN_（不是合法 BCP 47）", error.getMessage());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void blankKeyThrows() {
         install("en", 60000, new FakeMessageSource("properties"));
-        I18nKit.message("  ");
+        assertEquals("key 不能为空",
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.message("  ")).getMessage());
+        assertEquals("key 不能为空",
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.message(null, null, null)).getMessage());
     }
 
     @Test
@@ -180,14 +186,14 @@ public class I18nKitTest {
             @Override
             public void run() {
                 await(latch);
-                zhResult.set(I18nKit.local("zh-CN").message("k"));
+                zhResult.set(I18nKit.message("zh-CN", "k", null));
             }
         });
         Thread en = new Thread(new Runnable() {
             @Override
             public void run() {
                 await(latch);
-                enResult.set(I18nKit.local("en").message("k"));
+                enResult.set(I18nKit.message("en", "k", null));
             }
         });
         zh.start();
@@ -202,42 +208,32 @@ public class I18nKitTest {
     @Test
     public void serviceAndTemplateRenderShareSameEntry() {
         install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "login.title", "登录"));
-        String serviceValue = I18nKit.local("zh-CN").message("login.title");
-        // 模拟消费方模板函数的一行调用（与服务端同一入口、同一回退语义）
-        java.util.function.Function<String, String> template = key -> I18nKit.local("zh-CN").message(key);
+        String serviceValue = I18nKit.message("zh-CN", "login.title", null);
+        // 消费方模板函数的一行调用：与服务层同一入口、同一回退语义
+        java.util.function.Function<String, String> template = key -> I18nKit.message("zh-CN", key, null);
         assertEquals(serviceValue, template.apply("login.title"));
         assertTrue("模板渲染应逐字等价服务层", "登录".equals(template.apply("login.title")));
     }
 
     @Test
-    public void localReturnsReusableCarrier() {
+    public void fullFormIsReusableAcrossCalls() {
         install("en", 60000, new FakeMessageSource("properties")
                 .put("zh-CN", "hello", "你好，{0}").put("zh-CN", "plain", "纯文案"));
-        Localizer zh = I18nKit.local("zh_CN");
-        assertEquals("你好，Bob", zh.message("hello", "Bob"));
-        assertEquals("纯文案", zh.message("plain"));
-        assertEquals("载体复用不变", "你好，Ann", zh.message("hello", "Ann"));
+        assertEquals("你好，Bob", I18nKit.message("zh_CN", "hello", null, "Bob"));
+        assertEquals("纯文案", I18nKit.message("zh_CN", "plain", null));
+        assertEquals("同一入口重复调用结果稳定", "你好，Ann", I18nKit.message("zh_CN", "hello", null, "Ann"));
     }
 
     @Test
-    public void defaultLocalMessageWithSingleStringArgIsInterpolation() {
-        install("en", 60000, new FakeMessageSource("properties").put("en", "hello", "hello {0}"));
-        assertEquals("第二 String 参是 {0} 插值参数，非 locale", "hello Bob", I18nKit.message("hello", "Bob"));
-        assertEquals("无参保留占位符", "hello {0}", I18nKit.message("hello"));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void localIllegalTagThrowsAtLocalCall() {
-        // 不安装引擎：若校验推迟到 message()，将抛 I18nException 或不抛，本例即失败
-        I18nKit.local("zh_CN_");
-    }
-
-    @Test
-    public void defaultLocalLocaleLikeSecondArgIsStillInterpolation() {
+    public void secondPositionalIsArgNotLocale() {
         install("en", 60000, new FakeMessageSource("properties")
                 .put("en", "hello", "hello {0}")
                 .put("zh-CN", "hello", "你好，{0}"));
-        assertEquals("合法 locale 串作第二参仍是插值，不切换 locale", "hello zh-CN", I18nKit.message("hello", "zh-CN"));
+        assertEquals("第二位置参是 {0} 插值参数，非 locale", "hello Bob",
+                I18nKit.message(null, "hello", null, "Bob"));
+        assertEquals("无参路径保留占位符", "hello {0}", I18nKit.message(null, "hello", null));
+        assertEquals("合法 locale 串作参数仍不切换 locale", "hello zh-CN",
+                I18nKit.message(null, "hello", null, "zh-CN"));
     }
 
     private static void await(CountDownLatch latch) {

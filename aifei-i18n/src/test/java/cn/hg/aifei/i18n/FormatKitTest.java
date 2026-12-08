@@ -10,15 +10,17 @@ import cn.hg.aifei.i18n.internal.I18nConfig;
 import cn.hg.aifei.i18n.internal.I18nEngine;
 import cn.hg.aifei.i18n.internal.I18nHolder;
 import cn.hg.aifei.i18n.internal.LocaleContext;
-import java.text.DateFormat;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Currency;
 import java.util.Date;
 import java.util.GregorianCalendar;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
 import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 import org.junit.After;
@@ -28,10 +30,11 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 格式化薄门面单测。
+ * 格式化薄门面单测：7 个 locale 首参方法的签名与行为口径。
  *
  * <p>断言严格遵守跨 provider 稳定口径：不写死货币符号字符与完整日期串，只断言「不相等 / 含本币种符号 /
  * 月份名与日的相对位置 / 小数位」等稳定性质。</p>
@@ -40,12 +43,22 @@ public class FormatKitTest {
 
     private static final Date INSTANT = new GregorianCalendar(2026, Calendar.NOVEMBER, 18, 12, 0, 0).getTime();
 
+    /** 契约要求的 7 个 public static 方法签名（名称(形参类型):返回类型）。 */
+    private static final Set<String> EXPECTED_SIGNATURES = new LinkedHashSet<String>(java.util.Arrays.asList(
+            "formatNumber(String,double):String",
+            "formatPercent(String,double):String",
+            "formatCurrency(String,double,String):String",
+            "formatDate(String,Date,DateStyle):String",
+            "formatDate(String,Date):String",
+            "formatDateTime(String,Date,TimeZone,DateStyle):String",
+            "formatDateTime(String,Date,TimeZone):String"));
+
     @Before
     public void setUp() {
         Properties props = new Properties();
         props.setProperty(I18nConfig.KEY_DEFAULT_LOCALE, "en-US");
         I18nConfig config = I18nConfig.parse(props);
-        I18nHolder.install(new I18nEngine(config, new ArrayList<cn.hg.aifei.i18n.MessageSource>()));
+        I18nHolder.install(new I18nEngine(config, new ArrayList<MessageSource>()));
         LocaleContext.clear();
     }
 
@@ -55,10 +68,41 @@ public class FormatKitTest {
         LocaleContext.clear();
     }
 
+    /** 反射：public static 方法恰为 7 个且签名逐字匹配，旧「值在前、locale 尾置」重载全部不存在。 */
+    @Test
+    public void exactlySevenPublicStaticMethods() {
+        Set<String> actual = new LinkedHashSet<String>();
+        int publicStaticCount = 0;
+        for (Method method : FormatKit.class.getDeclaredMethods()) {
+            if (!Modifier.isPublic(method.getModifiers()) || !Modifier.isStatic(method.getModifiers())) {
+                continue;
+            }
+            publicStaticCount++;
+            StringBuilder signature = new StringBuilder(method.getName()).append('(');
+            Class<?>[] parameterTypes = method.getParameterTypes();
+            for (int i = 0; i < parameterTypes.length; i++) {
+                if (i > 0) {
+                    signature.append(',');
+                }
+                signature.append(parameterTypes[i].getSimpleName());
+            }
+            actual.add(signature.append("):").append(method.getReturnType().getSimpleName()).toString());
+        }
+        assertEquals("public static 方法个数应恰为 7", 7, publicStaticCount);
+        assertEquals("7 个签名应与契约逐字一致（locale 首参、无其它重载）", EXPECTED_SIGNATURES, actual);
+        for (Method method : FormatKit.class.getDeclaredMethods()) {
+            if (!Modifier.isPublic(method.getModifiers()) || !Modifier.isStatic(method.getModifiers())) {
+                continue;
+            }
+            assertEquals("所有格式化方法首参必须是 locale：" + method.getName(), String.class,
+                    method.getParameterTypes()[0]);
+        }
+    }
+
     @Test
     public void numberSeparatorsFollowLocale() {
-        String de = FormatKit.formatNumber(1234.5, "de-DE");
-        String us = FormatKit.formatNumber(1234.5, "en-US");
+        String de = FormatKit.formatNumber("de-DE", 1234.5);
+        String us = FormatKit.formatNumber("en-US", 1234.5);
         assertFalse("两个 locale 的写法应不同：" + de + " / " + us, de.equals(us));
         assertTrue("de-DE 含逗号小数/点千位：" + de, de.contains("."));
         assertTrue("en-US 含逗号千位：" + us, us.contains(","));
@@ -66,8 +110,8 @@ public class FormatKitTest {
 
     @Test
     public void currencyIsOrthogonalToLocale() {
-        String usd = FormatKit.formatCurrency(1234.5, "USD", "zh-CN");
-        String cny = FormatKit.formatCurrency(1234.5, "CNY", "zh-CN");
+        String usd = FormatKit.formatCurrency("zh-CN", 1234.5, "USD");
+        String cny = FormatKit.formatCurrency("zh-CN", 1234.5, "CNY");
         assertFalse("USD 与 CNY 输出应不同", usd.equals(cny));
         assertTrue("USD 输出含本币种符号：" + usd, usd.contains(Currency.getInstance("USD").getSymbol(Locale.forLanguageTag("zh-CN"))));
         assertTrue("CNY 输出含本币种符号：" + cny, cny.contains(Currency.getInstance("CNY").getSymbol(Locale.forLanguageTag("zh-CN"))));
@@ -75,23 +119,23 @@ public class FormatKitTest {
 
     @Test
     public void currencyFractionDigitsDrivenByCurrency() {
-        String jpy = FormatKit.formatCurrency(1234.5, "JPY", "en-US");
-        String usd = FormatKit.formatCurrency(1234.5, "USD", "en-US");
+        String jpy = FormatKit.formatCurrency("en-US", 1234.5, "JPY");
+        String usd = FormatKit.formatCurrency("en-US", 1234.5, "USD");
         assertFalse("JPY 应为 0 位小数、USD 为 2 位：" + jpy + " / " + usd, jpy.equals(usd));
         assertTrue("JPY 输出不含小数分隔符：" + jpy, !jpy.contains("."));
     }
 
     @Test
     public void sameCurrencyDifferentLocaleOutputDiffers() {
-        String zh = FormatKit.formatCurrency(1234.5, "USD", "zh-CN");
-        String us = FormatKit.formatCurrency(1234.5, "USD", "en-US");
+        String zh = FormatKit.formatCurrency("zh-CN", 1234.5, "USD");
+        String us = FormatKit.formatCurrency("en-US", 1234.5, "USD");
         assertFalse("同币种不同 locale 写法应不同：" + zh + " / " + us, zh.equals(us));
     }
 
     @Test
     public void dateFieldOrderFollowsLocale() {
-        String us = FormatKit.formatDate(INSTANT, DateStyle.MEDIUM, "en-US");
-        String gb = FormatKit.formatDate(INSTANT, DateStyle.MEDIUM, "en-GB");
+        String us = FormatKit.formatDate("en-US", INSTANT, DateStyle.MEDIUM);
+        String gb = FormatKit.formatDate("en-GB", INSTANT, DateStyle.MEDIUM);
         String month = new java.text.SimpleDateFormat("MMM", Locale.ENGLISH).format(INSTANT);
         int usMonth = us.indexOf(month);
         int gbMonth = gb.indexOf(month);
@@ -103,15 +147,15 @@ public class FormatKitTest {
 
     @Test
     public void timeZoneIsOrthogonalToLocale() {
-        String shanghai = FormatKit.formatDateTime(INSTANT, TimeZone.getTimeZone("Asia/Shanghai"), DateStyle.MEDIUM, "en-US");
-        String berlin = FormatKit.formatDateTime(INSTANT, TimeZone.getTimeZone("Europe/Berlin"), DateStyle.MEDIUM, "en-US");
+        String shanghai = FormatKit.formatDateTime("en-US", INSTANT, TimeZone.getTimeZone("Asia/Shanghai"), DateStyle.MEDIUM);
+        String berlin = FormatKit.formatDateTime("en-US", INSTANT, TimeZone.getTimeZone("Europe/Berlin"), DateStyle.MEDIUM);
         assertFalse("同刻不同区输出时刻应不同：" + shanghai + " / " + berlin, shanghai.equals(berlin));
     }
 
     @Test
     public void percentFollowsLocale() {
-        String de = FormatKit.formatPercent(0.85, "de-DE");
-        String us = FormatKit.formatPercent(0.85, "en-US");
+        String de = FormatKit.formatPercent("de-DE", 0.85);
+        String us = FormatKit.formatPercent("en-US", 0.85);
         assertTrue("百分比应含 85：" + de, de.contains("85"));
         assertTrue("百分比应含 85：" + us, us.contains("85"));
         assertTrue("百分比应含量词 %：" + de, de.contains("%"));
@@ -120,73 +164,113 @@ public class FormatKitTest {
 
     @Test
     public void defaultStyleIsMedium() {
-        String implicit = FormatKit.formatDate(INSTANT, "en-US");
-        String explicitMedium = FormatKit.formatDate(INSTANT, DateStyle.MEDIUM, "en-US");
+        String implicit = FormatKit.formatDate("en-US", INSTANT);
+        String explicitMedium = FormatKit.formatDate("en-US", INSTANT, DateStyle.MEDIUM);
         assertEquals("省略档位应与显式 MEDIUM 逐字一致", explicitMedium, implicit);
-        String implicitDateTime = FormatKit.formatDateTime(INSTANT, TimeZone.getTimeZone("Asia/Shanghai"), "en-US");
-        String explicitDateTimeMedium = FormatKit.formatDateTime(INSTANT, TimeZone.getTimeZone("Asia/Shanghai"), DateStyle.MEDIUM, "en-US");
+        String implicitDateTime = FormatKit.formatDateTime("en-US", INSTANT, TimeZone.getTimeZone("Asia/Shanghai"));
+        String explicitDateTimeMedium = FormatKit.formatDateTime("en-US", INSTANT,
+                TimeZone.getTimeZone("Asia/Shanghai"), DateStyle.MEDIUM);
         assertEquals("日期时间省略档位应与 MEDIUM 逐字一致", explicitDateTimeMedium, implicitDateTime);
+    }
+
+    /** null 档位按 MEDIUM 处理，不抛异常（与省略档位逐字一致）。 */
+    @Test
+    public void nullStyleDefaultsToMedium() {
+        TimeZone zone = TimeZone.getTimeZone("Asia/Shanghai");
+        assertEquals("null 档位应与 MEDIUM 逐字一致",
+                FormatKit.formatDate("en-US", INSTANT, DateStyle.MEDIUM),
+                FormatKit.formatDate("en-US", INSTANT, (DateStyle) null));
+        assertEquals("null 档位应与省略档位逐字一致",
+                FormatKit.formatDate("en-US", INSTANT),
+                FormatKit.formatDate("en-US", INSTANT, (DateStyle) null));
+        assertEquals("日期时间 null 档位应与 MEDIUM 逐字一致",
+                FormatKit.formatDateTime("en-US", INSTANT, zone, DateStyle.MEDIUM),
+                FormatKit.formatDateTime("en-US", INSTANT, zone, (DateStyle) null));
     }
 
     @Test
     public void fourStylesAreAvailable() {
-        assertNotNull(FormatKit.formatDate(INSTANT, DateStyle.SHORT, "en-US"));
-        assertNotNull(FormatKit.formatDate(INSTANT, DateStyle.MEDIUM, "en-US"));
-        assertNotNull(FormatKit.formatDate(INSTANT, DateStyle.LONG, "en-US"));
-        assertNotNull(FormatKit.formatDate(INSTANT, DateStyle.FULL, "en-US"));
+        assertNotNull(FormatKit.formatDate("en-US", INSTANT, DateStyle.SHORT));
+        assertNotNull(FormatKit.formatDate("en-US", INSTANT, DateStyle.MEDIUM));
+        assertNotNull(FormatKit.formatDate("en-US", INSTANT, DateStyle.LONG));
+        assertNotNull(FormatKit.formatDate("en-US", INSTANT, DateStyle.FULL));
         assertFalse("SHORT 与 FULL 输出应不同",
-                FormatKit.formatDate(INSTANT, DateStyle.SHORT, "en-US")
-                        .equals(FormatKit.formatDate(INSTANT, DateStyle.FULL, "en-US")));
+                FormatKit.formatDate("en-US", INSTANT, DateStyle.SHORT)
+                        .equals(FormatKit.formatDate("en-US", INSTANT, DateStyle.FULL)));
     }
 
     @Test
     public void localeResolutionReusesContext() {
         LocaleContext.set("en-GB");
-        String viaContext = FormatKit.formatNumber(1234.5);
-        String explicit = FormatKit.formatNumber(1234.5, "en-GB");
+        String viaContext = FormatKit.formatNumber(null, 1234.5);
+        String explicit = FormatKit.formatNumber("en-GB", 1234.5);
         assertEquals("上下文 locale 应与显式同 locale 逐字一致", explicit, viaContext);
     }
 
     @Test
     public void localeFallsBackToDefaultWhenNoContext() {
-        String viaDefault = FormatKit.formatNumber(1234.5);
-        String explicit = FormatKit.formatNumber(1234.5, "en-US");
+        String viaDefault = FormatKit.formatNumber(null, 1234.5);
+        String explicit = FormatKit.formatNumber("en-US", 1234.5);
         assertEquals("无上下文应落 defaultLocale", explicit, viaDefault);
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void illegalCurrencyThrows() {
-        FormatKit.formatCurrency(10, "XYZ", "en-US");
+    /** null / 空白 / 纯空白 locale 视为未提供，走四级优先级且不抛。 */
+    @Test
+    public void blankLocaleTreatedAsAbsent() {
+        String explicit = FormatKit.formatNumber("en-US", 1234.5);
+        assertEquals("null locale 应落 defaultLocale", explicit, FormatKit.formatNumber(null, 1234.5));
+        assertEquals("空串 locale 应落 defaultLocale", explicit, FormatKit.formatNumber("", 1234.5));
+        assertEquals("纯空白 locale 应落 defaultLocale", explicit, FormatKit.formatNumber("   ", 1234.5));
+        LocaleContext.set("en-GB");
+        assertEquals("空白 locale 应优先用上下文", FormatKit.formatNumber("en-GB", 1234.5),
+                FormatKit.formatNumber(" ", 1234.5));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    /** 非法币种由 JDK 抛 IAE 且不包装：消息以 JDK 为准（部分版本为 null），故只断言类型与不误用判空文案。 */
+    @Test
+    public void illegalCurrencyThrows() {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatCurrency("en-US", 10, "XYZ"));
+        assertFalse("非法币种不得复用 null 币种的判空文案",
+                "币种代码不能为 null".equals(error.getMessage()));
+        assertNotNull("合法币种仍可正常格式化", FormatKit.formatCurrency("en-US", 10, "USD"));
+    }
+
+    @Test
     public void illegalZoneThrows() {
         // 用自定义 ID 构造非法时区：TimeZone.getTimeZone("Mars/Base") 会静默返回 GMT，故用 SimpleTimeZone 保留非法 ID
-        FormatKit.formatDateTime(INSTANT, new SimpleTimeZone(0, "Mars/Base"), DateStyle.MEDIUM, "en-US");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatDateTime("en-US", INSTANT, new SimpleTimeZone(0, "Mars/Base"), DateStyle.MEDIUM));
+        assertEquals("时区非法: Mars/Base", error.getMessage());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void nullCurrencyThrows() {
-        FormatKit.formatCurrency(10, (String) null, "en-US");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatCurrency("en-US", 10, null));
+        assertEquals("币种代码不能为 null", error.getMessage());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void nullZoneThrows() {
-        FormatKit.formatDateTime(INSTANT, null, DateStyle.MEDIUM, "en-US");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatDateTime("en-US", INSTANT, null, DateStyle.MEDIUM));
+        assertEquals("时区不能为 null", error.getMessage());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void nullDateThrows() {
-        FormatKit.formatDate(null, DateStyle.MEDIUM, "en-US");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatDate("en-US", null, DateStyle.MEDIUM));
+        assertEquals("值不能为 null", error.getMessage());
+        assertEquals("值不能为 null", assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatDateTime("en-US", null, TimeZone.getTimeZone("Asia/Shanghai"))).getMessage());
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void nullStyleThrows() {
-        FormatKit.formatDate(INSTANT, (DateStyle) null, "en-US");
-    }
-
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void illegalExplicitLocaleThrows() {
-        FormatKit.formatNumber(1234.5, "zh_CN_");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> FormatKit.formatNumber("zh_CN_", 1234.5));
+        assertEquals("locale 非法: zh_CN_（不是合法 BCP 47）", error.getMessage());
     }
 }

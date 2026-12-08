@@ -34,16 +34,16 @@ public final class DbSource implements MessageSource {
     }
 
     @Override
-    public String get(String key, String localeTag) {
+    public String get(String key, String locale) {
         String sql = "SELECT " + COL_CONTENT + " FROM " + TABLE + " WHERE " + COL_LOCALE + "=? AND " + COL_KEY + "=?";
-        cn.aifei.db.core.Row row = cn.aifei.db.core.Db.sql(sql, localeTag, key).findFirst();
+        cn.aifei.db.core.Row row = cn.aifei.db.core.Db.sql(sql, locale, key).findFirst();
         return row == null ? null : row.getStr(COL_CONTENT);
     }
 
     @Override
-    public Map<String, String> list(String localeTag) {
+    public Map<String, String> list(String locale) {
         String sql = "SELECT " + COL_KEY + ", " + COL_CONTENT + " FROM " + TABLE + " WHERE " + COL_LOCALE + "=?";
-        List<cn.aifei.db.core.Row> rows = cn.aifei.db.core.Db.sql(sql, localeTag).find();
+        List<cn.aifei.db.core.Row> rows = cn.aifei.db.core.Db.sql(sql, locale).find();
         Map<String, String> result = new LinkedHashMap<String, String>();
         if (rows != null) {
             for (cn.aifei.db.core.Row row : rows) {

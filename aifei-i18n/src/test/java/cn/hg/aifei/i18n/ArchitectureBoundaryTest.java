@@ -33,8 +33,8 @@ import org.junit.Test;
  * <pre>
  *  ① noThirdPartyReference          import 只能来自 JDK / aifei / 本模块（cache 仅 KvSource）
  *  ② frameworkScopeRules            Prop/Plugin/aop 仅在 aifei 包，core 仅在 web 包，log 仅在三处
- *  ③ publicSurfaceExact             根 7 / web 2 / aifei 1 文件名集合精确相等
- *  ④ publicSurfaceByReflection      target/classes 顶层 public 类型 FQN 精确等于 10 个
+ *  ③ publicSurfaceExact             根 6 / web 2 / aifei 1 文件名集合精确相等，且无链式载体
+ *  ④ publicSurfaceByReflection      target/classes 顶层 public 类型 FQN 精确等于 9 个
  *  ⑤ noSqlReference                 全模块不得 import java.sql.
  *  ⑥ noJvmGlobalPropertyWrite       不得改写 JVM 全局属性 / 标准输出错误流
  *  ⑦ noServiceProvider              不得出现 ServiceLoader / META-INF/services
@@ -44,6 +44,7 @@ import org.junit.Test;
  *  ⑪ noSelfBuiltRuleData            无日期/数字模式串、货币符号表、方向/货币硬编码集合
  *  ⑫ cacheDependencyOnlyInKvSource  cn.hg.aifei.cache. 仅在 KvSource 方法体
  *  ⑬ testSourcesOfflineOnly         测试源码 URL host 只能是回环地址
+ *  ⑭ noLegacyContractRemainder      无旧契约残留（MessageFormat / formatEmpty / 内联默认 / key 魔改等）
  * </pre>
  *
  * <p>扫描对象为 {@code src/main/java}（⑬ 为 {@code src/test/java}），须在模块根执行
@@ -63,9 +64,9 @@ public class ArchitectureBoundaryTest {
     /** 门禁例外：Enjoy 类型仅允许出现在指令实现包。 */
     private static final String DIRECTIVE_PACKAGE = "cn/hg/aifei/i18n/enjoy/directive/";
 
-    private static final int EXPECTED_PUBLIC_TYPES = 7;
+    private static final int EXPECTED_PUBLIC_TYPES = 6;
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "I18nKit.java", "Localizer.java", "FormatKit.java", "MessageSource.java",
+            "I18nKit.java", "FormatKit.java", "MessageSource.java",
             "LanguageBundle.java", "DateStyle.java", "I18nException.java"));
     private static final Set<String> EXPECTED_WEB_TYPES = new LinkedHashSet<>(Arrays.asList(
             "I18nHandler.java", "LocaleExtractor.java"));
@@ -73,7 +74,6 @@ public class ArchitectureBoundaryTest {
             "I18nPlugin.java"));
     private static final Set<String> EXPECTED_PUBLIC_FQNS = new LinkedHashSet<>(Arrays.asList(
             "cn.hg.aifei.i18n.I18nKit",
-            "cn.hg.aifei.i18n.Localizer",
             "cn.hg.aifei.i18n.FormatKit",
             "cn.hg.aifei.i18n.MessageSource",
             "cn.hg.aifei.i18n.LanguageBundle",
@@ -103,6 +103,11 @@ public class ArchitectureBoundaryTest {
     /** 门禁⑪禁止的模式串 / 自建数据表片段。 */
     private static final String[] SELF_BUILT_RULE_FRAGMENTS = {
             "yyyy-MM-dd", "#,##0", "\"US$\"", "\"$\"", "\"€\""
+    };
+
+    /** 门禁⑭禁止的旧契约残留片段（含已删除的类型与已废弃的插值 / key 魔法）。 */
+    private static final String[] LEGACY_FRAGMENTS = {
+            "java.text.MessageFormat", "formatEmpty", "DefaultTextResolver", "Localizer", ".local(", "localeTag"
     };
 
     /** ① import 白名单前缀。 */
@@ -161,12 +166,15 @@ public class ArchitectureBoundaryTest {
 
     @Test
     public void publicSurfaceExact() throws IOException {
-        assertEquals("根包公共类型应精确 7 个", EXPECTED_ROOT_TYPES, directFiles(ROOT_PACKAGE));
+        assertEquals("根包公共类型应精确 6 个", EXPECTED_ROOT_TYPES, directFiles(ROOT_PACKAGE));
         assertEquals("web 包公共类型应精确 2 个", EXPECTED_WEB_TYPES, directFiles(WEB_PACKAGE));
         assertEquals("aifei 包公共类型应精确 1 个", EXPECTED_AIFEI_TYPES, directFiles(AIFEI_PACKAGE));
-        assertEquals("公共类型总数应为 10", 10,
+        assertEquals("公共类型总数应为 9", 9,
                 EXPECTED_ROOT_TYPES.size() + EXPECTED_WEB_TYPES.size() + EXPECTED_AIFEI_TYPES.size());
         assertEquals("根包期望常量个数", EXPECTED_PUBLIC_TYPES, EXPECTED_ROOT_TYPES.size());
+        assertFalse("根包不得存在链式载体 Localizer.java，实际=" + directFiles(ROOT_PACKAGE),
+                directFiles(ROOT_PACKAGE).contains("Localizer.java"));
+        assertFalse("根包期望集合不得含 Localizer.java", EXPECTED_ROOT_TYPES.contains("Localizer.java"));
     }
 
     @Test
@@ -199,7 +207,10 @@ public class ArchitectureBoundaryTest {
                 }
             }
         }
-        assertEquals("反射口径的顶层 public 类型集合应精确为 10 个", EXPECTED_PUBLIC_FQNS, actual);
+        assertEquals("反射口径的顶层 public 类型集合应精确为 9 个", EXPECTED_PUBLIC_FQNS, actual);
+        assertFalse("期望集合不得含 cn.hg.aifei.i18n.Localizer", EXPECTED_PUBLIC_FQNS.contains("cn.hg.aifei.i18n.Localizer"));
+        assertFalse("编译产物不得存在 cn.hg.aifei.i18n.Localizer.class",
+                Files.exists(CLASSES_ROOT.resolve("cn/hg/aifei/i18n/Localizer.class")));
     }
 
     @Test
@@ -343,6 +354,22 @@ public class ArchitectureBoundaryTest {
             }
         }
         assertTrue("测试源码只允许回环地址（" + LOOPBACK_HOSTS + "），违规：" + offenders, offenders.isEmpty());
+    }
+
+    @Test
+    public void noLegacyContractRemainder() throws IOException {
+        List<String> offenders = new ArrayList<>();
+        for (Path file : javaFiles(SOURCE_ROOT)) {
+            String path = normalize(file);
+            String code = stripComments(read(file));
+            for (String fragment : LEGACY_FRAGMENTS) {
+                if (code.contains(fragment)) {
+                    offenders.add(path + " -> " + fragment);
+                }
+            }
+        }
+        assertTrue("不得残留旧契约（MessageFormat / formatEmpty / DefaultTextResolver / "
+                + "Localizer / .local( / localeTag），违规：" + offenders, offenders.isEmpty());
     }
 
     // ─────────── 工具方法 ───────────

@@ -22,13 +22,13 @@ public final class LocaleContext {
     /**
      * 绑定当前线程的 locale（应已规范化）。
      *
-     * @param localeTag 已规范化的 locale tag；{@code null} 等价于移除
+     * @param locale 已规范化的 locale tag；{@code null} 等价于移除
      */
-    public static void set(String localeTag) {
-        if (localeTag == null) {
+    public static void set(String locale) {
+        if (locale == null) {
             LOCALE_TL.remove();
         } else {
-            LOCALE_TL.set(localeTag);
+            LOCALE_TL.set(locale);
         }
     }
 

@@ -19,38 +19,48 @@ import java.util.Arrays;
 /**
  * {@code #i18n(...)} 取文案指令（非承诺 API）。
  *
- * <p>位置无关抽取唯一的具名参数 {@code lang=}，其余按原顺序切为 key + args，选语言层后统一经
- * {@link I18nKit#local(String)} 链式分发；回退链 / 规范化 / 插值全部由 I18nKit 内部唯一定义点完成，本类零复制。</p>
+ * <p>位置无关抽取两个具名参数 {@code locale=} / {@code default=}，其余按原顺序切为 key + args，
+ * 选语言层后统一经 {@link I18nKit#message(String, String, String, Object...)} 全量定式分发；
+ * 回退链 / 规范化 / 插值 / 默认文案三分支全部由 I18nKit 内部唯一定义点完成，本类零复制。</p>
  *
  * <pre>
- * #i18n('hello', lang='zh-CN', 'Bob')
- * #i18n(lang='zh-CN', 'hello', 'Bob')   → key=hello, lang=zh-CN, args=[Bob]
- * #i18n('hello', 'Bob', lang='zh-CN')
+ * #i18n('hello', locale='zh-CN', 'Bob')
+ * #i18n(locale='zh-CN', 'hello', 'Bob')            → key=hello, locale=zh-CN, args=[Bob]
+ * #i18n('greet', default='你好 {0}', 'Bob')        → key=greet, default=你好 {0}, args=[Bob]
  * </pre>
  */
 public class I18nDirective extends Directive {
 
-    private Assign langAssign;
+    private Assign localeAssign;
+    private Assign defaultAssign;
     private Expr[] positional;
 
     /**
-     * 解析期只做结构化切分，不求值（lang 具名参数重复在此抛出）。
+     * 解析期只做结构化切分，不求值（具名参数重复在此抛出）。
      */
     @Override
     public void setExprList(ExprList exprList) {
-        this.langAssign = DirectiveSupport.findLangAssign(exprList);
-        this.positional = DirectiveSupport.positionalOf(exprList, this.langAssign);
+        this.localeAssign = DirectiveSupport.findNamedAssign(exprList, DirectiveSupport.LOCALE_PARAM);
+        this.defaultAssign = DirectiveSupport.findNamedAssign(exprList, DirectiveSupport.DEFAULT_PARAM);
+        this.positional = DirectiveSupport.positionalOf(exprList, this.localeAssign, this.defaultAssign);
     }
 
     @Override
     public void exec(Env env, Scope scope, Writer writer) {
-        // ① 局部 lang（具名参数右值读值，禁用 Assign.eval 以免污染 scope）
-        String langVal = null;
-        if (langAssign != null) {
-            langVal = DirectiveSupport.normalizeLang(langAssign.getRight().eval(scope));
+        // ① 局部 locale（具名参数右值读值，禁用 Assign.eval 以免污染 scope）；空白 = 未提供
+        String localeVal = null;
+        if (localeAssign != null) {
+            localeVal = DirectiveSupport.normalizeLangOptional(localeAssign.getRight().eval(scope));
         }
 
-        // ② 位置参数按序求值：第一个 = key，其余 = args
+        // ② 默认文案（具名参数右值读值）；null 右值 = 未提供，其余按字符串
+        String defaultVal = null;
+        if (defaultAssign != null) {
+            Object raw = defaultAssign.getRight().eval(scope);
+            defaultVal = raw == null ? null : String.valueOf(raw);
+        }
+
+        // ③ 位置参数按序求值：第一个 = key，第二个起 = args
         if (positional.length == 0) {
             throw new IllegalArgumentException("key 不能为空");
         }
@@ -62,13 +72,10 @@ public class I18nDirective extends Directive {
         Object[] args = positional.length > 1
                 ? Arrays.copyOfRange(pos, 1, pos.length) : new Object[0];
 
-        // ③ 选语言层：局部 lang > 页面级 #lang > 当前生效 locale（唯一落点）
-        String effLang = langVal != null ? langVal : DirectiveSupport.effectivePageLang();
+        // ④ 选语言层：局部 locale > 页面级 #lang > 当前生效 locale（唯一落点）
+        String effLocale = localeVal != null ? localeVal : DirectiveSupport.effectivePageLang();
 
-        // ④ 两式分发到 I18nKit 链式 API
-        String out = (args.length > 0)
-                ? I18nKit.local(effLang).message(key, args)
-                : I18nKit.local(effLang).message(key);
-        write(writer, out);
+        // ⑤ 单一分发：全量定式（无参路径同样走此入口）
+        write(writer, I18nKit.message(effLocale, key, defaultVal, args));
     }
 }

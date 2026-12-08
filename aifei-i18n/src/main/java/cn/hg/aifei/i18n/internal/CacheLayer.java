@@ -52,16 +52,16 @@ public final class CacheLayer {
     /**
      * 取缓存；命中（含缓存的未命中哨兵且未过期）直接返回，否则回源并按 TTL 写入。
      *
-     * @param key       文案 key
-     * @param localeTag 已规范化的 locale tag
-     * @param loader    回源取值器，不得为 {@code null}
+     * @param key    文案 key
+     * @param locale 已规范化的 locale tag
+     * @param loader 回源取值器，不得为 {@code null}
      * @return 译文（可为空串）；无译文返回 {@code null}
      */
-    public String get(String key, String localeTag, Loader loader) {
+    public String get(String key, String locale, Loader loader) {
         if (ttlMillis <= 0) {
             return loader.load();
         }
-        String cacheKey = localeTag + '\u0001' + key;
+        String cacheKey = locale + '\u0001' + key;
         long now = System.currentTimeMillis();
         Entry cached = cache.get(cacheKey);
         if (cached != null && now < cached.expireAt) {

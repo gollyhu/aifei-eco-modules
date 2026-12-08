@@ -26,13 +26,13 @@ public final class DirectivePageState {
     /**
      * 设置页面级默认语言（调用方须先规范化）。
      *
-     * @param localeTag 已规范化的 BCP 47 tag；null 等价于移除
+     * @param locale 已规范化的 BCP 47 tag；null 等价于移除
      */
-    public static void setPageLang(String localeTag) {
-        if (localeTag == null) {
+    public static void setPageLang(String locale) {
+        if (locale == null) {
             PAGE_LANG_TL.remove();
         } else {
-            PAGE_LANG_TL.set(localeTag);
+            PAGE_LANG_TL.set(locale);
         }
     }
 

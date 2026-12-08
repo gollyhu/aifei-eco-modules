@@ -20,6 +20,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
 /**
  * locale 解析单测（四级优先级与规范化唯一定义点）。
@@ -73,10 +74,23 @@ public class LocaleResolverTest {
         assertEquals("zh-CN", LocaleResolver.resolve("zh_CN"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    /** 空白显式值 = 未提供：不抛，逐级下探上下文与默认 locale。 */
+    @Test
+    public void blankExplicitTreatedAsAbsent() {
+        install("en", null);
+        assertEquals("空串应落默认 locale", "en", LocaleResolver.resolve(""));
+        assertEquals("纯空白应落默认 locale", "en", LocaleResolver.resolve("   "));
+        assertEquals("单空格应落默认 locale", "en", LocaleResolver.resolve(" "));
+        LocaleContext.set("fr-FR");
+        assertEquals("空白应先落上下文", "fr-FR", LocaleResolver.resolve(""));
+        assertEquals("纯空白应先落上下文", "fr-FR", LocaleResolver.resolve("   "));
+    }
+
+    @Test
     public void explicitIllegalThrows() {
         install("en", null);
-        LocaleResolver.resolve("zh_CN_");
+        assertEquals("locale 非法: zh_CN_（不是合法 BCP 47）",
+                assertThrows(IllegalArgumentException.class, () -> LocaleResolver.resolve("zh_CN_")).getMessage());
     }
 
     @Test

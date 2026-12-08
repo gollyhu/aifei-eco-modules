@@ -170,14 +170,14 @@
   <section class="card">
     <div class="sec-head">
       <div class="title"><svg class="icon"><use href="#i-code"/></svg><span>#i18n('priority.title')</span></div>
-      <span class="tag">#('#')i18n(lang=…) &gt; #('#')lang('xxx') &gt; #('#')lang()</span>
+      <span class="tag">#('#')i18n(locale=…) &gt; #('#')lang('xxx') &gt; #('#')lang()</span>
     </div>
-    <p class="chain">#('#')i18n(..., lang='xxx') &gt; #('#')lang('xxx') &gt; #('#')lang()</p>
+    <p class="chain">#('#')i18n(..., locale='xxx') &gt; #('#')lang('xxx') &gt; #('#')lang()</p>
     <div class="priority-grid">
       <div class="pcard lv1">
-        <span class="rank">01 · #('#')i18n(..., lang='ar-SA')</span>
+        <span class="rank">01 · #('#')i18n(..., locale='ar-SA')</span>
         <h3>#i18n('priority.local.title')</h3>
-        <div class="val" id="priority-local-value" dir="rtl" lang="ar-SA">#i18n('hello', lang='ar-SA', 'Bob')</div>
+        <div class="val" id="priority-local-value" dir="rtl" lang="ar-SA">#i18n('hello', locale='ar-SA', 'Bob')</div>
         <p class="desc">#i18n('priority.local.desc')</p>
       </div>
       <div class="pcard">
@@ -192,10 +192,16 @@
         <div class="val" id="priority-default-value">读值 <b>#lang()</b> · #i18n('hello', 'Bob')</div>
         <p class="desc">#i18n('priority.default.desc')</p>
       </div>
+      <div class="pcard">
+        <span class="rank">04 · #('#')i18n(..., default='…')</span>
+        <h3>兜底文案 defaultMessage</h3>
+        <div class="val" id="priority-fallback-value">#i18n('demo.fallback.key', default='兜底文案 {0}', 'Bob')</div>
+        <p class="desc">key 不在任何语言包内 → 输出 default 文案并按 args 插值；命中译文时 default 被忽略。</p>
+      </div>
     </div>
     <div class="code-block">
       <div class="cb-head"><svg class="icon"><use href="#i-code"/></svg><span>#i18n('code.title')</span></div>
-<pre><code><span class="code-line"><span class="code-expr">#('#')lang('en-US')</span>                       <span class="code-note">#i18n('code.note1')</span></span><span class="code-line"><span class="code-expr">#('#')i18n('hello', lang='ar-SA', 'Bob')</span>  <span class="code-note">#i18n('code.note2')</span></span><span class="code-line"><span class="code-expr">#('#')i18n('hello', 'Bob')</span>                <span class="code-note">#i18n('code.note3')</span></span><span class="code-line"><span class="code-expr">#('#')lang()</span>                              <span class="code-note">#i18n('code.note4')</span></span></code></pre>
+<pre><code><span class="code-line"><span class="code-expr">#('#')lang('en-US')</span>                       <span class="code-note">#i18n('code.note1')</span></span><span class="code-line"><span class="code-expr">#('#')i18n('hello', locale='ar-SA', 'Bob')</span>  <span class="code-note">#i18n('code.note2')</span></span><span class="code-line"><span class="code-expr">#('#')i18n('hello', 'Bob')</span>                <span class="code-note">#i18n('code.note3')</span></span><span class="code-line"><span class="code-expr">#('#')lang()</span>                              <span class="code-note">#i18n('code.note4')</span></span><span class="code-line"><span class="code-expr">#('#')i18n('demo.fallback.key', default='兜底文案 {0}', 'Bob')</span>  <span class="code-note">④ 未命中用 default 文案</span></span></code></pre>
     </div>
   </section>
 

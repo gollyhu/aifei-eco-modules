@@ -80,7 +80,7 @@ public class I18nDemoService {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("acceptLanguage", in.getHeader("Accept-Language"));
         data.put("title", I18nKit.message("page.title"));
-        data.put("hello", I18nKit.message("hello", "Bob"));
+        data.put("hello", I18nKit.message(null, "hello", null, "Bob"));
         return Out.ok().data(data);
     }
 
@@ -107,7 +107,7 @@ public class I18nDemoService {
         String currencyCode = "en-US".equals(locale) ? "USD" : "ja-JP".equals(locale) ? "JPY" : "CNY";
         Double amountParam = in.getDouble("amount");
         double amount = amountParam == null ? DEFAULT_AMOUNT : amountParam.doubleValue();
-        String formatted = FormatKit.formatCurrency(amount, currencyCode, locale);
+        String formatted = FormatKit.formatCurrency(locale, amount, currencyCode);
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("locale", locale);

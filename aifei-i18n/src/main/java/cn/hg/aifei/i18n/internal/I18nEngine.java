@@ -46,44 +46,42 @@ public final class I18nEngine {
     }
 
     /**
-     * 取文案：切分内联默认文本 → 校验真 key → 解析生效 locale → 回退链 → 按命中/未命中分支返回。
+     * 取文案：校验 {@code key} → 解析生效 locale → 回退链 → 三分支返回。
      *
-     * <p>{@code key} 支持 {@code 真key|默认文本} 内联默认文本（切分规则见 {@link DefaultTextResolver}）：
-     * 命中译文时默认文本被完全忽略；未命中且带默认文本时返回「占位符清空后的默认文本」；未命中且无默认文本时
-     * 与既有语义逐字一致（返回 key 原文）。命中判定只看回退链是否返回 {@code null}，不比较返回值与 key。</p>
+     * <p>三分支（命中判定只看回退链是否返回 {@code null}）：命中译文 → 译文 + {@code args} 插值
+     * （忽略 {@code defaultMessage}）；未命中且 {@code defaultMessage} 非 {@code null} → 默认文案 +
+     * {@code args} 插值；未命中且 {@code defaultMessage} 为 {@code null} → {@code key} 原文、不插值。</p>
      *
-     * @param key       文案 key（可带内联默认文本）
-     * @param localeTag 显式 locale（可为 {@code null}）
-     * @param args      插值参数
-     * @return 译文或默认文本或 key 原文
-     * @throws IllegalArgumentException 真 key 为空 / 空白（消息逐字：key 不能为空）
+     * @param locale         显式 locale；{@code null} / 空白 = 未提供（走四级优先级）
+     * @param key            文案 key，必填非空白；{@code |} 是普通字符、按整串查询
+     * @param defaultMessage 未命中的兜底文案；{@code null} 表示无默认文案
+     * @param args           插值参数，{@code null} / 空数组等价无参数
+     * @return 译文 / 默认文案 / {@code key} 原文
+     * @throws IllegalArgumentException {@code key} 为 {@code null} / 空白（消息逐字：key 不能为空）
      */
-    public String message(String key, String localeTag, Object... args) {
-        DefaultTextResolver.Split split = DefaultTextResolver.split(key);
-        String realKey = split.key();
-        if (realKey == null || realKey.trim().isEmpty()) {
+    public String message(String locale, String key, String defaultMessage, Object... args) {
+        if (key == null || key.trim().isEmpty()) {
             throw new IllegalArgumentException("key 不能为空");
         }
-        String locale = LocaleResolver.resolve(localeTag);
-        String hit = FallbackChain.getOrNull(realKey, locale, sources, config.defaultLocale(), cache);
+        String effectiveLocale = LocaleResolver.resolve(locale);
+        String hit = FallbackChain.getOrNull(key, effectiveLocale, sources, config.defaultLocale(), cache);
         if (hit != null) {
             return MessageInterpolator.format(hit, args);
         }
-        String defaultText = split.defaultText();
-        if (defaultText != null) {
-            return MessageInterpolator.formatEmpty(defaultText);
+        if (defaultMessage != null) {
+            return MessageInterpolator.format(defaultMessage, args);
         }
-        return MessageInterpolator.format(realKey, args);
+        return key;
     }
 
     /**
      * 整包导出（显式 locale，不受上下文影响）。
      *
-     * @param localeTag 显式 locale
+     * @param locale 显式 locale；{@code null} / 空白 / 非法 → IAE
      * @return 不可变语言包
      */
-    public LanguageBundle bundle(String localeTag) {
-        return BundleExporter.export(localeTag, sources);
+    public LanguageBundle bundle(String locale) {
+        return BundleExporter.export(locale, sources);
     }
 
     /**

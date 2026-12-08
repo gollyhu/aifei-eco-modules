@@ -18,7 +18,7 @@ import java.util.TreeMap;
  * 整包导出的唯一定义点。
  *
  * <p>按叠加顺序合并可列举来源（先命中先返回），{@link TreeMap} 自然序保证 key 稳定排序；
- * value 恒为原文（{@code {0}} 不替换）；不可列举 / 故障来源跳过 + WARN；四字段由
+ * value 恒为原文（含 {@code {n}} 占位符、不替换）；不可列举 / 故障来源跳过 + WARN；四字段由
  * {@link LocaleMeta} 与 {@link LocaleNormalizer} 装配。</p>
  */
 public final class BundleExporter {
@@ -27,22 +27,22 @@ public final class BundleExporter {
     }
 
     /**
-     * 导出指定 locale 的整包（显式 locale，不受上下文影响）。
+     * 导出指定 locale 的整包（显式 locale，不受上下文影响；不适用「未提供」语义）。
      *
-     * @param localeTag BCP 47 locale（可下划线写法，先规范化；非法 → IAE）
-     * @param sources   按叠加顺序排列的来源
+     * @param locale   BCP 47 locale（可下划线写法，先规范化）；{@code null} / 空白 / 非法 → IAE
+     * @param sources  按叠加顺序排列的来源
      * @return 不可变语言包
-     * @throws IllegalArgumentException localeTag 非法
+     * @throws IllegalArgumentException {@code locale} 为 {@code null} / 空白 / 非法
      */
-    public static LanguageBundle export(String localeTag, List<MessageSource> sources) {
-        String locale = LocaleNormalizer.normalize(localeTag);
-        Locale jdkLocale = Locale.forLanguageTag(locale);
+    public static LanguageBundle export(String locale, List<MessageSource> sources) {
+        String normalized = LocaleNormalizer.normalize(locale);
+        Locale jdkLocale = Locale.forLanguageTag(normalized);
 
         TreeMap<String, String> messages = new TreeMap<String, String>();
         for (MessageSource source : sources) {
             Map<String, String> listed;
             try {
-                listed = source.list(locale);
+                listed = source.list(normalized);
             } catch (RuntimeException e) {
                 warn("i18n 来源 " + source.name() + " 整包列举失败，已跳过: " + e);
                 continue;
@@ -58,7 +58,7 @@ public final class BundleExporter {
             }
         }
 
-        return LanguageBundle.of(locale, LocaleMeta.localeName(jdkLocale), LocaleMeta.dir(jdkLocale), messages);
+        return LanguageBundle.of(normalized, LocaleMeta.localeName(jdkLocale), LocaleMeta.dir(jdkLocale), messages);
     }
 
     private static void warn(String message) {

@@ -25,16 +25,16 @@ public final class LocaleResolver {
     /**
      * 三级解析（格式化与取文案共用）：显式 &gt; 上下文 &gt; 默认 locale。
      *
-     * <p>显式值走严格规范化（非法抛 IAE）；上下文值由 Web 入口写入，已规范化，直接采用；
-     * 缺省落 {@code config.defaultLocale}（已规范化），不抛异常。</p>
+     * <p>{@code null} / 空白显式值 = 未提供（逐级下探，不抛）；非空显式值走严格规范化（非法抛 IAE）；
+     * 上下文值由 Web 入口写入，已规范化，直接采用；缺省落 {@code config.defaultLocale}（已规范化）。</p>
      *
-     * @param explicit 显式 locale（可为 {@code null} / 下划线写法）
+     * @param locale 显式 locale（可为 {@code null} / 空白 / 下划线写法）
      * @return 生效的规范化 locale tag
-     * @throws IllegalArgumentException 显式 locale 非法
+     * @throws IllegalArgumentException 非空显式 locale 非法
      */
-    public static String resolve(String explicit) {
-        if (explicit != null) {
-            return LocaleNormalizer.normalize(explicit);
+    public static String resolve(String locale) {
+        if (locale != null && !locale.trim().isEmpty()) {
+            return LocaleNormalizer.normalize(locale);
         }
         String context = LocaleContext.get();
         if (context != null) {

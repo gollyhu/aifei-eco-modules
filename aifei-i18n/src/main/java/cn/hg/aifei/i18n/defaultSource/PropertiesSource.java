@@ -74,14 +74,14 @@ public final class PropertiesSource implements MessageSource {
     }
 
     @Override
-    public String get(String key, String localeTag) {
-        Map<String, String> messages = data.get(localeTag);
+    public String get(String key, String locale) {
+        Map<String, String> messages = data.get(locale);
         return messages == null ? null : messages.get(key);
     }
 
     @Override
-    public Map<String, String> list(String localeTag) {
-        Map<String, String> messages = data.get(localeTag);
+    public Map<String, String> list(String locale) {
+        Map<String, String> messages = data.get(locale);
         return messages == null ? Collections.<String, String>emptyMap() : messages;
     }
 
