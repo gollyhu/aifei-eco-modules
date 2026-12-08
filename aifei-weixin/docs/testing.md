@@ -53,7 +53,7 @@
 | --- | --- |
 | `noArchOrUndertowReference` | 源码不含 `cn.aifei.vip.` / `io.undertow.` |
 | `noSqlReference` | 源码不含 `import java.sql.` |
-| `kernelCoreImportOnlyInAifeiPackage` | 含 `import cn.aifei.core.` 的文件路径必位于 `cn/aifei/weixin/aifei/` |
+| `kernelCoreImportOnlyInAifeiPackage` | 含 `import cn.aifei.core.` 的文件路径必位于 `cn/hg/aifei/weixin/aifei/` |
 | `aifeiBridgePackageExists` | 接入层目录存在且其中含 `WeixinHandler.java` |
 
 门禁自带前置校验：源码目录必须存在且扫描结果非空。

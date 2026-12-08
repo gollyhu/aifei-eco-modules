@@ -28,7 +28,7 @@
 
 ### 结构（分层不可打破）
 
-- `cn.aifei.weixin.aifei.WeixinHandler` 是**唯一** `import cn.aifei.core.*` 的类（`KernelBindingTest` 强制）；`cn.aifei.log.Log` 仅允许出现在 `MsgUtil` 与 `WeixinHandler`。
+- `cn.hg.aifei.weixin.aifei.WeixinHandler` 是**唯一** `import cn.aifei.core.*` 的类（`KernelBindingTest` 强制）；`cn.aifei.log.Log` 仅允许出现在 `MsgUtil` 与 `WeixinHandler`。
 - 协议内核与接入层通过 `spi` 包通信：`spi` 包不得引用 `cn.aifei.*`，`WeixinIo` 的泛型保持无上界（验签参数一律走 `query`，不得改用内核 `Input.getStr(...)`）。
 - `core.*`、`pay.*`、`miniapp`、`common` 不得引用 aifei 内核类型（含 HIO 与日志）；这些层需能在非 aifei 环境独立使用。日志门面只在内核入口与接入层使用。
 - 协议内核（`core.encrypt` / `core.util` / `core.msg`）不得感知 HTTP 与 aifei：不引用 `java.net.*`、不引用内核类型。

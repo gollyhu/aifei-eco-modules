@@ -21,10 +21,10 @@
 消费方应用（自带 aifei）
         │  settings.addHandler(new WeixinHandler<>(...))   ← 必须在 FrontHandler 之前
         ▼
-接入层  cn.aifei.weixin.aifei   WeixinHandler            ← 唯一 import cn.aifei.core.* 的类
+接入层  cn.hg.aifei.weixin.aifei   WeixinHandler            ← 唯一 import cn.aifei.core.* 的类
         │  ▲ WeixinIo（传输 SPI）  ▲ WeixinAccountProvider（账号 SPI）
         ▼
-协议内核  cn.aifei.weixin   MsgUtil / MsgHandler / WxConsts
+协议内核  cn.hg.aifei.weixin   MsgUtil / MsgHandler / WxConsts
         ├── core.encrypt   WxCrypt / Sha1Util / RandomUtil
         ├── core.util       XmlUtil / XmlBuilder
         └── core.msg       InMsg* / OutMsg* / InMsgParser / OutMsgXmlBuilder
@@ -47,7 +47,7 @@
 | --- | --- |
 | 零 `cn.aifei.vip.*` / `io.undertow.*` 引用 | 不绑定具体 Web 容器与商业模块 |
 | 零 `import java.sql.` | SDK 不持有任何数据源能力，持久化由消费方 SPI 承担 |
-| `import cn.aifei.core.` 只出现在 `cn.aifei.weixin.aifei` 包 | 内核绑定收敛到单一接入层类 |
+| `import cn.aifei.core.` 只出现在 `cn.hg.aifei.weixin.aifei` 包 | 内核绑定收敛到单一接入层类 |
 | 接入层包与 `WeixinHandler` 必须存在 | 防止「门禁假通过」（目录被清空时仍然绿灯） |
 
 ### 3.2 依赖设计
@@ -126,7 +126,7 @@
 
 模板方法 `process(InMsg)` 按类型分发到 17 个 `protected` 钩子（8 个消息钩子 + 9 个事件钩子，CLICK 与 VIEW 共用 `processInMenuEvent`）。全部钩子默认返回 `null`（不回复），业务按需覆写。
 
-## 5. 接入层（`cn.aifei.weixin.aifei` 与 `spi`）
+## 5. 接入层（`cn.hg.aifei.weixin.aifei` 与 `spi`）
 
 ### 5.1 传输 SPI `WeixinIo<I>`
 

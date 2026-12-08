@@ -4,6 +4,14 @@
 
 坐标：`io.github.gollyhu:aifei-weixin:1.0.0-SNAPSHOT`
 
+## 来源与授权
+
+本模块**移植于原 jfinal-weixin**（作者詹波，https://aifei.cn ），在保留原始版权声明
+（`Copyright 2011-2035 詹波 (aifei.cn)`）的前提下，由本仓库按 aifei 生态的工程约定做了
+包名迁移（`cn.aifei.weixin` → `cn.hg.aifei.weixin`）、依赖裁剪与接入层适配。
+
+移植后的代码遵循本仓库 `LICENSE`（Apache License 2.0）；原始版权归原作者所有。
+
 ## 文档
 
 | 文档 | 内容 |
