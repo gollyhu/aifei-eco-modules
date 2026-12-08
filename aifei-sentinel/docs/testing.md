@@ -14,6 +14,7 @@
 | `KernelBindingTest` | 架构门禁（源码扫描） | 内核绑定收敛、零硬引用 transport |
 | `SentinelInterceptorTest` | 行为（接入层） | 未命中规则放行透传、命中限流走降级、注解资源名命中、空白注解回退默认名、资源名解析缓存与并发一致性 |
 | `SentinelRuleWatchTest` | 热生效（core） | `watch` 后改文件自动刷新规则 |
+| `SentinelRuleLoaderTest` | 契约（core） | `load` 拒绝空 / 空白 / `"null"` 入参、空数组清空该类规则、键缺省保留该类规则 |
 | `SentinelKitModeTest` | 模式分流（core） | 本地模式热读且不回写、Dashboard 模式不热读且回写、缺 `app.name` fail-fast |
 
 ## 3. 用例清单
@@ -68,6 +69,18 @@
 
 用例通过反射读取 `SentinelKit.DATA_SOURCES` 校验数据源数量；`setUp` / `tearDown` 调用 `SentinelKit.shutdown()` 并清理系统属性（`csp.sentinel.dashboard.server` / `project.name`），保证用例间无状态残留。
 
+### 3.5 加载契约测试 `SentinelRuleLoaderTest`
+
+| 用例 | 断言 |
+|---|---|
+| `blankJsonIsRejected` | `load("")` 与 `load("   ")` 抛 `IllegalArgumentException` |
+| `nullLiteralJsonIsRejected` | `load("null")` 抛 `IllegalArgumentException`（不静默当作空规则） |
+| `malformedJsonIsRejected` | `load("not-a-json")` 抛 `IllegalArgumentException`，`cause` 为底层 JSON 解析异常 |
+| `emptyFlowRuleArrayClearsExistingFlowRules` | 先加载 1 条 `flowRules`，再 `load("{\"flowRules\":[]}")` → `FlowRuleManager.getRules()` 为空 |
+| `missingKeyKeepsExistingRulesOfThatType` | 预置 1 条 `degradeRules` 后加载只含 `flowRules` 的 JSON → `degradeRules` 未被清空 |
+
+每个用例的 `@Before` / `@After` 都以空列表重置五类规则管理器，用例之间无顺序依赖。
+
 ## 4. 运行方式
 
 ```shell
@@ -81,7 +94,7 @@ mvn test           # 快速迭代：仅跑测试阶段（架构门禁 KernelBind
 
 ### 验证结果
 
-在模块根目录执行 `mvn test`，18 个用例全部通过（0 failure / 0 error）：架构门禁 4 例、行为与规则测试 14 例。
+在模块根目录执行 `mvn test`，23 个用例全部通过（0 failure / 0 error）：架构门禁 4 例、行为与规则测试 19 例。
 
 demo 端到端人工验证覆盖本地模式规则热读、Dashboard 模式推送与合并回写（无回环），以及流控 / 热点参数 / 熔断三卡连发结果；验证方法见 `aifei-sentinel-demo/README.md`。
 

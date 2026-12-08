@@ -90,10 +90,11 @@
     </dependencyManagement>
 
     <dependencies>
-        <!-- Aifei 框架：核心依赖，非 optional -->
+        <!-- 框架内核：provided，消费方自带，不向下游传递 -->
         <dependency>
             <groupId>cn.aifei</groupId>
             <artifactId>aifei</artifactId>
+            <scope>provided</scope>
         </dependency>
 
         <!-- 本地缓存引擎 -->

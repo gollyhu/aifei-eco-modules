@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.audit.pv;
+package cn.hg.aifei.audit;
 
 import cn.aifei.argument.Argument;
 import cn.aifei.aop.Interceptor;
@@ -32,12 +32,12 @@ import org.junit.Test;
  * <p>{@link Action} 的公开构造器由框架直接暴露，故可用匿名 {@link Argument} 造出与真实路由一致的
  * Invocation，无需启动 HTTP 服务。</p>
  */
-public class Pv01ArgsProbeTest {
+public class ArgumentResolutionTest {
 
     /**
      * 被拦截的业务对象：一个正常方法 + 一个必抛异常方法。
      */
-    public static class ProbeService {
+    public static class SampleService {
 
         public String action(String a, String b) {
             return a + "|" + b;
@@ -103,18 +103,18 @@ public class Pv01ArgsProbeTest {
      */
     @Test
     public void proxyPathArgsReadableBeforeInvoke() throws Exception {
-        ProbeService target = new ProbeService();
-        Method method = ProbeService.class.getMethod("action", String.class, String.class);
-        ArgSnapshotInterceptor probe = new ArgSnapshotInterceptor();
+        SampleService target = new SampleService();
+        Method method = SampleService.class.getMethod("action", String.class, String.class);
+        ArgSnapshotInterceptor snapshot = new ArgSnapshotInterceptor();
         Callback callback = args -> method.invoke(target, args);
         Invocation inv = new Invocation(target, method, new Object[]{"a1", "b2"},
-                new Interceptor[]{probe}, callback);
+                new Interceptor[]{snapshot}, callback);
 
         inv.invoke();
 
         Assert.assertEquals("Proxy 路径：进入业务前即可读到 args",
-                Arrays.asList("a1", "b2"), Arrays.asList(probe.beforeInvoke));
-        Assert.assertEquals("Proxy 路径：进入业务前 getArg(0) 可用", "a1", probe.afterInvokeArg0);
+                Arrays.asList("a1", "b2"), Arrays.asList(snapshot.beforeInvoke));
+        Assert.assertEquals("Proxy 路径：进入业务前 getArg(0) 可用", "a1", snapshot.afterInvokeArg0);
         Assert.assertEquals("a1|b2", inv.getReturnValue());
     }
 
@@ -123,18 +123,18 @@ public class Pv01ArgsProbeTest {
      */
     @Test
     public void aopPathArgsNullBeforeInvokeAndReadableAfter() throws Exception {
-        ArgSnapshotInterceptor probe = new ArgSnapshotInterceptor();
-        Invocation inv = aopInvocation("action", probe, new String[]{"a1", "b2"});
+        ArgSnapshotInterceptor snapshot = new ArgSnapshotInterceptor();
+        Invocation inv = aopInvocation("action", snapshot, new String[]{"a1", "b2"});
 
         inv.invoke();
 
         Assert.assertNull("AOP 路径：拦截器进入时 args 尚未赋值（框架在拦截器链之后才解析实参）",
-                probe.beforeInvoke);
-        Assert.assertNotNull("AOP 路径：拦截器进入时 getArg(0) 抛异常", probe.beforeGetArg0Failure);
-        Assert.assertEquals("NullPointerException", probe.beforeGetArg0Failure.getClass().getSimpleName());
+                snapshot.beforeInvoke);
+        Assert.assertNotNull("AOP 路径：拦截器进入时 getArg(0) 抛异常", snapshot.beforeGetArg0Failure);
+        Assert.assertEquals("NullPointerException", snapshot.beforeGetArg0Failure.getClass().getSimpleName());
         Assert.assertEquals("AOP 路径：invoke() 之后 args 可读",
-                Arrays.asList("a1", "b2"), Arrays.asList(probe.afterInvoke));
-        Assert.assertEquals("AOP 路径：invoke() 之后 getArg(0) 可读", "a1", probe.afterInvokeArg0);
+                Arrays.asList("a1", "b2"), Arrays.asList(snapshot.afterInvoke));
+        Assert.assertEquals("AOP 路径：invoke() 之后 getArg(0) 可读", "a1", snapshot.afterInvokeArg0);
         Assert.assertEquals("a1|b2", inv.getReturnValue());
     }
 
@@ -143,26 +143,26 @@ public class Pv01ArgsProbeTest {
      */
     @Test
     public void aopPathArgsReadableWhenBusinessThrows() throws Exception {
-        ArgSnapshotInterceptor probe = new ArgSnapshotInterceptor();
-        Invocation inv = aopInvocation("boom", probe, new String[]{"a1"});
+        ArgSnapshotInterceptor snapshot = new ArgSnapshotInterceptor();
+        Invocation inv = aopInvocation("boom", snapshot, new String[]{"a1"});
 
         inv.invoke();
 
-        Assert.assertTrue("业务异常由 invoke() 原样抛出", probe.businessFailure instanceof IllegalStateException);
-        Assert.assertNull("异常路径下拦截器进入时 args 同样为 null", probe.beforeInvoke);
-        Assert.assertEquals("异常路径下 args 仍可读", Arrays.asList("a1"), Arrays.asList(probe.afterInvoke));
+        Assert.assertTrue("业务异常由 invoke() 原样抛出", snapshot.businessFailure instanceof IllegalStateException);
+        Assert.assertNull("异常路径下拦截器进入时 args 同样为 null", snapshot.beforeInvoke);
+        Assert.assertEquals("异常路径下 args 仍可读", Arrays.asList("a1"), Arrays.asList(snapshot.afterInvoke));
     }
 
     /**
      * 按 routes.scan 的真实形态构造 Invocation：Action 持有 interceptor 数组与实参解析器。
      *
-     * @param methodName 被调用的方法名（无参 / 单参 / 双参 String 形态）
-     * @param probe      探针拦截器
-     * @param values     实参值
+     * @param methodName  被调用的方法名（无参 / 单参 / 双参 String 形态）
+     * @param interceptor 入参快照拦截器
+     * @param values      实参值
      * @return 已装配好的 Invocation
      * @throws NoSuchMethodException 方法不存在
      */
-    private static Invocation aopInvocation(String methodName, Interceptor probe, String[] values)
+    private static Invocation aopInvocation(String methodName, Interceptor interceptor, String[] values)
             throws NoSuchMethodException {
         Class<?>[] types = new Class<?>[values.length];
         Argument<?, ?, ?>[] arguments = new Argument<?, ?, ?>[values.length];
@@ -170,9 +170,9 @@ public class Pv01ArgsProbeTest {
             types[i] = String.class;
             arguments[i] = fixed(values[i]);
         }
-        Method method = ProbeService.class.getMethod(methodName, types);
-        Action action = new Action("targetPath", "/probe",
-                new Interceptor[]{probe}, ProbeService.class, method, arguments);
-        return new Invocation(action, new ProbeService(), null, null);
+        Method method = SampleService.class.getMethod(methodName, types);
+        Action action = new Action("targetPath", "/sample",
+                new Interceptor[]{interceptor}, SampleService.class, method, arguments);
+        return new Invocation(action, new SampleService(), null, null);
     }
 }

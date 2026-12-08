@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * 消息经 {@code handleSessionMessage} 回灌，pong 经 {@code refreshSessionActivity} 回灌（使只回 pong 的存活会话
  * 不被空闲回收误判），关闭经 {@code handleSessionClose} 回灌。握手失败的连接按 HTTP {@code 400} 回绝并关闭。
  *
- * <p>本轮<b>仅支持 {@code ws}</b>（不提供证书 / 私钥配置）。本类属内部实现，不是公共 API。</p>
+ * <p><b>仅支持 {@code ws}</b>（不提供证书 / 私钥配置）。本类属内部实现，不是公共 API。</p>
  */
 public final class JdkWebSocketServer extends AbstractWebSocketServer {
 

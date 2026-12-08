@@ -59,7 +59,7 @@ flowchart LR
 | `ConfigAndLifecycleTest` | 6 | AC-09 / 18 / 18b / 19 / 29 + 扫描范围必填、enabled=false |
 | `AcceptanceSupplementTest` | 9 | AC-04（注解路径全要素）/ 07（同 sink 同类型）/ 09b（启动失败态）/ 13（真覆写）/ 14（0-based）/ 15（上限 0）/ 18（重复 start）/ 29（四属性） |
 | `ArchitectureBoundaryTest` | 15 | G-01 ~ G-15 |
-| `pv/Pv01~Pv04` | 3 + 3 + 3 + 2 = 11 | 前置实证（args / 拦截器顺序 / 启动期扫描 / 容器探测） |
+| `ArgumentResolutionTest` / `InterceptorOrderTest` / `AnnotationScanTest` / `ContainerLookupTest` | 3 + 3 + 3 + 2 = 11 | 框架行为实证（入参解析 / 拦截器顺序 / 启动期扫描 / 容器按类型取） |
 | **合计** | **70** | — |
 
 
@@ -92,7 +92,7 @@ flowchart LR
 | AC-18b | `stop()` 后 `record` 抛模块异常；注解路径不产事件、返回值不变 | `ConfigAndLifecycleTest#a01StartWithoutSinkWarnsOnceAndCollectsNothing` | 通过 |
 | AC-19 | 上限 -1 / `fail-fast` 非法 → 启动异常含键名与原值；无残留态，合法配置可再启动 | `ConfigAndLifecycleTest#b01InvalidConfigFailsFastWithoutResidue` | 通过 |
 | AC-20 | 注入固定串 → `traceId` 逐字符相等；未注入为空且不抛；`TraceKit` 只在 demo | `TraceSupplierTest#injectedTraceIdLandsOnEventVerbatim`、`#missingSupplierLeavesTraceIdEmptyWithoutFailure` + demo 场景 6 | 通过 |
-| AC-21 | 审计拦截器在链首，内层拦截器抛异常仍产 1 条失败事件 | `AnnotationCollectTest#innerInterceptorFailureStillProducesOneFailureEvent`（形态与 `Pv02` 一致） | 通过 |
+| AC-21 | 审计拦截器在链首，内层拦截器抛异常仍产 1 条失败事件 | `AnnotationCollectTest#innerInterceptorFailureStillProducesOneFailureEvent`（形态与 `InterceptorOrderTest` 一致） | 通过 |
 | AC-22 | 根包顶层 public 类型 == `Audit`/`AuditEvent`/`AuditKit`/`AuditException`；`Result` 为嵌套枚举 | `ArchitectureBoundaryTest#g01RootPackageHasExactlyFourPublicTypes` | 通过 |
 | AC-23 | `spi` 恰 3 类；`aifei` 包存在 Plugin/Interceptor；`cn.aifei.*` 仅限该包与唯一登记点（**白名单集合 size == 1**） | `ArchitectureBoundaryTest#g02SpiPackageHasExactlyThreeTypes`、`#g03FrameworkTypesStayInAccessPackageOrRegisteredInternalPoints` | 通过（G-03 白名单精确等于 1 条：`internal/SafeInvoker.java -> cn.aifei.log.`） |
 | AC-24 | `main` 无 `java.sql.`、无线程创建；依赖树无 `aifei-db` | `ArchitectureBoundaryTest#g04NoStorageAccess`、`#g07NoThreadCreation` + `dependency:tree` | 通过 |
@@ -175,7 +175,7 @@ mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml clean verify
 [INFO] BUILD SUCCESS
 ```
 
-分模块结果：`AcceptanceSupplementTest 9`、`AnnotationCollectTest 4`、`ArchitectureBoundaryTest 15`、`AuditEventTest 4`、`ConfigAndLifecycleTest 6`、`IsolationTest 5`、`ManualRecordTest 2`、`MaskingTest 5`、`Pv01 3`、`Pv02 3`、`Pv03 3`、`Pv04 2`、`SinkDeliveryTest 5`、`TraceSupplierTest 4`。
+分模块结果：`AcceptanceSupplementTest 9`、`AnnotationCollectTest 4`、`ArchitectureBoundaryTest 15`、`ArgumentResolutionTest 3`、`AuditEventTest 4`、`ConfigAndLifecycleTest 6`、`ContainerLookupTest 2`、`InterceptorOrderTest 3`、`IsolationTest 5`、`ManualRecordTest 2`、`MaskingTest 5`、`AnnotationScanTest 3`、`SinkDeliveryTest 5`、`TraceSupplierTest 4`。
 
 ### 7.2 依赖树（AC-24 / AC-25）
 

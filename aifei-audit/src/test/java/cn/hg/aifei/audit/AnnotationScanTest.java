@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.audit.pv;
+package cn.hg.aifei.audit;
 
 import cn.aifei.log.Log;
 import cn.aifei.log.LogFactory;
@@ -39,14 +39,14 @@ import org.junit.Test;
  * 能找到的 {@code file} / {@code jar} 协议；其它协议（如部分 fat-jar / 容器类加载器）只记 debug 日志并跳过，
  * 因此设计上扫描范围必须允许消费方以「类清单」兜底，不能只提供包名。</p>
  */
-public class Pv03AnnotationScanProbeTest {
+public class AnnotationScanTest {
 
     /**
-     * 探针注解：与未来 {@code @Audit} 同形（方法级、运行期可读）。
+     * 标记注解：与 {@code @Audit} 同形（方法级、运行期可读）。
      */
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.METHOD)
-    public @interface PvMarker {
+    public @interface SampleMarker {
 
         String action();
     }
@@ -56,12 +56,12 @@ public class Pv03AnnotationScanProbeTest {
      */
     public static class AnnotatedService {
 
-        @PvMarker(action = "")
+        @SampleMarker(action = "")
         public String emptyAction() {
             return "empty";
         }
 
-        @PvMarker(action = "order.cancel")
+        @SampleMarker(action = "order.cancel")
         public String okAction() {
             return "ok";
         }
@@ -94,15 +94,15 @@ public class Pv03AnnotationScanProbeTest {
      */
     @Test
     public void scanFindsAnnotatedMethodsWithoutContainer() {
-        Set<Class<?>> classes = new Scanner().scan("cn.hg.aifei.audit.pv");
-        Assert.assertTrue("扫描应命中探针类本身：" + names(classes),
-                classes.contains(Pv03AnnotationScanProbeTest.class) || classes.contains(AnnotatedService.class));
+        Set<Class<?>> classes = new Scanner().scan("cn.hg.aifei.audit");
+        Assert.assertTrue("扫描应命中业务类本身：" + names(classes),
+                classes.contains(AnnotationScanTest.class) || classes.contains(AnnotatedService.class));
 
         List<String> annotated = new ArrayList<>();
         List<String> emptyActions = new ArrayList<>();
         for (Class<?> clazz : classes) {
             for (Method method : clazz.getDeclaredMethods()) {
-                PvMarker marker = method.getAnnotation(PvMarker.class);
+                SampleMarker marker = method.getAnnotation(SampleMarker.class);
                 if (marker == null) {
                     continue;
                 }
@@ -142,7 +142,8 @@ public class Pv03AnnotationScanProbeTest {
         for (Class<?> clazz : classes) {
             names.add(clazz.getName());
         }
-        Assert.assertTrue("根包扫描应覆盖 pv 子包：" + names, names.contains(AnnotatedService.class.getName()));
+        Assert.assertTrue("根包扫描应覆盖 support 子包：" + names,
+                names.contains(RecordingLogFactory.class.getName()));
     }
 
     private static List<String> names(Set<Class<?>> classes) {

@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.audit.pv;
+package cn.hg.aifei.audit;
 
 import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
@@ -30,12 +30,12 @@ import org.junit.Test;
  * ② 顺序反过来（{@code [biz, audit]}）：外层（biz）不推进调用链或先抛，审计根本不被执行 —— 反证顺序即语义。
  * </pre>
  */
-public class Pv02InterceptorOrderProbeTest {
+public class InterceptorOrderTest {
 
     /**
      * 内层业务方法：抛异常。
      */
-    public static class ProbeService {
+    public static class SampleService {
 
         public String boom() {
             throw new IllegalStateException("boom");
@@ -151,16 +151,16 @@ public class Pv02InterceptorOrderProbeTest {
     /**
      * 以 routes.scan 的形态装配 Invocation（单方法、无参）。
      *
-     * @param methodName 方法名
+     * @param methodName   方法名
      * @param interceptors 拦截器数组，下标 0 为最外层
      * @return 装配好的 Invocation
      * @throws NoSuchMethodException 方法不存在
      */
     private static Invocation invocation(String methodName, Interceptor[] interceptors)
             throws NoSuchMethodException {
-        Method method = ProbeService.class.getMethod(methodName);
+        Method method = SampleService.class.getMethod(methodName);
         Argument<?, ?, ?>[] arguments = new Argument<?, ?, ?>[0];
-        Action action = new Action("targetPath", "/probe", interceptors, ProbeService.class, method, arguments);
-        return new Invocation(action, new ProbeService(), (Input) null, (Output) null);
+        Action action = new Action("targetPath", "/sample", interceptors, SampleService.class, method, arguments);
+        return new Invocation(action, new SampleService(), (Input) null, (Output) null);
     }
 }

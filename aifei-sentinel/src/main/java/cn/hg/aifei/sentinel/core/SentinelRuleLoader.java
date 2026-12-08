@@ -20,6 +20,7 @@ import com.alibaba.csp.sentinel.slots.system.SystemRule;
 import com.alibaba.csp.sentinel.slots.system.SystemRuleManager;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONException;
 import com.alibaba.fastjson2.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -37,6 +38,9 @@ import java.util.List;
  * 规则加载与热生效：
  *  - load(...)：一次性加载，用于 classpath 资源或无需监控的场景；
  *  - watch(file, refreshMs)：基于 FileRefreshableDataSource，规则文件变化后自动刷新。
+ *
+ * <p>两条路径对「键存在即覆盖」的处理一致：规则 JSON 中某类规则的键值为空数组时，该类规则被清空而不是被忽略；
+ * {@link #load(String)} 对缺省的键保留该类规则现状。</p>
  */
 public final class SentinelRuleLoader {
 
@@ -61,29 +65,45 @@ public final class SentinelRuleLoader {
         }
     }
 
-    /** 解析 JSON 字符串并一次性加载全部类型规则 */
+    /**
+     * 解析 JSON 字符串并一次性加载全部类型规则。
+     *
+     * <p>覆盖语义：{@code flowRules} / {@code degradeRules} / {@code systemRules} / {@code paramFlowRules} /
+     * {@code authorityRules} 五类规则各自独立判定 —— 键存在即无条件覆盖（键值为空数组时清空该类规则），
+     * 键缺省则保留该类规则现状。「键存在即覆盖」这一语义与 {@link #watch(Path, int)} 的数据源刷新一致。</p>
+     *
+     * @param json 规则 JSON，不得为 {@code null} 或空白
+     * @throws IllegalArgumentException JSON 为 {@code null} / 空白、无法解析为 JSON 对象（含语法错误）；
+     *         语法错误时 {@code cause} 为底层解析异常
+     */
     public static void load(String json) {
-        JSONObject root = JSON.parseObject(json);
+        if (json == null || json.trim().isEmpty()) {
+            throw new IllegalArgumentException("Sentinel 规则 JSON 不能为空");
+        }
+        JSONObject root;
+        try {
+            root = JSON.parseObject(json);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException("Sentinel 规则 JSON 语法错误: " + e.getMessage(), e);
+        }
+        if (root == null) {
+            throw new IllegalArgumentException("Sentinel 规则 JSON 无法解析为对象: " + json);
+        }
 
-        List<FlowRule> flowRules = toList(root, "flowRules", FlowRule.class);
-        if (!flowRules.isEmpty()) {
-            FlowRuleManager.loadRules(flowRules);
+        if (root.containsKey("flowRules")) {
+            FlowRuleManager.loadRules(toList(root, "flowRules", FlowRule.class));
         }
-        List<DegradeRule> degradeRules = toList(root, "degradeRules", DegradeRule.class);
-        if (!degradeRules.isEmpty()) {
-            DegradeRuleManager.loadRules(degradeRules);
+        if (root.containsKey("degradeRules")) {
+            DegradeRuleManager.loadRules(toList(root, "degradeRules", DegradeRule.class));
         }
-        List<SystemRule> systemRules = toList(root, "systemRules", SystemRule.class);
-        if (!systemRules.isEmpty()) {
-            SystemRuleManager.loadRules(systemRules);
+        if (root.containsKey("systemRules")) {
+            SystemRuleManager.loadRules(toList(root, "systemRules", SystemRule.class));
         }
-        List<ParamFlowRule> paramFlowRules = toList(root, "paramFlowRules", ParamFlowRule.class);
-        if (!paramFlowRules.isEmpty()) {
-            ParamFlowRuleManager.loadRules(paramFlowRules);
+        if (root.containsKey("paramFlowRules")) {
+            ParamFlowRuleManager.loadRules(toList(root, "paramFlowRules", ParamFlowRule.class));
         }
-        List<AuthorityRule> authorityRules = toList(root, "authorityRules", AuthorityRule.class);
-        if (!authorityRules.isEmpty()) {
-            AuthorityRuleManager.loadRules(authorityRules);
+        if (root.containsKey("authorityRules")) {
+            AuthorityRuleManager.loadRules(toList(root, "authorityRules", AuthorityRule.class));
         }
     }
 

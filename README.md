@@ -281,7 +281,7 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 
 **框架内核**：本生态库模块按源码实际需要声明 `cn.aifei` 官方子构件（`aifei` / `aifei-enjoy` / `aifei-json` / `aifei-log` / `aifei-undertow` / `aifei-db`，均 `1.1.2`），由根 BOM 统一管理版本；库模块多为 `provided`、demo 为 `compile`。`aifei-excel` / `aifei-tools` 源码零引用，不声明任何 `cn.aifei` 依赖。该依赖不在本仓库产物内，请通过 aifei 官方渠道（<https://aifei.cn>）按其文档获取坐标与仓库配置；本仓库未内置其下载地址，故不在此臆造仓库 URL 或 `settings.xml` server 配置。下文各模块依赖口径中的 `aifei` 均指 `cn.aifei:aifei:1.1.2`（由 BOM 管理版本）。
 
-- `aifei-cache`：强依赖 `cn.aifei:aifei`；Caffeine、Jedis、Fury 为可选依赖，用哪个后端加哪个
+- `aifei-cache`：`aifei` 为 `provided`，消费方应用自带；Caffeine、Jedis、Fury 为可选依赖，用哪个后端加哪个
 - `aifei-sentinel`：`aifei` 为 `provided`，消费方应用自带；`sentinel-core` / `sentinel-parameter-flow-control` / `sentinel-datasource-extension` 为 `compile`，随 SDK 传递；`sentinel-transport-simple-http` 为 `provided + optional`，仅 Dashboard 模式由消费方提供
 - `aifei-weixin`：`aifei` 为 `provided`，消费方应用自带（`Handler`/`Input`/`Output`/`Log` 由它提供；fastjson2 由消费方自带）
 - `aifei-sa-token`：`aifei` 与 `undertow-core` 为 `provided`，`sa-token-core` 为 `compile`

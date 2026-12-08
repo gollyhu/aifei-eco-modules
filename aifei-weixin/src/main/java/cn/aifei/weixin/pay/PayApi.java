@@ -142,7 +142,8 @@ public class PayApi {
             if (error != null && error.getString("code") != null) {
                 return "code=" + error.getString("code") + " message=" + error.getString("message");
             }
-        } catch (RuntimeException ignore) {
+        } catch (RuntimeException e) {
+            // 响应体非 JSON，解析失败即降级为原文截断，无需上报
         }
         String body = response.getBody();
         return body == null ? "" : (body.length() > 200 ? body.substring(0, 200) + "..." : body);

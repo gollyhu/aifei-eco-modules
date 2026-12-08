@@ -151,7 +151,8 @@ public final class SentinelRuleLoader {
 }
 ```
 
-- 规则 JSON 按 key 分发到 `FlowRuleManager` / `DegradeRuleManager` / `SystemRuleManager` / `ParamFlowRuleManager` / `AuthorityRuleManager`；缺失的 key 按空规则处理。
+- 规则 JSON 按 key 分发到 `FlowRuleManager` / `DegradeRuleManager` / `SystemRuleManager` / `ParamFlowRuleManager` / `AuthorityRuleManager`；key 存在即覆盖该类规则（空数组即清空），key 缺省则保留该类规则现状。
+- `load(String)` 对非法输入统一抛 `IllegalArgumentException`：`null` / 空白、字面量 `null`（解析结果为空）、JSON 语法错误三种情形不会当作「无规则」静默放行；语法错误保留底层解析异常为 `cause`。
 - `watch` 对五类规则各建一个 `FileRefreshableDataSource` 并 `register2Property`，返回的数据源须在应用关闭时 `close`。
 - 数据源用**五参构造**显式指定刷新间隔（`converter, refreshMs, bufSize, charset`），避免三参构造的 `int` 被误当作 `bufSize`。
 

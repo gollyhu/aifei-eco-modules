@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.audit.pv;
+package cn.hg.aifei.audit;
 
 import cn.aifei.aop.Aop;
 import cn.aifei.aop.AopKit;
@@ -24,12 +24,12 @@ import org.junit.Test;
  *    「同一时刻只有一个生效 sink」由框架保证，且运行期无法换实现（决定了 sink 切换只能在消费方用委托实现做）。
  * </pre>
  */
-public class Pv04ContainerLookupProbeTest {
+public class ContainerLookupTest {
 
     /**
-     * 探针 SPI 接口：模拟 {@code AuditSink} 这类「消费方实现、模块按类型取」的契约。
+     * 示例 SPI 接口：模拟 {@code AuditSink} 这类「消费方实现、模块按类型取」的契约。
      */
-    public interface ProbeSpi {
+    public interface SampleSpi {
 
         String id();
     }
@@ -37,7 +37,7 @@ public class Pv04ContainerLookupProbeTest {
     /**
      * 实现 A。
      */
-    public static class SpiA implements ProbeSpi {
+    public static class SpiA implements SampleSpi {
 
         @Override
         public String id() {
@@ -48,7 +48,7 @@ public class Pv04ContainerLookupProbeTest {
     /**
      * 实现 B。
      */
-    public static class SpiB implements ProbeSpi {
+    public static class SpiB implements SampleSpi {
 
         @Override
         public String id() {
@@ -63,7 +63,7 @@ public class Pv04ContainerLookupProbeTest {
     public void unregisteredInterfaceThrows() {
         RuntimeException failure = null;
         try {
-            Aop.get(ProbeSpi.class);
+            Aop.get(SampleSpi.class);
         } catch (RuntimeException e) {
             failure = e;
         }
@@ -76,19 +76,19 @@ public class Pv04ContainerLookupProbeTest {
     @Test
     public void registeredSingletonIsReturnedAndSecondRegistrationRejected() {
         SpiA first = new SpiA();
-        AopKit.get().addSingletonObject(ProbeSpi.class, first);
-        Assert.assertSame("按类型取到注册的同一实例", first, Aop.get(ProbeSpi.class));
+        AopKit.get().addSingletonObject(SampleSpi.class, first);
+        Assert.assertSame("按类型取到注册的同一实例", first, Aop.get(SampleSpi.class));
 
         RuntimeException failure = null;
         try {
-            AopKit.get().addSingletonObject(ProbeSpi.class, new SpiB());
+            AopKit.get().addSingletonObject(SampleSpi.class, new SpiB());
         } catch (RuntimeException e) {
             failure = e;
         }
         Assert.assertNotNull("同类型二次注册应被拒绝", failure);
         Assert.assertTrue("拒绝消息应指明类型已存在：" + failure.getMessage(),
                 failure.getMessage().contains("already exists"));
-        Assert.assertSame("拒绝后原实例继续生效（框架不可能在运行期换实现）", first, Aop.get(ProbeSpi.class));
-        Assert.assertEquals("A", Aop.get(ProbeSpi.class).id());
+        Assert.assertSame("拒绝后原实例继续生效（框架不可能在运行期换实现）", first, Aop.get(SampleSpi.class));
+        Assert.assertEquals("A", Aop.get(SampleSpi.class).id());
     }
 }

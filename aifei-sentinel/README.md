@@ -293,7 +293,7 @@ public class DemoSentinelInterceptor extends SentinelInterceptor {
 }
 ```
 
-缺失的 key 按空规则处理，不影响已加载的其他类型规则；单条规则的字段含义见「治理能力」。
+key 存在即覆盖该类规则（值为空数组即清空该类规则），key 缺省则保留该类规则现状，不影响其他类型规则；单条规则的字段含义见「治理能力」。规则 JSON 为空、为 `null` 或语法错误时 `load` 抛 `IllegalArgumentException`（语法错误保留底层解析异常为 `cause`），不会当作「无规则」静默放行。
 
 本地模式下只对物理文件启用热读（`FileRefreshableDataSource`），刷新间隔由 `sentinel.rules.refreshMs` 决定；规则文件位于 classpath 资源中时按一次性加载，不做变更监控。Dashboard 模式的回写采用合并写入：先读现有 JSON 对象，逐 key 覆盖后原子落盘，其余 key 保留，避免单类规则覆盖整份文件。
 
