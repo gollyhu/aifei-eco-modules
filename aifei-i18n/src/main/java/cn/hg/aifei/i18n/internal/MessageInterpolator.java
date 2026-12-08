@@ -20,13 +20,7 @@ public final class MessageInterpolator {
     private MessageInterpolator() {
     }
 
-    /**
-     * 用 {@code args} 替换 {@code pattern} 中的严格 {@code {n}} 占位符。
-     *
-     * @param pattern 文案原文（含占位符），可为 {@code null}
-     * @param args    位置参数，可为 {@code null} / 空数组（等价无参数）
-     * @return 插值后的字符串；{@code pattern} 为 {@code null} 时返回 {@code null}
-     */
+    /** 用 {@code args} 替换 {@code pattern} 中的严格 {@code {n}} 占位符；{@code pattern} 为 {@code null} 时返回 {@code null}。 */
     public static String format(String pattern, Object... args) {
         if (pattern == null) {
             return null;
@@ -63,11 +57,7 @@ public final class MessageInterpolator {
         return out.toString();
     }
 
-    /**
-     * 找出与 {@code start} 处 {@code {} 配对的 {@code }}（含嵌套深度计数）。
-     *
-     * @return 配对右花括号的下标；未闭合返回 -1
-     */
+    /** 找出与 {@code start} 处 {@code {} 配对的 {@code }}（含嵌套深度计数）；未闭合返回 -1。 */
     private static int matchingBrace(String pattern, int start) {
         int depth = 0;
         for (int cursor = start; cursor < pattern.length(); cursor++) {
@@ -85,9 +75,8 @@ public final class MessageInterpolator {
     }
 
     /**
-     * 判定 {@code [from, to)} 是否为严格序号形态：非空、全为十进制数字、无前导零（单个 {@code 0} 合法）。
-     *
-     * @return 合法的参数序号；非严格形态返回 -1；序号超出 {@code int} 范围返回 {@link Integer#MAX_VALUE}
+     * 判定 {@code [from, to)} 是否为严格序号形态：非空、全为十进制数字、无前导零（单个 {@code 0} 合法）；
+     * 非严格形态返回 -1，序号超出 {@code int} 范围返回 {@link Integer#MAX_VALUE}（按缺参处理）。
      */
     private static int strictIndex(String pattern, int from, int to) {
         int digits = to - from;

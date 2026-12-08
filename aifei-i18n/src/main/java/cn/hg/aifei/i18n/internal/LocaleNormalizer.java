@@ -12,10 +12,9 @@ import java.util.Locale;
 /**
  * locale 规范化 + 严格 BCP 47 校验的唯一定义点。
  *
- * <p>规则：{@code _} 归一为 {@code -}、语言码小写、地区码大写、脚本码首字母大写；
- * 基于 Java 8 {@code Locale.Builder#setLanguageTag}（严格）实现，一次性覆盖全部规范化规则与非法校验。</p>
- *
- * <p>切勿用 {@code Locale.forLanguageTag} 做校验——它是宽松解析，会把 {@code zh_CN_} 之类的非法片段
+ * <p>规则：{@code _} 归一为 {@code -}、语言码小写、地区码大写、脚本码首字母大写；基于 Java 8
+ * {@code Locale.Builder#setLanguageTag}（严格）实现，一次性覆盖全部规范化规则与非法校验。
+ * 切勿用 {@code Locale.forLanguageTag} 做校验——它是宽松解析，会把 {@code zh_CN_} 之类的非法片段
  * 静默接受为空 locale。</p>
  */
 public final class LocaleNormalizer {

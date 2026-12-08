@@ -14,6 +14,7 @@ import cn.hg.aifei.cache.CachePlugin;
 import cn.hg.aifei.i18n.aifei.I18nPlugin;
 import cn.hg.aifei.i18n.support.RecordingLogFactory;
 import java.net.URI;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.AfterClass;
 import org.junit.Assume;
@@ -101,17 +102,17 @@ public class KvSourceIntegrationTest {
 
     @Test
     public void singleHitAndBundleSkipsNonListableSource() {
-        assertEquals("标题-zh", I18nKit.message("zh-CN", "it.title", null));
-        LanguageBundle bundle = I18nKit.bundle("zh-CN");
+        assertEquals("标题-zh", I18nKit.message(Locale.forLanguageTag("zh-CN"), "it.title"));
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
         assertEquals("kv 不可列举，整包不应含该来源 key", 0, bundle.messages().size());
     }
 
     @Test
     public void refreshInvalidatesCache() {
-        assertEquals("标题-zh", I18nKit.message("zh-CN", "it.title", null));
+        assertEquals("标题-zh", I18nKit.message(Locale.forLanguageTag("zh-CN"), "it.title"));
         CacheKit.put(CACHE_NAME, CACHE_KEY, "标题-zh-v2");
-        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.message("zh-CN", "it.title", null));
+        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.message(Locale.forLanguageTag("zh-CN"), "it.title"));
         I18nKit.refresh();
-        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.message("zh-CN", "it.title", null));
+        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.message(Locale.forLanguageTag("zh-CN"), "it.title"));
     }
 }

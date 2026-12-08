@@ -38,12 +38,7 @@ public final class KvSource implements MessageSource {
         return value == null ? null : String.valueOf(value);
     }
 
-    /**
-     * kv 来源不支持整包列举：返回 {@code null}，整包导出时跳过 + WARN。
-     *
-     * @param locale 已规范化的 locale tag
-     * @return {@code null}
-     */
+    /** kv 来源不支持整包列举：恒返回 {@code null}，整包导出时跳过 + WARN。 */
     @Override
     public Map<String, String> list(String locale) {
         return null;

@@ -106,9 +106,7 @@ public final class PropertiesSource implements MessageSource {
         return messages(locale);
     }
 
-    /**
-     * properties 来源不支持运行期刷新：资源改动须重启应用（README 已声明）。
-     */
+    /** properties 来源不支持运行期刷新：资源改动须重启应用（启动快照不可变）。 */
     @Override
     public void refresh() {
         // 无操作：启动快照不可变

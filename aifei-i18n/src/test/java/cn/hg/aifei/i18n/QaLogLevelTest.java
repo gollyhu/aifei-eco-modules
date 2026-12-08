@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import org.junit.After;
 import org.junit.Before;
@@ -77,7 +78,7 @@ public class QaLogLevelTest {
     public void missLogsDebugOnly() {
         install(60000, new FakeMessageSource("properties"));
         recorder.clear();
-        assertEquals("no.such.key", I18nKit.message("zh-CN", "no.such.key", null));
+        assertEquals("no.such.key", I18nKit.message(Locale.forLanguageTag("zh-CN"), "no.such.key"));
         assertTrue("未命中应有 DEBUG 且含 key+locale，实际=" + recorder.events(),
                 recorder.has("DEBUG", "no.such.key", "zh-CN"));
         assertTrue("未命中不应有任何 WARN，实际=" + recorder.events(),
@@ -93,7 +94,7 @@ public class QaLogLevelTest {
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("properties").put("zh-CN", "k", "ok"));
         recorder.clear();
-        assertEquals("ok", I18nKit.message("zh-CN", "k", null));
+        assertEquals("ok", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
         assertTrue("故障应产生 WARN 且含稳定名 db 与 key k，实际=" + recorder.events(),
                 recorder.has("WARN", "db", "k"));
     }
@@ -105,7 +106,7 @@ public class QaLogLevelTest {
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("kv").failing(true));
         recorder.clear();
-        assertEquals("k", I18nKit.message("zh-CN", "k", null));
+        assertEquals("k", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
         assertTrue("db 故障应 WARN，实际=" + recorder.events(), recorder.has("WARN", "db", "k"));
         assertTrue("kv 故障应 WARN，实际=" + recorder.events(), recorder.has("WARN", "kv", "k"));
         assertTrue("运行期故障不应产生 ERROR，实际=" + recorder.events(),
@@ -117,7 +118,7 @@ public class QaLogLevelTest {
     public void nonListableSourceLogsWarnOnExport() {
         install(60000, new FakeMessageSource("remote").listable(false));
         recorder.clear();
-        LanguageBundle bundle = I18nKit.bundle("zh-CN");
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
         assertFalse("不可列举来源的 key 不应出现在整包", bundle.messages().containsKey("only"));
         assertTrue("不可列举来源跳过应 WARN 且含稳定名 remote，实际=" + recorder.events(),
                 recorder.has("WARN", "remote", "整包列举"));
@@ -128,7 +129,7 @@ public class QaLogLevelTest {
     public void listFailureLogsWarnOnExport() {
         install(60000, new FakeMessageSource("db").listFailing(true));
         recorder.clear();
-        LanguageBundle bundle = I18nKit.bundle("zh-CN");
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
         assertEquals("列举故障不影响导出成功", 0, bundle.messages().size());
         assertTrue("列举故障应 WARN 且含稳定名 db，实际=" + recorder.events(),
                 recorder.has("WARN", "db", "整包列举失败"));
@@ -142,7 +143,7 @@ public class QaLogLevelTest {
             throw new LinkageError("模拟 java.desktop 缺失");
         });
         recorder.clear();
-        LanguageBundle bundle = I18nKit.bundle("zh-CN");
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
         assertEquals("降级为 ltr", "ltr", bundle.dir());
         assertEquals("导出仍成功", "v", bundle.messages().get("k"));
         // 只要求 WARN 含 locale；LocaleMeta 打印的是 Locale.toString()（zh_CN），
@@ -157,7 +158,7 @@ public class QaLogLevelTest {
         // 场景 A：无故障的纯未命中
         install(60000, new FakeMessageSource("properties"));
         recorder.clear();
-        I18nKit.message("zh-CN", "miss.only", null);
+        I18nKit.message(Locale.forLanguageTag("zh-CN"), "miss.only");
         assertEquals("纯未命中：DEBUG>=1、WARN=0", 0, recorder.ofLevel("WARN").size());
         assertTrue("纯未命中应有 DEBUG", recorder.ofLevel("DEBUG").size() >= 1);
 
@@ -166,7 +167,7 @@ public class QaLogLevelTest {
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("properties").put("zh-CN", "k", "ok"));
         recorder.clear();
-        I18nKit.message("zh-CN", "k", null);
+        I18nKit.message(Locale.forLanguageTag("zh-CN"), "k");
         assertEquals("故障后命中：WARN>=1、DEBUG=0", 0, recorder.ofLevel("DEBUG").size());
         assertTrue("故障后命中应有 WARN", recorder.ofLevel("WARN").size() >= 1);
     }
@@ -191,7 +192,7 @@ public class QaLogLevelTest {
                 recorder.ofLevel("ERROR").isEmpty());
 
         recorder.clear();
-        assertEquals("未命中返回 key", "missing.key", I18nKit.message("zh-CN", "missing.key", null));
+        assertEquals("未命中返回 key", "missing.key", I18nKit.message(Locale.forLanguageTag("zh-CN"), "missing.key"));
         assertTrue("未命中仍应 DEBUG 含 key+locale，实际=" + recorder.events(),
                 recorder.has("DEBUG", "missing.key", "zh-CN"));
         assertTrue("未命中不应产生 WARN，实际=" + recorder.events(),

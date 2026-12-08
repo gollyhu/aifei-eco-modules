@@ -26,14 +26,7 @@ public final class FallbackChain {
     }
 
     /**
-     * 两轮逐来源取文案，未命中返回 {@code key} 原文。
-     *
-     * @param key           文案 key（整串查询）
-     * @param locale        已规范化的生效 locale
-     * @param sources       按叠加顺序排列的来源
-     * @param defaultLocale 已规范化的默认 locale（回退链终点前一轮）
-     * @param cache         本地缓存层
-     * @return 命中的译文原文（可为空串）；全部未命中返回 {@code key} 原文
+     * 两轮逐来源取文案，未命中返回 {@code key} 原文（参数语义同 {@link #getOrNull}）。
      */
     public static String get(String key, String locale, List<MessageSource> sources,
                              String defaultLocale, CacheLayer cache) {

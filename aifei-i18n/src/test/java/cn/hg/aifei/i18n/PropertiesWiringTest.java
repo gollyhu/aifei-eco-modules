@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.i18n;
 
+import java.util.Locale;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.i18n.aifei.I18nPlugin;
 import cn.hg.aifei.i18n.internal.I18nHolder;
@@ -54,26 +55,26 @@ public class PropertiesWiringTest {
     @Test
     public void defaultLocaleReadsBaseFile() {
         startPlugin("zh-CN");
-        assertEquals("基文件-默认语言", I18nKit.message("zh-CN", "wiring.base", null));
+        assertEquals("基文件-默认语言", I18nKit.message(Locale.forLanguageTag("zh-CN"), "wiring.base"));
         assertTrue("默认语言整包应含基文件 key",
-                I18nKit.bundle("zh-CN").messages().containsKey("wiring.base"));
+                I18nKit.bundle(Locale.forLanguageTag("zh-CN")).messages().containsKey("wiring.base"));
     }
 
     /** 语种文件按规范化 locale 命中：{@code en_us} → {@code en-US} → {@code i18n_en_US.properties}。 */
     @Test
     public void localeFileHitAfterNormalization() {
         startPlugin("zh-CN");
-        assertEquals("EN-only", I18nKit.message("en_us", "wiring.en", null));
-        assertEquals("同名 key 以语种文件为准", "EN-覆盖值", I18nKit.message("en-US", "wiring.shared", null));
-        assertEquals("默认语言同名 key 取基文件值", "基文件-共享值", I18nKit.message("zh-CN", "wiring.shared", null));
+        assertEquals("EN-only", I18nKit.message(Locale.forLanguageTag("en-us"), "wiring.en"));
+        assertEquals("同名 key 以语种文件为准", "EN-覆盖值", I18nKit.message(Locale.forLanguageTag("en-US"), "wiring.shared"));
+        assertEquals("默认语言同名 key 取基文件值", "基文件-共享值", I18nKit.message(Locale.forLanguageTag("zh-CN"), "wiring.shared"));
     }
 
     /** 语种整包只含该语种文件内容，不补齐默认语言缺译。 */
     @Test
     public void localeBundleDoesNotFillDefaultLocale() {
         startPlugin("zh-CN");
-        LanguageBundle en = I18nKit.bundle("en-US");
-        assertEquals("en-US", en.locale());
+        LanguageBundle en = I18nKit.bundle(Locale.forLanguageTag("en-US"));
+        assertEquals(Locale.forLanguageTag("en-US"), en.locale());
         assertEquals("EN-only", en.messages().get("wiring.en"));
         assertFalse("语种整包不得混入仅默认语言才有的 key", en.messages().containsKey("wiring.base"));
         assertEquals("语种文件同名 key 覆盖基文件值", "EN-覆盖值", en.messages().get("wiring.shared"));
@@ -84,7 +85,7 @@ public class PropertiesWiringTest {
     @Test
     public void missingLocaleFileFallsBackWithoutFailure() {
         startPlugin("zh-CN");
-        assertEquals("缺失语种文件时回退默认语言", "基文件-默认语言", I18nKit.message("fr-FR", "wiring.base", null));
-        assertTrue("缺失语种文件时整包为空", I18nKit.bundle("fr-FR").messages().isEmpty());
+        assertEquals("缺失语种文件时回退默认语言", "基文件-默认语言", I18nKit.message(Locale.forLanguageTag("fr-FR"), "wiring.base"));
+        assertTrue("缺失语种文件时整包为空", I18nKit.bundle(Locale.forLanguageTag("fr-FR")).messages().isEmpty());
     }
 }

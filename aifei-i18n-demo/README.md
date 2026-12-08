@@ -62,7 +62,7 @@ stop-demo.bat         :: 按端口 18170 结束进程
 ## 技术约束落点
 
 - 三条指令注册于 `arch/IoHandler` 构造引擎时（`DirectiveRegistrar.register(engine)`，一次）。
-- `render` 前后 try/finally 调 `DirectivePageState.clear()`（渲染前先清 + finally 清），同线程连续渲染不串页（AC-INC-12）。
+- `render` 前后 try/finally 调 `DirectivePageState.clear()`（渲染前先清 + finally 清），同线程连续渲染不串页。
 - 语言包为 classpath 本地多文件资源：`i18n.properties`（默认语言 `zh-CN`）+ `i18n_en_US.properties` / `i18n_ja_JP.properties`（全量）+ `i18n_ar_SA.properties`（少量，其余走回退链）；文件名按 locale 的 `-` 换 `_`，全部标准 `key=value`；零外网。
 - 日志工厂为 demo 自带 `ConsoleLogFactory`（System.out），零日志绑定。
 

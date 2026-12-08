@@ -33,9 +33,8 @@ public final class DirectiveSupport {
     }
 
     /**
-     * 语言取值唯一优先级链的后两级：页面级 {@code #lang('xxx')} &gt; 当前生效 locale。
-     *
-     * <p>局部 {@code locale=} 由 I18nDirective 在调用前先判，不进入本方法，从而构成完整三级链且不互相污染。</p>
+     * 语言取值唯一优先级链的后两级：页面级 {@code #lang('xxx')} &gt; 当前生效 locale；
+     * 局部 {@code locale=} 由 I18nDirective 在调用前先判，不进入本方法，从而构成完整三级链且不互相污染。
      *
      * @return 页面级 lang（若已设）否则 {@code LocaleResolver.resolve(null)}（四级优先级唯一定义点）
      */
@@ -44,7 +43,7 @@ public final class DirectiveSupport {
         if (page != null) {
             return page;
         }
-        return LocaleResolver.resolve(null);
+        return LocaleResolver.resolve((String) null);
     }
 
     /**
@@ -60,9 +59,8 @@ public final class DirectiveSupport {
     }
 
     /**
-     * 把取值转为规范化 locale tag，{@code null} / 纯空白表示「未提供」。
-     *
-     * <p>仅供 {@code #i18n} 的具名参数 {@code locale=} 使用；{@code #lang} / {@code #dir} 走严格版 {@link #normalizeLang(Object)}。</p>
+     * 把取值转为规范化 locale tag，{@code null} / 纯空白表示「未提供」。仅供 {@code #i18n} 的具名参数
+     * {@code locale=} 使用；{@code #lang} / {@code #dir} 走严格版 {@link #normalizeLang(Object)}。
      *
      * @param raw 取值结果，可 {@code null}
      * @return 规范化 BCP 47 tag；{@code null} / 空白返回 {@code null}
@@ -77,9 +75,8 @@ public final class DirectiveSupport {
     }
 
     /**
-     * 扫描表达式列表，抽出指定具名参数节点，只记录节点不求值；同名重复即 IAE。
-     *
-     * <p>字符串字面量（字符串常量表达式）天然不是 {@link Assign}，不会被误判为具名参数。</p>
+     * 扫描表达式列表，抽出指定具名参数节点，只记录节点不求值；同名重复即 IAE。字符串字面量（字符串常量
+     * 表达式）天然不是 {@link Assign}，不会被误判为具名参数。
      *
      * @param exprList 指令实参表达式列表
      * @param name     具名参数名
@@ -100,9 +97,8 @@ public final class DirectiveSupport {
     }
 
     /**
-     * 按原书写顺序返回位置参数（剔除已识别的具名参数节点）。
-     *
-     * <p>未识别的具名参数（如 {@code foo=1}）留在位置参数中，与字符串常量一视同仁。</p>
+     * 按原书写顺序返回位置参数（剔除已识别的具名参数节点）；未识别的具名参数（如 {@code foo=1}）
+     * 留在位置参数中，与字符串常量一视同仁。
      *
      * @param exprList 指令实参表达式列表
      * @param excludes 已识别的具名参数节点，可 {@code null}

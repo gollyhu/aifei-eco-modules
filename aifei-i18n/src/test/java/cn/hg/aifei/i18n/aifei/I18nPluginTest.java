@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.i18n.aifei;
 
+import java.util.Locale;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.i18n.I18nException;
 import cn.hg.aifei.i18n.I18nKit;
@@ -79,7 +80,7 @@ public class I18nPluginTest {
                 "i18n.sources", "remote"))
                 .addSource(custom);
         plugin.start();
-        assertEquals("remote-value", I18nKit.message("zh-CN", "k", null));
+        assertEquals("remote-value", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
     }
 
     @Test
@@ -92,7 +93,7 @@ public class I18nPluginTest {
         } catch (I18nException e) {
             assertTrue("消息含稳定名与重复语义：" + e.getMessage(), e.getMessage().contains("properties"));
         }
-        org.junit.Assert.assertThrows(I18nException.class, () -> I18nKit.message("en", "k", null));
+        org.junit.Assert.assertThrows(I18nException.class, () -> I18nKit.message(Locale.forLanguageTag("en"), "k"));
     }
 
     @Test
@@ -168,7 +169,7 @@ public class I18nPluginTest {
     public void unassembledCallFails() {
         I18nHolder.clear();
         try {
-            I18nKit.message("en", "k", null);
+            I18nKit.message(Locale.forLanguageTag("en"), "k");
             org.junit.Assert.fail("未装配应失败");
         } catch (I18nException e) {
             assertEquals("i18n 未装配或已停止，请先注册 I18nPlugin", e.getMessage());

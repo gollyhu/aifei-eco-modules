@@ -29,10 +29,9 @@ public final class BundleExporter {
     /**
      * 导出指定 locale 的整包（显式 locale，不受上下文影响；不适用「未提供」语义）。
      *
-     * @param locale   BCP 47 locale（可下划线写法，先规范化）；{@code null} / 空白 / 非法 → IAE
-     * @param sources  按叠加顺序排列的来源
+     * @param locale  BCP 47 locale（可下划线写法，先规范化）；{@code null} / 空白 / 非法 → IAE
+     * @param sources 按叠加顺序排列的来源
      * @return 不可变语言包
-     * @throws IllegalArgumentException {@code locale} 为 {@code null} / 空白 / 非法
      */
     public static LanguageBundle export(String locale, List<MessageSource> sources) {
         String normalized = LocaleNormalizer.normalize(locale);
@@ -58,7 +57,7 @@ public final class BundleExporter {
             }
         }
 
-        return LanguageBundle.of(normalized, LocaleMeta.localeName(jdkLocale), LocaleMeta.dir(jdkLocale), messages);
+        return LanguageBundle.of(jdkLocale, LocaleMeta.localeName(jdkLocale), LocaleMeta.dir(jdkLocale), messages);
     }
 
     private static void warn(String message) {

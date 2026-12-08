@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -101,13 +102,13 @@ public class DefaultMessageAcceptanceTest {
     @Test
     public void ac1HitIgnoresDefaultMessage() {
         install("en", new FakeMessageSource("properties").put("zh-CN", "greet", "你好 {0}"));
-        String hit = I18nKit.message("zh-CN", "greet", "备用文案 {0}", "Bob");
+        String hit = I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "greet", "备用文案 {0}", "Bob");
         assertEquals("命中应返回译文插值结果", "你好 Bob", hit);
         assertFalse("输出不得含默认文案", hit.contains("备用文案"));
         assertEquals("args 为空数组时占位符原样保留，不用默认文案顶替", "你好 {0}",
-                I18nKit.message("zh-CN", "greet", "备用文案", new Object[0]));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "greet", "备用文案", new Object[0]));
         assertEquals("defaultMessage 为 null 时命中值不变", "你好 Bob",
-                I18nKit.message("zh-CN", "greet", null, "Bob"));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "greet", null, "Bob"));
     }
 
     // ─────────── AC-2 未命中用默认文案插值 ───────────
@@ -116,15 +117,15 @@ public class DefaultMessageAcceptanceTest {
     public void ac2MissUsesDefaultMessageWithArgs() {
         install("en", new FakeMessageSource("properties"));
         assertEquals("默认文案应按 args 插值，不出现空槽", "你好 Bob",
-                I18nKit.message("zh-CN", "no.such.key", "你好 {0}", "Bob"));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "你好 {0}", "Bob"));
         assertEquals("缺参占位符原样保留、不抛", "你好 Bob {1}",
-                I18nKit.message("zh-CN", "no.such.key", "你好 {0} {1}", "Bob"));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "你好 {0} {1}", "Bob"));
         assertEquals("默认文案单引号口径同 AC-6", "don't Bob",
-                I18nKit.message("zh-CN", "no.such.key", "don't {0}", "Bob"));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "don't {0}", "Bob"));
         assertEquals("默认文案格式类型原样保留", "{0,number}",
-                I18nKit.message("zh-CN", "no.such.key", "{0,number}", 1234));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "{0,number}", 1234));
         assertFalse("不得再出现「占位符被清空」的输出", "你好 ".equals(
-                I18nKit.message("zh-CN", "no.such.key", "你好 {0}", "Bob")));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "你好 {0}", "Bob")));
     }
 
     // ─────────── AC-3 未命中无默认返回 key 原文 ───────────
@@ -133,10 +134,10 @@ public class DefaultMessageAcceptanceTest {
     public void ac3MissWithoutDefaultReturnsKeyRaw() {
         install("en", new FakeMessageSource("properties"));
         assertEquals("未命中无默认文案应返回 key 原文、不抛", "no.such.key",
-                I18nKit.message(null, "no.such.key", null));
-        assertEquals("key 原文不做插值", "raw{0}", I18nKit.message("zh-CN", "raw{0}", null, "Bob"));
+                I18nKit.message("no.such.key"));
+        assertEquals("key 原文不做插值", "raw{0}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "raw{0}", null, "Bob"));
         recorder.clear();
-        I18nKit.message("zh-CN", "miss.only", null);
+        I18nKit.message(Locale.forLanguageTag("zh-CN"), "miss.only");
         assertTrue("未命中日志应为 DEBUG 且含 key + locale，实际=" + recorder.events(),
                 recorder.has("DEBUG", "miss.only", "zh-CN"));
         assertTrue("未命中不得有 WARN，实际=" + recorder.events(), recorder.ofLevel("WARN").isEmpty());
@@ -146,22 +147,17 @@ public class DefaultMessageAcceptanceTest {
     // ─────────── AC-4 locale 可选与非法校验 ───────────
 
     @Test
-    public void ac4LocaleOptionalAndIllegalRejected() {
+    public void ac4LocaleOptionalAndRootAsAbsent() {
         install("en", new FakeMessageSource("properties")
                 .put("zh-CN", "k", "中文").put("en", "k", "English"));
 
         LocaleContext.set("en");
-        assertEquals("显式缺失 → 上下文", "English", I18nKit.message(null, "k", null));
-        assertEquals("空白 locale 视为未提供 → 上下文", "English", I18nKit.message("   ", "k", null));
-        assertEquals("显式优先于上下文", "中文", I18nKit.message("zh-CN", "k", null));
+        assertEquals("未显式给 locale → 上下文", "English", I18nKit.message("k"));
+        assertEquals("ROOT 视为未提供 → 上下文", "English", I18nKit.message(Locale.ROOT, "k"));
+        assertEquals("显式优先于上下文", "中文", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
         LocaleContext.clear();
-        assertEquals("全缺 → defaultLocale", "English", I18nKit.message(null, "k", null));
-        assertEquals("空串 locale 不抛、落 defaultLocale", "English", I18nKit.message("", "k", null));
-        assertEquals("下划线写法先规范化再匹配", "中文", I18nKit.message("zh_CN", "k", null));
-
-        assertEquals("非空非法 locale 逐字 IAE", "locale 非法: zh_CN_（不是合法 BCP 47）",
-                assertThrows(IllegalArgumentException.class,
-                        () -> I18nKit.message("zh_CN_", "k", null)).getMessage());
+        assertEquals("全缺 → defaultLocale", "English", I18nKit.message("k"));
+        assertEquals("ROOT 且上下文为空 → defaultLocale", "English", I18nKit.message(Locale.ROOT, "k"));
     }
 
     /** 请求头 Accept-Language 经 I18nHandler 绑定后，空白 locale 应下探到该上下文。 */
@@ -173,7 +169,7 @@ public class DefaultMessageAcceptanceTest {
         handler.setNext(new Handler<Input, Output>() {
             @Override
             public void handle(String path, Input in, Output out) {
-                observed[0] = I18nKit.message("   ", "k", null);
+                observed[0] = I18nKit.message("k");
             }
         });
         handler.handle("/", input, output);
@@ -186,15 +182,15 @@ public class DefaultMessageAcceptanceTest {
     @Test
     public void ac5KeyWithPipeIsOrdinaryCharacter() {
         install("en", new FakeMessageSource("properties").put("zh-CN", "a|b", "X"));
-        assertEquals("整串命中", "X", I18nKit.message("zh-CN", "a|b", null));
+        assertEquals("整串命中", "X", I18nKit.message(Locale.forLanguageTag("zh-CN"), "a|b"));
 
         install("en", new FakeMessageSource("properties"));
         assertEquals("未命中返回整串 key，不返回 a、不把 b 当默认文案", "a|b",
-                I18nKit.message("zh-CN", "a|b", null));
-        assertEquals("尾随 | 属于 key，不返回空串", "a|", I18nKit.message("zh-CN", "a|", null));
-        assertEquals("首 | 属于 key", "|b", I18nKit.message("zh-CN", "|b", null));
+                I18nKit.message(Locale.forLanguageTag("zh-CN"), "a|b"));
+        assertEquals("尾随 | 属于 key，不返回空串", "a|", I18nKit.message(Locale.forLanguageTag("zh-CN"), "a|"));
+        assertEquals("首 | 属于 key", "|b", I18nKit.message(Locale.forLanguageTag("zh-CN"), "|b"));
         assertEquals("默认文案只能由参数承载", "兜底文案",
-                I18nKit.message("zh-CN", "no.such|key", "兜底文案", "x"));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such|key", "兜底文案", "x"));
         assertFalse("源码不得含内联默认文本解析器", sourceContains("DefaultTextResolver"));
     }
 
@@ -206,16 +202,16 @@ public class DefaultMessageAcceptanceTest {
                 .put("zh-CN", "t", "don't {0}")
                 .put("zh-CN", "p", "{0} {1} {2}")
                 .put("zh-CN", "n", "{0,number}"));
-        assertEquals("单引号原样输出", "don't Bob", I18nKit.message("zh-CN", "t", null, "Bob"));
-        assertEquals("缺参占位符原样保留", "A B {2}", I18nKit.message("zh-CN", "p", null, "A", "B"));
-        assertEquals("格式类型原样保留", "{0,number}", I18nKit.message("zh-CN", "n", null, 1234));
-        assertEquals("孤立 { 原样输出", "ab{c", I18nKit.message("zh-CN", "b", "ab{c", "Bob"));
-        assertEquals("孤立 } 原样输出", "x}", I18nKit.message("zh-CN", "b", "x}", "Bob"));
-        assertEquals("args 为 null 时原文返回", "{0}", I18nKit.message("zh-CN", "m", "{0}", (Object[]) null));
-        assertEquals("args 长度 0 时原文返回", "{0}", I18nKit.message("zh-CN", "m", "{0}", new Object[0]));
+        assertEquals("单引号原样输出", "don't Bob", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "t", null, "Bob"));
+        assertEquals("缺参占位符原样保留", "A B {2}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "p", null, "A", "B"));
+        assertEquals("格式类型原样保留", "{0,number}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "n", null, 1234));
+        assertEquals("孤立 { 原样输出", "ab{c", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "b", "ab{c", "Bob"));
+        assertEquals("孤立 } 原样输出", "x}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "b", "x}", "Bob"));
+        assertEquals("args 为 null 时原文返回", "{0}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "m", "{0}", (Object[]) null));
+        assertEquals("args 长度 0 时原文返回", "{0}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "m", "{0}", new Object[0]));
         assertEquals("args 元素 null 输出字面量 null", "null",
-                I18nKit.message("zh-CN", "m", "{0}", new Object[]{null}));
-        assertEquals("非严格形态 {00} 原样保留", "{00}", I18nKit.message("zh-CN", "m", "{00}", "Bob"));
+                I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "m", "{0}", new Object[]{null}));
+        assertEquals("非严格形态 {00} 原样保留", "{00}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "m", "{00}", "Bob"));
         assertFalse("插值路径不得委派 JDK 格式化插值", sourceContains("java.text.MessageFormat"));
         assertFalse("占位符清空语义已删除", sourceContains("formatEmpty"));
     }
@@ -227,36 +223,39 @@ public class DefaultMessageAcceptanceTest {
         install("en", new FakeMessageSource("properties")
                 .put("en", "greet", "Hello").put("zh-CN", "greet", "你好"));
         LocaleContext.set("en");
-        assertEquals("上下文命中时两种形态逐字相等", I18nKit.message("greet"),
-                I18nKit.message(null, "greet", null));
+        assertEquals("上下文命中时无 locale 形态与显式 null 兜底逐字相等",
+                I18nKit.message("greet"), I18nKit.messageOrDefault("greet", null));
         assertEquals("命中值正确", "Hello", I18nKit.message("greet"));
 
         LocaleContext.clear();
-        assertEquals("未命中时两种形态均返回 key 原文", I18nKit.message("no.such.key"),
-                I18nKit.message(null, "no.such.key", null));
+        assertEquals("未命中时两种形态均返回 key 原文",
+                I18nKit.message("no.such.key"), I18nKit.messageOrDefault("no.such.key", null));
         assertEquals("上下文为空时落 defaultLocale", "Hello", I18nKit.message("greet"));
 
-        int messageCount = 0;
-        boolean singleParam = false;
+        int plain = 0;
+        int withDefault = 0;
+        boolean localeFirstSeen = false;
         for (Method method : I18nKit.class.getDeclaredMethods()) {
-            if (!Modifier.isPublic(method.getModifiers()) || !method.getName().equals("message")) {
+            if (!Modifier.isPublic(method.getModifiers())) {
                 continue;
             }
-            messageCount++;
-            if (method.getParameterTypes().length == 1) {
-                singleParam = true;
-                assertEquals("单参形态只接受 key", String.class, method.getParameterTypes()[0]);
-                assertFalse("单参形态不得声明可变参数", method.isVarArgs());
-            } else {
-                assertEquals("全量定式应为 4 个形参（末位可变参数）", 4, method.getParameterTypes().length);
-                assertTrue("全量定式末位是可变参数 args", method.isVarArgs());
-                assertEquals("全量定式首参是 locale", String.class, method.getParameterTypes()[0]);
-                assertEquals("全量定式第二参是 key", String.class, method.getParameterTypes()[1]);
-                assertEquals("全量定式第三参是 defaultMessage", String.class, method.getParameterTypes()[2]);
+            if (method.getName().equals("message")) {
+                plain++;
+                assertTrue("message 末位是可变参数 args", method.isVarArgs());
+                Class<?> first = method.getParameterTypes()[0];
+                assertTrue("message 首参只能是 key(String) 或 locale(Locale)",
+                        first == String.class || first == Locale.class);
+                localeFirstSeen |= first == Locale.class;
+            } else if (method.getName().equals("messageOrDefault")) {
+                withDefault++;
+                assertTrue("messageOrDefault 末位是可变参数 args", method.isVarArgs());
+                assertTrue("messageOrDefault 必带 defaultMessage",
+                        Arrays.asList(method.getParameterTypes()).contains(String.class));
             }
         }
-        assertEquals("message 恰两个重载", 2, messageCount);
-        assertTrue("存在单参便捷形态", singleParam);
+        assertEquals("message 恰两个重载（有无显式 locale）", 2, plain);
+        assertTrue("存在 locale 首参的 message 重载", localeFirstSeen);
+        assertEquals("messageOrDefault 恰两个重载（有无显式 locale）", 2, withDefault);
     }
 
     // ─────────── AC-8 公共面精确 9 类型 ───────────

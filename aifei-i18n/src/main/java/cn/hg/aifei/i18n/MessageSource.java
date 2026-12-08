@@ -12,29 +12,17 @@ import java.util.Map;
  * 文案来源的开放扩展点：任何满足本接口契约的实现都可按稳定名注册并按序参与叠加与回退，
  * 无需修改模块代码或 pom。
  *
- * <p><b>必修要素</b>（契约唯一定义点）：</p>
- * <ol>
- *   <li>{@link #name()} — 稳定名，非空且应用内唯一；与保留名 {@code properties} / {@code db} / {@code kv} 冲突在启动期报错。</li>
- *   <li>{@link #get(String, String)} — 单点命中：{@code locale} 已由模块规范化，实现方直接用；
- *       返回译文（可为空串），<b>{@code null} 表示无译文</b>，空串是合法命中（必修要素③：无译文 ≠ 空串）。</li>
- * </ol>
+ * <p>必修要素（契约唯一定义点）：{@link #name()} 稳定名，非空且应用内唯一，与保留名
+ * {@code properties} / {@code db} / {@code kv} 冲突在启动期报错；{@link #get(String, String)}
+ * 单点命中，{@code locale} 已由模块规范化，实现方直接用。</p>
  *
- * <p><b>选修要素</b>（缺失时降级而非失败）：</p>
- * <ul>
- *   <li>{@link #list(String)} — 整包列举：返回 {@code key → 原文}（{@code {n}} 不替换）；
- *       返回 {@code null} 表示不支持（整包导出时跳过 + WARN）。</li>
- *   <li>{@link #refresh()} — 运行期刷新：默认无操作（{@code properties} 改值须重启的降级表现）。</li>
- * </ul>
+ * <p>选修要素（缺失时降级而非失败）：{@link #list(String)} 整包列举、{@link #refresh()} 运行期刷新。</p>
  *
  * <p>实现方应无状态或自行保证线程安全；模块在启动期构造并持有唯一实例。</p>
  */
 public interface MessageSource {
 
-    /**
-     * 来源稳定名：非空、应用内唯一；{@code i18n.sources} 以该名引用。
-     *
-     * @return 稳定名
-     */
+    /** 来源稳定名：非空、应用内唯一；{@code i18n.sources} 以该名引用。 */
     String name();
 
     /**
@@ -47,18 +35,13 @@ public interface MessageSource {
     String get(String key, String locale);
 
     /**
-     * 选修·整包列举：返回该 locale 掌握的全部 {@code key → 原文}。
-     *
-     * @param locale 已规范化的 locale tag
-     * @return key 到原文的映射（{@code {n}} 不替换）；{@code null} 表示不支持整包列举（导出时跳过 + WARN）
+     * 选修·整包列举：{@code key → 原文}（{@code {n}} 不替换）；{@code null} 表示不支持（导出时跳过 + WARN）。
      */
     default Map<String, String> list(String locale) {
         return null;
     }
 
-    /**
-     * 选修·运行期刷新：默认无操作。
-     */
+    /** 选修·运行期刷新：默认无操作（{@code properties} 改值须重启的降级表现）。 */
     default void refresh() {
     }
 }

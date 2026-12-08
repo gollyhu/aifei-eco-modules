@@ -59,13 +59,13 @@ public class LocaleResolverTest {
     public void contextUsedWhenNoExplicit() {
         install("en", null);
         LocaleContext.set("fr-FR");
-        assertEquals("fr-FR", LocaleResolver.resolve(null));
+        assertEquals("fr-FR", LocaleResolver.resolve((String) null));
     }
 
     @Test
     public void fallbackToDefaultWhenAllAbsent() {
         install("en", null);
-        assertEquals("en", LocaleResolver.resolve(null));
+        assertEquals("en", LocaleResolver.resolve((String) null));
     }
 
     @Test

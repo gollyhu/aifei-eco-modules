@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CacheLayer {
 
     /**
-     * 缓存未命中时的取值器（函数式接口，JDK 自带类型，无第三方依赖）。
+     * 缓存未命中时的取值器。
      */
     public interface Loader {
         /**
@@ -79,11 +79,7 @@ public final class CacheLayer {
         cache.clear();
     }
 
-    /**
-     * 仅用于诊断：当前缓存项数（不参与业务语义）。
-     *
-     * @return 缓存项数
-     */
+    /** 当前缓存项数，仅用于诊断。 */
     int size() {
         return cache.size();
     }

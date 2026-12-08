@@ -80,9 +80,7 @@ public final class SourceRegistry {
         return new SourceRegistry(Collections.unmodifiableList(ordered));
     }
 
-    /**
-     * @return 按叠加顺序排列的来源（只读）
-     */
+    /** 按叠加顺序排列的来源（只读）。 */
     public List<MessageSource> orderedSources() {
         return sources;
     }

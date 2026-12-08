@@ -73,30 +73,22 @@ public final class I18nConfig {
         return new I18nConfig(defaultLocale, locales, sources, ttl);
     }
 
-    /**
-     * @return 回退链终点 locale（已规范化），必非 {@code null}
-     */
+    /** 回退链终点 locale（已规范化），必非 {@code null}。 */
     public String defaultLocale() {
         return defaultLocale;
     }
 
-    /**
-     * @return 受支持语种白名单（已规范化）；空列表 = 不设白名单
-     */
+    /** 受支持语种白名单（已规范化）；空列表 = 不设白名单。 */
     public List<String> locales() {
         return locales;
     }
 
-    /**
-     * @return 来源稳定名有序清单，至少含一个
-     */
+    /** 来源稳定名有序清单，至少含一个。 */
     public List<String> sources() {
         return sources;
     }
 
-    /**
-     * @return 缓存 TTL（毫秒）；{@code ≤ 0} 表示不缓存
-     */
+    /** 缓存 TTL（毫秒）；{@code ≤ 0} 表示不缓存。 */
     public long cacheTtlMillis() {
         return cacheTtlMillis;
     }

@@ -20,9 +20,7 @@ public final class LocaleContext {
     }
 
     /**
-     * 绑定当前线程的 locale（应已规范化）。
-     *
-     * @param locale 已规范化的 locale tag；{@code null} 等价于移除
+     * 绑定当前线程的 locale（应已规范化）；{@code null} 等价于移除。
      */
     public static void set(String locale) {
         if (locale == null) {
@@ -32,16 +30,12 @@ public final class LocaleContext {
         }
     }
 
-    /**
-     * @return 当前线程绑定的 locale tag，未绑定返回 {@code null}
-     */
+    /** @return 当前线程绑定的 locale tag，未绑定返回 {@code null} */
     public static String get() {
         return LOCALE_TL.get();
     }
 
-    /**
-     * 清理当前线程的 locale，防线程池复用串号；对未绑定线程幂等安全。
-     */
+    /** 清理当前线程的 locale，防线程池复用串号；对未绑定线程幂等安全。 */
     public static void clear() {
         LOCALE_TL.remove();
     }

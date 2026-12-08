@@ -19,6 +19,7 @@ import cn.hg.aifei.i18n.demo.arch.Out;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -42,9 +43,9 @@ public class I18nDemoService {
     @Path("page")
     public Out page(In in) {
         String target = resolveTarget(in.getStr("lang"));
-        LanguageBundle bundle = I18nKit.bundle(target);
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag(target));
         Map<String, Object> model = new LinkedHashMap<String, Object>();
-        model.put("lang", bundle.locale());
+        model.put("lang", bundle.locale().toLanguageTag());
         model.put("localeName", bundle.localeName());
         model.put("dir", bundle.dir());
         model.put("defaultLocale", PropKit.get("i18n.defaultLocale"));
@@ -60,9 +61,9 @@ public class I18nDemoService {
     @Path("bundle")
     public Out bundle(In in) {
         String target = resolveTarget(in.getStr("locale"));
-        LanguageBundle bundle = I18nKit.bundle(target);
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag(target));
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("locale", bundle.locale());
+        data.put("locale", bundle.locale().toLanguageTag());
         data.put("localeName", bundle.localeName());
         data.put("dir", bundle.dir());
         data.put("messages", bundle.messages());
@@ -80,7 +81,7 @@ public class I18nDemoService {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("acceptLanguage", in.getHeader("Accept-Language"));
         data.put("title", I18nKit.message("page.title"));
-        data.put("hello", I18nKit.message(null, "hello", null, "Bob"));
+        data.put("hello", I18nKit.message("hello", "Bob"));
         return Out.ok().data(data);
     }
 
@@ -107,7 +108,7 @@ public class I18nDemoService {
         String currencyCode = "en-US".equals(locale) ? "USD" : "ja-JP".equals(locale) ? "JPY" : "CNY";
         Double amountParam = in.getDouble("amount");
         double amount = amountParam == null ? DEFAULT_AMOUNT : amountParam.doubleValue();
-        String formatted = FormatKit.formatCurrency(locale, amount, currencyCode);
+        String formatted = FormatKit.formatCurrency(Locale.forLanguageTag(locale), amount, currencyCode);
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("locale", locale);
@@ -166,12 +167,12 @@ public class I18nDemoService {
         return Out.ok("已保存并刷新");
     }
 
-    /** 空 locale 落 defaultLocale；非空交由 I18nKit.bundle 统一规范化 / 校验。 */
+    /** 空 locale 落 defaultLocale；下划线写法归一为连字符（`Locale.forLanguageTag` 不接受下划线）。 */
     private static String resolveTarget(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
             return PropKit.get("i18n.defaultLocale");
         }
-        return raw;
+        return raw.trim().replace('_', '-');
     }
 
     /** 从 FormatKit 输出中截取首个数字之前的符号片段（符号来自 JDK，不自建映射表）。 */

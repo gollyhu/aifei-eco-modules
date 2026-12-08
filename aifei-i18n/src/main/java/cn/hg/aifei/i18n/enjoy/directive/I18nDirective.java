@@ -15,12 +15,13 @@ import cn.aifei.enjoy.io.Writer;
 import cn.aifei.enjoy.stat.Scope;
 import cn.hg.aifei.i18n.I18nKit;
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * {@code #i18n(...)} 取文案指令（非承诺 API）。
  *
  * <p>位置无关抽取两个具名参数 {@code locale=} / {@code default=}，其余按原顺序切为 key + args，
- * 选语言层后统一经 {@link I18nKit#message(String, String, String, Object...)} 全量定式分发；
+ * 选语言层后统一经 {@link I18nKit#messageOrDefault(Locale, String, String, Object...)} 分发；
  * 回退链 / 规范化 / 插值 / 默认文案三分支全部由 I18nKit 内部唯一定义点完成，本类零复制。</p>
  *
  * <pre>
@@ -76,6 +77,6 @@ public class I18nDirective extends Directive {
         String effLocale = localeVal != null ? localeVal : DirectiveSupport.effectivePageLang();
 
         // ⑤ 单一分发：全量定式（无参路径同样走此入口）
-        write(writer, I18nKit.message(effLocale, key, defaultVal, args));
+        write(writer, I18nKit.messageOrDefault(Locale.forLanguageTag(effLocale), key, defaultVal, args));
     }
 }

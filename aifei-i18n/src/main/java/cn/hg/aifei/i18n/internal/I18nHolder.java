@@ -42,9 +42,7 @@ public final class I18nHolder {
         return current;
     }
 
-    /**
-     * 清除引擎；幂等。
-     */
+    /** 清除引擎；幂等。 */
     public static void clear() {
         engine = null;
     }

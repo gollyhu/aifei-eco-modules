@@ -23,11 +23,7 @@ public final class DirectivePageState {
     private DirectivePageState() {
     }
 
-    /**
-     * 设置页面级默认语言（调用方须先规范化）。
-     *
-     * @param locale 已规范化的 BCP 47 tag；null 等价于移除
-     */
+    /** 设置页面级默认语言（调用方须先规范化）；{@code null} 等价于移除。 */
     public static void setPageLang(String locale) {
         if (locale == null) {
             PAGE_LANG_TL.remove();
@@ -36,18 +32,12 @@ public final class DirectivePageState {
         }
     }
 
-    /**
-     * @return 页面级默认语言 tag，未设置返回 null
-     */
+    /** @return 页面级默认语言 tag，未设置返回 {@code null} */
     public static String pageLang() {
         return PAGE_LANG_TL.get();
     }
 
-    /**
-     * 设置页面级方向覆盖，仅允许 ltr / rtl（校验在 DirDirective，本类只持有）。
-     *
-     * @param dir ltr / rtl；null 等价于移除
-     */
+    /** 设置页面级方向覆盖，仅允许 {@code ltr} / {@code rtl}（校验在 DirDirective，本类只持有）；{@code null} 等价于移除。 */
     public static void setPageDirOverride(String dir) {
         if (dir == null) {
             PAGE_DIR_TL.remove();
@@ -56,16 +46,12 @@ public final class DirectivePageState {
         }
     }
 
-    /**
-     * @return 页面级方向覆盖，未设置返回 null
-     */
+    /** @return 页面级方向覆盖，未设置返回 {@code null} */
     public static String pageDirOverride() {
         return PAGE_DIR_TL.get();
     }
 
-    /**
-     * 同时清空页面级 lang 与 dir；幂等，异常路径同样生效。
-     */
+    /** 同时清空页面级 lang 与 dir；幂等，异常路径同样生效。 */
     public static void clear() {
         PAGE_LANG_TL.remove();
         PAGE_DIR_TL.remove();

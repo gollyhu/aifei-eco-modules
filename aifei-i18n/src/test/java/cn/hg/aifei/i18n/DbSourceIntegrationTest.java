@@ -17,6 +17,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.After;
 import org.junit.Assume;
@@ -77,19 +78,19 @@ public class DbSourceIntegrationTest {
 
     @Test
     public void singleHitAndBundleList() {
-        assertEquals("标题-zh", I18nKit.message("zh-CN", KEY, null));
-        LanguageBundle bundle = I18nKit.bundle("zh-CN");
+        assertEquals("标题-zh", I18nKit.message(Locale.forLanguageTag("zh-CN"), KEY));
+        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
         assertEquals("标题-zh", bundle.messages().get(KEY));
         assertEquals(2, bundle.messages().size());
     }
 
     @Test
     public void refreshInvalidatesCache() throws SQLException {
-        assertEquals("标题-zh", I18nKit.message("zh-CN", KEY, null));
+        assertEquals("标题-zh", I18nKit.message(Locale.forLanguageTag("zh-CN"), KEY));
         execute("UPDATE i18n_message SET content='标题-zh-v2' WHERE locale='zh-CN' AND msg_key='" + KEY + "'");
-        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.message("zh-CN", KEY, null));
+        assertEquals("TTL 内仍读缓存", "标题-zh", I18nKit.message(Locale.forLanguageTag("zh-CN"), KEY));
         I18nKit.refresh();
-        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.message("zh-CN", KEY, null));
+        assertEquals("refresh 后重新回源", "标题-zh-v2", I18nKit.message(Locale.forLanguageTag("zh-CN"), KEY));
     }
 
     private static void createAndSeed() throws SQLException {

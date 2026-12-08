@@ -22,9 +22,7 @@ import java.util.Locale;
  */
 public final class LocaleMeta {
 
-    /**
-     * 书写方向判定器（函数式接口，仅用于测试隔离；生产环境默认为 JDK 判定）。
-     */
+    /** 书写方向判定器（函数式接口，仅用于测试隔离；生产环境默认为 JDK 判定）。 */
     public interface DirectionResolver {
         /**
          * @param locale 目标 locale
@@ -38,12 +36,7 @@ public final class LocaleMeta {
     private LocaleMeta() {
     }
 
-    /**
-     * 该语言在该语言中的名称（JDK 内置能力）。
-     *
-     * @param locale 目标 locale
-     * @return 本地化名称
-     */
+    /** 该语言在该语言中的名称（JDK 内置能力）。 */
     public static String localeName(Locale locale) {
         return locale.getDisplayName(locale);
     }
@@ -63,11 +56,7 @@ public final class LocaleMeta {
         }
     }
 
-    /**
-     * 替换方向判定器（测试隔离用）；传 {@code null} 恢复 JDK 默认判定。
-     *
-     * @param newResolver 新的判定器，可为 {@code null}
-     */
+    /** 替换方向判定器（测试隔离用）；传 {@code null} 恢复 JDK 默认判定。 */
     public static void setDirectionResolver(DirectionResolver newResolver) {
         resolver = newResolver == null ? new JdkDirectionResolver() : newResolver;
     }
