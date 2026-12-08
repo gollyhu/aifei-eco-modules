@@ -8,18 +8,27 @@ package cn.hg.aifei.i18n.demo.db;
 
 import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.DbKit;
+import cn.aifei.util.PropKit;
+import cn.hg.aifei.i18n.defaultSource.PropertiesSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Properties;
 import org.h2.jdbcx.JdbcDataSource;
 
 /**
- * H2 内存库初始化：建 i18n_message 表并把 classpath i18n.properties 迁为初始译文。
+ * H2 内存库初始化：建 i18n_message 表并把 classpath 多文件语言包迁为初始译文。
+ *
+ * <p>多文件规范：{@code i18n.properties} 承载 {@code i18n.defaultLocale} 的默认语言文案，
+ * {@code i18n_<locale>.properties}（文件名 {@code -} 换 {@code _}）为各语种；同名 key 以语种文件为准。
+ * 默认语言取自 {@code app-config.txt}，与库解析口径一致，避免硬编码漂移。</p>
  *
  * <p>必须在 I18nPlugin.start() 前调用，保证 DbSource 取得到 DbKit 主配置；重启即复位。</p>
  */
@@ -27,6 +36,11 @@ public final class I18nDbSeed {
 
     private static final String JDBC_URL =
             "jdbc:h2:mem:i18n_demo;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+    private static final String DEFAULT_LOCALE_KEY = "i18n.defaultLocale";
+    /** demo 的语言包文件清单（不扫描 classpath，演示工程显式列出；基资源名取自库内唯一定义点）。 */
+    private static final String[] LOCALE_RESOURCES = {
+            "i18n_en_US.properties", "i18n_ja_JP.properties", "i18n_ar_SA.properties"
+    };
 
     private I18nDbSeed() {
     }
@@ -66,15 +80,58 @@ public final class I18nDbSeed {
     }
 
     private static void seed(Connection connection) throws SQLException {
-        Properties properties = new Properties();
-        InputStream in = I18nDbSeed.class.getClassLoader().getResourceAsStream("i18n.properties");
-        if (in == null) {
-            throw new IllegalStateException("classpath 缺少 i18n.properties");
+        String defaultLocale = PropKit.get(DEFAULT_LOCALE_KEY);
+        if (defaultLocale == null || defaultLocale.trim().isEmpty()) {
+            throw new IllegalStateException("app-config.txt 缺少必填配置项 " + DEFAULT_LOCALE_KEY);
         }
+        Map<String, Map<String, String>> data = collect(defaultLocale.trim());
+
+        PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO i18n_message(locale, msg_key, content) VALUES (?, ?, ?)");
         try {
-            properties.load(new InputStreamReader(in, "UTF-8"));
+            for (Map.Entry<String, Map<String, String>> localeEntry : data.entrySet()) {
+                for (Map.Entry<String, String> message : localeEntry.getValue().entrySet()) {
+                    ps.setString(1, localeEntry.getKey());
+                    ps.setString(2, message.getKey());
+                    ps.setString(3, message.getValue());
+                    ps.addBatch();
+                }
+            }
+            ps.executeBatch();
+        } finally {
+            ps.close();
+        }
+    }
+
+    /** locale → (key → 原文)：基文件落默认语言，语种文件覆盖同名 key，主键天然唯一。 */
+    private static Map<String, Map<String, String>> collect(String defaultLocale) {
+        Map<String, Map<String, String>> data = new LinkedHashMap<String, Map<String, String>>();
+        merge(data, defaultLocale, PropertiesSource.DEFAULT_RESOURCE);
+        for (String resource : LOCALE_RESOURCES) {
+            merge(data, localeOf(resource), resource);
+        }
+        return data;
+    }
+
+    private static void merge(Map<String, Map<String, String>> data, String locale, String resource) {
+        Map<String, String> bucket = data.get(locale);
+        if (bucket == null) {
+            bucket = new LinkedHashMap<String, String>();
+            data.put(locale, bucket);
+        }
+        bucket.putAll(read(resource));
+    }
+
+    private static Map<String, String> read(String resource) {
+        InputStream in = I18nDbSeed.class.getClassLoader().getResourceAsStream(resource);
+        if (in == null) {
+            throw new IllegalStateException("classpath 缺少 " + resource);
+        }
+        Properties properties = new Properties();
+        try {
+            properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new IllegalStateException("读取 i18n.properties 失败", e);
+            throw new IllegalStateException("读取 " + resource + " 失败", e);
         } finally {
             try {
                 in.close();
@@ -82,24 +139,17 @@ public final class I18nDbSeed {
                 // 内容已读入，关闭失败不影响迁移
             }
         }
-
-        PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO i18n_message(locale, msg_key, content) VALUES (?, ?, ?)");
-        try {
-            for (String name : properties.stringPropertyNames()) {
-                int bar = name.indexOf('|');
-                if (bar <= 0 || bar == name.length() - 1) {
-                    continue;
-                }
-                ps.setString(1, name.substring(0, bar));
-                ps.setString(2, name.substring(bar + 1));
-                ps.setString(3, properties.getProperty(name));
-                ps.addBatch();
-            }
-            ps.executeBatch();
-        } finally {
-            ps.close();
+        Map<String, String> result = new LinkedHashMap<String, String>();
+        for (String name : properties.stringPropertyNames()) {
+            result.put(name, properties.getProperty(name));
         }
+        return result;
+    }
+
+    /** {@code i18n_en_US.properties} → {@code en-US}。 */
+    private static String localeOf(String resource) {
+        String name = resource.substring(resource.indexOf('_') + 1, resource.lastIndexOf('.'));
+        return name.replace('_', '-');
     }
 
     private static void closeQuietly(Connection connection) {

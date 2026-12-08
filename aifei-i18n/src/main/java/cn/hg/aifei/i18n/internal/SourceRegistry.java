@@ -47,7 +47,7 @@ public final class SourceRegistry {
      */
     public static SourceRegistry build(I18nConfig config, List<MessageSource> explicitSources) {
         Map<String, MessageSource> byName = new HashMap<String, MessageSource>();
-        byName.put(NAME_PROPERTIES, new PropertiesSource());
+        byName.put(NAME_PROPERTIES, new PropertiesSource(PropertiesSource.DEFAULT_RESOURCE, config.defaultLocale()));
         byName.put(NAME_DB, new DbSource());
         // kv 为保留默认来源，但依赖 optional：此处先以 null 占位登记稳定名，
         // 仅在 i18n.sources 声明它时才做依赖探测并实例化（未声明不探测）。

@@ -416,7 +416,7 @@ cn.hg.aifei.i18n.defaultSource   3 默认来源实现（PropertiesSource / DbSou
 | `internal.LocaleMeta` | **★ `localeName` / `dir` 判定唯一定义点**：`localeName(Locale)`（`getDisplayName`）；`dir(Locale)`（`ComponentOrientation` + `catch(LinkageError\|RuntimeException)` 降级 `ltr` + WARN，D-4） |
 | `internal.FormatSupport` | **★ 格式化薄封装唯一定义点**（**locale 首参**）：`number(locale, value)` / `percent(locale, ratio)` / `currency(locale, amount, currencyCode)` / `date(locale, value, style)` / `dateTime(locale, value, zone, style)` + `styleOrDefault`（**`null` → `DEFAULT_STYLE`=MEDIUM 的唯一归一点**）+ `toJdkStyle`（枚举映射）+ 参数校验（null 值 / 币种 / 时区）+ 小数位取自 `Currency`（E-5）+ locale 经 `LocaleResolver` 解析（空白视为未提供） |
 | `internal.I18nEngine` | **★ 编排门面后端 + `key` 非空校验唯一定义点**：持有 config / sources / cache；`message(locale, key, defaultMessage, args)` 首行校验 `key`（`null` / 空白 → IAE，§8.3 逐字，`|` 不切分），再委派 `LocaleResolver.resolve(locale)`（空白视为未提供）→ `FallbackChain#getOrNull` → 三分支（命中 → `MessageInterpolator.format(译文, args)`；未命中且 `defaultMessage != null` → `format(defaultMessage, args)`；未命中且 `defaultMessage == null` → 返回 `key` 原文、**不插值**）；`bundle` / `refresh` 转发规则类；本身不实现回退/解析/插值规则 |
-| `defaultSource.PropertiesSource` | classpath 资源启动期全量载入内存（`name=properties`）；`refresh()` 无操作（须重启）；零第三方 |
+| `defaultSource.PropertiesSource` | classpath 多文件语言包按 locale 精确拼资源名 + 按需载入 + 内存缓存（`name=properties`）：`DEFAULT_RESOURCE`（`i18n.properties`）承载 `i18n.defaultLocale` 文案，`i18n_<locale>.properties`（`-` 换 `_`）为各语种，默认语言同名 key 以语种文件覆盖；资源缺失→空映射不 WARN，IOException→WARN；`refresh()` 无操作（须重启）；零第三方 |
 | `defaultSource.DbSource` | 只读查询（`name=db`），参数化 SQL，不执行 DDL；按 key 懒缓存；可列举（D-6）；SQL 由消费方建表（§9.5） |
 | `defaultSource.KvSource` | 经 `CacheKit`（`aifei-cache`，optional）命中（`name=kv`）；按 key 懒缓存；不可列举（`list()` 返回 `null`，D-6）；类加载期依赖防护见 §6.1 |
 | `aifei.I18nPlugin` | 装配入口：解析配置、建注册表、装门面、失败回滚、幂等 |
@@ -1496,7 +1496,10 @@ aifei-i18n-demo/                              io.github.gollyhu:aifei-i18n-demo:
 └── src/main/
     ├── resources/
     │   ├── app-config.txt                    i18n.defaultLocale=zh-CN / i18n.sources=properties / enjoyDevMode=true
-    │   └── i18n.properties                   语言包：zh-CN|key=原文，含 zh-CN/en-US/ja-JP/ar-SA
+    │   ├── i18n.properties                   默认语言语言包（i18n.defaultLocale=zh-CN，标准 key=value）
+    │   ├── i18n_en_US.properties             语言包：en-US（全量）
+    │   ├── i18n_ja_JP.properties             语言包：ja-JP（全量）
+    │   └── i18n_ar_SA.properties             语言包：ar-SA（少量，其余走回退链）
     ├── java/cn/hg/aifei/i18n/demo/
     │   ├── DemoApp.java                      Aifei.start(new DemoAppConfig(), args)
     │   ├── DemoAppConfig.java                PropKit.use → I18nPlugin → setServer → addHandler(IoHandler)
@@ -1555,7 +1558,7 @@ enjoyDevMode = true             # 模板热加载，改页面刷新即生效
 | P-05 | 表单 8 项 + 表格 3 项文案随切换；货币英文显美元符；表格仅外观不查询 | **控件文案走语言包 JSON**：前端 `i18n-demo.js` 按 `#lang()` 的 locale 拉取 `/i18n/demo/bundle?locale=xx`（`I18nKit.bundle` 四字段 JSON，本文 §9.4 契约），填 `data-i18n`/`data-i18n-placeholder`；货币值输入框符号由 Service 用 `FormatKit.formatCurrency(locale, amount, currencyCode)`（v1.1：locale 首参）产出（en-US→USD、zh-CN→CNY、ja-JP→JPY 由 demo 演示逻辑选币种，符号由 JDK/FormatKit 决定，demo 不自建符号表）；查询/重置仅弹 toast、表格空提示 + 分页仅外观（与需求「表格不查询」一致） |
 | P-06 | 三卡并列：局部 `locale=` > 页面级 #lang > 无参 #lang()；局部不污染 | ①局部卡 `#i18n('hello', locale='ar-SA', 'Bob')`（固定阿文）；②页面级卡 `#i18n('hello','Bob')`（随下拉）；③无参卡 `#lang()` 读值 + 对应 `#i18n('hello','Bob')`（无页面级覆盖时=defaultLocale，随切换）；代码示例块逐字展示三种写法 |
 
-- **语言包 JSON 落点**：`src/main/resources/i18n.properties`，格式 `<locale>|<key>=<原文>`（UTF-8，对齐 `PropertiesSource#DEFAULT_RESOURCE`），覆盖原 `I18N.m` 全部 key；zh-CN/en-US/ja-JP 全量，ar-SA 仅 `hello`/`page.title`/`iframe.title`/`table.empty`/`form.search`（其余靠回退链补 en-US，正好演示 REQ-P0-03 回退）。
+- **语言包 JSON 落点**：`src/main/resources/` 多文件（UTF-8，标准 `key=value`，对齐 `PropertiesSource#DEFAULT_RESOURCE` 命名规范）——`i18n.properties` 承载默认语言 zh-CN（`i18n.defaultLocale`）、`i18n_en_US.properties`、`i18n_ja_JP.properties`、`i18n_ar_SA.properties`（文件名 locale 的 `-` 换 `_`），覆盖原 `I18N.m` 全部 key；zh-CN/en-US/ja-JP 全量，ar-SA 仅 `hello`/`page.title`/`iframe.title`/`table.empty`/`form.search`（其余靠回退链补 en-US，正好演示 REQ-P0-03 回退）。
 - **`default=` 演示（v1.1 新增）**：`priority` 区追加一条 `#i18n('demo.fallback.key', default='兜底文案 {0}', 'Bob')`（该 key 不在任何语言包内）→ 输出 `兜底文案 Bob`；同时保留 `#i18n('hello','Bob')` 证明第 2 位置仍是 `args[0]`（AC-10）。demo 是示例工程，不受库门禁约束。
 - **零联网**：语言包为 classpath 本地资源；demo 内所有 URL 为 `localhost`。
 - **布局/视觉**：CSS 与原 `docs/原型/aifei-i18n/index.html` 一致（深色开发者工具风、SVG 图标、响应式、RTL 区域），仅把前端 `t()` 文案渲染替换为真实指令 + bundle JSON。

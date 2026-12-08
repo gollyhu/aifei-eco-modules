@@ -153,7 +153,7 @@ flowchart TD
 
 ### 5.4 缓存与刷新
 
-- `properties` 启动期全量载入内存；`db` / `kv` 按 key 懒加载并本地缓存，默认 TTL **60s**，可配。
+- `properties` 按 locale 精确拼资源名、首次访问时加载并缓存（多文件：`i18n.properties` 为默认语言文案，`i18n_<locale>.properties` 为各语种，locale 的 `-` 换 `_`）；`db` / `kv` 按 key 懒加载并本地缓存，默认 TTL **60s**，可配。
 - 刷新入口 `refresh()` 显式**全清**，供后台改文案后立即生效。
 - `properties` 改值须重启（README 必须声明），这是「选修要素 ⑤ 运行期刷新」的缺失表现，不是缺陷。
 
@@ -313,7 +313,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 
 `properties` / `db` / `kv` 各自可单独使用，也可任意组合。
 
-- **AC-06-1** Given 仅装配 `properties` 来源（零外部依赖），When 取文案，Then 命中 classpath 资源中的文案；该来源**零第三方依赖**，启动期一次全量载入。
+- **AC-06-1** Given 仅装配 `properties` 来源（零外部依赖），When 取文案，Then 命中 classpath 资源中的文案；该来源**零第三方依赖**，按 locale 按需载入并缓存。
 - **AC-06-2** Given 仅装配 `db` 来源，When 取文案，Then 通过只读查询命中；**模块不执行任何 DDL**，建表 SQL 随文档交付且已声明「只读」。
 - **AC-06-3** Given 仅装配 `kv` 来源且 classpath 含 `aifei-cache`，When 取文案，Then 命中缓存中的文案。
 - **AC-06-4** Given 三个默认来源与一个自建来源混合声明，When 取文案，Then 按声明顺序统一参与叠加（默认来源不享有特殊优先级）。
@@ -323,7 +323,7 @@ JDK 对同一时刻有四档风格，同一 `en-US` 分别产出 `11/18/26`、`N
 - **AC-07-1** Given `db` / `kv` 来源被某个 key 查询一次，When 在 TTL 内再次查询同一 key，Then 来源只被调用一次（本地缓存命中）。
 - **AC-07-2** Given TTL 配置为很短值（测试可测范围内），When 超过 TTL 后再次查询，Then 重新回到来源取值。
 - **AC-07-3** Given 后台已改文案，When 调用刷新入口 `refresh()` 后再次取文案，Then 返回新值；`refresh()` **全清**所有来源的缓存。
-- **AC-07-4** Given `properties` 来源的 classpath 资源在运行期被改动，When 取文案，Then 仍返回启动期载入的旧值；该「须重启」语义在 `README.md` 中明确声明。
+- **AC-07-4** Given `properties` 来源的 classpath 资源在运行期被改动，When 取文案，Then 仍返回已缓存的旧值；该「须重启」语义在 `README.md` 中明确声明。
 
 #### REQ-P0-08 Locale 解析与上下文贯通
 

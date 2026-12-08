@@ -27,7 +27,7 @@ stop-demo.bat         :: 按端口 18170 结束进程
 
 ## Db 热重载
 
-`i18n.sources = db,properties`：db 优先、properties 兜底；`I18nDbSeed` 启动时把 `i18n.properties` 迁入 H2 内存库 `i18n_message`，首屏文案与纯 properties 模式一致。主页面底部编辑区选中 key、改值保存后整页重载即可看到新文案。
+`i18n.sources = db,properties`：db 优先、properties 兜底；`I18nDbSeed` 启动时把 classpath 多文件语言包迁入 H2 内存库 `i18n_message`，首屏文案与纯 properties 模式一致。主页面底部编辑区选中 key、改值保存后整页重载即可看到新文案。
 
 - `/editable` 只列 Db 表中已有 key；`/save` 只执行 `UPDATE`，不新增 key。
 - UPDATE 成功后立即 `I18nKit.refresh()` 清 TTL 缓存，否则 60 秒内仍读旧值。
@@ -63,7 +63,7 @@ stop-demo.bat         :: 按端口 18170 结束进程
 
 - 三条指令注册于 `arch/IoHandler` 构造引擎时（`DirectiveRegistrar.register(engine)`，一次）。
 - `render` 前后 try/finally 调 `DirectivePageState.clear()`（渲染前先清 + finally 清），同线程连续渲染不串页（AC-INC-12）。
-- 语言包为 classpath 本地资源 `i18n.properties`（zh-CN/en-US/ja-JP 全量，ar-SA 少量，其余走回退链）；零外网。
+- 语言包为 classpath 本地多文件资源：`i18n.properties`（默认语言 `zh-CN`）+ `i18n_en_US.properties` / `i18n_ja_JP.properties`（全量）+ `i18n_ar_SA.properties`（少量，其余走回退链）；文件名按 locale 的 `-` 换 `_`，全部标准 `key=value`；零外网。
 - 日志工厂为 demo 自带 `ConsoleLogFactory`（System.out），零日志绑定。
 
 端口 18170 已避开仓库其它 demo。

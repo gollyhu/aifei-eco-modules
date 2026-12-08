@@ -117,7 +117,7 @@
 
 | AC | 承载用例 | 结果 |
 | --- | --- | --- |
-| AC-06-1 | `I18nPluginTest#defaultSourceIsProperties`（零依赖、默认 properties） | PASS |
+| AC-06-1 | `I18nPluginTest#defaultSourceIsProperties`（零依赖、默认 properties；语言包为 `i18n.properties` + `i18n_<locale>.properties` 多文件） | PASS |
 | AC-06-2 | 门禁⑤ + `BundleExportTest#listFailureSkippedExportSucceeds` + 源码审查（DbSource 无 DDL） | PASS（源码审查+门禁） |
 | AC-06-3 | `I18nPluginTest#kvDependencyMissingFailsStartupWithStableName` 反向证明依赖可装配；kv 命中语义以 FakeMessageSource 覆盖 | PASS（默认关闭+替身） |
 | AC-06-4 | `I18nKitTest#overlayOrderFirstHitWins`（默认来源无特权） | PASS |
@@ -129,7 +129,7 @@
 | AC-07-1 | `I18nKitTest#cacheHitWithinTtl`（TTL 内来源只调 1 次） | PASS |
 | AC-07-2 | `I18nKitTest#ttlExpiryReloads`（无 sleep 有界轮询） | PASS |
 | AC-07-3 | `I18nKitTest#refreshClearsCache`（refresh 后重新回源） | PASS |
-| AC-07-4 | `PropertiesSource` 启动快照语义 + README 声明「须重启」 | PASS（源码+文档审查） |
+| AC-07-4 | `PropertiesSource` 启动快照语义（多文件按 locale 精确拼名按需加载，如 `i18n_ja_JP.properties`）+ README 声明「须重启」 | PASS（源码+文档审查） |
 
 ### REQ-P0-08 Locale 解析与上下文贯通（9/9）
 

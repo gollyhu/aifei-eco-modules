@@ -8,46 +8,67 @@ package cn.hg.aifei.i18n.defaultSource;
 
 import cn.aifei.log.Log;
 import cn.hg.aifei.i18n.MessageSource;
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 默认来源·properties：零第三方依赖，启动期一次全量载入 classpath 资源到内存快照。
+ * 默认来源·properties：零第三方依赖，按 locale 精确拼资源名并按需载入、内存缓存。
  *
- * <p>资源格式：默认读取 classpath 根下的 {@code i18n.properties}，UTF-8 编码，每行形如
- * {@code <locale>|<key>=<原文>}（例如 {@code zh-CN|login.title=登录}）。改值须重启（选修要素⑤缺失）。</p>
+ * <p>资源命名遵循 JDK properties 多文件规范：{@link #DEFAULT_RESOURCE}（{@code i18n.properties}）
+ * 承载 {@code i18n.defaultLocale} 的默认语言文案；其它语种为 {@code i18n_<locale>.properties}，
+ * 文件名中的 locale 由规范化 tag 把 {@code -} 换成 {@code _}（如 {@code zh-CN} → {@code i18n_zh_CN.properties}）。</p>
  *
- * <p>可列举：{@link #list(String)} 返回该 locale 的全量映射；{@link #refresh()} 无操作。</p>
+ * <p>默认语言同时存在 {@code i18n_<defaultLocale>.properties} 时，同名 key 以后者为准。
+ * 文件均为 UTF-8、标准 {@code key=value} 格式；改值须重启（{@link #refresh()} 无操作）。
+ * 资源缺失按空映射处理（不 WARN、不启动失败）。</p>
  */
 public final class PropertiesSource implements MessageSource {
 
-    /** 默认 classpath 资源名。 */
+    /** 默认 classpath 资源名（默认语言文案基文件）。 */
     public static final String DEFAULT_RESOURCE = "i18n.properties";
-    /** locale 与 key 的分隔符。 */
-    private static final char LOCALE_SEPARATOR = '|';
 
-    private final Map<String, Map<String, String>> data;
+    private final String resourceName;
+    private final String defaultLocale;
+    /** 内存快照（测试替身 / 消费方内嵌）；非 {@code null} 时不读资源。 */
+    private final Map<String, Map<String, String>> snapshot;
+    /** locale → 不可变映射；空映射即「已加载但无内容」。 */
+    private final Map<String, Map<String, String>> cache =
+            new ConcurrentHashMap<String, Map<String, String>>();
 
     /**
-     * 从默认 classpath 资源 {@link #DEFAULT_RESOURCE} 全量载入。资源不存在时为空来源（不启动失败）。
+     * 单文件模式：所有 locale 均读 {@link #DEFAULT_RESOURCE}。资源不存在时为空来源（不启动失败）。
      */
     public PropertiesSource() {
-        this(DEFAULT_RESOURCE);
+        this(DEFAULT_RESOURCE, null);
     }
 
     /**
-     * 从指定 classpath 资源全量载入。
+     * 单文件模式：所有 locale 均读指定 classpath 资源。
      *
      * @param resourceName classpath 资源名（根路径）
      */
     public PropertiesSource(String resourceName) {
-        this(load(resourceName));
+        this(resourceName, null);
+    }
+
+    /**
+     * 多文件模式（生产路径）：按 locale 精确拼资源名并按需载入。
+     *
+     * @param resourceName  classpath 资源名（默认语言基文件）
+     * @param defaultLocale 默认语言 locale；{@code null} 退化为单文件模式
+     */
+    public PropertiesSource(String resourceName, String defaultLocale) {
+        this.resourceName = resourceName;
+        this.defaultLocale = defaultLocale;
+        this.snapshot = null;
     }
 
     /**
@@ -65,7 +86,9 @@ public final class PropertiesSource implements MessageSource {
                 copy.put(entry.getKey(), inner);
             }
         }
-        this.data = Collections.unmodifiableMap(copy);
+        this.resourceName = DEFAULT_RESOURCE;
+        this.defaultLocale = null;
+        this.snapshot = Collections.unmodifiableMap(copy);
     }
 
     @Override
@@ -75,14 +98,12 @@ public final class PropertiesSource implements MessageSource {
 
     @Override
     public String get(String key, String locale) {
-        Map<String, String> messages = data.get(locale);
-        return messages == null ? null : messages.get(key);
+        return messages(locale).get(key);
     }
 
     @Override
     public Map<String, String> list(String locale) {
-        Map<String, String> messages = data.get(locale);
-        return messages == null ? Collections.<String, String>emptyMap() : messages;
+        return messages(locale);
     }
 
     /**
@@ -93,61 +114,74 @@ public final class PropertiesSource implements MessageSource {
         // 无操作：启动快照不可变
     }
 
-    private static Map<String, Map<String, String>> load(String resourceName) {
-        Map<String, Map<String, String>> result = new HashMap<String, Map<String, String>>();
+    private Map<String, String> messages(String locale) {
+        if (snapshot != null) {
+            Map<String, String> messages = locale == null ? null : snapshot.get(locale);
+            return messages == null ? Collections.<String, String>emptyMap() : messages;
+        }
+        if (locale == null) {
+            return Collections.<String, String>emptyMap();
+        }
+        // containsKey 区分「已缓存空映射」与「未加载」，避免重复 IO
+        if (!cache.containsKey(locale)) {
+            cache.putIfAbsent(locale, load(locale));
+        }
+        return cache.get(locale);
+    }
+
+    private Map<String, String> load(String locale) {
+        if (defaultLocale == null) {
+            return loadResource(resourceName);
+        }
+        if (!locale.equals(defaultLocale)) {
+            return loadResource(localeResourceName(locale));
+        }
+        Map<String, String> merged = new HashMap<String, String>(loadResource(resourceName));
+        merged.putAll(loadResource(localeResourceName(defaultLocale)));
+        return Collections.unmodifiableMap(merged);
+    }
+
+    private String localeResourceName(String locale) {
+        String suffix = locale.replace('-', '_');
+        int dot = resourceName.lastIndexOf('.');
+        if (dot <= 0) {
+            return resourceName + "_" + suffix;
+        }
+        return resourceName.substring(0, dot) + "_" + suffix + resourceName.substring(dot);
+    }
+
+    private static Map<String, String> loadResource(String name) {
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) {
             loader = PropertiesSource.class.getClassLoader();
         }
-        InputStream stream = loader.getResourceAsStream(resourceName);
+        InputStream stream = loader.getResourceAsStream(name);
         if (stream == null) {
-            return result;
+            return Collections.<String, String>emptyMap();
         }
+        Properties properties = new Properties();
         try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8);
             try {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String trimmed = line.trim();
-                    if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) {
-                        continue;
-                    }
-                    int eq = trimmed.indexOf('=');
-                    if (eq <= 0) {
-                        continue;
-                    }
-                    String compositeKey = trimmed.substring(0, eq);
-                    String value = trimmed.substring(eq + 1);
-                    int bar = compositeKey.indexOf(LOCALE_SEPARATOR);
-                    if (bar <= 0) {
-                        continue;
-                    }
-                    String locale = compositeKey.substring(0, bar).trim();
-                    String key = compositeKey.substring(bar + 1).trim();
-                    if (locale.isEmpty() || key.isEmpty()) {
-                        continue;
-                    }
-                    Map<String, String> bucket = result.get(locale);
-                    if (bucket == null) {
-                        bucket = new HashMap<String, String>();
-                        result.put(locale, bucket);
-                    }
-                    bucket.put(key, value);
-                }
+                properties.load(reader);
             } finally {
                 reader.close();
             }
         } catch (IOException e) {
-            warn(resourceName, e);
-            return result;
+            warn(name, e);
         }
-        return result;
+        // 读取失败时同样收录已解析条目：降级为空/部分来源，不向上抛
+        Map<String, String> result = new HashMap<String, String>();
+        for (String key : properties.stringPropertyNames()) {
+            result.put(key, properties.getProperty(key));
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     private static void warn(String resourceName, IOException cause) {
         try {
             Log log = Log.get(PropertiesSource.class);
-            log.warn("i18n properties 资源读取失败，已按空来源处理: resource=" + resourceName + ", 原因=" + cause);
+            log.warn("i18n properties 资源读取失败，已按已读内容处理: resource=" + resourceName + ", 原因=" + cause);
         } catch (Throwable ignored) {
             // 日志通道不可用不影响启动
         }

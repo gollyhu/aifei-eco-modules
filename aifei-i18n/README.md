@@ -129,22 +129,43 @@ FormatKit.formatDateTime("zh-CN", new Date(), TimeZone.getTimeZone("Asia/Shangha
 
 | 稳定名 | 依赖 | 全量列举 | 运行期刷新 | 说明 |
 | --- | --- | --- | --- | --- |
-| `properties` | 零第三方 | 支持 | 不支持（须重启） | classpath `i18n.properties`，启动期一次全量载入 |
+| `properties` | 零第三方 | 支持 | 不支持（须重启） | classpath 多文件 `i18n.properties` + `i18n_<locale>.properties`，按 locale 按需载入并缓存 |
 | `db` | 框架内核（随 aifei） | 支持 | 支持 | 只读、参数化查询、不执行 DDL |
 | `kv` | `aifei-cache`（optional） | 不支持 | 支持 | 不可列举时整包导出跳过 + WARN |
 
 ### properties 资源格式
 
-classpath 根下 `i18n.properties`（UTF-8），每行 `<locale>|<key>=<原文>`：
+遵循 JDK 标准多文件命名（UTF-8，每行 `key=value`，注释以 `#` 或 `!` 开头）：
+
+- **默认语言**：classpath 根下 `i18n.properties`，承载 `i18n.defaultLocale` 的文案；
+- **各语种**：`i18n_<locale>.properties`，文件名中的 locale 由规范化 tag 把 `-` 换成 `_`
+  （`zh-CN` → `i18n_zh_CN.properties`，`ja-JP` → `i18n_ja_JP.properties`）。
 
 ```properties
-# 注释以 # 或 ! 开头
-zh-CN|login.title=登录
-zh-CN|login.submit=提交
-en|login.title=Login
+# i18n.properties —— 默认语言（i18n.defaultLocale = zh-CN）
+login.title=登录
+login.submit=提交
 ```
 
-> **重要：`properties` 来源改值须重启应用才生效**（启动期全量快照，`refresh()` 为空操作；
+```properties
+# i18n_zh_CN.properties —— zh-CN（同名 key 覆盖默认语言文件）
+login.title=登录（中文）
+```
+
+```properties
+# i18n_ja_JP.properties —— ja-JP
+login.title=ログイン
+login.submit=送信
+```
+
+要点：
+
+- locale 文件按传入 locale **精确拼资源名 + 按需加载 + 内存缓存**，不做 classpath 目录/JAR 扫描，
+  也不做 JDK 候选链（`zh` 不会回退到 `zh_CN`，反之亦然）。
+- 默认语言若同时存在 `i18n_<defaultLocale>.properties`，**后者同名 key 覆盖前者**。
+- 整包导出（`list(locale)`）只输出该 locale 文件自身掌握的 key，**不补齐默认语言缺译**。
+
+> **重要：`properties` 来源改值须重启应用才生效**（语言包加载后驻留内存快照，`refresh()` 为空操作；
 > 属既定行为而非缺陷）。`db` / `kv` 来源支持运行期刷新，但模块自身**无定时任务 / 文件监听 / 热重载**，
 > 须由业务侧**显式调用 `I18nKit.refresh()`** 才生效（如管理后台保存译文后触发）。需要周期刷新时，
 > 业务侧用 `aifei-job` 注册定时任务调 `I18nKit.refresh()` 即可——模块不新增配置键、公共面或跨模块依赖。
