@@ -245,7 +245,7 @@ javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findst
 | `GeoIpDualSourceTest` | 17 | 五段映射 6 例 + 双源路由 11 例（CN 判定、非 CN 直返、回退四类、close 幂等、并发无串扰） |
 | `GeoIpIntegrationTest` | 2 | 真实 mmdb：映射层 4 个 IP + 端到端路由；**默认 skipped** |
 
-支撑件（非用例）：`support/GeoIpStub` 同时实现 `GeoIpReader` 与 `GeoIpReaderFactory`，可编排「返回记录 / 返回 null / 抛 `IOException` / 抛 `RuntimeException`」四档，并对 `open` / `lookup` / `close` 计数；另提供 `target/` 下 1 字节占位文件（过 `enable` 路径校验）与 10 字节非 MMDB 文件（验证默认工厂的打开期失败）。
+支撑件（非用例）：`support/GeoIpStub` 同时实现 `GeoIpReader` 与 `GeoIpState.ReaderFactory`，可编排「返回记录 / 返回 null / 抛 `IOException` / 抛 `RuntimeException`」四档，并对 `open` / `lookup` / `close` 计数；另提供 `target/` 下 1 字节占位文件（过 `enable` 路径校验）与 10 字节非 MMDB 文件（验证默认工厂的打开期失败）。
 
 ### 6.2 用例明细
 
