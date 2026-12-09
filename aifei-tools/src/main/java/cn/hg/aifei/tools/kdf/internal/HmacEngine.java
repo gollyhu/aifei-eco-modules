@@ -5,10 +5,7 @@
  */
 package cn.hg.aifei.tools.kdf.internal;
 
-import java.security.NoSuchAlgorithmException;
-
 import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import cn.hg.aifei.tools.kdf.KdfHash;
 import cn.hg.aifei.tools.kdf.KdfSpec;
@@ -38,17 +35,7 @@ public final class HmacEngine {
     public static byte[] derive(KdfSpec spec, byte[] ikm, byte[] data) {
         KdfHash hash = spec.getHash();
         String macAlg = "Hmac" + hash.name();
-        Mac mac;
-        try {
-            mac = Mac.getInstance(macAlg);
-        } catch (NoSuchAlgorithmException e) {
-            throw KdfErrors.algorithmNotAvailable(macAlg, e);
-        }
-        try {
-            mac.init(new SecretKeySpec(ikm, macAlg));
-        } catch (java.security.InvalidKeyException e) {
-            throw KdfErrors.deriveFailed("HMAC", hash.name(), e);
-        }
+        Mac mac = MacFactory.newMac(macAlg, ikm, hash, "HMAC");
         // 原始输出 H0 = HMAC(secret=ikm, data=message)，data=null 视空字节
         byte[] h0 = mac.doFinal(data == null ? new byte[0] : data);
         int hashLen = mac.getMacLength();
@@ -70,17 +57,7 @@ public final class HmacEngine {
         byte[] t = new byte[0];
         int pos = hashLen;
         int counter = 1;
-        Mac expandMac;
-        try {
-            expandMac = Mac.getInstance(macAlg);
-        } catch (NoSuchAlgorithmException e) {
-            throw KdfErrors.algorithmNotAvailable(macAlg, e);
-        }
-        try {
-            expandMac.init(new SecretKeySpec(h0, macAlg));
-        } catch (java.security.InvalidKeyException e) {
-            throw KdfErrors.deriveFailed("HMAC", hash.name(), e);
-        }
+        Mac expandMac = MacFactory.newMac(macAlg, h0, hash, "HMAC");
         while (pos < keyLen) {
             expandMac.reset();
             expandMac.update(t);

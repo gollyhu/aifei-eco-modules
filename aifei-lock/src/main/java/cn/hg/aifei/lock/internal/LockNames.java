@@ -40,15 +40,14 @@ public final class LockNames {
      */
     public static String requireValid(String name) {
         if (name == null || name.isEmpty()) {
-            throw new IllegalArgumentException("lock name can not be blank");
+            throw LockErrors.blankName();
         }
         if (name.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException(
-                    "lock name can not be longer than " + MAX_LENGTH + " chars");
+            throw LockErrors.nameTooLong(MAX_LENGTH);
         }
         for (int i = 0; i < name.length(); i++) {
             if (Character.isWhitespace(name.charAt(i))) {
-                throw new IllegalArgumentException("lock name must not contain whitespace");
+                throw LockErrors.nameHasWhitespace();
             }
         }
         return name;

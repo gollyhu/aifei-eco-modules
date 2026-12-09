@@ -5,10 +5,7 @@
  */
 package cn.hg.aifei.tools.kdf.internal;
 
-import java.security.NoSuchAlgorithmException;
-
 import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import cn.hg.aifei.tools.kdf.KdfHash;
 import cn.hg.aifei.tools.kdf.KdfSpec;
@@ -39,17 +36,7 @@ public final class Pbkdf2Engine {
     public static byte[] derive(KdfSpec spec, byte[] ikm) {
         KdfHash hash = spec.getHash();
         String macAlg = "Hmac" + hash.name();
-        Mac mac;
-        try {
-            mac = Mac.getInstance(macAlg);
-        } catch (NoSuchAlgorithmException e) {
-            throw KdfErrors.algorithmNotAvailable(macAlg, e);
-        }
-        try {
-            mac.init(new SecretKeySpec(ikm, macAlg));
-        } catch (java.security.InvalidKeyException e) {
-            throw KdfErrors.deriveFailed("PBKDF2", hash.name(), e);
-        }
+        Mac mac = MacFactory.newMac(macAlg, ikm, hash, "PBKDF2");
         byte[] salt = spec.getSalt();
         int iterations = spec.getIterations();
         int keyLen = spec.getKeyLen();

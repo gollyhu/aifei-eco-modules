@@ -146,10 +146,10 @@ public final class LockKit {
      */
     private static void requireLease(Duration lease) {
         if (lease == null) {
-            throw new IllegalArgumentException("lease can not be null");
+            throw LockErrors.nullLease();
         }
         if (lease.compareTo(MIN_LEASE) < 0) {
-            throw new IllegalArgumentException("lease must be at least 1ms");
+            throw LockErrors.leaseTooSmall();
         }
     }
 
@@ -160,10 +160,10 @@ public final class LockKit {
      */
     private static void requireWait(Duration wait) {
         if (wait == null) {
-            throw new IllegalArgumentException("wait can not be null");
+            throw LockErrors.nullWait();
         }
         if (wait.isNegative()) {
-            throw new IllegalArgumentException("wait must not be negative");
+            throw LockErrors.negativeWait();
         }
     }
 }

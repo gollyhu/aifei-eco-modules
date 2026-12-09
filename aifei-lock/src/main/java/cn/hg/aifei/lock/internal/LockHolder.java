@@ -32,7 +32,7 @@ public final class LockHolder {
      */
     public static void register(LockStore lockStore) {
         if (lockStore == null) {
-            throw new IllegalArgumentException("lock store can not be null");
+            throw LockErrors.nullStore();
         }
         store = lockStore;
     }

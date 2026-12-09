@@ -5,10 +5,7 @@
  */
 package cn.hg.aifei.tools.kdf.internal;
 
-import java.security.NoSuchAlgorithmException;
-
 import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import cn.hg.aifei.tools.kdf.KdfHash;
 import cn.hg.aifei.tools.kdf.KdfSpec;
@@ -42,7 +39,7 @@ public final class HkdfEngine {
             salt = new byte[hashLen];
         }
         // extract: PRK = HMAC(salt, IKM)
-        byte[] prk = hmac(mac, macAlg, salt, ikm, hash, "HKDF");
+        byte[] prk = hmac(macAlg, salt, ikm, hash, "HKDF");
         int keyLen = spec.getKeyLen();
         int max = 255 * hashLen;
         if (keyLen > max) {
@@ -53,12 +50,7 @@ public final class HkdfEngine {
         if (info == null) {
             info = new byte[0];
         }
-        Mac expandMac = newMac(macAlg, hash, "HKDF");
-        try {
-            expandMac.init(new SecretKeySpec(prk, macAlg));
-        } catch (java.security.InvalidKeyException e) {
-            throw KdfErrors.deriveFailed("HKDF", hash.name(), e);
-        }
+        Mac expandMac = MacFactory.newMac(macAlg, prk, hash, "HKDF");
         byte[] okm = new byte[keyLen];
         byte[] t = new byte[0];
         int pos = 0;
@@ -77,15 +69,9 @@ public final class HkdfEngine {
         return okm;
     }
 
-    private static byte[] hmac(Mac reused, String macAlg, byte[] key, byte[] data, KdfHash hash, String alg) {
+    private static byte[] hmac(String macAlg, byte[] key, byte[] data, KdfHash hash, String alg) {
         // extract 阶段需要独立 Mac 实例（与 expand 的 init 状态隔离）
-        Mac mac = newMac(macAlg, hash, alg);
-        try {
-            mac.init(new SecretKeySpec(key, macAlg));
-        } catch (java.security.InvalidKeyException e) {
-            throw KdfErrors.deriveFailed(alg, hash.name(), e);
-        }
-        return mac.doFinal(data);
+        return MacFactory.newMac(macAlg, key, hash, alg).doFinal(data);
     }
 
     static String macAlgorithm(KdfHash hash) {
@@ -93,10 +79,6 @@ public final class HkdfEngine {
     }
 
     static Mac newMac(String macAlg, KdfHash hash, String alg) {
-        try {
-            return Mac.getInstance(macAlg);
-        } catch (NoSuchAlgorithmException e) {
-            throw KdfErrors.algorithmNotAvailable(macAlg, e);
-        }
+        return MacFactory.newMac(macAlg);
     }
 }

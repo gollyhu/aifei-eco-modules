@@ -75,4 +75,77 @@ public final class LockErrors {
     public static IllegalStateException notInitialized() {
         return new IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.");
     }
+
+    /**
+     * 存储实现为 null 时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException nullStore() {
+        return new IllegalArgumentException("lock store can not be null");
+    }
+
+    /**
+     * 锁名为空时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException blankName() {
+        return new IllegalArgumentException("lock name can not be blank");
+    }
+
+    /**
+     * 锁名超长时的参数校验异常。
+     *
+     * @param maxLength 允许的最大长度
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException nameTooLong(int maxLength) {
+        return new IllegalArgumentException("lock name can not be longer than " + maxLength + " chars");
+    }
+
+    /**
+     * 锁名含空白时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException nameHasWhitespace() {
+        return new IllegalArgumentException("lock name must not contain whitespace");
+    }
+
+    /**
+     * 租约为 null 时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException nullLease() {
+        return new IllegalArgumentException("lease can not be null");
+    }
+
+    /**
+     * 租约低于下限时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException leaseTooSmall() {
+        return new IllegalArgumentException("lease must be at least 1ms");
+    }
+
+    /**
+     * 等待时长为 null 时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException nullWait() {
+        return new IllegalArgumentException("wait can not be null");
+    }
+
+    /**
+     * 等待时长为负时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException negativeWait() {
+        return new IllegalArgumentException("wait must not be negative");
+    }
 }
