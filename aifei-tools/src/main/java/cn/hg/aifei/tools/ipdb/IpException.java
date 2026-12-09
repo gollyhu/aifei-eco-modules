@@ -6,7 +6,7 @@
 package cn.hg.aifei.tools.ipdb;
 
 /**
- * IP 归属地统一异常，收敛参数非法、xdb 不可读、依赖缺失、解析失败等全部错误路径。
+ * IP 归属地统一异常，收敛参数非法、xdb 不可读、依赖缺失、查询失败等全部错误路径。
  */
 public final class IpException extends RuntimeException {
 

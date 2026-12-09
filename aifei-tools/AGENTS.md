@@ -72,7 +72,7 @@ cn.hg.aifei.tools.xml         xml：2 公共类型 + internal（非承诺）
 cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 ```
 
-- `org.lionsoul.*` 只允许在 `ipdb/internal/`（门禁④）；`com.maxmind.*` 只允许在 `ipdb/internal/`（门禁㉞，全模块仅 `MmdbGeoIpReader` 引用读取器内核）；`cn.hg.aifei.cache.*` 只允许在 `captcha/internal/`（门禁⑤）；`com.google.zxing.*` 只允许在 `qr/internal/`（门禁⑯）；`javax.crypto.*` / `java.security.*` 只允许在 `kdf/internal/`、`captcha/internal`（既有）、`crypto/internal/`、`random/internal/`，其余位置一律禁止（门禁⑲，设计 §11.5 / §11.7 定档放宽）；`javax.xml.parsers.*` / `org.w3c.dom.*` 只在 `xml/internal/`，`java.util.zip.*` 只在 `codec/internal/`。
+- `org.lionsoul.*` 只允许在 `ipdb/internal/`（门禁④）；`com.maxmind.*` 只允许在 `ipdb/internal/`（门禁㉞，全模块仅 `MmdbReader` 引用读取器内核）；`cn.hg.aifei.cache.*` 只允许在 `captcha/internal/`（门禁⑤）；`com.google.zxing.*` 只允许在 `qr/internal/`（门禁⑯）；`javax.crypto.*` / `java.security.*` 只允许在 `kdf/internal/`、`captcha/internal`（既有）、`crypto/internal/`、`random/internal/`，其余位置一律禁止（门禁⑲，设计 §11.5 / §11.7 定档放宽）；`javax.xml.parsers.*` / `org.w3c.dom.*` 只在 `xml/internal/`，`java.util.zip.*` 只在 `codec/internal/`。
 - 公共层（非 internal）→ 纯 JDK + 本模块类型；internal → 各自 optional 内核 + JDK。工具之间互不引用、无跨工具抽象层。
 
 ## 包边界与门禁
@@ -116,7 +116,7 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | ㉜ | `publicSignaturesNoThirdPartyCodec` | `codec/` 公共层零 JDK 加密 / 第三方 / 框架字面量，并禁来源配置键与传输头 |
 | ㉞ | `geoipOnlyInIpInternal` | `import com.maxmind.` 仅允许 `ipdb/internal/` 下文件（判定口径对齐④⑯，按包级允许范围、不写死单文件名） |
 
-门禁**不得删除、放宽或绕过**，也不得为兼容错误用法而调整；新增例外必须先改 `docs/design.md` 再改断言并登记。构建期断言（门禁外）：主 JAR 全 class major=52（`javap` 抽查 `IpSearcher`/`IpKit`/`IpSession`/`MmdbGeoIpReader`/`GeoIpState`/`GeoIpMapper`/`CaptchaKit`/`QrKit`/`QrDeps`/`MaskKit`/`KdfKit`/`CryptoUtil`/`RandomUtil`/`XmlUtil`/`CodecUtil`）；`mvn dependency:tree` 仅出现上述依赖清单（含 zxing 且无 javese/jcommander/jai-imageio，maxmind-db 下无子节点、不出现 httpclient/httpcore/commons-codec/commons-logging/jackson）。
+门禁**不得删除、放宽或绕过**，也不得为兼容错误用法而调整；新增例外必须先改 `docs/design.md` 再改断言并登记。构建期断言（门禁外）：主 JAR 全 class major=52（`javap` 抽查 `IpSearcher`/`IpKit`/`IpSession`/`MmdbReader`/`GeoIpState`/`GeoIpMapper`/`CaptchaKit`/`QrKit`/`QrDeps`/`MaskKit`/`KdfKit`/`CryptoUtil`/`RandomUtil`/`XmlUtil`/`CodecUtil`）；`mvn dependency:tree` 仅出现上述依赖清单（含 zxing 且无 javese/jcommander/jai-imageio，maxmind-db 下无子节点、不出现 httpclient/httpcore/commons-codec/commons-logging/jackson）。
 
 ## 唯一定义点清单（实现类不得复制）
 
@@ -125,8 +125,8 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | 依赖探测（ip2region / maxmind 读取器） | `ipdb.internal.IpDeps`（唯一 `Class.forName` 点之一，`requireIp2Region` / `requireGeoIp`） |
 | `IpException` 构造与全部 `ip: ` 消息 | `ipdb.internal.IpErrors` |
 | GeoLite2 全局开关状态（唯一 `volatile` 路径与工厂） | `ipdb.internal.GeoIpState` |
-| GeoLite2 读取器创建 | `ipdb.internal.GeoIpReaderFactory`（默认实现 = `MmdbGeoIpReader.open`） |
-| MMDB 读取与 IP 文本→`InetAddress`（全模块唯一 `com.maxmind.` 引用） | `ipdb.internal.MmdbGeoIpReader`（IP 解析复用内核 `Util.parseIP`，禁 `InetAddress.getByName`） |
+| GeoLite2 读取器创建 | `ipdb.internal.GeoIpState.ReaderFactory`（嵌套接口，默认实现 = `MmdbReader.open`） |
+| MMDB 读取与 IP 文本→`InetAddress`（全模块唯一 `com.maxmind.` 引用） | `ipdb.internal.MmdbReader`（IP 解析复用内核 `Util.parseIP`，禁 `InetAddress.getByName`） |
 | GeoLite2 五段映射（en → zh-CN → 空串、`isp` 恒空、只认 `country`） | `ipdb.internal.GeoIpMapper` |
 | region 五段解析与 `"0"`/`"Reserved"`→空串 | `ipdb.internal.RegionParser` |
 | Config 构建 / `Ip2Region.create` / `close()` 幂等 | `ipdb.internal.IpSession` |

@@ -17,12 +17,12 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import cn.hg.aifei.tools.ipdb.internal.GeoIpReader;
-import cn.hg.aifei.tools.ipdb.internal.GeoIpReaderFactory;
+import cn.hg.aifei.tools.ipdb.internal.GeoIpState;
 
 /**
  * 可计数、可编排的 GeoLite2 读取器桩（测试支持件，非产品代码）。
  *
- * <p>同时实现 {@link GeoIpReader} 与 {@link GeoIpReaderFactory}：注入
+ * <p>同时实现 {@link GeoIpReader} 与 {@link GeoIpState.ReaderFactory}：注入
  * {@code GeoIpState.useReaderFactory(stub)} 后，会话创建期调用 {@code open} 得到的
  * 读取器就是本桩自身，因此 {@code open} / {@code lookup} / {@code close} 三个动作的
  * 调用次数都可在同一对象上观测，用于断言「每会话 open 1 次」「每 search lookup 1 次」
@@ -32,7 +32,7 @@ import cn.hg.aifei.tools.ipdb.internal.GeoIpReaderFactory;
  * {@code THROW_RUNTIME} 四档编排，覆盖映射、回退与「不静默降级」三类判据。
  * 本类不做线程同步之外的任何缓存，也不模拟真实 MMDB 结构。</p>
  */
-public final class GeoIpStub implements GeoIpReader, GeoIpReaderFactory {
+public final class GeoIpStub implements GeoIpReader, GeoIpState.ReaderFactory {
 
     /** 每次 lookup 返回构造时给定的记录 Map。 */
     public static final int RETURN_RECORD = 0;

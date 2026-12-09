@@ -15,7 +15,7 @@ import org.junit.Test;
 
 import cn.hg.aifei.tools.ipdb.internal.GeoIpMapper;
 import cn.hg.aifei.tools.ipdb.internal.GeoIpReader;
-import cn.hg.aifei.tools.ipdb.internal.MmdbGeoIpReader;
+import cn.hg.aifei.tools.ipdb.internal.MmdbReader;
 import cn.hg.aifei.tools.support.IpSampleData;
 
 import static org.junit.Assert.assertEquals;
@@ -80,7 +80,7 @@ public class GeoIpIntegrationTest {
 
     @Test
     public void realMmdb_mappingLayer_fourIps() throws IOException {
-        GeoIpReader reader = MmdbGeoIpReader.open(mmdbPath);
+        GeoIpReader reader = MmdbReader.open(mmdbPath);
         try {
             IpRegion us = GeoIpMapper.toRegion(reader.lookup("128.101.101.101"));
             assertEquals("United States", us.getCountry());

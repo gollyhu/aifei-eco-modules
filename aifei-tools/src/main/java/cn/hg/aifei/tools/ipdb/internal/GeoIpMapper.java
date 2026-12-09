@@ -11,12 +11,9 @@ import java.util.Map;
 import cn.hg.aifei.tools.ipdb.IpRegion;
 
 /**
- * GeoLite2 记录 → 五段结果的映射唯一定义点（（非承诺）实现细节）。
+ * GeoLite2 记录 → 五段结果的映射唯一定义点：国家 / 省份 / 城市取 {@code names.en}，缺失才回落 {@code names["zh-CN"]}。
  *
- * <p>取值口径冻结：国家 / 省份 / 城市取 {@code names.en}，缺失才回落 {@code names["zh-CN"]}，
- * 二者皆缺为空串；省份取 {@code subdivisions[0]}；ISO 国家码只认 {@code country.iso_code}，
- * 不读 {@code registered_country} / {@code continent}；运营商恒为空串（GeoLite2-City 无该字段）。
- * 任何中间节点为 null 或类型非预期时该段为空串，不抛 NPE、不返回哨兵值。</p>
+ * <p>ISO 码只认 {@code country.iso_code}，运营商恒为空串；中间节点为 null 或类型非预期时该段为空串，不抛 NPE。</p>
  */
 public final class GeoIpMapper {
 

@@ -8,8 +8,7 @@ package cn.hg.aifei.tools.ipdb;
 /**
  * IP 归属地五段结果值对象：国家、省份、城市、运营商、ISO 国家码。
  *
- * <p>五个字段<strong>永不为 null</strong>；内核保留值 {@code 0} / {@code Reserved}
- * 以及未命中结果统一表达为空串，调用方无需识别哨兵值。</p>
+ * <p>五个字段<strong>永不为 null</strong>；内核保留值 {@code 0} / {@code Reserved} 与未命中结果统一表达为空串。</p>
  */
 public final class IpRegion {
 

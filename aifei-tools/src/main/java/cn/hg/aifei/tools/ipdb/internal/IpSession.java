@@ -21,11 +21,10 @@ import cn.hg.aifei.tools.ipdb.IpQueryMode;
 import cn.hg.aifei.tools.ipdb.IpRegion;
 
 /**
- * IP 会话内核（Config 构建 / 双库创建 / close 幂等的唯一定义点）。
+ * IP 会话内核：Config 构建、双库创建与 close 幂等的唯一定义点。
  *
- * <p>每个会话独占一个 ip2region 内核与（可选的）GeoLite2 读取器，由内核自带
- * SearcherPool 与读取器自身的线程安全保证并发查询；本类不自建 ThreadLocal、
- * 不裸用底层 Searcher。全局开关在建会话时一次快照，之后不再读取。</p>
+ * <p>每个会话独占一个 ip2region 内核与（可选的）GeoLite2 读取器，并发由内核自带池与读取器
+ * 自身保证；全局开关在建会话时一次快照，之后不再读取。</p>
  */
 public final class IpSession {
 

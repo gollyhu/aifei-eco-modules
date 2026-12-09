@@ -8,17 +8,13 @@ package cn.hg.aifei.tools.ipdb.internal;
 import java.io.File;
 
 /**
- * GeoLite2 全局开关状态持有者（（非承诺）实现细节）。
- *
- * <p>唯一可变状态为 {@code volatile} 的 mmdb 路径与 {@code volatile} 的读取器工厂：
- * 开关方法为无锁覆盖写、天然幂等；全局状态只决定「新建会话是否创建读取器」，
- * 已打开会话在创建时快照，不随后续开关变化。</p>
+ * GeoLite2 全局开关持有者：只决定新建会话是否创建读取器，已打开会话按打开时的快照执行。
  */
 public final class GeoIpState {
 
     private static volatile String mmdbPath;
 
-    private static volatile GeoIpReaderFactory readerFactory;
+    private static volatile ReaderFactory readerFactory;
 
     private GeoIpState() {
     }
@@ -33,7 +29,7 @@ public final class GeoIpState {
         if (path == null) {
             throw IpErrors.nullArgument("enableGeoIp", "mmdbPath");
         }
-        if (path.trim().length() == 0) {
+        if (path.trim().isEmpty()) {
             throw IpErrors.blankArgument("enableGeoIp", "mmdbPath");
         }
         File file = new File(path);
@@ -60,26 +56,38 @@ public final class GeoIpState {
     }
 
     /**
-     * 经当前工厂创建读取器；未注入工厂时使用默认实现。
+     * 经当前工厂创建读取器；未注入工厂时回落 {@link MmdbReader#open(String)}。
      *
      * @param path mmdb 文件路径
      * @return 读取器，由会话独占
      * @throws cn.hg.aifei.tools.ipdb.IpException 文件不可读或内容非合法 MMDB
      */
     public static GeoIpReader openReader(String path) {
-        GeoIpReaderFactory factory = readerFactory;
+        ReaderFactory factory = readerFactory;
         if (factory != null) {
             return factory.open(path);
         }
-        return MmdbGeoIpReader.open(path);
+        return MmdbReader.open(path);
     }
 
     /**
-     * 注入读取器工厂（测试接缝）。
+     * 注入读取器工厂（测试接缝）；传 null 恢复默认实现。
      *
-     * @param factory 工厂实现；传 null 恢复默认工厂
+     * @param factory 工厂实现
      */
-    public static void useReaderFactory(GeoIpReaderFactory factory) {
+    public static void useReaderFactory(ReaderFactory factory) {
         readerFactory = factory;
+    }
+
+    /** 读取器创建接缝：默认实现为 {@link MmdbReader#open(String)}，测试可注入桩。 */
+    public interface ReaderFactory {
+
+        /**
+         * 打开读取器。
+         *
+         * @param mmdbPath mmdb 文件路径
+         * @return 读取器，由会话独占并在会话关闭时释放
+         */
+        GeoIpReader open(String mmdbPath);
     }
 }

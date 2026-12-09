@@ -527,7 +527,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ㉞ GeoLite2 读取器 import 只允许在 ipdb/internal（口径对齐门禁④⑯，按包级允许范围判定）。 */
+    /** ㉞ GeoLite2 读取器 import 只允许在 ipdb/internal（按包级允许范围判定，不写死单文件名）。 */
     @Test
     public void geoipOnlyInIpInternal() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {

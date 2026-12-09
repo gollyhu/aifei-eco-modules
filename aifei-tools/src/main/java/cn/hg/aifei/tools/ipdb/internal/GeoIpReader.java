@@ -9,9 +9,7 @@ import java.io.IOException;
 import java.util.Map;
 
 /**
- * GeoLite2 读取器抽象（（非承诺）实现细节）。
- *
- * <p>方法签名只含 JDK 类型，便于测试注入桩实现；真实实现见 {@link MmdbGeoIpReader}。</p>
+ * GeoLite2 读取器抽象；方法签名只含 JDK 类型，便于测试注入桩实现，真实实现见 {@link MmdbReader}。
  */
 public interface GeoIpReader {
 

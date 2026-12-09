@@ -120,17 +120,6 @@ public final class IpErrors {
     }
 
     /**
-     * region 解析失败。
-     *
-     * @param raw 原始 region 串
-     * @param cause 原异常
-     * @return 统一异常
-     */
-    public static IpException parseFailed(String raw, Throwable cause) {
-        return new IpException("ip: failed to parse region \"" + raw + "\"", cause);
-    }
-
-    /**
      * 查询失败。
      *
      * @param ip 查询的 IP

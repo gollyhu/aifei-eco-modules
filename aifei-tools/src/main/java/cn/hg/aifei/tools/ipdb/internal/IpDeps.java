@@ -6,10 +6,8 @@
 package cn.hg.aifei.tools.ipdb.internal;
 
 /**
- * 可选依赖探测（依赖探测唯一定义点）。
- *
- * <p>全模块仅本类允许 {@code Class.forName}，采用两参重载避免触发静态初始化；
- * 缺失时收敛为可读的 {@link cn.hg.aifei.tools.ipdb.IpException}，不向调用方裸抛链接错误。</p>
+ * 可选依赖探测的唯一定义点：ipdb 内唯一使用 {@code Class.forName} 的地方，采用两参重载避免触发
+ * 静态初始化，缺失时收敛为可读的 {@link cn.hg.aifei.tools.ipdb.IpException}。
  */
 public final class IpDeps {
 

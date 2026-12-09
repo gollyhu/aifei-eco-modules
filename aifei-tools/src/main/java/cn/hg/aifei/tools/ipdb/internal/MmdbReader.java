@@ -17,21 +17,18 @@ import org.lionsoul.ip2region.xdb.Util;
 import com.maxmind.db.Reader;
 
 /**
- * MMDB 格式 GeoLite2 读取器的真实实现（（非承诺）实现细节）。
+ * MMDB 格式 GeoLite2 读取器的真实实现，全模块唯一引用 MaxMind 读取器内核的类。
  *
- * <p>全模块唯一引用 MaxMind 读取器内核的文件：以内存映射方式打开、按嵌套
- * {@code Map} 结构取值；IP 文本 → {@link InetAddress} 复用 ip2region 内核的解析器
- * （与单源路径同一解析器、同一异常口径），本类不做二次解析、也不额外引入名称解析：
- * {@link InetAddress#getByAddress(byte[])} 只接字节；内核 {@code Util.parseIP} 对短段文本 /
- * hostname 形式文本的既有宽松行为沿用单源口径，本增量不改变也不收紧。</p>
+ * <p>IP 文本复用 ip2region 内核的 {@code Util.parseIP} 取字节后交给
+ * {@link InetAddress#getByAddress(byte[])}，不做二次解析、也不引入名称解析。</p>
  */
-public final class MmdbGeoIpReader implements GeoIpReader {
+public final class MmdbReader implements GeoIpReader {
 
     private final Reader reader;
 
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
-    private MmdbGeoIpReader(Reader reader) {
+    private MmdbReader(Reader reader) {
         this.reader = reader;
     }
 
@@ -48,7 +45,7 @@ public final class MmdbGeoIpReader implements GeoIpReader {
             opened = new Reader(new File(mmdbPath), Reader.FileMode.MEMORY_MAPPED);
             // 读取头部元信息即完成格式校验：非 MMDB 或损坏库在此抛 InvalidDatabaseException（⊆ IOException）
             opened.getMetadata();
-            return new MmdbGeoIpReader(opened);
+            return new MmdbReader(opened);
         } catch (IOException e) {
             releaseAfterFailure(opened, e);
             throw IpErrors.unreadableMmdb(mmdbPath, e);
