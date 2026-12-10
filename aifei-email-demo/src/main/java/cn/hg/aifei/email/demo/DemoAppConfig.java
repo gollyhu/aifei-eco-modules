@@ -13,10 +13,10 @@ import cn.aifei.config.Settings;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.PropKit;
 import cn.hg.aifei.email.aifei.EmailPlugin;
-import cn.hg.aifei.email.demo.arch.In;
-import cn.hg.aifei.email.demo.arch.IoDispatcher;
-import cn.hg.aifei.email.demo.arch.IoHandler;
-import cn.hg.aifei.email.demo.arch.Out;
+import cn.aifei.eco.arch.In;
+import cn.aifei.eco.arch.IoDispatcher;
+import cn.aifei.eco.arch.IoHandler;
+import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.email.demo.console.ConsoleLogFactory;
 import cn.hg.aifei.email.demo.mock.MockMailInstaller;
 

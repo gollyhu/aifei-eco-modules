@@ -8,7 +8,7 @@ package cn.hg.aifei.tools.demo.service;
 
 import cn.aifei.core.Path;
 import cn.hg.aifei.tools.demo.DemoAppConfig;
-import cn.hg.aifei.tools.demo.arch.Out;
+import cn.aifei.eco.arch.Out;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

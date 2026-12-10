@@ -63,7 +63,7 @@ AopKit.get().addSingletonObject(AuditSink.class, SwitchableAuditSink.create(new 
 AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvider());
 ```
 
-`cn.aifei.demo.common.arch` 为逐字同步自官方示例的 HIO（保留官方包名，未本地化改写）。
+`cn.aifei.eco.arch` 为逐字同步自官方示例的 HIO（类内容与版权块逐字保留，包名已本地化为 `cn.aifei.eco.arch`）。
 
 ## 与设计的两处差异（均只影响示例工程）
 

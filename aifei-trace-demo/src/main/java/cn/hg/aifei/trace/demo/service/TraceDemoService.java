@@ -11,7 +11,7 @@ import cn.aifei.log.Log;
 import cn.hg.aifei.trace.DefaultTraceIdGenerator;
 import cn.hg.aifei.trace.TraceKit;
 import cn.hg.aifei.trace.demo.DemoAppConfig;
-import cn.hg.aifei.trace.demo.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.trace.demo.console.ConsoleLog;
 import cn.hg.aifei.trace.web.TraceHandler;
 import java.util.LinkedHashMap;

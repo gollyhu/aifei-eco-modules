@@ -6,8 +6,8 @@
 
 package cn.hg.aifei.mq.demo.mq;
 
-import cn.aifei.demo.common.arch.Out;
-import cn.aifei.demo.common.arch.OutCode;
+import cn.aifei.eco.arch.Out;
+import cn.aifei.eco.arch.OutCode;
 import cn.hg.aifei.mq.Consumer;
 import cn.hg.aifei.mq.ConsumerKit;
 import cn.hg.aifei.mq.Producer;

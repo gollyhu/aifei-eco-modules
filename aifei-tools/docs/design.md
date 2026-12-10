@@ -133,7 +133,7 @@ aifei-tools/
         └── support/
             └── IpSampleData.java 内嵌 base64 最小 v4/v6 xdb 样本常量（不提交二进制）
 
-（当前不配置，后续可选）aifei-tools-demo/：pom.xml · DemoApp · DemoAppConfig · demo/arch/**（自写 HIO）· service/ToolsDemoService · webapp/view/tools/index.html · assets/{js,css} · start-demo.bat · stop-demo.bat
+（当前不配置，后续可选）aifei-tools-demo/：pom.xml · DemoApp · DemoAppConfig · cn/aifei/eco/arch/**（自写 HIO）· service/ToolsDemoService · webapp/view/tools/index.html · assets/{js,css} · start-demo.bat · stop-demo.bat
 根目录 README.md 模块表新增 aifei-tools 条目。
 ```
 

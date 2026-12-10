@@ -9,7 +9,7 @@ package cn.hg.aifei.websocket.demo.service;
 import cn.aifei.aop.Inject;
 import cn.aifei.core.Para;
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.websocket.ConnectionState;
 import cn.hg.aifei.websocket.WebSocketClient;
 import cn.hg.aifei.websocket.WebSocketServer;

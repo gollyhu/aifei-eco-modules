@@ -362,6 +362,6 @@ stop-demo.bat     # 停：taskkill 目标 PID，端口立即释放，无残留 j
 | 7 | 无日志绑定 | PASS | `dependency:tree -Dscope=runtime` 仅 `quartz:2.3.2` + `slf4j-api:1.7.30`（均 compile），无 `log4j` / `logback` / `jcl-over-slf4j` 等绑定 |
 | 8 | 无分层污染 | PASS | 模块包结构仅 `cn.hg.aifei.job`（7 类型）/ `.aifei`（`JobPlugin`）/ `.internal` / `.local`；无 controller / repository / mapper / dto / render 包 |
 | 9 | Java 8 兼容 | PASS | 两个产物 `.class` 头 `CAFEBABE` + `major=52`；pom `maven.compiler.source/target=1.8` |
-| 10 | HIO 完整（demo 侧） | PASS | `cn.aifei.demo.common.arch` 11 类齐全（`In`/`Out`/`IoHandler`/`IoDispatcher`/`InParser`/`TargetFactory`/`ActionPrinter`/`Code`/`OutCode`/`ContentType`/`CorsHandler`），且与 `aifei-mq-demo` 同名类 **SHA256 逐字一致**（11/11 无差异） |
+| 10 | HIO 完整（demo 侧） | PASS | `cn.aifei.eco.arch` 11 类齐全（`In`/`Out`/`IoHandler`/`IoDispatcher`/`InParser`/`TargetFactory`/`ActionPrinter`/`Code`/`OutCode`/`ContentType`/`CorsHandler`），且与 `aifei-mq-demo` 同名类 **SHA256 逐字一致**（11/11 无差异） |
 | 11 | 事务用法 | PASS | 库本体与 demo 均无 `commit()` / `@Transactional` / `Db.` 查询；demo 的 `Out` 按框架范式 `implements RollbackDecision`（与 `aifei-mq-demo` 逐字一致），仅声明回滚决策，不含事务提交 |
 | 12 | 能力边界 | PASS | demo 仅消费 `aifei-job` 公共面（`JobPlugin` / 3 注解 / `JobKit` / `JobListener` / `JobEvent`）；对 `cn.hg.aifei.job.internal` 的 import 数为 **0**；未使用上传下载 / Cookie / Session / Excel / Admin 脚手架 |

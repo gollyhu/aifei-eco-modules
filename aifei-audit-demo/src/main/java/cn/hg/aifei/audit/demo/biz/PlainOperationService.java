@@ -7,7 +7,7 @@
 package cn.hg.aifei.audit.demo.biz;
 
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;

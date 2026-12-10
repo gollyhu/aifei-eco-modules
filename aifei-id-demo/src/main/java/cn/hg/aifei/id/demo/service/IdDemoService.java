@@ -9,7 +9,7 @@ package cn.hg.aifei.id.demo.service;
 import cn.aifei.core.Path;
 import cn.hg.aifei.id.IdKit;
 import cn.hg.aifei.id.demo.DemoAppConfig;
-import cn.hg.aifei.id.demo.arch.Out;
+import cn.aifei.eco.arch.Out;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

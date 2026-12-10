@@ -7,7 +7,7 @@
 package cn.hg.aifei.job.demo.service;
 
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.job.JobEvent;
 import cn.hg.aifei.job.JobKit;
 import cn.hg.aifei.job.demo.common.DemoRuntimeConfig;

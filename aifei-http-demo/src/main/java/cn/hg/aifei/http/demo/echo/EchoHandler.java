@@ -7,8 +7,8 @@
 package cn.hg.aifei.http.demo.echo;
 
 import cn.aifei.core.Handler;
-import cn.aifei.demo.common.arch.In;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.In;
+import cn.aifei.eco.arch.Out;
 import cn.aifei.json.Json;
 import cn.aifei.util.StrUtil;
 import cn.hg.aifei.http.demo.common.DemoAppConfig;
@@ -44,7 +44,7 @@ import java.util.zip.GZIPOutputStream;
  *   <tr><td>{@code text}</td><td>用给定文本作为响应体（默认回显 JSON）</td><td>无</td></tr>
  * </table>
  *
- * <p>本 Handler 必须排在 {@link cn.aifei.demo.common.arch.IoHandler} 之前：命中 {@link #ECHO_PATH} 时自己
+ * <p>本 Handler 必须排在 {@link cn.aifei.eco.arch.IoHandler} 之前：命中 {@link #ECHO_PATH} 时自己
  * 写响应（状态码 / 头 / 原始字节都在自己手里，才能演示 5xx、gzip、302），其余路径一律交棒给 {@code next}。</p>
  */
 public class EchoHandler extends Handler<In, Out> {

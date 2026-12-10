@@ -8,8 +8,8 @@ package cn.hg.aifei.tools.demo.service;
 
 import cn.aifei.core.Path;
 import cn.hg.aifei.tools.crypto.CryptoUtil;
-import cn.hg.aifei.tools.demo.arch.Out;
-import cn.hg.aifei.tools.demo.arch.OutCode;
+import cn.aifei.eco.arch.Out;
+import cn.aifei.eco.arch.OutCode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

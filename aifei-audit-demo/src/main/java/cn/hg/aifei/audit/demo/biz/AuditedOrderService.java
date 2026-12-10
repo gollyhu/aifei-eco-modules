@@ -10,7 +10,7 @@ import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.aifei.core.Para;
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.audit.Audit;
 import cn.hg.aifei.trace.TraceKit;
 import java.util.LinkedHashMap;

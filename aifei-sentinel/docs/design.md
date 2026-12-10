@@ -64,7 +64,7 @@ aifei-sentinel/src/main/java/cn/hg/aifei/sentinel/
 
 ### 3.4 demo HIO
 
-`aifei-sentinel-demo` 不依赖 `aifei-vip-arch`：其 HIO 逐字同步自官方仓库 `jfinal/aifei-eco` 的 `aifei-demo/src/main/java/cn/aifei/demo/common`（保留官方包名 `cn.aifei.demo.common.arch` 与版权块），配一个 `@Path("/demo")` 演示 Service，用于跑通并验证拦截器与两种运行模式。依赖 `aifei`（内核）+ `undertow-core` + SDK 本体 + `fastjson2`（JSON 序列化）。
+`aifei-sentinel-demo` 不依赖 `aifei-vip-arch`：其 HIO 逐字同步自官方仓库 `jfinal/aifei-eco` 的 `aifei-demo/src/main/java/cn/aifei/demo/common`（包名本地化为 `cn.aifei.eco.arch`，版权块保留），配一个 `@Path("/demo")` 演示 Service，用于跑通并验证拦截器与两种运行模式。依赖 `aifei`（内核）+ `undertow-core` + SDK 本体 + `fastjson2`（JSON 序列化）。
 
 ## 4. 核心组件
 

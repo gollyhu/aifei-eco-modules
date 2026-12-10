@@ -8,7 +8,7 @@ package cn.hg.aifei.sentinel.demo.service;
 
 import cn.aifei.core.Para;
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.sentinel.annotation.SentinelResource;
 import cn.hg.aifei.sentinel.demo.common.DemoAppConfig;

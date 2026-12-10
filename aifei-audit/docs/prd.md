@@ -358,7 +358,7 @@ stateDiagram-v2
 
 ## 7. `aifei-audit-demo` 场景清单
 
-**形态**：平级工程 `aifei-audit-demo/`（独立 `pom.xml`，依赖 `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` + `cn.aifei:aifei-all:1.1.2`）、自写 HIO（同步官方 `aifei-demo` 的 `common/arch/**`，保留 `cn.aifei.demo.common.arch` 包名逐字照抄）、`start-demo.bat` / `stop-demo.bat`、**端口 18160**（18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel 已占）、单页静态层（本地全局 Vue + 原生 JS，零 CDN、零构建工具）、**离线可跑、零外网**、不经原型基线门禁。端点语义与页面数据契约见 `design.md` §12 / §13，实测与判定见 `docs/testing.md` §8；前端由开发工程师实装。
+**形态**：平级工程 `aifei-audit-demo/`（独立 `pom.xml`，依赖 `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` + `cn.aifei:aifei-all:1.1.2`）、自写 HIO（同步官方 `aifei-demo` 的 `common/arch/**`，类内容与版权块逐字照抄，包名本地化为 `cn.aifei.eco.arch`）、`start-demo.bat` / `stop-demo.bat`、**端口 18160**（18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel 已占）、单页静态层（本地全局 Vue + 原生 JS，零 CDN、零构建工具）、**离线可跑、零外网**、不经原型基线门禁。端点语义与页面数据契约见 `design.md` §12 / §13，实测与判定见 `docs/testing.md` §8；前端由开发工程师实装。
 
 **场景约束**：端点驱动、无假开关（每个控件发真实请求，页面不内置假数据、不模拟结果）；成对对照、同屏并排（场景 1 标注 / 未标注、场景 3 脱敏前 / 后、场景 8 成功态 / 隔离态必须**同屏给出两组结果**）；判定依据可见（展示 sink 计数、事件条数、返回值是否相同，不只有结论）；状态齐全（空态 / 载入态 / 错误态；预期失败仍 `code=0`，异常细节放独立字段供页面渲染错误面板）；可重置（清空展示用事件记录 / 重置 sink 计数）；不代行模块能力（读 demo 自身收集的 sink 记录与快照，**不要求模块新增任何查询 API**，非目标 §5.1-2）。
 

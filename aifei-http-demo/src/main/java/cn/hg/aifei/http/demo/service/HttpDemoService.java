@@ -9,7 +9,7 @@ package cn.hg.aifei.http.demo.service;
 import cn.aifei.aop.Inject;
 import cn.aifei.core.Para;
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.aifei.util.PropKit;
 import cn.aifei.util.StrUtil;
 import cn.hg.aifei.http.HttpClient;

@@ -7,7 +7,7 @@
 package cn.hg.aifei.excel.demo.service;
 
 import cn.aifei.core.Path;
-import cn.hg.aifei.excel.demo.arch.Out;
+import cn.aifei.eco.arch.Out;
 
 /** 根路径入口：把 {@code /} 引导至演示主页面 {@code /excel/demo/page}。 */
 @Path("/")

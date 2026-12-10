@@ -131,10 +131,12 @@
 ### 官方源码同步（仅示例工程 `*-demo`）
 
 - 示例工程允许从官方仓库 `jfinal/aifei-eco` 的 `aifei-demo/src/main/java/cn/aifei/demo/common` 同步 Java 源码，这是「包名统一以 `cn.hg.aifei.<module>` 开头」的**唯一例外**；发布型模块不得据此例外引入 `cn.aifei.demo.*`。
-- 同步必须**逐字照抄**：`package` 声明（`cn.aifei.demo.common.*`）、文件头版权块（詹波 / aifei.cn）、原始缩进（官方为混合缩进，如 `ContentType.java` 用 TAB）与代码内容均不得改写、本地化或重新排版。
-- 同步文件必须落在与 `package` 声明一致的目录 `src/main/java/cn/aifei/demo/common/...`；被替换的旧本地实现包随之删除，不得两套并存。
+- 同步时**类内容逐字照抄**：文件头版权块（詹波 / aifei.cn）、原始缩进（官方为混合缩进，如 `ContentType.java` 用 TAB）、代码逻辑与注释均不得改写、本地化或重新排版。**唯一允许且必须做的改写是包名本地化**：
+  - HIO（`common/arch/**`）→ `package cn.aifei.eco.arch;`（14 个 demo 统一；2026-12 由官方 `cn.aifei.demo.common.arch` 收敛而来）
+  - db 生成器（`common/Generator.java`）→ `package cn.aifei.<module>.common;`（如 `aifei-mq-demo` 落 `cn.aifei.mq.common`），同时其内部 `basePackage` 变量同步改为 `cn.aifei.<module>.common.db`
+- 同步文件必须落在与 `package` 声明一致的目录（`src/main/java/cn/aifei/eco/arch/...`、`src/main/java/cn/aifei/<module>/common/`）；被替换的旧本地实现包随之删除，不得两套并存。
 - 同步范围：`common/arch/**` 全部 Java 与 `common/Generator.java`；`common/db/**` 与 `common/AppConfig.java` 不入库——需要模型时用 `Generator` 生成，装配类由本地 `DemoAppConfig` 自行承担。
-- 适配只能发生在本地装配层与业务代码（改 `import`、改构造调用等）；**不得反向修改同步文件**以迁就本地。
+- 适配只能发生在本地装配层与业务代码（改 `import`、改构造调用等）；**除上述包名改写外，不得反向修改同步文件**以迁就本地。
 - 同步后必须在模块目录内实测编译通过（`mvn clean compile`），并在提交说明中标注官方来源。
 
 ### 示例工程入口与启停约定（仅示例工程 `*-demo`）

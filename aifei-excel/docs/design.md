@@ -682,7 +682,7 @@ javap -verbose target/classes/cn/hg/aifei/excel/Excel.class | findstr "major ver
 | `/excel/demo/state` | GET | — | `{ easyExcelAvailable: true, version: "3.3.2" }` —— 由 `ExcelDeps` 探测结果驱动（此处依赖已在 demo 声明，恒 true；用于页面展示依赖状态） | demo 自身探测 |
 
 - **端点真实性**：`/parse` 必须真实解析上传文件、`/export-*` 必须真实生成可打开的 Excel（`Excel.writer` 与 `ExcelKit.write` 各自走通），**不得用静态假数据或假开关**。
-- **上传实现**：demo 的 HIO `InParser` 需支持 `multipart/form-data` 文件体提取（若同步的 HIO 基础件不含 multipart 解析，在 demo 层补一个最小 multipart 解析器并放 `demo/arch` 内；此为 demo 范畴，不进库模块、不触发库模块门禁）。
+- **上传实现**：demo 的 HIO `InParser` 需支持 `multipart/form-data` 文件体提取（若同步的 HIO 基础件不含 multipart 解析，在 demo 层补一个最小 multipart 解析器并放 `cn/aifei/eco/arch` 内；此为 demo 范畴，不进库模块、不触发库模块门禁）。
 - **硬约束**：demo 展示统计值由真实读写结果得出；demo **不得**为展示而要求库模块新增公共 API（尤其状态查询类）。
 
 ### 12.3 demo 页面展示内容

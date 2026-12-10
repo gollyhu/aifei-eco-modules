@@ -10,8 +10,8 @@ import cn.hg.aifei.excel.Excel;
 import cn.hg.aifei.excel.ExcelColumn;
 import cn.hg.aifei.excel.ExcelException;
 import cn.hg.aifei.excel.ExcelKit;
-import cn.hg.aifei.excel.demo.arch.In;
-import cn.hg.aifei.excel.demo.arch.Out;
+import cn.aifei.eco.arch.In;
+import cn.aifei.eco.arch.Out;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;

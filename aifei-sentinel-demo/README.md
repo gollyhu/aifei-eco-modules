@@ -2,7 +2,7 @@
 
 `aifei-sentinel` 的**最小接入示例**（**示例工程，不发布**）：官方同步 HIO（undertow）+ 一个 Just Service（`service` 包），现场演示 Sentinel 的**流控 / 熔断 / 热点参数**三种治理能力。
 
-- 与 `aifei-websocket-demo` 结构对齐：`DemoApp` → `Aifei.start(DemoAppConfig)`，官方同步 HIO（`cn.aifei.demo.common.arch` 包）+ 一个 Just Service（`service` 包）。
+- 与 `aifei-websocket-demo` 结构对齐：`DemoApp` → `Aifei.start(DemoAppConfig)`，官方同步 HIO（`cn.aifei.eco.arch` 包）+ 一个 Just Service（`service` 包）。
 - 业务代码零 Sentinel 类型：只注册 `SentinelInterceptor`、实现降级策略 `Out.fail(OutCode.RATE_LIMIT)`，规则与接入由 `aifei-sentinel` SDK 承担。
 - 默认端口 80，主页面见下方「主页面与模式识别」。
 

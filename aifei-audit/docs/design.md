@@ -1001,7 +1001,7 @@ sequenceDiagram
 | --- | --- |
 | 坐标 | `io.github.gollyhu:aifei-audit-demo:1.0.0-SNAPSHOT`（示例工程，不发布） |
 | 端口 | **18160**（`-Dundertow.port=18160`），WebSocket / mq / job / http / trace / id / excel 端口均不占用 |
-| 结构 | 与 `aifei-http-demo` 同构：`DemoApp` → `Aifei.start(DemoAppConfig)`；自写 HIO（`cn.aifei.demo.common.arch` 11 个文件逐字拷贝自 `aifei-http-demo`）；`service` 包声明 `@Path`；`webapp` 静态页；`start-demo.bat` / `stop-demo.bat` |
+| 结构 | 与 `aifei-http-demo` 同构：`DemoApp` → `Aifei.start(DemoAppConfig)`；自写 HIO（`cn.aifei.eco.arch` 11 个文件逐字拷贝自 `aifei-http-demo`）；`service` 包声明 `@Path`；`webapp` 静态页；`start-demo.bat` / `stop-demo.bat` |
 | 依赖 | aifei 官方构件（compile） + `aifei-audit`(compile) + `aifei-trace` + `aifei-sa-token` + `aifei-mq`（示例工程行为）。**模块 pom 不得出现这些** |
 | 离线 | 页面与源码零外网 host（`G-13`），无构建工具（纯 HTML/CSS/JS） |
 

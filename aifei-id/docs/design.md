@@ -804,8 +804,8 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 
 - **位置**：`aifei-id-demo/`（仓库根、与 `aifei-id/` 平级）；依赖 `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` + `cn.aifei:aifei`（demo 自带，验证模块 `provided` 口径）。
 - **端口**：**18140**（18100 mq / 18110 job / 18120 http / 18130 trace 顺延；已核对仓库内 18140 未被任何文件占用）。
-- **形态**：`aifei-trace-demo` 同款——零构建 Aifei 静态层单页（`src/main/webapp/view/id/index.html` + `assets/{js,css,lib}`，Vue 走本地 `assets/lib`）+ 自写 HIO（包名 **`cn.hg.aifei.id.demo.arch`**，从 `aifei-trace-demo` 复制并改包名）+ 自带 `LogFactory`（`cn.hg.aifei.id.demo.console.{ConsoleLog, ConsoleLogFactory}`）+ `IdDemoService` + `DemoAppConfig` + `start-demo.bat` / `stop-demo.bat` / `start-demo-segment.bat`。
-- **HIO 口径（实现期落地记录）**：本模块采 **`aifei-trace-demo` 口径**（落 `cn.hg.aifei.id.demo.arch`）；`cn.aifei.demo.common.arch` 是 `aifei-job-demo` / `aifei-sentinel-demo` 的形态，二者不是同一套，本 demo 不混用。
+- **形态**：`aifei-trace-demo` 同款——零构建 Aifei 静态层单页（`src/main/webapp/view/id/index.html` + `assets/{js,css,lib}`，Vue 走本地 `assets/lib`）+ 自写 HIO（包名 **`cn.aifei.eco.arch`**，从 `aifei-trace-demo` 复制）+ 自带 `LogFactory`（`cn.hg.aifei.id.demo.console.{ConsoleLog, ConsoleLogFactory}`）+ `IdDemoService` + `DemoAppConfig` + `start-demo.bat` / `stop-demo.bat` / `start-demo-segment.bat`。
+- **HIO 口径（实现期落地记录）**：本模块 HIO 源自 **`aifei-trace-demo`**；2026-12 包名收敛后，全仓 14 个 demo 的 HIO 统一落 **`cn.aifei.eco.arch`**（原 `cn.hg.aifei.<module>.demo.arch` / `cn.aifei.demo.common.arch` 两套并存的历史形态作废）。包名统一不等于内容统一：各模块类内容仍各自演进（本模块 8 类，job / sentinel 形态 11 类），不互相同步。
 - **日志实现（相对 §13 初稿的增量）**：`DemoAppConfig.config(Settings)` 内 `settings.setLogFactory(new ConsoleLogFactory())`——内核默认 `NoLogFactory` **每次取日志即抛**，而 `IdPlugin#start()` 的 INFO（策略 + workerId）需要真实 `LogFactory`；`ConsoleLog` 以 `System.out` 落地，demo 仍**零日志绑定**。
 - **装配**：`DemoAppConfig.config(Plugins)` → `plugins.add(new IdPlugin(prop))`；`app-config.txt` 含 `id.strategy=snowflake`、`id.worker.source=config`、`id.workerId=1`；`app-config-segment.txt` 含 `id.strategy=segment`、`id.segment.step=200`、`id.segment.store=local`（离线可跑）。
 - **端点契约**（全部 `GET`，`/id/demo/...` 命名空间；**HTTP 状态恒 200，语义由业务 `code` 承载**，信封 `code` / `data` + 消息双字段 `msg` 与 `message`）：
@@ -825,7 +825,7 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
   4. **workerId 来源与当前状态**：显示 `strategy`、`workerSource`、`workerId`、`installed`，以及说明文案（`config` 模式提示「多实例须配不同 workerId」）。
 - **离线可跑**：页面零外网请求；`snowflake` 与 `segment(local)` 均无外部服务依赖。
 - **硬约束**：workerId / 段边界等展示值由 **demo 自算或取自 demo 自身配置**，**不是模块能力**；demo **不得**为此要求模块新增状态 API。
-- **信封别名（实现期落地记录）**：`demo/arch/Out` 增 `getMessage()` 别名——同一消息值在 JSON 中**同时输出 `msg` 与 `message`**，前端按 `envelope.msg || envelope.message` 兼容读取（本文端点契约写 `message`，HIO 原字段名为 `msg`，故二者恒同值同出）。
+- **信封别名（实现期落地记录）**：`cn/aifei/eco/arch/Out` 增 `getMessage()` 别名——同一消息值在 JSON 中**同时输出 `msg` 与 `message`**，前端按 `envelope.msg || envelope.message` 兼容读取（本文端点契约写 `message`，HIO 原字段名为 `msg`，故二者恒同值同出）。
 - **端口**：**18140**；`start-demo.bat`（`id.strategy=snowflake` + `id.worker.source=config` + `id.workerId=1`，`id.segment.step` 取默认 1000）与 `start-demo-segment.bat`（`id.strategy=segment` + `id.segment.step=200` + `id.segment.store=local`）二者同端口不可并存（顺序演示）。
 - **不经过原型与 QA 基线门禁**。
 

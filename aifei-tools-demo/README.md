@@ -183,12 +183,13 @@ aifei-tools-demo/
 ├── start-demo.bat / start-demo.sh / stop-demo.bat / stop-demo.sh
 ├── docs/{prd.md, design.md}
 └── src/main/
-    ├── java/cn/hg/aifei/tools/demo/
-    │   ├── DemoApp.java / DemoAppConfig.java
-    │   ├── arch/        # HIO 架构件（In/Out/Dispatcher/Handler/TargetFactory）
-    │   ├── console/     # 零日志绑定（ConsoleLogFactory）
-    │   ├── service/     # 一工具一 Service（10 个）
-    │   └── support/     # DemoDataFiles / IpGeoManager / CaptchaModeHolder
+    ├── java/
+    │   ├── cn/aifei/eco/arch/        # HIO 架构件（In/Out/Dispatcher/Handler/TargetFactory）
+    │   └── cn/hg/aifei/tools/demo/
+    │       ├── DemoApp.java / DemoAppConfig.java
+    │       ├── console/     # 零日志绑定（ConsoleLogFactory）
+    │       ├── service/     # 一工具一 Service（10 个）
+    │       └── support/     # DemoDataFiles / IpGeoManager / CaptchaModeHolder
     ├── resources/
     │   ├── app-config.txt
     │   └── ipdb/{ip2region_v4.xdb, ip2region_v6.xdb, GeoLite2-City-Test.mmdb, CHECKSUMS.txt}

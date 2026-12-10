@@ -6,7 +6,7 @@
 - **示例工程，不发布**：不在 `aifei-job` 的发布件里，坐标仅供本地运行（`io.github.gollyhu:aifei-job-demo:1.0.0-SNAPSHOT`）。
 - **不改模块**：本工程只消费 `aifei-job` 的公共面（`JobPlugin` / 3 个触发注解 / `JobKit` / `JobListener` / `JobEvent`），
   不引用其 `internal` 包，也不为 demo 反向要求模块新增 API。
-- 技术基线：Java 8、Maven、Aifei + Undertow、自写 HIO（`cn.aifei.demo.common.arch`，与 `aifei-mq-demo` 同源；根路径跳转由 `RootPageService` + `redirect.html` 提供）。
+- 技术基线：Java 8、Maven、Aifei + Undertow、自写 HIO（`cn.aifei.eco.arch`，与 `aifei-mq-demo` 同源；根路径跳转由 `RootPageService` + `redirect.html` 提供）。
 
 ## 1. 环境与准备
 
@@ -149,7 +149,7 @@ aifei-job-demo/
     │   ├── view/job/demo.html
     │   └── assets/{css,js,lib}
     └── java/
-        ├── cn/aifei/demo/common/arch/       # 自写 HIO（11 个类，自 aifei-mq-demo 逐字同步）
+        ├── cn/aifei/eco/arch/       # 自写 HIO（11 个类，自 aifei-mq-demo 逐字同步）
         └── cn/hg/aifei/job/demo/
             ├── DemoApp.java                 # 入口：Aifei.start(new DemoAppConfig(), args)
             ├── common/DemoAppConfig.java    # 装配中心（HIO + JobPlugin + 单例注册）
@@ -164,7 +164,7 @@ aifei-job-demo/
                 ├── DemoFormats.java / DemoWork.java
 ```
 
-`cn.aifei.demo.common.arch` 的 11 个类（`In` / `Out` / `IoHandler` / `IoDispatcher` / `InParser` /
+`cn.aifei.eco.arch` 的 11 个类（`In` / `Out` / `IoHandler` / `IoDispatcher` / `InParser` /
 `TargetFactory` / `ActionPrinter` / `Code` / `OutCode` / `ContentType` / `CorsHandler`）**全部保留**，
 包名、版权块与缩进均未改动；根路径跳转已改为 `RootPageService` + `redirect.html`，
 其余与 `aifei-mq-demo` 逐字同步。它们是 HIO 的应用侧实现，删减任一都会牵动其它类的编译；

@@ -7,8 +7,8 @@
 package cn.hg.aifei.tools.demo.service;
 
 import cn.aifei.core.Path;
-import cn.hg.aifei.tools.demo.arch.Out;
-import cn.hg.aifei.tools.demo.arch.OutCode;
+import cn.aifei.eco.arch.Out;
+import cn.aifei.eco.arch.OutCode;
 import cn.hg.aifei.tools.qr.QrErrorCorrection;
 import cn.hg.aifei.tools.qr.QrKit;
 import cn.hg.aifei.tools.qr.QrOptions;

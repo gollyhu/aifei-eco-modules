@@ -8,7 +8,7 @@ package cn.hg.aifei.audit.demo.service;
 
 import cn.aifei.core.Para;
 import cn.aifei.core.Path;
-import cn.aifei.demo.common.arch.Out;
+import cn.aifei.eco.arch.Out;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hg.aifei.audit.AuditKit;
 import cn.hg.aifei.audit.demo.biz.AuditedOrderService;

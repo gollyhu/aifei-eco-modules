@@ -7,7 +7,7 @@
 package cn.hg.aifei.i18n.demo.service;
 
 import cn.aifei.core.Path;
-import cn.hg.aifei.i18n.demo.arch.Out;
+import cn.aifei.eco.arch.Out;
 
 /** 根路径入口：把 {@code /} 引导至演示主页面 {@code /i18n/demo/page}。 */
 @Path("/")

@@ -28,19 +28,20 @@ aifei-tools-demo/
 ├── start-demo.bat / stop-demo.bat            # 18200 端口启停
 ├── docs/{prd.md, design.md}                  # 需求与设计（本文件）
 └── src/main/
-    ├── java/cn/hg/aifei/tools/demo/
-    │   ├── DemoApp.java                      # main → Aifei.start(new DemoAppConfig(), args)
-    │   ├── DemoAppConfig.java                # 装配中心：Settings / Routes / Plugins / onStart / onStop
-    │   ├── arch/                             # HIO 架构件（对齐 aifei-id-demo/arch）
+    ├── java/
+    │   ├── cn/aifei/eco/arch/                # HIO 架构件
     │   │   ├── In.java  InParser.java
     │   │   ├── Out.java OutCode.java ContentType.java
     │   │   ├── IoDispatcher.java IoHandler.java TargetFactory.java
-    │   ├── console/ConsoleLog.java ConsoleLogFactory.java   # 零日志绑定，System.out
-    │   ├── service/                          # 一工具一 Service（见 §3.3）
-    │   └── support/                          # Demo 自有的跨 Service 设施
-    │       ├── DemoDataFiles.java            # classpath → 临时文件、SHA-256、指纹
-    │       ├── IpGeoManager.java             # IpSearcher 生命周期 + GeoLite2 开关（读写锁）
-    │       └── CaptchaModeHolder.java        # 集群存储模式镜像（模块无查询 API）
+    │   └── cn/hg/aifei/tools/demo/
+    │       ├── DemoApp.java                  # main → Aifei.start(new DemoAppConfig(), args)
+    │       ├── DemoAppConfig.java            # 装配中心：Settings / Routes / Plugins / onStart / onStop
+    │       ├── console/ConsoleLog.java ConsoleLogFactory.java   # 零日志绑定，System.out
+    │       ├── service/                      # 一工具一 Service（见 §3.3）
+    │       └── support/                      # Demo 自有的跨 Service 设施
+    │           ├── DemoDataFiles.java        # classpath → 临时文件、SHA-256、指纹
+    │           ├── IpGeoManager.java         # IpSearcher 生命周期 + GeoLite2 开关（读写锁）
+    │           └── CaptchaModeHolder.java    # 集群存储模式镜像（模块无查询 API）
     ├── resources/
     │   ├── app-config.txt                    # enjoyDevMode / demo.mmdb.path / cache.*
     │   └── ipdb/{ip2region_v4.xdb, ip2region_v6.xdb, GeoLite2-City-Test.mmdb, CHECKSUMS.txt}
@@ -157,14 +158,14 @@ HTTP 端口/地址**不写入**配置文件，由启动脚本 `-Dundertow.port=1
 | 2 | `pom.xml` | **修改** | T01 | 仅 `<modules>` 追加 `aifei-tools-demo`（不动 `dependencyManagement` 与属性） |
 | 3 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/DemoApp.java` | 新建 | T01 | `main` → `Aifei.start(new DemoAppConfig(), args)` |
 | 4 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/DemoAppConfig.java` | 新建 | T01 | Settings/Routes/Plugins/onStart/onStop；注册 `CachePlugin` |
-| 5 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/In.java` | 新建 | T01 | HIO 输入（对齐 id-demo，含 getHeader） |
-| 6 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/InParser.java` | 新建 | T01 | query + JSON body + form 解析 |
-| 7 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/Out.java` | 新建 | T01 | 信封 `{code,msg,data}`，**无 `message` 别名** |
-| 8 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/OutCode.java` | 新建 | T01 | 0/10001/10004/20000/90000/90001（见 §3.1） |
-| 9 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/ContentType.java` | 新建 | T01 | `HTML` / `JSON` 两类 |
-| 10 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/IoDispatcher.java` | 新建 | T01 | Undertow → Aifei Handler 适配 |
-| 11 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/IoHandler.java` | 新建 | T01 | 路由调用、Envelope/Enjoy 输出、异常兜底 |
-| 12 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/arch/TargetFactory.java` | 新建 | T01 | Service 单例缓存 + 依赖注入 |
+| 5 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/In.java` | 新建 | T01 | HIO 输入（对齐 id-demo，含 getHeader） |
+| 6 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/InParser.java` | 新建 | T01 | query + JSON body + form 解析 |
+| 7 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/Out.java` | 新建 | T01 | 信封 `{code,msg,data}`，**无 `message` 别名** |
+| 8 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/OutCode.java` | 新建 | T01 | 0/10001/10004/20000/90000/90001（见 §3.1） |
+| 9 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/ContentType.java` | 新建 | T01 | `HTML` / `JSON` 两类 |
+| 10 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/IoDispatcher.java` | 新建 | T01 | Undertow → Aifei Handler 适配 |
+| 11 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/IoHandler.java` | 新建 | T01 | 路由调用、Envelope/Enjoy 输出、异常兜底 |
+| 12 | `aifei-tools-demo/src/main/java/cn/aifei/eco/arch/TargetFactory.java` | 新建 | T01 | Service 单例缓存 + 依赖注入 |
 | 13 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/console/ConsoleLog.java` | 新建 | T01 | 极简 Log 实现（System.out/err） |
 | 14 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/console/ConsoleLogFactory.java` | 新建 | T01 | 零日志绑定 |
 | 15 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/service/RootPageService.java` | 新建 | T01 | `@Path("/")` → `/demo/redirect.html` |

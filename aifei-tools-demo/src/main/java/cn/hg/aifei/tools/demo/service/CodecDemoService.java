@@ -8,8 +8,8 @@ package cn.hg.aifei.tools.demo.service;
 
 import cn.aifei.core.Path;
 import cn.hg.aifei.tools.codec.CodecUtil;
-import cn.hg.aifei.tools.demo.arch.Out;
-import cn.hg.aifei.tools.demo.arch.OutCode;
+import cn.aifei.eco.arch.Out;
+import cn.aifei.eco.arch.OutCode;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

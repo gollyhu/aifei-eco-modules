@@ -4,7 +4,7 @@
 一个 WebSocket 客户端，客户端连接服务端，用来现场演示 **建连 → 收发 → 心跳 → 断线自动重连** 的全过程。
 
 - 结构对齐 `aifei-sentinel-demo`：`DemoApp` → `Aifei.start(DemoAppConfig)`，HIO 逐字同步自官方
-  `jfinal/aifei-eco`（保留官方包名 `cn.aifei.demo.common.arch` 与版权块）+ 一个 Just Service（`service` 包）。
+  `jfinal/aifei-eco`（包名本地化为 `cn.aifei.eco.arch`，版权块保留）+ 一个 Just Service（`service` 包）。
 - 两个 WebSocket 实例都由装配入口注册，Service 里用 `@Inject WebSocketClient` / `@Inject WebSocketServer` 取用，
   即 `aifei-websocket` 推荐的标准用法。
 
