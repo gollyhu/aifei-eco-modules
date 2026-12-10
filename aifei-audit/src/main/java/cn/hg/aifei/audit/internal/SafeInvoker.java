@@ -142,6 +142,23 @@ public final class SafeInvoker {
     }
 
     /**
+     * @param supplier 注入的取值器，可为 null
+     * @param label    注入点名称（用于区分告警来源）
+     * @return 取值结果；未注入或取值失败为 {@code null}
+     */
+    public static <T> T supplyObject(Supplier<T> supplier, String label) {
+        if (supplier == null) {
+            return null;
+        }
+        try {
+            return supplier.get();
+        } catch (Throwable t) {
+            warn("注入值取值失败（" + label + "），已按失败隔离吞掉: " + t);
+            return null;
+        }
+    }
+
+    /**
      * 反射加载扫描类；失败只记日志并返回 {@code null}（调用方据此报配置错误）。
      *
      * @param className 全限定类名

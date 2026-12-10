@@ -77,7 +77,7 @@ public class AnnotationCollectTest {
     @Test
     public void unannotatedMethodProducesNoEventWhileAnnotatedProducesOne() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation plain = AuditTestSupport.invocation(AnnotatedService.class, "plain",
                 new Object[]{"o-1"}, new AuditInterceptor());
@@ -95,7 +95,7 @@ public class AnnotationCollectTest {
     public void successEventCarriesActorAndNoError() throws Exception {
         CountingSink sink = new CountingSink();
         AuditTestSupport.install(AuditTestSupport.runtime(sink, StubActorProvider.of("alice", "Alice"),
-                null, null, null, "audit.module", "demo-module"));
+                null, null, null, null, "audit.module", "demo-module"));
 
         Invocation inv = AuditTestSupport.invocation(AnnotatedService.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
@@ -119,7 +119,7 @@ public class AnnotationCollectTest {
     @Test
     public void failureEventIsRecordedAndBusinessExceptionIsRethrown() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(AnnotatedService.class, "boom",
                 new Object[]{"o-3"}, new AuditInterceptor());
@@ -144,7 +144,7 @@ public class AnnotationCollectTest {
     @Test
     public void innerInterceptorFailureStillProducesOneFailureEvent() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(AnnotatedService.class, "cancel",
                 new Object[]{"o-4"}, new AuditInterceptor(), new VetoInterceptor());

@@ -1,0 +1,285 @@
+/*
+ * Copyright 2014-2026 糊搞 (3722711@qq.com)
+ *
+ * https://gitee.com/gollyhu
+ */
+
+package cn.hg.aifei.audit;
+
+import cn.aifei.log.LogFactory;
+import cn.hg.aifei.audit.aifei.AuditPlugin;
+import cn.hg.aifei.audit.internal.AuditHolder;
+import cn.hg.aifei.audit.support.RecordingLogFactory;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Assert;
+import org.junit.BeforeClass;
+import org.junit.Test;
+
+/**
+ * 20 字段事件模型契约用例：字段集合 / 声明顺序 / 不可变性 / 无 {@code client} 残留。
+ *
+ * <p>覆盖 AC-I-01、AC-I-02（源码与公共面部分）、AC-I-24、AC-I-26。</p>
+ */
+public class AuditEventModelTest {
+
+    private static final Charset UTF8 = Charset.forName("UTF-8");
+
+    private static final Path MAIN = Paths.get("").toAbsolutePath().resolve("src/main/java");
+
+    /**
+     * 契约字段顺序（PRD §4.9）：只允许在其后追加。
+     */
+    private static final List<String> FIELD_ORDER = Arrays.asList(
+            "eventId", "occurredAt", "action", "actionType", "module", "desc", "actorId",
+            "actorName", "target", "argsSummary", "outSummary", "result", "errorCode",
+            "errorMessage", "elapsedMillis", "traceId", "terminal", "access", "serverInstance",
+            "extensions");
+
+    private static LogFactory previous;
+
+    @BeforeClass
+    public static void setUpClass() {
+        previous = RecordingLogFactory.install();
+    }
+
+    @AfterClass
+    public static void tearDownClass() {
+        RecordingLogFactory.restore(previous);
+    }
+
+    @After
+    public void tearDown() {
+        AuditHolder.clear();
+    }
+
+    /**
+     * 全要素取值的事件，供 toString / 反射用例复用。
+     *
+     * @return 构造完成的事件
+     */
+    private static AuditEvent fullEvent() {
+        Map<String, String> extensions = new LinkedHashMap<String, String>();
+        extensions.put("tenant", "T-01");
+        extensions.put("orderNo", "SO-9");
+        return new AuditEvent("evt-model-1", 1700000000000L, "order.cancel",
+                AuditEvent.ActionType.DELETE, "demo-module", "取消订单", "alice", "Alice",
+                "order-9", "#0=<masked>", "#0=cancelled", AuditEvent.Result.SUCCESS, null, null,
+                7L, "trace-model-1",
+                new AuditEvent.Terminal("10.0.0.7", "Chrome", "131.0", "Windows 11", "dev-abc",
+                        "2.3.1", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"),
+                new AuditEvent.Access(AuditEvent.Channel.OPEN_API, "/open/v1/orders/{id}"),
+                "audit-node-01", extensions);
+    }
+
+    /**
+     * AC-I-01：事件类型既无 {@code client} 字段，也无 {@code getClient}；装配入口无客户端 supplier。
+     *
+     * @throws Exception 反射取方法失败
+     */
+    @Test
+    public void clientSurfaceIsCompletelyRemoved() throws Exception {
+        try {
+            AuditEvent.class.getDeclaredField("client");
+            Assert.fail("事件类型不得再声明 client 字段");
+        } catch (NoSuchFieldException expected) {
+            // 期望路径：字段已删除
+        }
+
+        Method[] methods = AuditEvent.class.getDeclaredMethods();
+        for (int i = 0; i < methods.length; i++) {
+            Assert.assertFalse("不得存在 getClient: " + methods[i].getName(),
+                    "getClient".equals(methods[i].getName()));
+        }
+
+        Method[] pluginMethods = AuditPlugin.class.getMethods();
+        for (int i = 0; i < pluginMethods.length; i++) {
+            Assert.assertFalse("装配入口不得保留客户端 supplier 注入点: " + pluginMethods[i].getName(),
+                    "setClientSupplier".equals(pluginMethods[i].getName()));
+        }
+
+        Assert.assertNotNull("正向对照：终端注入点应存在",
+                AuditPlugin.class.getMethod("setTerminalSupplier", Supplier.class));
+        Assert.assertNotNull("正向对照：入口注入点应存在",
+                AuditPlugin.class.getMethod("setAccessSupplier", Supplier.class));
+    }
+
+    /**
+     * AC-I-01：{@code toString()} 不含 {@code client=} 段，且 20 段仍逐项可见。
+     */
+    @Test
+    public void toStringCarriesNoClientSegment() {
+        AuditEvent event = fullEvent();
+        String text = event.toString();
+        Assert.assertFalse("toString 不得出现 client= 段: " + text, text.contains("client="));
+        Assert.assertFalse("toString 段名不得以 client 命名: " + text, text.contains("client"));
+        Assert.assertTrue("toString 应含动作类型码", text.contains("actionType=DELETE"));
+        Assert.assertTrue("toString 应含结果码", text.contains("result=SUCCESS"));
+        Assert.assertTrue("toString 应含实例标识", text.contains("serverInstance=audit-node-01"));
+        Assert.assertTrue("toString 应含扩展内容", text.contains("tenant=T-01"));
+    }
+
+    /**
+     * AC-I-24：getter 恰 20 个，且与字段声明顺序逐项对应。
+     */
+    @Test
+    public void gettersAreExactlyTwentyInDeclarationOrder() throws Exception {
+        Field[] fields = AuditEvent.class.getDeclaredFields();
+        Assert.assertEquals("事件字段数应为 20", FIELD_ORDER.size(), fields.length);
+
+        List<String> names = new ArrayList<String>();
+        for (int i = 0; i < fields.length; i++) {
+            names.add(fields[i].getName());
+        }
+        Assert.assertEquals("字段声明顺序必须与契约顺序一致", FIELD_ORDER, names);
+
+        int getterCount = 0;
+        Method[] methods = AuditEvent.class.getDeclaredMethods();
+        for (int i = 0; i < methods.length; i++) {
+            Method method = methods[i];
+            if (method.getName().startsWith("get") && method.getParameterTypes().length == 0
+                    && !Modifier.isStatic(method.getModifiers())) {
+                getterCount++;
+            }
+        }
+        Assert.assertEquals("getter 应恰为 20 个", 20, getterCount);
+
+        for (int i = 0; i < FIELD_ORDER.size(); i++) {
+            String getter = "get" + Character.toUpperCase(FIELD_ORDER.get(i).charAt(0))
+                    + FIELD_ORDER.get(i).substring(1);
+            Method method = AuditEvent.class.getMethod(getter);
+            Assert.assertEquals("getter 不得有参数: " + getter, 0, method.getParameterTypes().length);
+            Assert.assertNotSame("getter 不得返回 void: " + getter, Void.TYPE, method.getReturnType());
+        }
+    }
+
+    /**
+     * AC-I-24：20 字段全 {@code final}，且不存在 setter。
+     */
+    @Test
+    public void everyFieldIsFinalAndNoSetterExists() {
+        Field[] fields = AuditEvent.class.getDeclaredFields();
+        Assert.assertEquals(20, fields.length);
+        for (int i = 0; i < fields.length; i++) {
+            Assert.assertTrue("字段必须 final: " + fields[i].getName(),
+                    Modifier.isFinal(fields[i].getModifiers()));
+            Assert.assertFalse("字段不得 static: " + fields[i].getName(),
+                    Modifier.isStatic(fields[i].getModifiers()));
+        }
+
+        Method[] methods = AuditEvent.class.getDeclaredMethods();
+        for (int i = 0; i < methods.length; i++) {
+            Method method = methods[i];
+            boolean setter = method.getName().startsWith("set");
+            Assert.assertFalse("不得存在 setter: " + method.getName(), setter);
+        }
+    }
+
+    /**
+     * AC-I-26：不开放访问权时反射置值一律被拒；不可变性由「20 字段全 final + 无 setter」共同保证。
+     *
+     * <p>注意：{@code Field#setAccessible(true)} 对非静态 final 字段可绕过 final 检查（JDK 语义），
+     * 故此用例不开放访问权，按既有 {@code AuditEventTest} 的口径断言反射写入被拒。</p>
+     */
+    @Test
+    public void reflectionCannotWriteAnyField() {
+        AuditEvent event = fullEvent();
+        Field[] fields = AuditEvent.class.getDeclaredFields();
+        for (int i = 0; i < fields.length; i++) {
+            Field field = fields[i];
+            boolean blocked;
+            try {
+                field.set(event, replacement(field.getType()));
+                blocked = false;
+            } catch (IllegalAccessException e) {
+                blocked = true;
+            } catch (RuntimeException e) {
+                blocked = true;
+            }
+            Assert.assertTrue("反射置值应抛异常（无访问权）: " + field.getName(), blocked);
+        }
+        Assert.assertEquals("反射尝试不得改变事件内容", "order.cancel", event.getAction());
+    }
+
+    /**
+     * AC-I-02：模块源码不再残留客户端键名与客户端取值 API。
+     *
+     * @throws IOException 读源码失败
+     */
+    @Test
+    public void mainSourcesHaveNoResidualClientSurface() throws IOException {
+        Assert.assertTrue("扫描根应存在: " + MAIN, Files.isDirectory(MAIN));
+        String[] forbidden = {"audit.client.enabled", "getClient", "setClientSupplier",
+                "clientSupplier", "clientEnabled"};
+        List<Path> files = javaFiles(MAIN);
+        Assert.assertFalse("应扫描到主源码", files.isEmpty());
+        for (int i = 0; i < files.size(); i++) {
+            String source = new String(Files.readAllBytes(files.get(i)), UTF8);
+            for (int j = 0; j < forbidden.length; j++) {
+                Assert.assertFalse("主源码不得残留 " + forbidden[j] + ": " + files.get(i),
+                        source.contains(forbidden[j]));
+            }
+        }
+    }
+
+    /**
+     * 按字段类型给出一个「不同值」，仅供反射写入尝试使用。
+     *
+     * @param type 字段类型
+     * @return 替换值
+     */
+    private static Object replacement(Class<?> type) {
+        if (type == String.class) {
+            return "tampered";
+        }
+        if (type == long.class) {
+            return Long.valueOf(99L);
+        }
+        if (type == AuditEvent.ActionType.class) {
+            return AuditEvent.ActionType.OTHER;
+        }
+        if (type == AuditEvent.Result.class) {
+            return AuditEvent.Result.FAILURE;
+        }
+        if (type == AuditEvent.Terminal.class) {
+            return new AuditEvent.Terminal(null, null, null, null, null, null, null);
+        }
+        if (type == AuditEvent.Access.class) {
+            return new AuditEvent.Access(AuditEvent.Channel.OTHER, null);
+        }
+        if (Map.class.isAssignableFrom(type)) {
+            return new HashMap<String, String>();
+        }
+        return null;
+    }
+
+    /**
+     * @param root 扫描根
+     * @return 全部 {@code .java} 文件
+     * @throws IOException 遍历失败
+     */
+    private static List<Path> javaFiles(Path root) throws IOException {
+        final List<Path> files = new ArrayList<Path>();
+        try (Stream<Path> stream = Files.walk(root)) {
+            stream.filter(path -> path.toString().endsWith(".java"))
+                    .forEach(path -> files.add(path));
+        }
+        return files;
+    }
+}

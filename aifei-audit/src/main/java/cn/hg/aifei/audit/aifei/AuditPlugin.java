@@ -10,6 +10,7 @@ import cn.aifei.aop.Aop;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.scanner.Scanner;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.internal.AuditConfig;
 import cn.hg.aifei.audit.internal.AuditEnvironment;
 import cn.hg.aifei.audit.internal.AuditHolder;
@@ -56,7 +57,9 @@ public class AuditPlugin implements Plugin {
 
     private Supplier<String> traceIdSupplier;
 
-    private Supplier<String> clientSupplier;
+    private Supplier<AuditEvent.Terminal> terminalSupplier;
+
+    private Supplier<AuditEvent.Access> accessSupplier;
 
     private boolean started;
 
@@ -116,13 +119,24 @@ public class AuditPlugin implements Plugin {
     }
 
     /**
-     * 注入客户端标识取值；仅 {@code ...client.enabled=true} 时被调用。
+     * 注入来源终端取值；null 表示事件 {@code terminal} 恒为 null（不臆造默认值）。
      *
      * @param supplier 取值器
      * @return 自身
      */
-    public AuditPlugin setClientSupplier(Supplier<String> supplier) {
-        this.clientSupplier = supplier;
+    public AuditPlugin setTerminalSupplier(Supplier<AuditEvent.Terminal> supplier) {
+        this.terminalSupplier = supplier;
+        return this;
+    }
+
+    /**
+     * 注入访问入口取值；null 表示事件 {@code access} 恒为 null。
+     *
+     * @param supplier 取值器
+     * @return 自身
+     */
+    public AuditPlugin setAccessSupplier(Supplier<AuditEvent.Access> supplier) {
+        this.accessSupplier = supplier;
         return this;
     }
 
@@ -144,7 +158,7 @@ public class AuditPlugin implements Plugin {
             SafeInvoker.warn("已启用但容器内未发现 AuditSink 实现，本次启动不采集事件");
         }
         AuditHolder.install(new AuditRuntime(config, sink, actorProvider, judge,
-                traceIdSupplier, clientSupplier));
+                traceIdSupplier, terminalSupplier, accessSupplier));
         started = true;
     }
 

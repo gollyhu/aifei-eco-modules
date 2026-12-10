@@ -72,7 +72,7 @@ public class SinkDeliveryTest {
         CountingSink a = new CountingSink();
         CountingSink b = new CountingSink();
 
-        AuditTestSupport.install(AuditTestSupport.runtime(a, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(a, null, null, null, null, null));
         for (int i = 0; i < 3; i++) {
             AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-" + i},
                     new AuditInterceptor()).invoke();
@@ -80,7 +80,7 @@ public class SinkDeliveryTest {
         Assert.assertEquals(3, a.count());
         Assert.assertEquals("未装配的落点不得收到事件", 0, b.count());
 
-        AuditTestSupport.install(AuditTestSupport.runtime(b, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(b, null, null, null, null, null));
         for (int i = 0; i < 3; i++) {
             AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"n-" + i},
                     new AuditInterceptor()).invoke();
@@ -91,7 +91,7 @@ public class SinkDeliveryTest {
 
     @Test
     public void startedWithoutSinkCollectsNothingAndLogsNothing() throws Exception {
-        AuditTestSupport.install(AuditTestSupport.runtime(null, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(null, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
                 new Object[]{"o-9"}, new AuditInterceptor());
@@ -105,7 +105,7 @@ public class SinkDeliveryTest {
     @Test
     public void failingSinkIsSwallowedWithExactlyOneWarning() throws Exception {
         FailingSink sink = new FailingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.fail-fast", "false"));
 
         Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
@@ -121,7 +121,7 @@ public class SinkDeliveryTest {
     public void failFastRethrowsSinkExceptionAfterDelivery() throws Exception {
         IllegalStateException sinkThrown = new IllegalStateException("sink-boom");
         CountingSink sink = CountingSink.recordingThenFailing(sinkThrown);
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.fail-fast", "true"));
 
         Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
@@ -142,7 +142,7 @@ public class SinkDeliveryTest {
     public void failFastKeepsBusinessExceptionPriority() throws Exception {
         IllegalStateException sinkThrown = new IllegalStateException("sink-boom");
         CountingSink sink = CountingSink.recordingThenFailing(sinkThrown);
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.fail-fast", "true"));
 
         Invocation inv = AuditTestSupport.invocation(Service.class, "boom",

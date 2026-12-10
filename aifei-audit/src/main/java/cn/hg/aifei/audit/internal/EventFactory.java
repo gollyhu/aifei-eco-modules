@@ -25,8 +25,10 @@ public final class EventFactory {
      */
     public static AuditEvent of(AuditContext ctx, AuditEvent.Result result,
                                 String errorCode, String errorMessage) {
-        return new AuditEvent(EventIds.next(), ctx.getOccurredAt(), ctx.getAction(), ctx.getModule(),
-                ctx.getDesc(), ctx.getActorId(), ctx.getActorName(), ctx.getTarget(), ctx.getArgsSummary(),
-                result, errorCode, errorMessage, ctx.getElapsedMillis(), ctx.getTraceId(), ctx.getClient());
+        return new AuditEvent(EventIds.next(), ctx.getOccurredAt(), ctx.getAction(),
+                ctx.getActionType(), ctx.getModule(), ctx.getDesc(), ctx.getActorId(),
+                ctx.getActorName(), ctx.getTarget(), ctx.getArgsSummary(), ctx.getOutSummary(),
+                result, errorCode, errorMessage, ctx.getElapsedMillis(), ctx.getTraceId(),
+                ctx.getTerminal(), ctx.getAccess(), ctx.getServerInstance(), ctx.getExtensions());
     }
 }

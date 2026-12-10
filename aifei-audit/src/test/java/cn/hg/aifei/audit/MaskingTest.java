@@ -74,7 +74,7 @@ public class MaskingTest {
     @Test
     public void defaultConfigKeepsArgumentsOutOfEvent() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(MaskService.class, "defaultArgs",
                 new Object[]{SECRET}, new AuditInterceptor());
@@ -91,7 +91,7 @@ public class MaskingTest {
     @Test
     public void maskRemovesOnlyTheConfiguredPosition() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(MaskService.class, "masked",
                 new Object[]{VISIBLE, SECRET}, new AuditInterceptor());
@@ -107,7 +107,7 @@ public class MaskingTest {
     @Test
     public void globalSwitchAlsoEnablesArgumentSummary() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.args.enabled", "true"));
 
         Invocation inv = AuditTestSupport.invocation(MaskService.class, "defaultArgs",
@@ -122,7 +122,7 @@ public class MaskingTest {
     @Test
     public void longArgumentIsTruncatedNotRejected() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < 10000; i++) {
@@ -142,7 +142,7 @@ public class MaskingTest {
     @Test
     public void outOfRangeMaskIndexIsIgnored() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(MaskService.class, "outOfRangeMask",
                 new Object[]{VISIBLE, SECRET}, new AuditInterceptor());

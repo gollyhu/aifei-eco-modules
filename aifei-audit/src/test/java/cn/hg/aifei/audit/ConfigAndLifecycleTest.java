@@ -193,6 +193,55 @@ public class ConfigAndLifecycleTest {
     }
 
     @Test
+    public void b02OutMaxLengthFailsWhileInstanceIsNormalized() {
+        AuditException badLength = null;
+        try {
+            AuditTestSupport.config("audit.out.max-length", "-1");
+        } catch (AuditException e) {
+            badLength = e;
+        }
+        Assert.assertNotNull("负的返回值上限应启动失败", badLength);
+        Assert.assertTrue("消息应含键名: " + badLength.getMessage(),
+                badLength.getMessage().contains("audit.out.max-length"));
+        Assert.assertTrue("消息应含原值: " + badLength.getMessage(),
+                badLength.getMessage().contains("-1"));
+
+        AuditException badOutFlag = null;
+        try {
+            AuditTestSupport.config("audit.out.enabled", "on");
+        } catch (AuditException e) {
+            badOutFlag = e;
+        }
+        Assert.assertNotNull("非法布尔值应启动失败", badOutFlag);
+        Assert.assertTrue(badOutFlag.getMessage().contains("audit.out.enabled"));
+        Assert.assertTrue(badOutFlag.getMessage().contains("on"));
+
+        AuditRuntime defaults = AuditTestSupport.runtime(null, null, null, null, null, null);
+        Assert.assertFalse("返回值记录默认关闭", defaults.config().outEnabled());
+        Assert.assertEquals("返回值摘要上限默认 512", 512, defaults.config().outMaxLength());
+        Assert.assertNull("未配置实例标识为 null", defaults.config().instance());
+
+        AuditRuntime blankInstance = AuditTestSupport.runtime(null, null, null, null, null, null,
+                "audit.instance", "   ", "audit.out.enabled", "true", "audit.out.max-length", "256");
+        Assert.assertNull("空白实例标识归一为 null", blankInstance.config().instance());
+        Assert.assertTrue(blankInstance.config().outEnabled());
+        Assert.assertEquals(256, blankInstance.config().outMaxLength());
+
+        AuditRuntime named = AuditTestSupport.runtime(null, null, null, null, null, null,
+                "audit.instance", " audit-demo-01 ");
+        Assert.assertEquals("实例标识去空白后原样保留", "audit-demo-01", named.config().instance());
+
+        boolean tolerated;
+        try {
+            AuditTestSupport.config("audit.client.enabled", "yes");
+            tolerated = true;
+        } catch (AuditException e) {
+            tolerated = false;
+        }
+        Assert.assertTrue("audit.client.enabled 出现即按未知键忽略（不校验、不报错）", tolerated);
+    }
+
+    @Test
     public void c01EmptyActionFailsStartAndReportsSignature() {
         AuditHolder.clear();
 

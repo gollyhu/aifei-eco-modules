@@ -113,18 +113,65 @@ public final class EventFeed {
         item.put("eventId", event.getEventId());
         item.put("occurredAt", event.getOccurredAt());
         item.put("action", event.getAction());
+        item.put("actionType", event.getActionType() == null ? null : event.getActionType().code());
         item.put("module", event.getModule());
         item.put("desc", event.getDesc());
         item.put("actorId", event.getActorId());
         item.put("actorName", event.getActorName());
         item.put("target", event.getTarget());
         item.put("argsSummary", event.getArgsSummary());
-        item.put("result", event.getResult() == null ? null : event.getResult().name());
+        item.put("outSummary", event.getOutSummary());
+        item.put("result", event.getResult() == null ? null : event.getResult().code());
         item.put("errorCode", event.getErrorCode());
         item.put("errorMessage", event.getErrorMessage());
         item.put("elapsedMillis", event.getElapsedMillis());
         item.put("traceId", event.getTraceId());
-        item.put("client", event.getClient());
+        item.put("terminal", terminalView(event.getTerminal()));
+        item.put("access", accessView(event.getAccess()));
+        item.put("serverInstance", event.getServerInstance());
+        item.put("extensions", extensionsView(event.getExtensions()));
         return item;
+    }
+
+    /**
+     * 终端值对象平铺成 7 个子项；未注入时整块为 {@code null}（页面按子项显示占位）。
+     */
+    private static Map<String, Object> terminalView(AuditEvent.Terminal terminal) {
+        if (terminal == null) {
+            return null;
+        }
+        Map<String, Object> view = new LinkedHashMap<String, Object>();
+        view.put("ip", terminal.getIp());
+        view.put("browser", terminal.getBrowser());
+        view.put("browserVersion", terminal.getBrowserVersion());
+        view.put("os", terminal.getOs());
+        view.put("deviceId", terminal.getDeviceId());
+        view.put("appVersion", terminal.getAppVersion());
+        view.put("userAgent", terminal.getUserAgent());
+        return view;
+    }
+
+    /**
+     * 访问入口平铺成渠道 + 入口；未注入时整块为 {@code null}。
+     */
+    private static Map<String, Object> accessView(AuditEvent.Access access) {
+        if (access == null) {
+            return null;
+        }
+        Map<String, Object> view = new LinkedHashMap<String, Object>();
+        view.put("channel", access.getChannel() == null ? null : access.getChannel().code());
+        view.put("entry", access.getEntry());
+        return view;
+    }
+
+    /**
+     * 扩展字段恒为对象：无内容时是空对象，不是 {@code null}。
+     */
+    private static Map<String, Object> extensionsView(Map<String, String> extensions) {
+        Map<String, Object> view = new LinkedHashMap<String, Object>();
+        if (extensions != null) {
+            view.putAll(extensions);
+        }
+        return view;
     }
 }

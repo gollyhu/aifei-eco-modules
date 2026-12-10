@@ -49,4 +49,18 @@ public @interface Audit {
      * @return 被剔除的参数位
      */
     int[] mask() default {};
+
+    /**
+     * 动作类型（只能显式声明，缺省兜底 {@code OTHER}，不由动作码推导）。
+     *
+     * @return 动作类型
+     */
+    AuditEvent.ActionType type() default AuditEvent.ActionType.OTHER;
+
+    /**
+     * 是否记录本方法返回值摘要（与全局 {@code audit.out.enabled} 取 OR）。
+     *
+     * @return 记录返回值时为 {@code true}
+     */
+    boolean out() default false;
 }

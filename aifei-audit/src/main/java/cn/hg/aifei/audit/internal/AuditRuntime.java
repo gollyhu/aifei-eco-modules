@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.audit.internal;
 
+import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.spi.AuditActorProvider;
 import cn.hg.aifei.audit.spi.AuditResultJudge;
 import cn.hg.aifei.audit.spi.AuditSink;
@@ -26,25 +27,30 @@ public final class AuditRuntime {
 
     private final Supplier<String> traceIdSupplier;
 
-    private final Supplier<String> clientSupplier;
+    private final Supplier<AuditEvent.Terminal> terminalSupplier;
+
+    private final Supplier<AuditEvent.Access> accessSupplier;
 
     /**
-     * @param config          配置
-     * @param sink            落点，可为 null（已启用但未装配）
-     * @param actorProvider   操作人来源，可为 null
-     * @param judge           结果判定，可为 null
-     * @param traceIdSupplier 链路取值器，可为 null
-     * @param clientSupplier  客户端取值器，可为 null
+     * @param config           配置
+     * @param sink             落点，可为 null（已启用但未装配）
+     * @param actorProvider    操作人来源，可为 null
+     * @param judge            结果判定，可为 null
+     * @param traceIdSupplier  链路取值器，可为 null
+     * @param terminalSupplier 来源终端取值器，可为 null
+     * @param accessSupplier   访问入口取值器，可为 null
      */
     public AuditRuntime(AuditConfig config, AuditSink sink, AuditActorProvider actorProvider,
                         AuditResultJudge judge, Supplier<String> traceIdSupplier,
-                        Supplier<String> clientSupplier) {
+                        Supplier<AuditEvent.Terminal> terminalSupplier,
+                        Supplier<AuditEvent.Access> accessSupplier) {
         this.config = config;
         this.sink = sink;
         this.actorProvider = actorProvider;
         this.judge = judge;
         this.traceIdSupplier = traceIdSupplier;
-        this.clientSupplier = clientSupplier;
+        this.terminalSupplier = terminalSupplier;
+        this.accessSupplier = accessSupplier;
     }
 
     public AuditConfig config() {
@@ -67,7 +73,11 @@ public final class AuditRuntime {
         return traceIdSupplier;
     }
 
-    public Supplier<String> clientSupplier() {
-        return clientSupplier;
+    public Supplier<AuditEvent.Terminal> terminalSupplier() {
+        return terminalSupplier;
+    }
+
+    public Supplier<AuditEvent.Access> accessSupplier() {
+        return accessSupplier;
     }
 }

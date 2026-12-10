@@ -189,9 +189,15 @@ public class AuditDemoService {
         config.put("argsEnabled", parseBoolean(DemoAppConfig.prop().get("audit.args.enabled", "false"), false));
         config.put("maxLength", parseInt(DemoAppConfig.prop().get("audit.args.max-length", "512"), 512));
         config.put("failFast", parseBoolean(DemoAppConfig.prop().get("audit.fail-fast", "false"), false));
-        config.put("clientEnabled", parseBoolean(DemoAppConfig.prop().get("audit.client.enabled", "false"), false));
+        config.put("outEnabled", parseBoolean(DemoAppConfig.prop().get("audit.out.enabled", "false"), false));
+        config.put("outMaxLength", parseInt(DemoAppConfig.prop().get("audit.out.max-length", "512"), 512));
         config.put("module", DemoAppConfig.prop().get("audit.module", null));
+        config.put("instance", normalize(DemoAppConfig.prop().get("audit.instance", null)));
         return config;
+    }
+
+    private static String normalize(String value) {
+        return value == null || value.trim().isEmpty() ? null : value.trim();
     }
 
     private static Map<String, Object> actor() {

@@ -26,18 +26,24 @@
     { key: "eventId", label: "事件号", index: "1" },
     { key: "occurredAt", label: "发生时刻", index: "2", time: true },
     { key: "action", label: "动作码", index: "3" },
-    { key: "module", label: "业务模块", index: "4" },
-    { key: "desc", label: "描述", index: "5" },
-    { key: "actorId", label: "操作人 id", index: "6" },
-    { key: "actorName", label: "操作人名", index: "7" },
-    { key: "target", label: "目标对象", index: "8" },
-    { key: "argsSummary", label: "入参摘要", index: "9" },
-    { key: "result", label: "结果", index: "10" },
-    { key: "errorCode", label: "错误码", index: "11" },
-    { key: "errorMessage", label: "错误消息", index: "11" },
-    { key: "elapsedMillis", label: "耗时(ms)", index: "12" },
-    { key: "traceId", label: "traceId", index: "13" },
-    { key: "client", label: "客户端标识", index: "14" }
+    { key: "actionType", label: "动作类型", index: "4" },
+    { key: "module", label: "业务模块", index: "5" },
+    { key: "desc", label: "描述", index: "6" },
+    { key: "actorId", label: "操作人 id", index: "7" },
+    { key: "actorName", label: "操作人名", index: "8" },
+    { key: "target", label: "目标对象", index: "9" },
+    { key: "argsSummary", label: "入参摘要", index: "10" },
+    { key: "outSummary", label: "返回值摘要", index: "11" },
+    { key: "result", label: "结果", index: "12" },
+    { key: "errorCode", label: "错误码", index: "13" },
+    { key: "errorMessage", label: "错误消息", index: "14" },
+    { key: "elapsedMillis", label: "耗时(ms)", index: "15" },
+    { key: "traceId", label: "traceId", index: "16" },
+    { key: "terminal", label: "来源终端", index: "17",
+      group: ["ip", "browser", "browserVersion", "os", "deviceId", "appVersion", "userAgent"] },
+    { key: "access", label: "访问入口", index: "18", group: ["channel", "entry"] },
+    { key: "serverInstance", label: "服务端实例", index: "19" },
+    { key: "extensions", label: "扩展字段", index: "20", pairs: true }
   ];
 
   /* ---------- 基础请求 ---------- */
@@ -116,7 +122,9 @@
     chip("args").textContent = "入参记录：" + (config.argsEnabled ? "on" : "off");
     chip("max").textContent = "摘要上限：" + show(config.maxLength);
     chip("failfast").textContent = "fail-fast：" + (config.failFast ? "true" : "false");
-    chip("client").textContent = "客户端标识：" + (config.clientEnabled ? "on" : "off");
+    chip("out").textContent = "返回值记录：" + (config.outEnabled ? "on" : "off")
+      + " / 上限 " + show(config.outMaxLength);
+    chip("instance").textContent = "实例：" + show(config.instance);
     chip("module").textContent = "模块：" + show(config.module);
     chip("trace").textContent = "traceId：" + show(data.traceId);
     chip("actor").textContent = data.actor
@@ -151,6 +159,34 @@
 
   /* ---------- 事件流 ---------- */
 
+  function fieldText(field, item) {
+    var value = item[field.key];
+    if (field.time) {
+      return formatTime(value) + " (" + show(value) + ")";
+    }
+    if (field.group) {
+      if (value === null || value === undefined) {
+        return "-";
+      }
+      return field.group.map(function (key) {
+        return key + "=" + show(value[key]);
+      }).join(" · ");
+    }
+    if (field.pairs) {
+      if (value === null || value === undefined) {
+        return "-";
+      }
+      var keys = Object.keys(value);
+      if (!keys.length) {
+        return "{}";
+      }
+      return keys.map(function (key) {
+        return key + "=" + show(value[key]);
+      }).join("; ");
+    }
+    return show(value);
+  }
+
   function renderEvent(item) {
     var failure = item.result === "FAILURE";
     var card = el("article", "event" + (failure ? " is-failure" : ""));
@@ -174,8 +210,7 @@
       row.appendChild(key);
 
       var value = item[field.key];
-      var text = field.time ? formatTime(value) + " (" + show(value) + ")" : show(value);
-      var valueNode = el("span", "field-value", text);
+      var valueNode = el("span", "field-value", fieldText(field, item));
       if (value === null || value === undefined || value === "") {
         valueNode.classList.add("is-null");
       }
@@ -190,7 +225,7 @@
     card.appendChild(grid);
 
     var foot = el("div", "event-foot");
-    foot.appendChild(el("span", null, "要素 13/13 · 字段 15/15"));
+    foot.appendChild(el("span", null, "要素 13/13 · 字段 20/20"));
     foot.appendChild(el("span", null, "traceId " + (item.traceId ? "已携带" : "为空")));
     card.appendChild(foot);
 

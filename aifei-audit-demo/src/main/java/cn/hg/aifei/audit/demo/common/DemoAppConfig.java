@@ -19,6 +19,7 @@ import cn.aifei.log.log4j.Log4jLogFactory;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.Prop;
 import cn.aifei.util.PropKit;
+import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.aifei.AuditPlugin;
 import cn.hg.aifei.audit.demo.actor.SaTokenActorProvider;
@@ -93,7 +94,28 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         plugins.add(new SaTokenAifeiPlugin(prop));
         plugins.add(new AuditPlugin(prop)
                 .addScanPackages("cn.hg.aifei.audit.demo.biz")
-                .setTraceIdSupplier(TraceKit::getTraceId));
+                .setTraceIdSupplier(TraceKit::getTraceId)
+                .setTerminalSupplier(DemoAppConfig::demoTerminal)
+                .setAccessSupplier(DemoAppConfig::demoAccess));
+    }
+
+    /**
+     * demo 的固定终端值：只演示 7 个子项的非空展示，不为演示引入请求上下文读取。
+     *
+     * @return 来源终端
+     */
+    public static AuditEvent.Terminal demoTerminal() {
+        return new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0", "Windows 11",
+                "demo-device", "1.0.0", "aifei-audit-demo");
+    }
+
+    /**
+     * demo 的固定访问入口：渠道取自闭集，入口为本 demo 的端点前缀。
+     *
+     * @return 访问入口
+     */
+    public static AuditEvent.Access demoAccess() {
+        return new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE, "/audit/demo");
     }
 
     @Override

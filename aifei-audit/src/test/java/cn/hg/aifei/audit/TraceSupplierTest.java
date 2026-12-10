@@ -21,7 +21,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 注入值用例：链路标识 / 客户端标识由消费方注入，模块零生态依赖。
+ * 注入值用例：链路标识 / 来源终端 / 访问入口由消费方注入，模块零生态依赖。
  */
 public class TraceSupplierTest {
 
@@ -64,7 +64,7 @@ public class TraceSupplierTest {
                 return FIXED_TRACE;
             }
         };
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, trace, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, trace, null, null));
 
         AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-1"},
                 new AuditInterceptor()).invoke();
@@ -75,7 +75,7 @@ public class TraceSupplierTest {
     @Test
     public void missingSupplierLeavesTraceIdEmptyWithoutFailure() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
@@ -88,26 +88,18 @@ public class TraceSupplierTest {
     }
 
     @Test
-    public void clientSupplierIsUsedOnlyWhenEnabled() throws Exception {
-        Supplier<String> client = new Supplier<String>() {
-            @Override
-            public String get() {
-                return "client-42";
-            }
-        };
+    public void uninjectedTerminalAndAccessStayNull() throws Exception {
+        CountingSink sink = new CountingSink();
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
-        CountingSink disabled = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(disabled, null, null, null, client));
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-3"},
-                new AuditInterceptor()).invoke();
-        Assert.assertNull("未开启客户端采集时不得调用取值器", disabled.first().getClient());
+        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+                new Object[]{"o-3"}, new AuditInterceptor());
+        inv.invoke();
 
-        CountingSink enabled = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(enabled, null, null, null, client,
-                "audit.client.enabled", "true"));
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-4"},
-                new AuditInterceptor()).invoke();
-        Assert.assertEquals("client-42", enabled.first().getClient());
+        Assert.assertEquals(1, sink.count());
+        Assert.assertNull("未注入终端取值器时 terminal 为 null", sink.first().getTerminal());
+        Assert.assertNull("未注入入口取值器时 access 为 null", sink.first().getAccess());
+        Assert.assertEquals("cancelled-o-3", inv.getReturnValue());
     }
 
     @Test
@@ -119,7 +111,7 @@ public class TraceSupplierTest {
                 throw new IllegalStateException("supplier-failure");
             }
         };
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, broken, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, broken, null, null));
 
         Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
                 new Object[]{"o-5"}, new AuditInterceptor());

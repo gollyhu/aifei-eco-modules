@@ -13,6 +13,7 @@ import cn.aifei.core.Input;
 import cn.aifei.core.Output;
 import cn.aifei.router.Action;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.internal.AuditConfig;
 import cn.hg.aifei.audit.internal.AuditEnvironment;
 import cn.hg.aifei.audit.internal.AuditHolder;
@@ -71,17 +72,19 @@ public final class AuditTestSupport {
     }
 
     /**
-     * @param sink   落点，可为 null
-     * @param actor  操作人来源，可为 null
-     * @param judge  判定，可为 null
-     * @param trace  链路取值器，可为 null
-     * @param client 客户端取值器，可为 null
-     * @param config 配置键值对
+     * @param sink     落点，可为 null
+     * @param actor    操作人来源，可为 null
+     * @param judge    判定，可为 null
+     * @param trace    链路取值器，可为 null
+     * @param terminal 来源终端取值器，可为 null
+     * @param access   访问入口取值器，可为 null
+     * @param config   配置键值对
      * @return 运行期快照
      */
     public static AuditRuntime runtime(AuditSink sink, AuditActorProvider actor, AuditResultJudge judge,
-                                       Supplier<String> trace, Supplier<String> client, String... config) {
-        return new AuditRuntime(config(config), sink, actor, judge, trace, client);
+                                       Supplier<String> trace, Supplier<AuditEvent.Terminal> terminal,
+                                       Supplier<AuditEvent.Access> access, String... config) {
+        return new AuditRuntime(config(config), sink, actor, judge, trace, terminal, access);
     }
 
     /**

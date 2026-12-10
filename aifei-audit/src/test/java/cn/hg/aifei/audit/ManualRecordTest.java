@@ -59,7 +59,7 @@ public class ManualRecordTest {
     @Test
     public void manualEventUsesSameSinkAndSameShape() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.module", "demo-module"));
 
         AuditKit.record("order.batch", "批量任务项", "item-1");

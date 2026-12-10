@@ -6,10 +6,22 @@
 
 package cn.hg.aifei.audit.internal;
 
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.Reader;
+import java.io.Writer;
+import java.lang.reflect.Array;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Map;
+
 /**
  * 脱敏与截断唯一实现点（非承诺 API）：按参数位剔除 + 长度截断（超限截断而非抛错）。
  *
- * <p>摘要形如 {@code #0=visible;#1=<masked>}，不用 JSON：无需转义逻辑，且「哪些位被剔除」一眼可验。</p>
+ * <p>摘要形如 {@code #0=visible;#1=<masked>}，不用 JSON：无需转义逻辑，且「哪些位被剔除」一眼可验。
+ * 返回值摘要只记标量文本或容器规模，文件 / 二进制 / 流一律不记内容。</p>
  */
 public final class Truncator {
 
@@ -48,6 +60,35 @@ public final class Truncator {
     }
 
     /**
+     * 返回值摘要：只记标量文本或容器规模，文件 / 二进制 / 流不记内容。
+     *
+     * @param value     业务方法返回值，可为 null
+     * @param maxLength 摘要长度上限
+     * @return 摘要；无返回值、上限非正、内容不可记时为 {@code null}（不记录，也不用 args 占位串）
+     */
+    public static String out(Object value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        if (maxLength <= 0) {
+            return null;
+        }
+        if (isBinaryOrStream(value)) {
+            return null;
+        }
+        if (value instanceof Collection) {
+            return simpleNameOr(value, "Collection") + "[size=" + ((Collection<?>) value).size() + "]";
+        }
+        if (value instanceof Map) {
+            return simpleNameOr(value, "Map") + "[size=" + ((Map<?, ?>) value).size() + "]";
+        }
+        if (value.getClass().isArray()) {
+            return componentName(value) + "[size=" + Array.getLength(value) + "]";
+        }
+        return truncate(String.valueOf(value), maxLength);
+    }
+
+    /**
      * @param text      原文，可为 null
      * @param maxLength 长度上限；{@code 0} 表示只留占位符
      * @return 截断后的文本
@@ -82,5 +123,29 @@ public final class Truncator {
             }
         }
         return false;
+    }
+
+    /**
+     * 文件 / 二进制 / 流一律不记内容：判定必须先于数组与容器分支（{@code byte[]} 属二进制）。
+     */
+    private static boolean isBinaryOrStream(Object value) {
+        return value instanceof File
+                || value instanceof Path
+                || value instanceof byte[]
+                || value instanceof ByteBuffer
+                || value instanceof InputStream
+                || value instanceof OutputStream
+                || value instanceof Reader
+                || value instanceof Writer;
+    }
+
+    private static String simpleNameOr(Object value, String fallback) {
+        String name = value.getClass().getSimpleName();
+        return name.isEmpty() ? fallback : name;
+    }
+
+    private static String componentName(Object array) {
+        String name = array.getClass().getComponentType().getSimpleName();
+        return name.isEmpty() ? "Object[]" : name;
     }
 }

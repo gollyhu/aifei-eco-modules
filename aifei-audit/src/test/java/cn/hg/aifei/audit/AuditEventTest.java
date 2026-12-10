@@ -16,7 +16,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -56,35 +58,55 @@ public class AuditEventTest {
     }
 
     @Test
-    public void eventExposesAllFifteenFields() {
-        AuditEvent event = new AuditEvent("id-1", 1700000000000L, "order.cancel", "demo", "取消订单",
-                "alice", "Alice", "order-9", "#0=<masked>", AuditEvent.Result.FAILURE,
-                "java.lang.IllegalStateException", "boom", 7L, "trace-1", "client-1");
+    public void eventExposesAllTwentyFields() {
+        Map<String, String> extensions = new LinkedHashMap<String, String>();
+        extensions.put("tenant", "T-01");
+        AuditEvent event = new AuditEvent("id-1", 1700000000000L, "order.cancel",
+                AuditEvent.ActionType.DELETE, "demo", "取消订单", "alice", "Alice", "order-9",
+                "#0=<masked>", "#0=cancelled", AuditEvent.Result.FAILURE,
+                "java.lang.IllegalStateException", "boom", 7L, "trace-1",
+                new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0", "Windows 11",
+                        "demo-device", "1.0.0", "aifei-audit-demo"),
+                new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE, "/audit/demo"),
+                "audit-demo-01", extensions);
 
         Assert.assertEquals("id-1", event.getEventId());
         Assert.assertEquals(1700000000000L, event.getOccurredAt());
         Assert.assertEquals("order.cancel", event.getAction());
+        Assert.assertEquals(AuditEvent.ActionType.DELETE, event.getActionType());
         Assert.assertEquals("demo", event.getModule());
         Assert.assertEquals("取消订单", event.getDesc());
         Assert.assertEquals("alice", event.getActorId());
         Assert.assertEquals("Alice", event.getActorName());
         Assert.assertEquals("order-9", event.getTarget());
         Assert.assertEquals("#0=<masked>", event.getArgsSummary());
+        Assert.assertEquals("#0=cancelled", event.getOutSummary());
         Assert.assertTrue(event.getResult().isFailure());
         Assert.assertEquals("java.lang.IllegalStateException", event.getErrorCode());
         Assert.assertEquals("boom", event.getErrorMessage());
         Assert.assertEquals(7L, event.getElapsedMillis());
         Assert.assertEquals("trace-1", event.getTraceId());
-        Assert.assertEquals("client-1", event.getClient());
+        Assert.assertEquals("127.0.0.1", event.getTerminal().getIp());
+        Assert.assertEquals("Chrome", event.getTerminal().getBrowser());
+        Assert.assertEquals("131.0", event.getTerminal().getBrowserVersion());
+        Assert.assertEquals("Windows 11", event.getTerminal().getOs());
+        Assert.assertEquals("demo-device", event.getTerminal().getDeviceId());
+        Assert.assertEquals("1.0.0", event.getTerminal().getAppVersion());
+        Assert.assertEquals("aifei-audit-demo", event.getTerminal().getUserAgent());
+        Assert.assertEquals(AuditEvent.Channel.WEB_CONSOLE, event.getAccess().getChannel());
+        Assert.assertEquals("/audit/demo", event.getAccess().getEntry());
+        Assert.assertEquals("audit-demo-01", event.getServerInstance());
+        Assert.assertEquals("T-01", event.getExtensions().get("tenant"));
     }
 
     @Test
     public void eventIsImmutable() throws Exception {
-        AuditEvent event = new AuditEvent("id-2", 1L, "a", null, null, null, null, null, null,
-                AuditEvent.Result.SUCCESS, null, null, 0L, null, null);
+        AuditEvent event = new AuditEvent("id-2", 1L, "a", AuditEvent.ActionType.OTHER, null, null,
+                null, null, null, null, null, AuditEvent.Result.SUCCESS, null, null, 0L, null,
+                null, null, null, null);
 
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertTrue("字段数应为 15", fields.length >= 15);
+        Assert.assertEquals("字段数应为 20", 20, fields.length);
         for (int i = 0; i < fields.length; i++) {
             Assert.assertTrue("字段必须 final: " + fields[i].getName(), Modifier.isFinal(fields[i].getModifiers()));
         }
@@ -110,7 +132,7 @@ public class AuditEventTest {
     @Test
     public void eventIdsAreUniqueUnderConcurrentCollection() throws Exception {
         final CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         final int threads = 4;
         final int perThread = 25;
@@ -159,7 +181,7 @@ public class AuditEventTest {
     @Test
     public void toStringCarriesIdentifiersAndNoArgumentText() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
         try {
             Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
                     new Object[]{"SECRET-XYZ"}, new AuditInterceptor());

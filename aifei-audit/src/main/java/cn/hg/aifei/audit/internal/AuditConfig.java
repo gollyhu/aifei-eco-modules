@@ -15,8 +15,8 @@ import java.util.Properties;
  * 配置域：键名常量、默认值与严格解析的唯一实现点（非承诺 API）。
  *
  * <p>只读原始字符串自行解析：框架 {@code Prop#getBoolean} 的非法值消息不含键名，不满足「启动失败须指出键名与原值」。
- * 校验顺序固定：enabled → fail-fast → args.enabled → args.max-length → client.enabled → module →
- * scan.packages → scan.classes，顺序即错误优先级。</p>
+ * 校验顺序固定：enabled → fail-fast → args.enabled → args.max-length → out.enabled → out.max-length →
+ * module → instance → scan.packages → scan.classes，顺序即错误优先级。</p>
  */
 public final class AuditConfig {
 
@@ -28,9 +28,13 @@ public final class AuditConfig {
 
     static final String ARGS_MAX_LENGTH_KEY = "audit.args.max-length";
 
-    static final String CLIENT_ENABLED_KEY = "audit.client.enabled";
+    static final String OUT_ENABLED_KEY = "audit.out.enabled";
+
+    static final String OUT_MAX_LENGTH_KEY = "audit.out.max-length";
 
     static final String MODULE_KEY = "audit.module";
+
+    static final String INSTANCE_KEY = "audit.instance";
 
     static final String SCAN_PACKAGES_KEY = "audit.scan.packages";
 
@@ -42,9 +46,9 @@ public final class AuditConfig {
 
     private static final boolean DEFAULT_ARGS_ENABLED = false;
 
-    private static final int DEFAULT_MAX_LENGTH = 512;
+    private static final boolean DEFAULT_OUT_ENABLED = false;
 
-    private static final boolean DEFAULT_CLIENT_ENABLED = false;
+    private static final int DEFAULT_MAX_LENGTH = 512;
 
     private static final String RULE_BOOLEAN = "只接受 true / false";
 
@@ -62,23 +66,29 @@ public final class AuditConfig {
 
     private final int maxLength;
 
-    private final boolean clientEnabled;
+    private final boolean outEnabled;
+
+    private final int outMaxLength;
 
     private final String module;
+
+    private final String instance;
 
     private final List<String> scanPackages;
 
     private final List<String> scanClasses;
 
     private AuditConfig(boolean enabled, boolean failFast, boolean argsEnabled, int maxLength,
-                        boolean clientEnabled, String module, List<String> scanPackages,
-                        List<String> scanClasses) {
+                        boolean outEnabled, int outMaxLength, String module, String instance,
+                        List<String> scanPackages, List<String> scanClasses) {
         this.enabled = enabled;
         this.failFast = failFast;
         this.argsEnabled = argsEnabled;
         this.maxLength = maxLength;
-        this.clientEnabled = clientEnabled;
+        this.outEnabled = outEnabled;
+        this.outMaxLength = outMaxLength;
         this.module = module;
+        this.instance = instance;
         this.scanPackages = scanPackages;
         this.scanClasses = scanClasses;
     }
@@ -95,12 +105,14 @@ public final class AuditConfig {
         boolean failFast = parseBoolean(props, FAIL_FAST_KEY, DEFAULT_FAIL_FAST);
         boolean argsEnabled = parseBoolean(props, ARGS_ENABLED_KEY, DEFAULT_ARGS_ENABLED);
         int maxLength = parseNonNegativeInt(props, ARGS_MAX_LENGTH_KEY, DEFAULT_MAX_LENGTH);
-        boolean clientEnabled = parseBoolean(props, CLIENT_ENABLED_KEY, DEFAULT_CLIENT_ENABLED);
+        boolean outEnabled = parseBoolean(props, OUT_ENABLED_KEY, DEFAULT_OUT_ENABLED);
+        int outMaxLength = parseNonNegativeInt(props, OUT_MAX_LENGTH_KEY, DEFAULT_MAX_LENGTH);
         String module = normalize(text(props, MODULE_KEY));
+        String instance = normalize(text(props, INSTANCE_KEY));
         List<String> scanPackages = parseItems(props, SCAN_PACKAGES_KEY, RULE_PACKAGE);
         List<String> scanClasses = parseItems(props, SCAN_CLASSES_KEY, RULE_CLASS);
-        return new AuditConfig(enabled, failFast, argsEnabled, maxLength, clientEnabled, module,
-                scanPackages, scanClasses);
+        return new AuditConfig(enabled, failFast, argsEnabled, maxLength, outEnabled, outMaxLength,
+                module, instance, scanPackages, scanClasses);
     }
 
     public boolean enabled() {
@@ -115,12 +127,25 @@ public final class AuditConfig {
         return argsEnabled;
     }
 
+    /**
+     * @return 入参摘要长度上限
+     */
     public int maxLength() {
         return maxLength;
     }
 
-    public boolean clientEnabled() {
-        return clientEnabled;
+    /**
+     * @return 是否记录返回值摘要
+     */
+    public boolean outEnabled() {
+        return outEnabled;
+    }
+
+    /**
+     * @return 返回值摘要长度上限（与入参上限各自独立）
+     */
+    public int outMaxLength() {
+        return outMaxLength;
     }
 
     /**
@@ -128,6 +153,13 @@ public final class AuditConfig {
      */
     public String module() {
         return module;
+    }
+
+    /**
+     * @return 服务端实例标识；未配置或空白为 {@code null}
+     */
+    public String instance() {
+        return instance;
     }
 
     public List<String> scanPackages() {

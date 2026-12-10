@@ -109,8 +109,8 @@ public class AcceptanceSupplementTest {
     public void ac04AnnotationPathFillsEveryElement() throws Exception {
         CountingSink sink = new CountingSink();
         AuditTestSupport.install(AuditTestSupport.runtime(sink, StubActorProvider.of("alice", "Alice"),
-                null, fixed(FIXED_TRACE), fixed("client-9"),
-                "audit.module", "demo-module", "audit.client.enabled", "true"));
+                null, fixed(FIXED_TRACE), terminal(), access(),
+                "audit.module", "demo-module", "audit.instance", "demo-instance"));
 
         Invocation inv = AuditTestSupport.invocation(ElementService.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
@@ -133,13 +133,22 @@ public class AcceptanceSupplementTest {
         Assert.assertNull(event.getErrorMessage());
         Assert.assertTrue("耗时不得为负", event.getElapsedMillis() >= 0L);
         Assert.assertEquals(FIXED_TRACE, event.getTraceId());
-        Assert.assertEquals("client-9", event.getClient());
+        Assert.assertEquals("注解未声明 type()，兜底 OTHER", AuditEvent.ActionType.OTHER, event.getActionType());
+        Assert.assertNull("未开启返回值记录", event.getOutSummary());
+        Assert.assertNotNull("注入的终端取值器应被采用", event.getTerminal());
+        Assert.assertEquals("127.0.0.1", event.getTerminal().getIp());
+        Assert.assertEquals("aifei-audit-demo", event.getTerminal().getUserAgent());
+        Assert.assertNotNull("注入的入口取值器应被采用", event.getAccess());
+        Assert.assertEquals(AuditEvent.Channel.WEB_CONSOLE, event.getAccess().getChannel());
+        Assert.assertEquals("/audit/demo", event.getAccess().getEntry());
+        Assert.assertEquals("demo-instance", event.getServerInstance());
+        Assert.assertTrue("注解路径的扩展字段恒空", event.getExtensions().isEmpty());
     }
 
     @Test
     public void ac04ArgumentSummaryFollowsRecordingSwitch() throws Exception {
         CountingSink annotationOn = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(annotationOn, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(annotationOn, null, null, null, null, null));
         AuditTestSupport.invocation(ElementService.class, "withArgs",
                 new Object[]{"o-2"}, new AuditInterceptor()).invoke();
         String override = annotationOn.first().getArgsSummary();
@@ -147,7 +156,7 @@ public class AcceptanceSupplementTest {
         Assert.assertTrue("摘要应含入参原文: " + override, override.contains("o-2"));
 
         CountingSink annotationOff = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(annotationOff, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(annotationOff, null, null, null, null, null,
                 "audit.args.enabled", "true"));
         AuditTestSupport.invocation(ElementService.class, "cancel",
                 new Object[]{"o-3"}, new AuditInterceptor()).invoke();
@@ -159,7 +168,7 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac07ManualAndAnnotationShareSinkAndEventType() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.module", "demo-module"));
 
         AuditTestSupport.invocation(ElementService.class, "cancel",
@@ -217,7 +226,7 @@ public class AcceptanceSupplementTest {
                 AuditEvent.class, AuditEvent.class.getMethod("toString").getDeclaringClass());
 
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
         AuditTestSupport.invocation(ElementService.class, "cancel",
                 new Object[]{SECRET}, new AuditInterceptor()).invoke();
 
@@ -232,7 +241,7 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac14MaskIsZeroBased() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null));
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         AuditTestSupport.invocation(ZeroBasedService.class, "run",
                 new Object[]{SECRET, VISIBLE}, new AuditInterceptor()).invoke();
@@ -247,7 +256,7 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac15MaxLengthZeroKeepsPlaceholderWithoutFailure() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
                 "audit.args.enabled", "true", "audit.args.max-length", "0"));
 
         StringBuilder builder = new StringBuilder();
@@ -300,6 +309,9 @@ public class AcceptanceSupplementTest {
         Assert.assertNull("action 必填，不应有默认值", Audit.class.getDeclaredMethod("action").getDefaultValue());
         Assert.assertEquals("", Audit.class.getDeclaredMethod("desc").getDefaultValue());
         Assert.assertEquals(Boolean.FALSE, Audit.class.getDeclaredMethod("args").getDefaultValue());
+        Assert.assertEquals(AuditEvent.ActionType.OTHER,
+                Audit.class.getDeclaredMethod("type").getDefaultValue());
+        Assert.assertEquals(Boolean.FALSE, Audit.class.getDeclaredMethod("out").getDefaultValue());
         int[] mask = (int[]) Audit.class.getDeclaredMethod("mask").getDefaultValue();
         Assert.assertEquals(0, mask.length);
 
@@ -309,8 +321,29 @@ public class AcceptanceSupplementTest {
         Assert.assertEquals("order.zero", spec.getAction());
         Assert.assertEquals("0-based 剔除", spec.getDesc());
         Assert.assertTrue("args 属性运行期可读", spec.isArgs());
+        Assert.assertEquals(AuditEvent.ActionType.OTHER, spec.getActionType());
+        Assert.assertFalse("out 属性运行期可读", spec.isOut());
         Assert.assertEquals(1, spec.getMask().length);
         Assert.assertEquals(0, spec.getMask()[0]);
+    }
+
+    private static Supplier<AuditEvent.Terminal> terminal() {
+        return new Supplier<AuditEvent.Terminal>() {
+            @Override
+            public AuditEvent.Terminal get() {
+                return new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0", "Windows 11",
+                        "demo-device", "1.0.0", "aifei-audit-demo");
+            }
+        };
+    }
+
+    private static Supplier<AuditEvent.Access> access() {
+        return new Supplier<AuditEvent.Access>() {
+            @Override
+            public AuditEvent.Access get() {
+                return new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE, "/audit/demo");
+            }
+        };
     }
 
     private static Supplier<String> fixed(final String value) {
