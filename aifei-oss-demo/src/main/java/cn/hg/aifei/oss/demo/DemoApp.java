@@ -7,7 +7,6 @@
 package cn.hg.aifei.oss.demo;
 
 import cn.aifei.core.Aifei;
-import cn.hg.aifei.oss.demo.common.DemoAppConfig;
 
 /** 启动入口 */
 public class DemoApp {

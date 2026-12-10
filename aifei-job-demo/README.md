@@ -152,8 +152,8 @@ aifei-job-demo/
         ├── cn/aifei/eco/arch/       # 自写 HIO（11 个类，自 aifei-mq-demo 逐字同步）
         └── cn/hg/aifei/job/demo/
             ├── DemoApp.java                 # 入口：Aifei.start(new DemoAppConfig(), args)
-            ├── common/DemoAppConfig.java    # 装配中心（HIO + JobPlugin + 单例注册）
-            ├── common/DemoRuntimeConfig.java# 三个 job.* 参数的展示镜像
+            ├── DemoAppConfig.java           # 装配中心（HIO + JobPlugin + 单例注册）
+            ├── DemoRuntimeConfig.java       # 三个 job.* 参数的展示镜像
             ├── service/JobDemoService.java  # @Path("/job/demo")，全部 GET
             └── job/
                 ├── DemoCronJob / DemoFixedRateJob / DemoFixedDelayJob

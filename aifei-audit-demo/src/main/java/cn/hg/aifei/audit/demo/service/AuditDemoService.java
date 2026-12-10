@@ -12,7 +12,7 @@ import cn.aifei.eco.arch.Out;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hg.aifei.audit.AuditKit;
 import cn.hg.aifei.audit.demo.biz.AuditedOrderService;
-import cn.hg.aifei.audit.demo.common.DemoAppConfig;
+import cn.hg.aifei.audit.demo.DemoAppConfig;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
 import cn.hg.aifei.audit.demo.sink.SwitchableAuditSink;

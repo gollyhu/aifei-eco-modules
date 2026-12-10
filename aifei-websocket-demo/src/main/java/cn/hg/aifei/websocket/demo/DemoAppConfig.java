@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.oss.demo.common;
+package cn.hg.aifei.websocket.demo;
 
 import cn.aifei.config.AifeiConfig;
 import cn.aifei.config.Plugins;
@@ -18,13 +18,19 @@ import cn.aifei.log.log4j.Log4jLogFactory;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.Prop;
 import cn.aifei.util.PropKit;
-import cn.hg.aifei.oss.aifei.OssPlugin;
+import cn.hg.aifei.websocket.aifei.WebSocketClientPlugin;
+import cn.hg.aifei.websocket.aifei.WebSocketServerPlugin;
+import cn.hg.aifei.websocket.demo.ws.DemoClientListener;
+import cn.hg.aifei.websocket.demo.ws.DemoServerListener;
 
 /**
- * 装配中心：自写 HIO + aifei-oss 装配入口。
+ * 装配中心：自写 HIO + aifei-websocket 的两个装配入口（服务端 + 客户端，本地回环）。
  *
- * <p>{@code OssPlugin} 在 {@code start()} 内按 {@code oss.*} 配置构建各平台，
- * 并把默认平台注册为 {@code @Inject OssClient} 单例；配置有误即应用启动失败。</p>
+ * <p>服务端插件与客户端插件**分别装配、各自独立**：服务端监听 {@code websocket.server.port}，客户端连接
+ * {@code websocket.client.uri} 指向的同一端口路径，构成进程内回环，便于现场演示建连 / 收发 / 断线重连。
+ * 两个监听器都是对象引用、配置里表达不了，因此经插件构造函数传入；本 demo 不使用对象编解码，故用 2 参构造器。</p>
+ *
+ * <p>配置错误的表现为应用启动失败（异常自 {@code Plugin.start()} 抛出），不会带着半套配置跑起来。</p>
  */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
 
@@ -50,6 +56,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
      */
     @Override
     public void config(Settings<In, Out> settings) {
+        // 用 -Ddemo.config=xxx.txt 可切换配置文件；端口默认由 app-config.txt 决定
         p = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
         settings.setLogFactory(new Log4jLogFactory());
         settings.setServer(new UndertowServer(), new IoDispatcher())
@@ -63,35 +70,35 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
      */
     @Override
     public void config(Routes routes) {
-        routes.scan("cn.hg.aifei.oss.demo");
+        // 演示工程不需要横切拦截器
+        routes.scan("cn.hg.aifei.websocket.demo");
     }
 
     /**
-     * 插件配置：装配 aifei-oss。
+     * 插件配置：先装配服务端（绑定端口），再装配客户端（出站连接它），保证启动即建连成功。
      *
      * @param plugins 插件注册入口
      */
     @Override
     public void config(Plugins plugins) {
-        plugins.add(new OssPlugin(p));
+        plugins.add(new WebSocketServerPlugin(p, new DemoServerListener()));
+        plugins.add(new WebSocketClientPlugin(p, new DemoClientListener()));
     }
 
     /**
-     * 启动完成后打印演示关键信息，便于现场确认配置生效。
+     * 启动完成后打印演示关键信息（服务端端口与客户端地址），便于现场确认配置生效。
      */
     @Override
     public void onStart() {
-        String port = System.getProperty("undertow.port", "80");
-        System.out.println("[aifei-oss-demo] 默认平台: " + p.get("oss.default-platform")
-                + "，演示台: http://localhost:" + port + "/oss/demo/index");
-        System.out.println("[aifei-oss-demo] 状态接口: http://localhost:" + port + "/oss/demo/state");
+        System.out.println("[aifei-websocket-demo] 服务端端口: " + p.get("websocket.server.port")
+                + "，客户端地址: " + p.get("websocket.client.uri"));
     }
 
     /**
-     * 停止时打印提示；客户端登记表由 {@code OssPlugin#stop()} 清理。
+     * 停止时打印提示；WebSocket 两个实例的关闭由各自插件负责。
      */
     @Override
     public void onStop() {
-        System.out.println("[aifei-oss-demo] 已停止");
+        System.out.println("[aifei-websocket-demo] 已停止");
     }
 }

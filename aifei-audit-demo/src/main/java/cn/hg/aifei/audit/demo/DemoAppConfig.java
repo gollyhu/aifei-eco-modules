@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.audit.demo.common;
+package cn.hg.aifei.audit.demo;
 
 import cn.aifei.aop.AopKit;
 import cn.aifei.config.AifeiConfig;

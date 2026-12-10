@@ -7,7 +7,6 @@
 package cn.hg.aifei.trace.demo;
 
 import cn.aifei.core.Aifei;
-import cn.hg.aifei.trace.demo.DemoAppConfig;
 
 /** 启动入口 */
 public class DemoApp {

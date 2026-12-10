@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.mq.demo.common;
+package cn.hg.aifei.mq.demo;
 
 import cn.aifei.config.AifeiConfig;
 import cn.aifei.config.Plugins;

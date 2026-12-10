@@ -10,7 +10,7 @@ import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.job.JobEvent;
 import cn.hg.aifei.job.JobKit;
-import cn.hg.aifei.job.demo.common.DemoRuntimeConfig;
+import cn.hg.aifei.job.demo.DemoRuntimeConfig;
 import cn.hg.aifei.job.demo.job.DemoEventLog;
 import cn.hg.aifei.job.demo.job.DemoFormats;
 import cn.hg.aifei.job.demo.job.DemoJobCatalog;

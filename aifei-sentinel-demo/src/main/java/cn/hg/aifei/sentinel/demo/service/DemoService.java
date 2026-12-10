@@ -11,7 +11,7 @@ import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.sentinel.annotation.SentinelResource;
-import cn.hg.aifei.sentinel.demo.common.DemoAppConfig;
+import cn.hg.aifei.sentinel.demo.DemoAppConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

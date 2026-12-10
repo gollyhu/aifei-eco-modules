@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.job.demo.common;
+package cn.hg.aifei.job.demo;
 
 import cn.aifei.util.Prop;
 

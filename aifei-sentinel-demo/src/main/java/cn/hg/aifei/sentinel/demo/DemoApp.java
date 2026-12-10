@@ -7,7 +7,6 @@
 package cn.hg.aifei.sentinel.demo;
 
 import cn.aifei.core.Aifei;
-import cn.hg.aifei.sentinel.demo.common.DemoAppConfig;
 
 /** 启动入口 */
 public class DemoApp {

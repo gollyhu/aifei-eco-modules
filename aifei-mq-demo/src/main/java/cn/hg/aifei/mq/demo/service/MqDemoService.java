@@ -16,7 +16,7 @@ import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.Producer;
 import cn.hg.aifei.mq.SendResult;
-import cn.hg.aifei.mq.demo.common.DemoAppConfig;
+import cn.hg.aifei.mq.demo.DemoAppConfig;
 import cn.hg.aifei.mq.demo.mq.DemoMessageLog;
 import cn.hg.aifei.mq.demo.mq.DemoSubscriptions;
 import cn.hg.aifei.mq.demo.mq.E2DispatchTable;

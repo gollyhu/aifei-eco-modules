@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.sentinel.demo.common;
+package cn.hg.aifei.sentinel.demo;
 
 import cn.aifei.config.AifeiConfig;
 import cn.aifei.config.Plugins;

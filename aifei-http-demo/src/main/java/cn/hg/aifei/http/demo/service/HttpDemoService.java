@@ -16,7 +16,7 @@ import cn.hg.aifei.http.HttpClient;
 import cn.hg.aifei.http.HttpException;
 import cn.hg.aifei.http.HttpRequest;
 import cn.hg.aifei.http.HttpResponse;
-import cn.hg.aifei.http.demo.common.DemoAppConfig;
+import cn.hg.aifei.http.demo.DemoAppConfig;
 import cn.hg.aifei.http.demo.demo.HttpTrace;
 import cn.hg.aifei.http.demo.echo.EchoState;
 import java.nio.charset.Charset;

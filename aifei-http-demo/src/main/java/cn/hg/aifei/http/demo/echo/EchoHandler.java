@@ -11,7 +11,7 @@ import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
 import cn.aifei.json.Json;
 import cn.aifei.util.StrUtil;
-import cn.hg.aifei.http.demo.common.DemoAppConfig;
+import cn.hg.aifei.http.demo.DemoAppConfig;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.HeaderMap;
 import io.undertow.util.Headers;
