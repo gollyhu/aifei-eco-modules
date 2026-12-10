@@ -6,8 +6,8 @@
 
 package cn.hg.aifei.audit.internal;
 
+import cn.hg.aifei.audit.Audit;
 import cn.hg.aifei.audit.AuditEvent;
-import java.util.Collections;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -29,7 +29,7 @@ public final class AuditCollector {
      * @throws Exception 业务方法原样抛出的异常（或 fail-fast 下的落点异常）
      */
     public static void intercept(AuditInvocation inv) throws Exception {
-        final AuditAnnotations.ActionSpec spec = AuditAnnotations.of(inv.method());
+        final Audit spec = AuditAnnotations.of(inv.method());
         final AuditRuntime rt = AuditHolder.snapshot();
         if (spec == null || rt == null || rt.sink() == null) {
             inv.proceed();
@@ -92,8 +92,11 @@ public final class AuditCollector {
         AuditEvent event = SafeInvoker.capture(new Supplier<AuditEvent>() {
             @Override
             public AuditEvent get() {
-                return buildManual(rt, actionCode, type, description, targetId, finalResult, code,
-                        message, extra);
+                return EventFactory.builder(rt)
+                        .action(actionCode, type, description).target(targetId)
+                        .extensions(extra).result(finalResult)
+                        .error(code, message)
+                        .build();
             }
         });
         if (event != null) {
@@ -101,61 +104,23 @@ public final class AuditCollector {
         }
     }
 
-    private static AuditEvent build(AuditRuntime rt, AuditAnnotations.ActionSpec spec, AuditInvocation inv,
+    private static AuditEvent build(AuditRuntime rt, Audit spec, AuditInvocation inv,
                                     long occurredAt, long startNanos, Throwable businessFailure) {
         AuditConfig config = rt.config();
-        String action = spec.getAction();
-        String actorId = SafeInvoker.actorId(rt);
-        String actorName = actorId == null ? null : SafeInvoker.actorName(rt);
-        String argsSummary = config.argsEnabled() || spec.isArgs()
-                ? Truncator.summary(inv.args(), spec.getMask(), config.maxLength())
+        String argsSummary = config.argsEnabled() || spec.args()
+                ? Truncator.summary(inv.args(), spec.mask(), config.maxLength())
                 : null;
-        String outSummary = (config.outEnabled() || spec.isOut()) && businessFailure == null
+        String outSummary = (config.outEnabled() || spec.out()) && businessFailure == null
                 ? Truncator.out(inv.returnValue(), config.outMaxLength())
                 : null;
-        AuditEvent.Result result = ResultPolicy.resolve(businessFailure, inv.returnValue(), action, rt.judge());
-        AuditEvent.Access access = limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"),
-                config.maxLength());
-        AuditContext ctx = new AuditContext(action, spec.getActionType(), spec.getDesc(), config.module(),
-                null, argsSummary, outSummary, occurredAt, Clock.elapsedMillis(startNanos), actorId,
-                actorName, SafeInvoker.supply(rt.traceIdSupplier()),
-                SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal"),
-                access,
-                config.instance(), Collections.<String, String>emptyMap());
-        String errorMessage = businessFailure == null ? null : businessFailure.getMessage();
-        return EventFactory.of(ctx, result, ResultPolicy.errorCode(businessFailure, result), errorMessage);
-    }
-
-    private static AuditEvent buildManual(AuditRuntime rt, String action, AuditEvent.ActionType actionType,
-                                          String desc, String target, AuditEvent.Result result,
-                                          String errorCode, String errorMessage,
-                                          Map<String, String> extensions) {
-        AuditConfig config = rt.config();
-        String actorId = SafeInvoker.actorId(rt);
-        String actorName = actorId == null ? null : SafeInvoker.actorName(rt);
-        AuditContext ctx = new AuditContext(action, actionType, desc, config.module(), target, null, null,
-                Clock.epochMillis(), 0L, actorId, actorName, SafeInvoker.supply(rt.traceIdSupplier()),
-                SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal"),
-                limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"), config.maxLength()),
-                config.instance(), extensions);
-        return EventFactory.of(ctx, result, errorCode, errorMessage);
-    }
-
-    /**
-     * 入口原文受摘要长度上限约束：超限按唯一截断实现截断；上限非正时不记入口（不留入参占位符）；
-     * 入口为空时保持 {@code null}，不凭空造值。
-     *
-     * @param access    已取值的访问入口，可为 null
-     * @param maxLength 摘要长度上限
-     * @return 归一后的访问入口
-     */
-    private static AuditEvent.Access limitEntry(AuditEvent.Access access, int maxLength) {
-        if (access == null || access.getEntry() == null) {
-            return access;
-        }
-        if (maxLength <= 0) {
-            return new AuditEvent.Access(access.getChannel(), null);
-        }
-        return new AuditEvent.Access(access.getChannel(), Truncator.truncate(access.getEntry(), maxLength));
+        AuditEvent.Result result = ResultPolicy.resolve(businessFailure, inv.returnValue(),
+                spec.action(), rt.judge());
+        return EventFactory.builder(rt)
+                .action(spec.action(), spec.type(), spec.desc())
+                .args(argsSummary).out(outSummary).occurredAt(occurredAt)
+                .elapsed(Clock.elapsedMillis(startNanos)).result(result)
+                .error(ResultPolicy.errorCode(businessFailure, result),
+                        businessFailure == null ? null : businessFailure.getMessage())
+                .build();
     }
 }

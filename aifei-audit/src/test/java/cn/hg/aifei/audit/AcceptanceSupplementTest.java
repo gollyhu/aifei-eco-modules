@@ -316,15 +316,15 @@ public class AcceptanceSupplementTest {
         Assert.assertEquals(0, mask.length);
 
         Method method = ZeroBasedService.class.getMethod("run", String.class, String.class);
-        AuditAnnotations.ActionSpec spec = AuditAnnotations.of(method);
+        Audit spec = AuditAnnotations.of(method);
         Assert.assertNotNull("@Audit 必须在运行期可读", spec);
-        Assert.assertEquals("order.zero", spec.getAction());
-        Assert.assertEquals("0-based 剔除", spec.getDesc());
-        Assert.assertTrue("args 属性运行期可读", spec.isArgs());
-        Assert.assertEquals(AuditEvent.ActionType.OTHER, spec.getActionType());
-        Assert.assertFalse("out 属性运行期可读", spec.isOut());
-        Assert.assertEquals(1, spec.getMask().length);
-        Assert.assertEquals(0, spec.getMask()[0]);
+        Assert.assertEquals("order.zero", spec.action());
+        Assert.assertEquals("0-based 剔除", spec.desc());
+        Assert.assertTrue("args 属性运行期可读", spec.args());
+        Assert.assertEquals(AuditEvent.ActionType.OTHER, spec.type());
+        Assert.assertFalse("out 属性运行期可读", spec.out());
+        Assert.assertEquals(1, spec.mask().length);
+        Assert.assertEquals(0, spec.mask()[0]);
     }
 
     private static Supplier<AuditEvent.Terminal> terminal() {

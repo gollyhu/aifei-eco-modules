@@ -163,6 +163,51 @@ public class ActionTypeContractTest {
     }
 
     /**
+     * 码值快照：码值即落库唯一键，重命名常量即变更落库码，故逐字锁定。
+     */
+    @Test
+    public void codeValuesAreSnapshotLocked() {
+        String[] expectedResults = {"SUCCESS", "FAILURE"};
+        String[] expectedActionTypes = {"LOGIN", "LOGOUT", "QUERY", "CREATE", "UPDATE", "DELETE",
+                "EXPORT", "IMPORT", "GRANT", "REVOKE", "OTHER"};
+        String[] expectedChannels = {"WEB_CONSOLE", "MOBILE", "MINI_PROGRAM", "OPEN_API", "BATCH_JOB",
+                "MQ_CONSUMER", "SCHEDULER", "OTHER"};
+
+        AuditEvent.Result[] results = AuditEvent.Result.values();
+        Assert.assertEquals("结果常量数应与码值快照条数相等", expectedResults.length, results.length);
+        Set<String> resultCodes = new HashSet<String>();
+        for (int i = 0; i < results.length; i++) {
+            Assert.assertEquals("结果码值必须逐字锁定", expectedResults[i], results[i].code());
+            Assert.assertTrue("结果码值不得重复: " + results[i].code(),
+                    resultCodes.add(results[i].code()));
+        }
+        Assert.assertEquals("去重后结果码值数应等于常量数", results.length, resultCodes.size());
+
+        AuditEvent.ActionType[] actionTypes = AuditEvent.ActionType.values();
+        Assert.assertEquals("动作类型常量数应与码值快照条数相等", expectedActionTypes.length,
+                actionTypes.length);
+        Set<String> actionTypeCodes = new HashSet<String>();
+        for (int i = 0; i < actionTypes.length; i++) {
+            Assert.assertEquals("动作类型码值必须逐字锁定", expectedActionTypes[i],
+                    actionTypes[i].code());
+            Assert.assertTrue("动作类型码值不得重复: " + actionTypes[i].code(),
+                    actionTypeCodes.add(actionTypes[i].code()));
+        }
+        Assert.assertEquals("去重后动作类型码值数应等于常量数", actionTypes.length,
+                actionTypeCodes.size());
+
+        AuditEvent.Channel[] channels = AuditEvent.Channel.values();
+        Assert.assertEquals("渠道常量数应与码值快照条数相等", expectedChannels.length, channels.length);
+        Set<String> channelCodes = new HashSet<String>();
+        for (int i = 0; i < channels.length; i++) {
+            Assert.assertEquals("渠道码值必须逐字锁定", expectedChannels[i], channels[i].code());
+            Assert.assertTrue("渠道码值不得重复: " + channels[i].code(),
+                    channelCodes.add(channels[i].code()));
+        }
+        Assert.assertEquals("去重后渠道码值数应等于常量数", channels.length, channelCodes.size());
+    }
+
+    /**
      * 注解显式声明的动作类型逐项落到事件，动作码不被改写。
      *
      * @throws Exception 调用失败

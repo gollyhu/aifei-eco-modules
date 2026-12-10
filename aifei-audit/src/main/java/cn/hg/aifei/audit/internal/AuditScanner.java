@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.audit.internal;
 
+import cn.hg.aifei.audit.Audit;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,7 +15,7 @@ import java.util.Set;
 /**
  * 扫描范围展开与空动作码校验（非承诺 API）：扫描范围由消费方给出，模块不自造。
  *
- * <p>包扫描经 {@link AuditEnvironment} 端口，本类零框架引用。</p>
+ * <p>包扫描经 {@link AuditSpi.Environment} 端口，本类零框架引用。</p>
  */
 public final class AuditScanner {
 
@@ -33,7 +34,7 @@ public final class AuditScanner {
      * @throws cn.hg.aifei.audit.AuditException 未提供扫描范围 / 类加载失败 / 存在空动作码
      */
     public static void validate(AuditConfig config, List<String> extraPackages, List<Class<?>> extraClasses,
-                                AuditEnvironment env) {
+                                AuditSpi.Environment env) {
         Set<String> packages = new LinkedHashSet<String>();
         packages.addAll(config.scanPackages());
         if (extraPackages != null) {
@@ -75,11 +76,11 @@ public final class AuditScanner {
     private static void validateClass(Class<?> target) {
         Method[] methods = target.getDeclaredMethods();
         for (int i = 0; i < methods.length; i++) {
-            AuditAnnotations.ActionSpec spec = AuditAnnotations.of(methods[i]);
-            if (spec == null) {
+            Audit ann = AuditAnnotations.of(methods[i]);
+            if (ann == null) {
                 continue;
             }
-            String action = spec.getAction();
+            String action = ann.action();
             if (action == null || action.trim().isEmpty()) {
                 throw AuditErrors.emptyAction(target.getName() + "#" + methods[i].getName());
             }

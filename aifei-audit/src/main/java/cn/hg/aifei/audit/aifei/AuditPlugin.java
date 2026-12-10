@@ -12,7 +12,6 @@ import cn.aifei.scanner.Scanner;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.internal.AuditConfig;
-import cn.hg.aifei.audit.internal.AuditEnvironment;
 import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.internal.AuditRuntime;
 import cn.hg.aifei.audit.internal.AuditScanner;
@@ -37,7 +36,7 @@ public class AuditPlugin implements Plugin {
     /**
      * 框架能力端口的唯一实现：容器查找与包扫描都收敛在此，{@code internal} 因而零框架引用。
      */
-    private static final AuditEnvironment AIFEI_ENVIRONMENT = new AuditEnvironment() {
+    private static final AuditSpi.Environment AIFEI_ENVIRONMENT = new AuditSpi.Environment() {
         @Override
         public <T> T lookup(Class<T> type) {
             return Aop.get(type);

@@ -316,12 +316,12 @@ public class AuditInterceptor implements cn.aifei.aop.Interceptor {
 
 #### 3.4.1 构造与不可变纪律
 
-1. **唯一 public 构造器 20 参**（签名见 §3.1.2），参数顺序 = 字段顺序 = getter 顺序；**不提供 Builder、不提供 EMPTY / 空事件常量、不提供其它参数个数的构造器**。
+1. **唯一 public 构造器 20 参**（签名见 §3.1.2），参数顺序 = 字段顺序 = getter 顺序；`AuditEvent` 自身**不提供 Builder、不提供 EMPTY / 空事件常量、不提供其它参数个数的构造器**。模块内部的构造入口是 `internal/EventFactory.Builder`（见 §3.4.4），其 `build()` 是全模块唯一的 `new AuditEvent(...)` 20 参调用点。
 2. 校验（前置，失败抛 `IllegalArgumentException`，消息含字段名）：`eventId` 空白、`action` 空白、`actionType == null`、`result == null`。「兜底 `OTHER`」由**声明侧**完成（注解默认值、不带 `type` 的重载），构造器不猜测、不静默归一。
 3. 20 字段全 `final`，无 setter，不覆写 `equals` / `hashCode`。
 4. `extensions`：入参 `null` → 内部 `Collections.emptyMap()`；非空 → 防御性拷贝到 `LinkedHashMap`（保留插入序），**键或值为 `null` / 空白（`trim().isEmpty()`）的条目丢弃**；`getExtensions()` 返回 `Collections.unmodifiableMap` 视图，写操作抛 `UnsupportedOperationException`。不校验键名、不设条目数与值长度上限。**永不返回 `null`**。
 5. `terminal` / `access`：值对象自身不可变，事件侧原样持引用；**未注入 = `null`**（不造空对象、不用 `unknown` / `0.0.0.0` 占位、不做空对象归一）。
-6. 空值纪律（C-02）：可空字段一律 `null`，不用空串；`serverInstance` / `module` / `desc` 的空白归一在**配置层 / `AuditContext`** 完成，构造器不做二次 trim（避免两条空值口径）。
+6. 空值纪律（C-02）：可空字段一律 `null`，不用空串；`serverInstance` / `module` / `desc` 的空白归一在**配置层 / `EventFactory.Builder#action`** 完成，构造器不做二次 trim（避免两条空值口径）。
 
 #### 3.4.2 嵌套类型（受 `G-01` / `G-02` 约束）
 
@@ -337,26 +337,27 @@ public class AuditInterceptor implements cn.aifei.aop.Interceptor {
 
 **红线**：不得为上述任一类型在根包新建 `.java` 文件（否则 `G-01` 的「文件集合等值」立刻红），也不得把枚举挪进 `spi`（`G-02`）。
 
-枚举统一形态（Java 8，无 `var` / 无 `Map.of`）：
+枚举统一形态（Java 8，无 `var` / 无 `Map.of`）：常量声明只带 `label`，`code()` 直接返回 `name()`，**不设独立的 `code` 字段**（常量名与码值逐字相同，两处并存只会制造可漂移的第二来源）：
 
 ```java
 public enum ActionType {
-    LOGIN("LOGIN", "登录"), /* ... */ OTHER("OTHER", "其他");
+    LOGIN("登录"), /* ... */ OTHER("其他");
 
-    private final String code;
     private final String label;
 
-    ActionType(String code, String label) { this.code = code; this.label = label; }
+    ActionType(String label) { this.label = label; }
 
-    /** @return 稳定机器码（统计 / 检索 / 落库唯一键，封版后不得变更） */
-    public String code() { return code; }
+    /** @return 稳定机器码（与常量名逐字一致，统计 / 检索 / 落库唯一键，封版后不得变更） */
+    public String code() { return name(); }
 
     /** @return 简体中文可读名（仅展示，可随文案调整） */
     public String label() { return label; }
 }
 ```
 
-`ActionType` 常量（`code` = 常量大写下划线，与 `name()` 一致，但**只许用 `code()`**）：
+`Result` / `Channel` 同形：`Result` 为 `SUCCESS("成功")` / `FAILURE("失败")`，`Channel` 八常量各带 `label`。`code()` 的返回值集合由 `ActionTypeContractTest#codeValuesAreSnapshotLocked` 逐字锁定（`Result` 2 + `ActionType` 11 + `Channel` 8 = **21** 条），改常量名即红，防重命名静默改落库码。
+
+`ActionType` 常量（`code()` 即常量名，但**只许用 `code()`**）：
 
 | 常量 | `code()` | `label()` |
 | --- | --- | --- |
@@ -385,7 +386,7 @@ public enum ActionType {
 | `SCHEDULER` | `SCHEDULER` | 定时任务 |
 | `OTHER` | `OTHER` | 其他 |
 
-`Result`：`SUCCESS("SUCCESS", "成功")` / `FAILURE("FAILURE", "失败")`；`isFailure()` 为 `this == FAILURE`（`AC-54`）。统计键与检索键一律取 `code()`，`label()` 只进展示层；`actionType` 与 `channel` 各自独立命名空间（`AC-55`）。
+`Result`：`SUCCESS("成功")` / `FAILURE("失败")`，`code()` 取常量名；`isFailure()` 为 `this == FAILURE`（`AC-54`）。统计键与检索键一律取 `code()`，`label()` 只进展示层；`actionType` 与 `channel` 各自独立命名空间（`AC-55`）。
 
 #### 3.4.3 out 管道（`G-08` 唯一定义点内的第二入口）
 
@@ -407,13 +408,13 @@ public enum ActionType {
 
 #### 3.4.4 采集侧落点（两条路径同源）
 
-| 字段 | 注解路径（`AuditCollector#build`，`finally` 内） | 手动埋点（`#buildManual`） |
+| 字段 | 注解路径（`AuditCollector#build`，`finally` 内） | 手动埋点（`AuditCollector#manual`，内联构造） |
 | --- | --- | --- |
-| `actionType` | `spec.getActionType()`（注解缺省即 `OTHER`） | 入参（不带 `type` 的重载恒 `OTHER`） |
-| `outSummary` | `(config.outEnabled() \|\| spec.isOut()) && businessFailure == null ? Truncator.out(inv.returnValue(), config.outMaxLength()) : null` | 恒 `null`（与 `argsSummary` 对称） |
-| `terminal` | `SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal")` | 同左 |
-| `access` | `SafeInvoker.supplyObject(rt.accessSupplier(), "access")` | 同左 |
-| `access.entry` | 取值后过 `limitEntry(access, config.maxLength())`：`entry == null` 保持 `null`；摘要上限 `> 0` 时按 `Truncator#truncate(entry, maxLength)` 截断；上限 `<= 0` 时 `entry` 归一为 `null`（`access` 对象与 `channel` 保留，**不出现** `[args omitted]`） | 同左——两条路径同一规则，`buildManual` 同样在构造 `AuditContext` 前截断 |
+| `actionType` | `spec.type()`（注解缺省即 `OTHER`） | 入参（不带 `type` 的重载恒 `OTHER`） |
+| `outSummary` | `(config.outEnabled() \|\| spec.out()) && businessFailure == null ? Truncator.out(inv.returnValue(), config.outMaxLength()) : null` | 恒 `null`（与 `argsSummary` 对称） |
+| `terminal` | `EventFactory.builder(rt)` 预填：`SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal")` | 同左（同一预填点） |
+| `access` | `EventFactory.builder(rt)` 预填：`SafeInvoker.supplyObject(rt.accessSupplier(), "access")` | 同左（同一预填点） |
+| `access.entry` | 预填时过 `limitEntry(access, config.maxLength())`：`entry == null` 保持 `null`；摘要上限 `> 0` 时按 `Truncator#truncate(entry, maxLength)` 截断；上限 `<= 0` 时 `entry` 归一为 `null`（`access` 对象与 `channel` 保留，**不出现** `[args omitted]`） | 同左——两条路径同一规则，都在 `EventFactory.builder(rt)` 内截断 |
 | `serverInstance` | `config.instance()`（启动期快照，运行期不重读） | 同左 |
 | `extensions` | 空 map | 仅 `record(action, type, desc, target, extensions)` 接收（`null` → 空 map）；其余重载空 map |
 
@@ -421,13 +422,13 @@ public enum ActionType {
 
 1. **采集时机不破**：`inv.returnValue()` 与 `inv.args()` 同在 `proceed()` 之后就绪，故 `outSummary` 与 `argsSummary` 同在 `finally` 内取值；`out` 关闭时**不得先算再清空**（`AC-48` 的 `SECRET-OUT-XYZ` 断言依赖此点）。
 2. **业务失败即 `null`**：`businessFailure != null` 时 `outSummary` 恒 `null`（不记异常路径的返回值 = 不存在返回值）。
-3. `AuditContext` 收 16 个已取值字段：`action` / `actionType` / `desc` / `module` / `target` / `argsSummary` / `outSummary` / `occurredAt` / `elapsedMillis` / `actorId` / `actorName` / `traceId` / `terminal` / `access` / `serverInstance` / `extensions`；`EventFactory#of` 按 §3.4.1 顺序映射到 20 参构造器，是**事件构造唯一定义点**。
+3. **构造走两级**：`EventFactory.builder(rt)` 预填 7 个来源类字段（`module` / `serverInstance` / `actorId` / `actorName` / `traceId` / `terminal` / `access`，另含 `occurredAt = Clock.epochMillis()` 的缺省值），`Builder` 的链式方法补动作与结果，`build()` 是全模块唯一的 `new AuditEvent(...)` 20 参位置参数对齐点；两条路径只在链上填各自字段，不重复取值规则。
 4. `SafeInvoker` 定义 `public static <T> T supplyObject(Supplier<T> supplier, String label)`：`supplier == null` → `null`（不记日志）；取值异常 → 吞掉 + **恰一条** `warn`（文案含 `label`，如 `terminal`）+ 返回 `null`；`label` 让两条注入点不混淆日志。另有 `supply(Supplier<String>)`（空白归一 `null`）用于 `traceId` / `serverInstance`。
 5. **截断边界（R-01 / `AC-45` 裁定口径）**：
    - `Terminal` 的 **7 个子项一律不截断**（`userAgent` / `browserVersion` 等原样保留）：来源信息属诊断要素，截断会让「同一终端」在不同事件里呈现不同的 UA 前缀，破坏归并；代价是接入方注入超长 UA 时事件会随之膨胀，此为**已知限制**，由注入侧控制长度（PRD 非目标：不内置 UA 解析、不做请求级缓存）。
    - `Access.entry` **参与截断**：摘要上限（`config.maxLength()`，默认 512）`> 0` 时按 `Truncator#truncate` 截断到该上限；上限 `<= 0` 时 `entry` 归一为 `null`（**不得**出现 `[args omitted]` 这类入参专用占位符，也不得截成空串）；`entry` 为 `null` 时保持 `null`。超长截断不抛错、不影响业务返回值。
    - `Access.channel` 为闭集枚举，**不参与截断**（`code()` 恒短且稳定）。
-   - 三处规则共用 `Truncator`（`#truncate` / `#out`），**截断与脱敏只在 `Truncator` 定义**（`G-08` 判据）；`AuditCollector` 只做「取上限 + 调 `truncate`」的编排，不复制截断逻辑。
+   - 三处规则共用 `Truncator`（`#truncate` / `#out`），**截断与脱敏只在 `Truncator` 定义**（`G-08` 判据）；`EventFactory#limitEntry` 只做「取上限 + 调 `truncate`」的编排，不复制截断逻辑。
    - 进入 `toString()` 时 `channel` 用 `code()`、`entry` 用截断后的原文、`terminal` 用原值。
 
 #### 3.4.5 配置与装配（`audit.*` 键面见 §4）
@@ -439,21 +440,62 @@ public enum ActionType {
 | `audit.instance` | String，空白 → `null`；自由文本，任何取值都不构成启动失败 |
 | `audit.client.enabled` | **不是模块的配置键**（R-08）：不识别、不校验、出现也不报错（未知键按缺省口径忽略，`AC-34`）；实现中不保留该字面量 |
 | `AuditConfig` 访问器 | `enabled()` / `failFast()` / `argsEnabled()` / `maxLength()` / `outEnabled()` / `outMaxLength()` / `module()` / `instance()` / `scanPackages()` / `scanClasses()`（与 §4 的 10 个键名常量一一对应） |
-| `AuditAnnotations.ActionSpec` | 6 个属性快照 `(action, actionType, desc, args, out, mask)` + `getActionType()` / `isOut()`；`of(...)` 为唯一读取点 |
+| `AuditAnnotations` | `of(Method)` 返回 `@Audit` 注解本身（未标注为 `null`），注解读取唯一入口；不建属性快照类 |
+| `EventFactory.Builder` | 事件构造链：`builder(rt)` 预填来源类字段，链上补动作与结果，`build()` 为唯一 20 参构造调用点（签名见下） |
 | `AuditRuntime` | 7 参构造器 `(config, sink, actorProvider, judge, traceIdSupplier, terminalSupplier, accessSupplier)` + 对应 7 个访问器 |
 | `AuditPlugin` | 三个注入点 `setTraceIdSupplier` / `setTerminalSupplier(Supplier<AuditEvent.Terminal>)` / `setAccessSupplier(Supplier<AuditEvent.Access>)`；装配期把三者传进 `AuditRuntime` |
 | 注入点默认值 | 未注入的 supplier 字段就是 `null`（不归一为空对象、不换成「返回 null 的 supplier」的空实现） |
+
+`EventFactory` 的唯一公共入口与其内部构造链（`internal` 非承诺 API，`Builder` 为嵌套类，不新增文件）：
+
+```java
+public final class EventFactory {
+
+    /** 以运行期快照预填来源类字段，返回待补动作与结果的事件构造器。 */
+    public static Builder builder(AuditRuntime rt);
+
+    public static final class Builder {
+
+        /** 链式：动作码 + 动作类型 + 描述（desc 空白归一为 null）。 */
+        public Builder action(String code, AuditEvent.ActionType type, String desc);
+
+        public Builder target(String target);
+
+        public Builder args(String argsSummary);
+
+        public Builder out(String outSummary);
+
+        public Builder extensions(java.util.Map<String, String> extensions);
+
+        /** 缺省取 builder(rt) 创建时刻（Clock.epochMillis()）；注解路径显式传动作开始时刻。 */
+        public Builder occurredAt(long occurredAt);
+
+        /** 缺省 0。 */
+        public Builder elapsed(long elapsedMillis);
+
+        /** 缺省 SUCCESS。 */
+        public Builder result(AuditEvent.Result result);
+
+        public Builder error(String errorCode, String errorMessage);
+
+        /** @return 已构造完成的事件；eventId 在此生成 */
+        public AuditEvent build();
+    }
+}
+```
+
+预填字段与取值规则只此一处：`module = config.module()`、`serverInstance = config.instance()`、`actorId = SafeInvoker.actorId(rt)`、`actorName = actorId == null ? null : SafeInvoker.actorName(rt)`、`traceId = SafeInvoker.supply(rt.traceIdSupplier())`、`terminal = SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal")`、`access = limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"), config.maxLength())`、`occurredAt = Clock.epochMillis()`；`elapsedMillis` 缺省 `0`、`result` 缺省 `SUCCESS`、`extensions` 缺省 `null`（由 `AuditEvent` 构造器归一为空 map）。
 
 #### 3.4.6 门禁判据对照（G-01 ~ G-15）
 
 | 门禁 | 判据与本模型的对应 |
 | --- | --- |
-| `G-01` | 断言根包**文件名集合** = `{Audit, AuditEvent, AuditKit, AuditException}` 且 `AuditEvent$Result` 为嵌套枚举。`ActionType` / `Channel` / `Terminal` / `Access` 作为嵌套类型写入 `AuditEvent.java`，不新增文件。**唯一红线：不得新建根包顶层文件。** |
+| `G-01` | 断言根包**文件名集合** = `{Audit, AuditEvent, AuditKit, AuditException}` 且 `AuditEvent$Result` 为嵌套枚举。`ActionType` / `Channel` / `Terminal` / `Access` 作为嵌套类型写入 `AuditEvent.java`，不新增文件；`EventFactory.Builder` 是 `internal` 包内的嵌套类，不计入根包。**唯一红线：不得新建根包顶层文件。** |
 | `G-02` | `spi/` 文件集合恒 3：终端 / 渠道走 `AuditPlugin` 的 supplier 注入点，不新增 SPI（来源信息复用装配期注入点，不设独立 provider） |
 | `G-03` | `cn.aifei.*` 的登记位置只有 `internal/SafeInvoker.java -> cn.aifei.log.`，白名单恒 1 条。`cn.hg.aifei.audit.AuditEvent` 因 `hg.` 分隔**不匹配** `cn.aifei.` 前缀，`AuditEvent.Terminal` 引用不会被误判 |
 | `G-04` ~ `G-07` | 20 字段模型只引入 String 字段、`Map`、枚举与值对象：零 `java.sql.`、零生态包、零线程；`Terminal` 的 IP / UA 只是字符串，**不引入 `java.net` / Servlet / 容器 API**（`AC-42` ②） |
 | `G-08` | `out()` 与 `summary()` 同在 `Truncator.java` 并复用 `truncate`；规模判定用 `size()` / `Array.getLength`。**其它文件不得出现 `length() >` / `substring(`**（典型误写：`value.toString().length() > max`）；`"<masked>"` 只在 Truncator |
-| `G-09` | 隔离点 `SafeInvoker#supplyObject` 落在白名单文件内（`SafeInvoker` 的「全部方法」口径已覆盖）；`AuditEvent` / `Terminal` / `Access` / `AuditKit` 的校验一律 `throw new IllegalArgumentException`，**不写 `catch`**；`AuditCollector` 的 `catch` 仍在 200 字符内 `throw` |
+| `G-09` | 隔离点 `SafeInvoker#supplyObject` 落在白名单文件内（`SafeInvoker` 的「全部方法」口径已覆盖）；`AuditEvent` / `Terminal` / `Access` / `AuditKit` 的校验一律 `throw new IllegalArgumentException`，**不写 `catch`**；`EventFactory` 与其 `Builder` 零 `catch`；`AuditCollector` 的 `catch` 仍在 200 字符内 `throw`；`AuditSpi` 的 `catch` 与内嵌 `Environment` 接口同文件，白名单判据按文件计，结论不变 |
 | `G-10` / `G-11` | 无 `System.out` / `System.err` / `printStackTrace`、无日志绑定；告警只经 `SafeInvoker#warn` |
 | `G-12` | 根包 / `spi` 的 import 只 `java.*`（含 `java.util.Map` / `Collections` / `LinkedHashMap`）、`javax.*`、`cn.hg.aifei.audit.*`；`AuditKit` 只依赖 `internal.AuditCollector`；门面名恒 `AuditKit` |
 | `G-13` | demo 端点只打本机、静态页零外网 host（20 字段展示不引入外链） |
@@ -470,6 +512,7 @@ public enum ActionType {
 | 构造断言 | 只有 20 参构造器；`eventId` / `action` 空白、`actionType` / `result` 为 `null` 抛 `IllegalArgumentException`；`extensions` 传 `null` 得空 map、写操作抛 `UnsupportedOperationException`、外部改原 map 不影响事件 |
 | `toString` 断言 | 含 `eventId` 与 `action`；`argsSummary` / `outSummary` 为 `null` 时不出现原文（`SECRET-XYZ` / `SECRET-OUT-XYZ`）；`extensions` 为空时渲染 `{}` |
 | 告警计数 | 「恰一条 `warn`」用 `support/RecordingLogFactory#count("warn")` 断言，不抓标准输出 |
+| 枚举码值快照 | `ActionTypeContractTest#codeValuesAreSnapshotLocked` 用字面量数组逐字锁定 21 个 `code()` 值（`Result` 2 / `ActionType` 11 / `Channel` 8）与 3 个枚举的常量总数，防重命名常量静默改落库码 |
 | 装快照 | `support/AuditTestSupport.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)` 提供 **6 个可空槽位**（对应 `AuditRuntime` 的 7 参构造器），不提供参数个数不同的兼容重载：调用点必须显式给出 `terminal` / `access` 槽位 |
 
 ---
@@ -523,11 +566,11 @@ cn.hg.aifei.audit.aifei       AuditPlugin / AuditInterceptor        （接入层
 cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 ```
 
-### 5.2 `internal` 类型清单与职责（17 个，含 2 个端口）
+### 5.2 `internal` 类型清单与职责（15 个，含 2 个端口）
 
 > **可见性**：`internal` 全部类型为 `public`。根包（`AuditKit`）与接入包（`AuditPlugin` / `AuditInterceptor`）与 `internal` 处于不同包，Java 中 `package-private` 跨包不可见，故 `public` 是编译必需而非设计偏好。`internal` 属**非承诺 API**：README / AGENTS 必须声明「消费方不得引用 `internal.*`，模块不保证其兼容性」；`G-01` / `G-02` 只约束根包与 `spi` 包的 public 类型集合，`internal` 不计入。
 >
-> **框架零引用**：`internal` 全部类型**零 `cn.aifei.*` 出现**，唯一例外为 `SafeInvoker` 的 `cn.aifei.log.Log`（§5.5）。需要框架能力的两个地方一律经**端口接口**由 `aifei` 包注入实现：`AuditInvocation`（调用现场）与 `AuditEnvironment`（容器查找 + 包扫描）。
+> **框架零引用**：`internal` 全部类型**零 `cn.aifei.*` 出现**，唯一例外为 `SafeInvoker` 的 `cn.aifei.log.Log`（§5.5）。需要框架能力的两个地方一律经**端口接口**由 `aifei` 包注入实现：`AuditInvocation`（调用现场，独立文件）与 `AuditSpi.Environment`（容器查找 + 包扫描，内嵌于启动期探测类 `AuditSpi`）。端口内嵌的理由：`Environment` 只被 `AuditSpi` 与 `aifei/AuditPlugin` 使用，两方法接口独立成文件只是多一个需要维护的顶层类型。
 
 | 类型 | 职责（唯一） | 关键方法签名（内部） |
 | --- | --- | --- |
@@ -537,13 +580,11 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 | `EventIds` | 事件号生成唯一 | `static String next()`（`UUID` 去横线，32 位十六进制） |
 | `Truncator` | **脱敏与截断唯一实现**（args 与 out 共用 `truncate`） | `static String summary(Object[] args, int[] mask, int maxLength)`；`static String out(Object value, int maxLength)`；`static String truncate(String text, int maxLength)` |
 | `SafeInvoker` | **运行期 / 装配期失败隔离唯一实现 + 模块日志唯一写入点** | `static void deliver(AuditRuntime rt, AuditEvent event, boolean businessFailed)`；`static AuditEvent capture(Supplier<AuditEvent> builder)`；`static String actorId(AuditRuntime rt)` / `actorName(...)`；`static boolean judge(AuditResultJudge judge, String action, Object returnValue)`；`static String supply(Supplier<String> supplier)`；`static <T> T supplyObject(Supplier<T> supplier, String label)`；`static Class<?> loadClass(String className)`；`static void warn(String message)`；`private static Log log()` |
-| `AuditSpi` | 启动期从容器探测 SPI（异常即未装配）；容器访问全部经 `AuditEnvironment` 端口，本类**零 `cn.aifei.*`** | `static AuditSink sink(AuditEnvironment env)` / `actorProvider(AuditEnvironment env)` / `judge(AuditEnvironment env)` |
-| `AuditEnvironment` | **框架能力端口**（非承诺 API）：容器按类型取 + 包扫描；唯一实现在 `aifei` 包（`AuditPlugin` 内匿名类或 `aifei/AuditAifeiEnvironment`） | `<T> T lookup(Class<T> type)`（取不到须抛，由 `AuditSpi` 捕获）；`Set<Class<?>> scan(String packageName)` |
-| `AuditAnnotations` | **注解属性读取唯一** | `static ActionSpec of(Method method)`；`static final class ActionSpec { String action(); AuditEvent.ActionType actionType(); String desc(); boolean args(); boolean out(); int[] mask(); }` |
-| `AuditScanner` | 扫描范围展开 + 空 `action` 校验；包扫描经 `AuditEnvironment` 端口，本类**零 `cn.aifei.*`** | `static void validate(AuditConfig config, List<String> extraPackages, List<Class<?>> extraClasses, AuditEnvironment env)` |
-| `AuditContext` | 采集现场值对象（不可变） | 构造器收 **16** 个已取值字段（action/actionType/desc/module/target/argsSummary/outSummary/occurredAt/elapsed/actorId/actorName/traceId/terminal/access/serverInstance/extensions）+ getter |
+| `AuditSpi` | 启动期从容器探测 SPI（异常即未装配）；容器访问全部经内嵌 `Environment` 端口，本类**零 `cn.aifei.*`** | `static AuditSink sink(Environment env)` / `actorProvider(Environment env)` / `judge(Environment env)`；`public interface Environment { <T> T lookup(Class<T> type); Set<Class<?>> scan(String packageName); }`（`lookup` 取不到须抛，由本类捕获；`scan` 空包返回空集合） |
+| `AuditAnnotations` | **注解属性读取唯一** | `static Audit of(Method method)`：返回 `@Audit` 注解本身（JDK 注解代理不可变，`mask()` 每次返回新数组），未标注返回 `null` |
+| `AuditScanner` | 扫描范围展开 + 空 `action` 校验；包扫描经 `AuditSpi.Environment` 端口，本类**零 `cn.aifei.*`** | `static void validate(AuditConfig config, List<String> extraPackages, List<Class<?>> extraClasses, AuditSpi.Environment env)` |
 | `AuditInvocation` | **调用现场端口**（非承诺 API）：`aifei/AuditInterceptor` 用匿名适配器把框架 `Invocation` 转成本接口，`internal` 只认本接口 | `Method method()`；`void proceed() throws Exception`；`Object[] args()`（`proceed()` 之后才就绪）；`Object returnValue()` |
-| `EventFactory` | **事件构造唯一** | `static AuditEvent of(AuditContext ctx, AuditEvent.Result result, String errorCode, String errorMessage)`（内部按 20 参顺序映射，含 `ctx.getActionType()` / `getOutSummary()` / `getTerminal()` / `getAccess()` / `getServerInstance()` / `getExtensions()`） |
+| `EventFactory` | **事件构造唯一**：`builder(AuditRuntime)` 预填来源类字段，内嵌 `Builder` 链式补动作与结果，`Builder#build` 是全模块唯一 20 参构造调用点；`limitEntry` 亦在此（入口截断编排） | `static Builder builder(AuditRuntime rt)`；`Builder` 的方法见 §3.4.5 |
 | `ResultPolicy` | **成败判定兜底唯一** | `static AuditEvent.Result resolve(Throwable businessFailure, Object returnValue, String action, AuditResultJudge judge)` |
 | `AuditRuntime` | 运行期不可变快照 | 构造器收 `AuditConfig` + **6** 个可空契约；`AuditConfig config()` / `AuditSink sink()` / `AuditActorProvider actorProvider()` / `AuditResultJudge judge()` / `Supplier<String> traceIdSupplier()` / `Supplier<AuditEvent.Terminal> terminalSupplier()` / `Supplier<AuditEvent.Access> accessSupplier()` |
 | `AuditHolder` | 运行期状态唯一持有者（`volatile` 快照） | `static void install(AuditRuntime rt)` / `static void clear()` / `static AuditRuntime snapshot()` |
@@ -553,7 +594,7 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 
 | 需求要求「只有一处定义」的项 | 唯一实现位置 | 其它位置被禁止的证据 |
 | --- | --- | --- |
-| 事件构造 | `internal/EventFactory#of` | `AuditEvent` 只做字段直赋与 `toString`；`AuditCollector` 不 new 事件 |
+| 事件构造 | `internal/EventFactory.Builder#build` | `AuditEvent` 只做字段直赋与 `toString`；`AuditCollector` 不 new 事件；`new AuditEvent(` 只在 `EventFactory` 出现（唯一 20 参位置参数对齐点） |
 | 脱敏与截断 | `internal/Truncator#summary` / `#out` / `#truncate` | 全 main 源码只有本文件出现 `length() >` 与 `substring(`（G-08）；`out` 与 `summary` 共用同一个 `truncate`，不得复制实现 |
 | 成败判定兜底 | `internal/ResultPolicy#resolve` | judge 的**调用**在 `SafeInvoker#judge`，兜底判断只在本类 |
 | 失败隔离 `catch` | `internal/SafeInvoker`（运行期）+ `internal/AuditSpi`（启动期探测）+ `internal/AuditCollector#intercept`（业务异常观察，必 rethrow） | 其它 main 源码零 `catch (`（G-09） |
@@ -591,15 +632,15 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 | --- | --- | --- | --- |
 | `internal/SafeInvoker.java` | `cn.aifei.log.Log` | 仅 `private static Log log()`（`cn.aifei.log.` 只允许出现在该文件的 `import` 行，正文经 `Log` 类型名间接使用） | 模块日志唯一写入点（惰性获取 + 获取失败隔离） |
 
-除此之外：`internal` 其余 **16** 个类型**零** `cn.aifei.*`；`cn.aifei.*` 仅允许出现在 `aifei` 包（`Plugin` / `Prop` / `Interceptor` / `Invocation` / `Aop` / `Scanner` 等）。
+除此之外：`internal` 其余 **14** 个类型**零** `cn.aifei.*`（`Environment` 为 `AuditSpi` 的内嵌接口，随其宿主文件一并计入）；`cn.aifei.*` 仅允许出现在 `aifei` 包（`Plugin` / `Prop` / `Interceptor` / `Invocation` / `Aop` / `Scanner` 等）。
 
 **本表不含任何"其它 internal 类型"的开口**：`AuditSpi`→`cn.aifei.aop.Aop`、`AuditCollector`→`cn.aifei.aop.Invocation`、`AuditScanner`→`cn.aifei.scanner.Scanner` 三个文件框架引用已收敛，能力经端口下沉到 `aifei` 包：
 
 | 原引用点 | 收敛方式 | 框架类型的新落点 |
 | --- | --- | --- |
 | `AuditCollector` ← `cn.aifei.aop.Invocation` | 采集编排只依赖 `internal/AuditInvocation` 端口 | `aifei/AuditInterceptor`（匿名适配器，`Invocation`→`AuditInvocation`） |
-| `AuditSpi` ← `cn.aifei.aop.Aop` | 探测经 `AuditEnvironment#lookup`，`try/catch` 仍留在 `internal/AuditSpi` | `aifei` 包内 `AuditEnvironment` 实现 |
-| `AuditScanner` ← `cn.aifei.scanner.Scanner` | 包扫描经 `AuditEnvironment#scan` | `aifei` 包内 `AuditEnvironment` 实现 |
+| `AuditSpi` ← `cn.aifei.aop.Aop` | 探测经 `AuditSpi.Environment#lookup`，`try/catch` 仍留在 `internal/AuditSpi` | `aifei/AuditPlugin` 内的 `AuditSpi.Environment` 匿名实现 |
+| `AuditScanner` ← `cn.aifei.scanner.Scanner` | 包扫描经 `AuditSpi.Environment#scan` | `aifei/AuditPlugin` 内的 `AuditSpi.Environment` 匿名实现 |
 
 由此 `internal` 的框架引用面收敛为**一个文件、一个类型、一个方法**（`SafeInvoker#log`），与 PRD §3.10「非功能与门禁类验收标准」的例外条款逐字对应。
 
@@ -686,7 +727,7 @@ sequenceDiagram
         AC->>SV: actorId / actorName（隔离）
         AC->>SV: traceId / terminal / access supplier（隔离；未注入为 null）
         AC->>AC: ResultPolicy.resolve(+ judge)
-        AC->>AC: EventFactory.of(ctx, result, code, msg)   ← 20 字段
+        AC->>AC: EventFactory.builder(rt).action(..).args(..).out(..).result(..).build()   ← 20 字段
         AC->>SV: deliver(rt, event, businessFailed)
         SV->>Sink: accept(event)
         alt sink 抛异常 且 fail-fast 且 业务成功
@@ -716,7 +757,7 @@ public void intercept(final Invocation inv) throws Exception {
 
 ```java
 static void intercept(AuditInvocation inv) throws Exception {
-    ActionSpec spec = AuditAnnotations.of(inv.method());
+    Audit spec = AuditAnnotations.of(inv.method());   // @Audit 注解本身；未标注为 null
     AuditRuntime rt = AuditHolder.snapshot();
     if (spec == null || rt == null || rt.sink() == null) {
         inv.proceed();                      // 零采集路径：三态①②与"未标注"共用
@@ -736,13 +777,28 @@ static void intercept(AuditInvocation inv) throws Exception {
 }
 ```
 
+`build(...)` 在链上只填本路径独有的字段，来源类字段全部由 `builder(rt)` 预填：
+
+```java
+EventFactory.builder(rt)
+        .action(spec.action(), spec.type(), spec.desc())
+        .args(argsSummary)
+        .out(outSummary)
+        .occurredAt(occurredAt)
+        .elapsed(Clock.elapsedMillis(startNanos))
+        .result(result)
+        .error(ResultPolicy.errorCode(businessFailure, result),
+               businessFailure == null ? null : businessFailure.getMessage())
+        .build();
+```
+
 > 精确重抛的编译前提：`AuditInvocation#proceed()` 声明 `throws Exception`，与框架 `Invocation#invoke()` 的签名同形，故 `catch (Throwable t) { throw t; }` 在 `-source 8 -target 8` 下成立（在 `-source 8 -target 8` 下编译通过）。
 
 `deliver(...)` 内部顺序（**顺序断言点，AC-17a**）：
 
 ```
-1. 计算 elapsed / argsSummary / outSummary / actor / traceId / terminal / access / result / extensions
-2. EventFactory.of(...)        ← 事件已构造完成（20 字段）
+1. 计算 argsSummary / outSummary / result（以及 elapsed 采样）
+2. EventFactory.builder(rt) 预填来源类字段 → 链上补动作与结果 → build()  ← 事件已构造完成（20 字段）
 3. SafeInvoker.deliver(...)    ← 事件已交给 sink（sink 内部先记录再抛的替身可证）
 4. 若 sink 抛异常 且 fail-fast 且 业务未失败 → 上抛 sink 异常
 ```
@@ -774,15 +830,16 @@ sequenceDiagram
     else 无 sink
         AC-->>Biz: 静默返回（三态②）
     else 正常
-        AC->>AC: elapsed = 0；occurredAt = now；actor / traceId / terminal / access / extensions 取值
+        AC->>AC: builder(rt) 预填 actor / traceId / terminal / access / module / instance / occurredAt
+        AC->>AC: 链上补 action / target / extensions / result / error；elapsed 走缺省 0
         AC->>AC: outSummary 恒 null（手动埋点不携带返回值）
-        AC->>AC: EventFactory.of(...)
+        AC->>AC: EventFactory.builder(rt)…build()
         AC->>SV: deliver(rt, event, false)
         SV->>Sink: accept(event)
     end
 ```
 
-与注解路径的**共用面**：同一 `AuditEvent` 类型（20 字段）、同一 `EventFactory`、同一 `Truncator`（手动埋点不带入参，故 `argsSummary` 恒 `null`）、同一 `SafeInvoker`、同一 sink、同一 `fail-fast` 策略。
+与注解路径的**共用面**：同一 `AuditEvent` 类型（20 字段）、同一 `EventFactory`（同一 `builder(rt)` 预填点与同一 `build()` 对齐点）、同一 `Truncator`（手动埋点不带入参，故 `argsSummary` 恒 `null`）、同一 `SafeInvoker`、同一 sink、同一 `fail-fast` 策略。
 
 差异面（须在 README 写明）：① 入参摘要与返回值摘要恒空（手动埋点不接受入参值 / 无返回值）；② 耗时恒 `0`；③ 目标对象只能由调用方给出；④ 业务异常要由调用方自己 `catch` 后再埋（模块不替手动埋点捕获异常）；⑤ `actionType` 由显式重载给出，不带 `type` 的重载恒 `OTHER`（`R-03` 的手动埋点「只能显式声明」体现为这组重载，不做字符串推导）。
 
@@ -1124,8 +1181,8 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 | C-08 | 门禁白名单是**唯一事实来源**：改 `internal` 结构必须同步 §5.4 / §5.5 / §10 三处 |
 | C-09 | `src/main/java` 禁止：`java.sql.` / `cn.aifei.vip.` / 生态模块包 / `System.out` / `System.err` / `printStackTrace` / 日志绑定 / 线程创建 / `catch (`（白名单外） |
 | C-10 | 测试：每个测试类 `@BeforeClass` 装 `RecordingLogFactory`；断言日志条数用 `count("warn")`；禁真实网络与秒级 sleep 堆叠 |
-| C-11 | 枚举：`Result` / `ActionType` / `Channel` 一律具备 `String code()`（稳定机器码，封版后不变）与 `String label()`（简体中文，仅展示）；统计 / 检索 / 落库只取 `code()`，禁以 `label()` 或中文字面量作键；`actionType` 与 `channel` 命名空间独立 |
-| C-12 | 入口截断：`Access.entry` 受摘要上限（`config.maxLength()`，默认 512）约束——上限 `> 0` 走 `Truncator#truncate`，上限 `<= 0` 归一为 `null`（不出现 `[args omitted]`、不截成空串），`null` 保持 `null`；两条路径（注解 / 手动埋点）同规则、同在构造 `AuditContext` 前完成；`Terminal` 7 子项与 `Access.channel` **不截断**；截断实现只在 `Truncator`（`G-08` 不变） |
+| C-11 | 枚举：`Result` / `ActionType` / `Channel` 一律具备 `String code()`（等于常量名，稳定机器码，封版后不变）与 `String label()`（简体中文，仅展示）；不设独立 `code` 字段；统计 / 检索 / 落库只取 `code()`，禁以 `label()` 或中文字面量作键；`actionType` 与 `channel` 命名空间独立 |
+| C-12 | 入口截断：`Access.entry` 受摘要上限（`config.maxLength()`，默认 512）约束——上限 `> 0` 走 `Truncator#truncate`，上限 `<= 0` 归一为 `null`（不出现 `[args omitted]`、不截成空串），`null` 保持 `null`；两条路径（注解 / 手动埋点）同规则、同在 `EventFactory.builder(rt)` 内完成（唯一实现 `EventFactory#limitEntry`）；`Terminal` 7 子项与 `Access.channel` **不截断**；截断实现只在 `Truncator`（`G-08` 不变） |
 | C-13 | 公共面计数：根包顶层 public 类型恒 4、`spi` 恒 3、`aifei` 恒 2；事件模型的枚举与值对象**只能**是 `AuditEvent` 的 `public static` 嵌套类型（`Result` / `ActionType` / `Channel` / `Terminal` / `Access`），不得为它们在根包新建 `.java` 文件，也不得挪进 `spi`（`G-01` / `G-02`） |
 | C-14 | 采集时机：入参与返回值只在 `proceed()` 之后读取，全部采集逻辑在 `finally`；`out` 关闭时不得先计算再清空（`outSummary` 直接为 `null`）；业务异常原样上抛（`assertSame`），`finally` 内不得覆盖它；手动埋点路径无入参 / 返回值语义（`argsSummary` / `outSummary` 恒 `null`，耗时恒 `0`） |
 | C-15 | 配置键面：合法键恒为 §4 的 10 个，`"audit.` 字面量只在 `internal/AuditConfig`；`audit.client.enabled` 不是合法键也不是非法键——出现即按未知键忽略（不识别、不校验、不导致启动失败）；文档、demo 配置与 README 示例均不出现该键 |

@@ -248,6 +248,24 @@ public class ManualOverloadTest {
         Assert.assertNull("手动埋点恒不带入参摘要", manual.getArgsSummary());
     }
 
+    /**
+     * 空白 {@code desc} 归一为 {@code null}（空串与纯空格同判），事件不保留空串。
+     */
+    @Test
+    public void blankDescIsNormalizedToNull() {
+        CountingSink sink = new CountingSink();
+        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+
+        AuditKit.record("blank.empty", "");
+        AuditKit.record("blank.spaces", "   ");
+
+        Assert.assertEquals("两条空白 desc 均应产事件", 2, sink.count());
+        Assert.assertNull("空串 desc 应归一为 null，不得留空串",
+                sink.events().get(0).getDesc());
+        Assert.assertNull("纯空格 desc 应归一为 null，不得留空串",
+                sink.events().get(1).getDesc());
+    }
+
     private static void assertTerminalEquals(AuditEvent.Terminal left, AuditEvent.Terminal right) {
         Assert.assertNotNull("注解路径终端应非空", left);
         Assert.assertNotNull("手动路径终端应非空", right);

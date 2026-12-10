@@ -12,12 +12,13 @@
 
 | 项 | 结果 |
 | --- | --- |
-| 用例总数 | **116**（21 个测试类） |
-| 通过 / 失败 / 跳过 | **116 / 0 / 0** |
-| `mvn -o clean verify` | **BUILD SUCCESS**（0 failure / 0 error，耗时 9.3 s） |
+| 用例总数 | **118**（21 个测试类） |
+| 通过 / 失败 / 跳过 | **118 / 0 / 0** |
+| `mvn -o clean verify` | **BUILD SUCCESS**（0 failure / 0 error，耗时 7.6 s） |
 | AC 覆盖 | AC-01 ~ AC-59 全部有承载用例（AC-32 随 `client` 删除注销），见 §4 |
 | 架构门禁 G-01~G-15 | **15 / 15 通过** |
-| `G-03` 反证（门禁是否空心） | **变红后又还原**：临时在 `internal/AuditEnvironment.java` 插 `import cn.aifei.aop.Aop;` → `Failures: 1`（`expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditEnvironment.java -> cn.aifei.aop.Aop, internal/SafeInvoker.java -> cn.aifei.log.]>`）；按 SHA256 还原后重跑全绿 |
+| `G-03` 反证（门禁是否空心） | **变红后又还原**：临时在 `internal/AuditSpi.java` 插 `import cn.aifei.aop.Aop;` → `Failures: 1`（`expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditSpi.java -> cn.aifei.aop.Aop, internal/SafeInvoker.java -> cn.aifei.log.]>`）；按 SHA256 还原后重跑全绿 |
+| `ActionTypeContractTest#codeValuesAreSnapshotLocked` 反证（码值快照是否空心） | **变红后又还原**：临时把 `Channel.SCHEDULER` 改名为 `SCHEDULER_V2` → `Failures: 1`，`ComparisonFailure: 渠道码值必须逐字锁定 expected:<SCHEDULER[]> but was:<SCHEDULER[_V2]>`（`ActionTypeContractTest.java:203`）；按 SHA256 还原（`75db31d…dccd2`）后重跑 `118 / 0 / 0` 全绿 |
 | 依赖树（AC-25） | 仅 `aifei:provided` + `junit:test`，零第三方 compile/runtime，test 无日志绑定 |
 | class major（AC-26） | 主 JAR **36 个 class 全部 52** |
 | demo 8 场景（AC-30） | **8 / 8 通过**，页面与静态资源零外网 host，实测实例（18161）已停止、无残留 |
@@ -53,12 +54,12 @@ flowchart LR
 | `AnnotationCollectTest` | 4 | AC-01 / 02 / 03 / 21 |
 | `AuditEventTest` | 4 | AC-04（20 字段）/ 05 / 06 / 13（toString） |
 | `AuditEventModelTest` | 6 | AC-33 / 34 / 56 / 58 |
-| `ActionTypeContractTest` | 6 | AC-36 / 37 / 38 / 54 / 55 |
+| `ActionTypeContractTest` | 7 | AC-36 / 37 / 38 / 38b / 54 / 55 |
 | `TerminalAccessTest` | 10 | AC-40 / 41 / 42 / 43 / 44 / 45 |
 | `InstanceConfigTest` | 5 | AC-46 / 47 |
 | `OutSummaryTest` | 8 | AC-48 / 49 / 50 / 51 |
 | `ExtensionsImmutabilityTest` | 5 | AC-52 / 53 / 58 |
-| `ManualOverloadTest` | 5 | AC-39 / 57 |
+| `ManualOverloadTest` | 6 | AC-39 / 57（含空白 `desc` 归一） |
 | `MaskingTest` | 5 | AC-13 / 14 / 15 + 全局开关、越界 mask |
 | `IsolationTest` | 5 | AC-10 / 11 / 12 + actorName 失败、judge 降级 |
 | `SinkDeliveryTest` | 5 | AC-08 / 09 / 16 / 17a / 17b |
@@ -68,14 +69,14 @@ flowchart LR
 | `AcceptanceSupplementTest` | 9 | AC-04（注解路径全要素）/ 07（同 sink 同类型）/ 09b（启动失败态）/ 13（真覆写）/ 14（0-based）/ 15（上限 0）/ 18（重复 start）/ 29（属性运行期可读） |
 | `ArchitectureBoundaryTest` | 15 | G-01 ~ G-15 |
 | `ArgumentResolutionTest` / `InterceptorOrderTest` / `AnnotationScanTest` / `ContainerLookupTest` | 3 + 3 + 3 + 2 = 11 | 框架行为实证（入参解析 / 拦截器顺序 / 启动期扫描 / 容器按类型取） |
-| **合计** | **116** | — |
+| **合计** | **118** | — |
 
 
 ---
 
 ## 4. AC ↔ 用例 ↔ 结果（AC-01 ~ AC-59 全覆盖）
 
-共 63 行：编号 AC-01 ~ AC-59 共 59 条，另有 AC-09b / AC-17a / AC-17b / AC-18b 四个判定子项；其中 **AC-32 已注销**（`client` 字段删除，其「来源标识」职责由 AC-40 / AC-41 / AC-42 承接），实际判定项 62 条，全部通过。
+共 64 行：编号 AC-01 ~ AC-59 共 59 条，另有 AC-09b / AC-17a / AC-17b / AC-18b / AC-38b 五个判定子项；其中 **AC-32 已注销**（`client` 字段删除，其「来源标识」职责由 AC-40 / AC-41 / AC-42 承接），实际判定项 63 条，全部通过。
 
 | AC | 判定要点 | 承载用例（类#方法） | 结果 |
 | --- | --- | --- | --- |
@@ -108,7 +109,7 @@ flowchart LR
 | AC-24 | `main` 无 `java.sql.`、无线程创建；依赖树无 `aifei-db` | `ArchitectureBoundaryTest#g04NoStorageAccess`、`#g07NoThreadCreation` + `dependency:tree` | 通过 |
 | AC-25 | `main` + `test` 无 `cn.aifei.vip.` 与生态包；零第三方 compile/runtime；test 无日志绑定 | `#g05NoVipReferences`、`#g06NoEcosystemModuleReferences`、`#g11NoLoggingBinding` + `dependency:tree` | 通过 |
 | AC-26 | 主 JAR 全部 class major == 52；源码无 Java 8 后语法 | `#g14Java8SourceConstraints` + `javap -verbose`（36/36 = 52） | 通过 |
-| AC-27 | 模块内 `mvn clean verify` 0 failure / 0 error | 真实构建：116 例 0 failure / BUILD SUCCESS | 通过 |
+| AC-27 | 模块内 `mvn clean verify` 0 failure / 0 error | 真实构建：118 例 0 failure / BUILD SUCCESS | 通过 |
 | AC-28 | 脱敏截断与失败隔离各只在一处实现；无 `System.out/err`/`printStackTrace`/日志绑定 | `#g08MaskingAndTruncationHaveSingleDefinitionPoint`、`#g09CatchIsLimitedToRegisteredIsolationPoints`、`#g10NoStandardOutput` | 通过 |
 | AC-29 | `@Audit` 属性（`action` / `desc` / `args` / `mask` / `type` / `out`）运行期可读；空 `action` → `start()` 失败且消息含 `全限定类名#方法名`；无半装配 | `ConfigAndLifecycleTest#c01EmptyActionFailsStartAndReportsSignature`（另含 `d01ScanRangeIsMandatory`、`e01DisabledPluginInstallsNoSnapshot`）<br/>`AcceptanceSupplementTest#ac29AnnotationExposesFourRuntimeReadableAttributes` | 通过 |
 | AC-30 | 18160 可启动、8 场景可见、页面与源码零外网 host | `ArchitectureBoundaryTest#g13DemoIsOffline` + demo 8 场景实测（§8） | 通过 |
@@ -116,11 +117,12 @@ flowchart LR
 | AC-32 | 客户端标识（`client` 字段 / `audit.client.enabled` / 客户端 supplier 注入点） | **已注销**：来源信息统一由 `terminal` + `access` 承载，职责由 AC-40 / AC-41 / AC-42 承接 | 不适用 |
 | AC-33 | 事件无 `getClient`（也无 `client` 字段）；`toString()` 无 `client=` 段；装配入口无客户端 supplier | `AuditEventModelTest#clientSurfaceIsCompletelyRemoved`<br/>`AuditEventModelTest#toStringCarriesNoClientSegment` | 通过 |
 | AC-34 | 主源码无客户端键名 / 客户端取值 API 残留；配置中残留 `audit.client.enabled` 按未知键忽略，不校验、不启动失败 | `AuditEventModelTest#mainSourcesHaveNoResidualClientSurface`<br/>`ConfigAndLifecycleTest#b02OutMaxLengthFailsWhileInstanceIsNormalized`（残留键忽略分支） | 通过 |
-| AC-35 | 既有 AC-01 ~ AC-21、AC-24 ~ AC-31 全量回归通过，仅 AC-32 注销 | 全量回归：21 个测试类 116 例 0 failure（`mvn -o clean verify`）；逐条承载见 AC-01 ~ AC-31 各行 | 通过 |
+| AC-35 | 既有 AC-01 ~ AC-21、AC-24 ~ AC-31 全量回归通过，仅 AC-32 注销 | 全量回归：21 个测试类 118 例 0 failure（`mvn -o clean verify`）；逐条承载见 AC-01 ~ AC-31 各行 | 通过 |
 | AC-36 | 注解显式声明的 `actionType` 逐字符落到事件，`action` 码不被改写，返回值不变 | `ActionTypeContractTest#explicitAnnotationTypeLandsVerbatim` | 通过 |
 | AC-37 | 未声明 `actionType` → 兜底 `OTHER`；`action="login"` 不被推导为登录；无告警 | `ActionTypeContractTest#missingAnnotationTypeFallsBackToOtherWithoutDerivation` | 通过 |
 | AC-38 | 动作类型枚举恰 11 个常量并覆盖全部标准动作；每个常量 `code()` 唯一非空白、`label()` 非空白 | `ActionTypeContractTest#actionTypeIsClosedSetOfElevenConstants`<br/>`ActionTypeContractTest#actionTypeCodesAreUniqueAndLabelsNonBlank` | 通过 |
-| AC-39 | 手动埋点：显式重载按入参落值、旧重载兜底 `OTHER` 且扩展为空；`type` 为 null 先抛参数异常不产事件；与注解路径同类型同 sink | `ManualOverloadTest#explicitTypeOverloadsLandDeclaredValues`<br/>`ManualOverloadTest#legacyOverloadsFallBackToOtherWithEmptyExtensions`<br/>`ManualOverloadTest#nullTypeIsRejectedByExplicitOverloads`<br/>`ManualOverloadTest#annotationPathExtensionsAreAlwaysEmpty` | 通过 |
+| AC-38b | 码值快照：`Result` 2 + `ActionType` 11 + `Channel` 8 = **21** 个 `code()` 逐字锁定，且同枚举内码值互不重复（常量数 = 去重后码值数） | `ActionTypeContractTest#codeValuesAreSnapshotLocked` | 通过（**反证可红**：临时把 `Channel.SCHEDULER` 改名 `SCHEDULER_V2` → `ComparisonFailure: 渠道码值必须逐字锁定 expected:<SCHEDULER[]> but was:<SCHEDULER[_V2]>`；还原后全绿） |
+| AC-39 | 手动埋点：显式重载按入参落值、旧重载兜底 `OTHER` 且扩展为空；`type` 为 null 先抛参数异常不产事件；空白 `desc` 归一为 `null`（不留空串）；与注解路径同类型同 sink | `ManualOverloadTest#explicitTypeOverloadsLandDeclaredValues`<br/>`ManualOverloadTest#legacyOverloadsFallBackToOtherWithEmptyExtensions`<br/>`ManualOverloadTest#nullTypeIsRejectedByExplicitOverloads`<br/>`ManualOverloadTest#annotationPathExtensionsAreAlwaysEmpty`<br/>`ManualOverloadTest#blankDescIsNormalizedToNull` | 通过 |
 | AC-40 | 注入的终端 7 个子项（IP / 浏览器 / 浏览器版本 / 操作系统 / 设备标识 / 客户端版本 / UA）逐字符相等，无告警 | `TerminalAccessTest#sevenTerminalItemsLandCharByChar` | 通过 |
 | AC-41 | 未注入终端 / 入口时 `terminal` 与 `access` 均为 `null`（不造空对象），不抛错、不告警 | `TerminalAccessTest#uninjectedTerminalAndAccessStayNull`<br/>`TraceSupplierTest#uninjectedTerminalAndAccessStayNull` | 通过 |
 | AC-42 | 取值器抛异常 → 事件照出 1 条、字段 `null`、返回值不变、恰一条 warn；主源码无 `java.net` / Servlet / `getHeader(` | `TerminalAccessTest#throwingTerminalSupplierKeepsEventWithOneWarning`<br/>`TerminalAccessTest#throwingAccessSupplierKeepsEventWithOneWarning`<br/>`TerminalAccessTest#mainSourcesHaveNoHttpReads` | 通过 |
@@ -158,7 +160,9 @@ flowchart LR
 | AC-21 拦截器顺序 | 拦截器数组 `[AuditInterceptor, VetoInterceptor]`（下标 0 最外层），内层直接抛 `veto`；仍产 1 条 FAILURE | 通过 |
 | AC-29 空 action | `start()` 抛 `AuditException`，消息含 `cn.hg.aifei.audit.ConfigAndLifecycleTest$EmptyActionService#run`；`AuditHolder.snapshot() == null`；改用合法扫描类可再启动 | 通过 |
 | AC-22/23 公共面 | 文件名集合精确比对 + 四个类型 `isPublic` + `AuditEvent$Result` 为 public 嵌套枚举；`spi` 精确 3 个 | 通过 |
-| AC-23 `G-03` 非空心 | ① `assertEquals(1, INTERNAL_FRAMEWORK_ALLOWED.size())`；② 扫描 `main` 下非 `aifei/` 文件的 `cn.aifei.` 出现位置（剥离注释后），组装 `文件 -> 前缀` 集合，`assertEquals(EXPECTED_INTERNAL_FRAMEWORK_POINTS, observed)` | 通过；且反证成立：注入 `import cn.aifei.aop.Aop;` 到 `internal/AuditEnvironment.java` → `expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditEnvironment.java -> cn.aifei.aop.Aop, ...]>`，移除后全绿 |
+| AC-38b 码值快照（21 条） | 字面量数组逐字比对 `Result` 2 / `ActionType` 11 / `Channel` 8 的 `code()`，断言常量数 = 数组长度、`HashSet.add` 逐个成功、去重后 size == 常量数 | 通过；反证：`Channel.SCHEDULER` → `SCHEDULER_V2` 时 `ComparisonFailure: 渠道码值必须逐字锁定 expected:<SCHEDULER[]> but was:<SCHEDULER[_V2]>`（`ActionTypeContractTest.java:203`），按 SHA256 还原后 `118 / 0 / 0` |
+| AC-39 空白 `desc` 归一 | `AuditKit.record(action, "")` 与 `record(action, "   ")` 各产 1 条事件，两条 `getDesc()` 均 `null`（空串与纯空格同判） | 通过；反证：临时把 `EventFactory.Builder#action` 的空白判断改为直赋 → `AssertionError: 空串 desc 应归一为 null，不得留空串 expected null, but was:<>`（`ManualOverloadTest.java:263`），还原后 `118 / 0 / 0` |
+| AC-23 `G-03` 非空心 | ① `assertEquals(1, INTERNAL_FRAMEWORK_ALLOWED.size())`；② 扫描 `main` 下非 `aifei/` 文件的 `cn.aifei.` 出现位置（剥离注释后），组装 `文件 -> 前缀` 集合，`assertEquals(EXPECTED_INTERNAL_FRAMEWORK_POINTS, observed)` | 通过；且反证成立：注入 `import cn.aifei.aop.Aop;` 到 `internal/AuditSpi.java` → `expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditSpi.java -> cn.aifei.aop.Aop, ...]>`（`ArchitectureBoundaryTest.java:149`），移除后 15 / 15 全绿 |
 | AC-40 终端 7 子项 | 7 个子项逐个断言非空 + 长度一致 + `equals` + 逐字符相等；正常注入 0 告警 | `sevenTerminalItemsLandCharByChar` 通过 |
 | AC-42 取值异常隔离 | 终端 / 入口取值器各抛一次 → 事件 1 条、字段 `null`、返回值不变、`count("warn") == 1`、告警文案标识注入点名 | 两条用例均通过 |
 | AC-45 入口超长 / 上限非正 | 5000 字符 → `entry.length() <= 512`；上限 0 → 渠道保留、入口 `null`、`toString()` 无 `[args omitted]`（注解 + 手动两路） | 两条用例均通过 |
@@ -187,7 +191,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | G-01 | 根包顶层 public 类型精确 4 个；`Result` 为嵌套枚举 | 文件名集合精确相等；4 类型 `isPublic`；`AuditEvent$Result` `isEnum` | 通过 |
 | G-02 | `spi` 顶层 public 类型精确 3 个 | 集合精确相等 | 通过 |
-| G-03 | `aifei` 包存在 Plugin/Interceptor；`cn.aifei.*` 出现位置集合**精确等于**「`aifei` 包 ∪ 唯一 `internal` 登记点」；白名单登记表 `size() == 1` | 两文件存在；`INTERNAL_FRAMEWORK_ALLOWED.size() == 1`；非 `aifei` 文件实测集合 == `{internal/SafeInvoker.java -> cn.aifei.log.}`（`TreeSet` 精确相等，非子集判定） | 通过（**反证可红**：临时给 `internal/AuditEnvironment.java` 加 `import cn.aifei.aop.Aop;` → `Tests run: 15, Failures: 1`，报 `expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditEnvironment.java -> cn.aifei.aop.Aop, internal/SafeInvoker.java -> cn.aifei.log.]>`；还原后 15 / 15 全绿） |
+| G-03 | `aifei` 包存在 Plugin/Interceptor；`cn.aifei.*` 出现位置集合**精确等于**「`aifei` 包 ∪ 唯一 `internal` 登记点」；白名单登记表 `size() == 1` | 两文件存在；`INTERNAL_FRAMEWORK_ALLOWED.size() == 1`；非 `aifei` 文件实测集合 == `{internal/SafeInvoker.java -> cn.aifei.log.}`（`TreeSet` 精确相等，非子集判定） | 通过（**反证可红**：临时给 `internal/AuditSpi.java` 加 `import cn.aifei.aop.Aop;` → `Tests run: 15, Failures: 1`，报 `expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditSpi.java -> cn.aifei.aop.Aop, internal/SafeInvoker.java -> cn.aifei.log.]>`；还原后 15 / 15 全绿） |
 | G-04 | `main` 无 `java.sql.` | 0 命中 | 通过 |
 | G-05 | `main` + `test` 无 `cn.aifei.vip.` | 0 命中 | 通过 |
 | G-06 | `main` + `test` 无 13 个生态模块包引用 | 0 命中 | 通过 |
@@ -218,12 +222,12 @@ mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml clean verify
 关键输出：
 
 ```text
-[INFO] Tests run: 116, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 118, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
-[INFO] Total time:  9.310 s
+[INFO] Total time:  7.479 s
 ```
 
-分模块结果：`AcceptanceSupplementTest 9`、`ActionTypeContractTest 6`、`AnnotationCollectTest 4`、`AnnotationScanTest 3`、`ArchitectureBoundaryTest 15`、`ArgumentResolutionTest 3`、`AuditEventModelTest 6`、`AuditEventTest 4`、`ConfigAndLifecycleTest 7`、`ContainerLookupTest 2`、`ExtensionsImmutabilityTest 5`、`InstanceConfigTest 5`、`InterceptorOrderTest 3`、`IsolationTest 5`、`ManualOverloadTest 5`、`ManualRecordTest 2`、`MaskingTest 5`、`OutSummaryTest 8`、`SinkDeliveryTest 5`、`TerminalAccessTest 10`、`TraceSupplierTest 4`。
+分模块结果：`AcceptanceSupplementTest 9`、`ActionTypeContractTest 7`、`AnnotationCollectTest 4`、`AnnotationScanTest 3`、`ArchitectureBoundaryTest 15`、`ArgumentResolutionTest 3`、`AuditEventModelTest 6`、`AuditEventTest 4`、`ConfigAndLifecycleTest 7`、`ContainerLookupTest 2`、`ExtensionsImmutabilityTest 5`、`InstanceConfigTest 5`、`InterceptorOrderTest 3`、`IsolationTest 5`、`ManualOverloadTest 6`、`ManualRecordTest 2`、`MaskingTest 5`、`OutSummaryTest 8`、`SinkDeliveryTest 5`、`TerminalAccessTest 10`、`TraceSupplierTest 4`。
 
 ### 7.2 依赖树（AC-24 / AC-25）
 
@@ -258,18 +262,31 @@ $r = foreach ($c in $classes) {
 $r; "total: " + $r.Count; "major52: " + ($r | Where-Object { $_ -match 'major version: 52' }).Count
 ```
 
-结果（36 行逐类输出，摘尾部汇总）：
+结果（36 行逐类输出，此处摘 `internal` 包 15 个顶层类型，其余为根包 / `spi` / `aifei` 与编译器生成的嵌套 / 匿名类）：
 
 ```text
 ...
-cn.hg.aifei.audit.internal.AuditEnvironment = major version: 52
+cn.hg.aifei.audit.internal.AuditAnnotations = major version: 52
+cn.hg.aifei.audit.internal.AuditCollector = major version: 52
+cn.hg.aifei.audit.internal.AuditConfig = major version: 52
+cn.hg.aifei.audit.internal.AuditErrors = major version: 52
+cn.hg.aifei.audit.internal.AuditHolder = major version: 52
 cn.hg.aifei.audit.internal.AuditInvocation = major version: 52
+cn.hg.aifei.audit.internal.AuditRuntime = major version: 52
+cn.hg.aifei.audit.internal.AuditScanner = major version: 52
+cn.hg.aifei.audit.internal.AuditSpi = major version: 52
+cn.hg.aifei.audit.internal.Clock = major version: 52
+cn.hg.aifei.audit.internal.EventFactory = major version: 52
+cn.hg.aifei.audit.internal.EventIds = major version: 52
+cn.hg.aifei.audit.internal.ResultPolicy = major version: 52
+cn.hg.aifei.audit.internal.SafeInvoker = major version: 52
+cn.hg.aifei.audit.internal.Truncator = major version: 52
 ...
 total: 36
 major52: 36
 ```
 
-结论：主 JAR 全部 36 个 class 的 `major version` 均为 **52**（Java 8），与 `target/aifei-audit-1.0.0-SNAPSHOT.jar` 的 46,004 字节、36 个 class 一致。
+结论：主 JAR 全部 36 个 class 的 `major version` 均为 **52**（Java 8），与 `target/aifei-audit-1.0.0-SNAPSHOT.jar` 内的 36 个 class 条目一致（jar 体积随构建时间戳浮动，不作判据）。
 
 ---
 
@@ -347,6 +364,7 @@ port 18161: 无 LISTENING（仅 TIME_WAIT 残留）
 | RS-09 | `access.entry` 复用 `audit.args.max-length` | 该上限被设为 0 时，入口归一为 `null`，同一次采集里入参摘要也只剩占位符 `[args omitted]`，两处会一起退化 | 需要「入口可见 + 入参不可见」时，用 `audit.args.enabled=false` 关闭入参而非把上限设为 0；后续若确需独立上限再拆键 |
 | RS-10 | `AuditKit` 的失败重载不携带 `extensions` | 失败事件无法挂业务私有维度（异常 / 错误码重载签名均无扩展入参） | 需要为失败事件挂维度时，改用「成功重载 + 结果语义」表达，或后续追加带 `extensions` 的失败重载（属 API 追加，非本期范围） |
 | RS-11 | `extensions` 既不脱敏也不截断 | 业务放入明文密码 / 证件号等敏感原文会原样进入事件与 `toString()` | 由业务自负：模块只在契约层声明该边界，不做键名校验、不做脱敏，消费方须自行约束入参内容 |
+| RS-12 | `desc` 空白归一（空串 / 纯空格 → `null`）的用例兜底 | 规则单点实现在 `EventFactory.Builder#action`（`desc == null \|\| desc.trim().isEmpty()`），注解路径与手动埋点共用 | **已闭环**：由 `ManualOverloadTest#blankDescIsNormalizedToNull` 覆盖（空串与纯空格各 1 条事件、`getDesc() == null`）；反证去掉该判断即变红。无后续动作 |
 
 **未覆盖项**：无 P0/P1 功能缺口。P1 能力（异步投递、重试、采样、多实现分发等）不在本期范围，未设计用例。
 
@@ -355,7 +373,7 @@ port 18161: 无 LISTENING（仅 TIME_WAIT 残留）
 ## 10. 复现命令
 
 ```bat
-rem 1) 模块全量（116 例）
+rem 1) 模块全量（118 例）
 mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml clean verify
 
 rem 2) 依赖树

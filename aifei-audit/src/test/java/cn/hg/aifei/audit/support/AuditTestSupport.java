@@ -15,9 +15,9 @@ import cn.aifei.router.Action;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.internal.AuditConfig;
-import cn.hg.aifei.audit.internal.AuditEnvironment;
 import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.internal.AuditRuntime;
+import cn.hg.aifei.audit.internal.AuditSpi;
 import cn.hg.aifei.audit.spi.AuditActorProvider;
 import cn.hg.aifei.audit.spi.AuditResultJudge;
 import cn.hg.aifei.audit.spi.AuditSink;
@@ -90,8 +90,8 @@ public final class AuditTestSupport {
     /**
      * @return 容器内无任何实现的框架能力端口（{@code lookup} 按框架语义抛异常，`scan` 恒空）
      */
-    public static AuditEnvironment emptyEnvironment() {
-        return new AuditEnvironment() {
+    public static AuditSpi.Environment emptyEnvironment() {
+        return new AuditSpi.Environment() {
             @Override
             public <T> T lookup(Class<T> type) {
                 throw new IllegalStateException("容器内无该类型: " + type.getName());

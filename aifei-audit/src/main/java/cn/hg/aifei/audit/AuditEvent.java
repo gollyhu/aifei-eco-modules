@@ -21,15 +21,12 @@ public final class AuditEvent {
      * 结果二值枚举；作为事件字段的承载类型，不计入根包顶层类型。
      */
     public enum Result {
-        SUCCESS("SUCCESS", "成功"),
-        FAILURE("FAILURE", "失败");
-
-        private final String code;
+        SUCCESS("成功"),
+        FAILURE("失败");
 
         private final String label;
 
-        Result(String code, String label) {
-            this.code = code;
+        Result(String label) {
             this.label = label;
         }
 
@@ -41,10 +38,10 @@ public final class AuditEvent {
         }
 
         /**
-         * @return 稳定机器码（统计 / 检索 / 落库唯一键，封版后不得变更）
+         * @return 稳定机器码（与常量名逐字一致，统计 / 检索 / 落库唯一键，封版后不得变更）
          */
         public String code() {
-            return code;
+            return name();
         }
 
         /**
@@ -59,32 +56,29 @@ public final class AuditEvent {
      * 动作类型（闭集）：只能显式声明，不由动作码推导。
      */
     public enum ActionType {
-        LOGIN("LOGIN", "登录"),
-        LOGOUT("LOGOUT", "登出"),
-        QUERY("QUERY", "查询"),
-        CREATE("CREATE", "新增"),
-        UPDATE("UPDATE", "修改"),
-        DELETE("DELETE", "删除"),
-        EXPORT("EXPORT", "导出"),
-        IMPORT("IMPORT", "导入"),
-        GRANT("GRANT", "授权"),
-        REVOKE("REVOKE", "权限回收"),
-        OTHER("OTHER", "其他");
-
-        private final String code;
+        LOGIN("登录"),
+        LOGOUT("登出"),
+        QUERY("查询"),
+        CREATE("新增"),
+        UPDATE("修改"),
+        DELETE("删除"),
+        EXPORT("导出"),
+        IMPORT("导入"),
+        GRANT("授权"),
+        REVOKE("权限回收"),
+        OTHER("其他");
 
         private final String label;
 
-        ActionType(String code, String label) {
-            this.code = code;
+        ActionType(String label) {
             this.label = label;
         }
 
         /**
-         * @return 稳定机器码（统计 / 检索 / 落库唯一键，封版后不得变更）
+         * @return 稳定机器码（与常量名逐字一致，统计 / 检索 / 落库唯一键，封版后不得变更）
          */
         public String code() {
-            return code;
+            return name();
         }
 
         /**
@@ -99,29 +93,26 @@ public final class AuditEvent {
      * 访问渠道（闭集）：渠道由接入方给出，业务不可扩。
      */
     public enum Channel {
-        WEB_CONSOLE("WEB_CONSOLE", "Web 控制台"),
-        MOBILE("MOBILE", "移动端"),
-        MINI_PROGRAM("MINI_PROGRAM", "小程序"),
-        OPEN_API("OPEN_API", "开放 API"),
-        BATCH_JOB("BATCH_JOB", "批量任务"),
-        MQ_CONSUMER("MQ_CONSUMER", "消息消费"),
-        SCHEDULER("SCHEDULER", "定时任务"),
-        OTHER("OTHER", "其他");
-
-        private final String code;
+        WEB_CONSOLE("Web 控制台"),
+        MOBILE("移动端"),
+        MINI_PROGRAM("小程序"),
+        OPEN_API("开放 API"),
+        BATCH_JOB("批量任务"),
+        MQ_CONSUMER("消息消费"),
+        SCHEDULER("定时任务"),
+        OTHER("其他");
 
         private final String label;
 
-        Channel(String code, String label) {
-            this.code = code;
+        Channel(String label) {
             this.label = label;
         }
 
         /**
-         * @return 稳定机器码（统计 / 检索 / 落库唯一键，封版后不得变更）
+         * @return 稳定机器码（与常量名逐字一致，统计 / 检索 / 落库唯一键，封版后不得变更）
          */
         public String code() {
-            return code;
+            return name();
         }
 
         /**
