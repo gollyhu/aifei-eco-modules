@@ -55,3 +55,5 @@ WORDBUDDY.md
 aifei-oss-demo/data/
 aifei-mq-demo-*
 out/
+# aifei-sentinel-demo 首次启动生成的本地规则文件（从 src/main/resources/sentinel-rules.json 复制）
+aifei-sentinel-demo/sentinel-rules.json

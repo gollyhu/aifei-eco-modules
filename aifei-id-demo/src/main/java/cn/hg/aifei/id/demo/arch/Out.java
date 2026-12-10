@@ -95,6 +95,13 @@ public class Out implements Output {
         return new Out().set(field, value);
     }
 
+    /**
+     * 创建空 out
+     */
+    public static Out of() {
+        return new Out();
+    }
+
     // 链式 setters -----------------------------------------------------------------------
 
     /**

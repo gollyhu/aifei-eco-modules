@@ -137,6 +137,11 @@
 - 适配只能发生在本地装配层与业务代码（改 `import`、改构造调用等）；**不得反向修改同步文件**以迁就本地。
 - 同步后必须在模块目录内实测编译通过（`mvn clean compile`），并在提交说明中标注官方来源。
 
+### 示例工程入口与启停约定（仅示例工程 `*-demo`）
+
+- 每个示例工程必须在根路径提供跳转入口：`demo/service/RootPageService`（`@Path("/")`，`index()` 返回 `Out.of().view("/demo/redirect.html")`）+ `webapp/view/demo/redirect.html`（`<meta http-equiv="refresh" content="0;url=<演示页路径>">`）。启动后打开 `http://localhost:<port>/` 即自动进入演示页，不要求用户记演示页路径；根路径不得返回「资源不存在」。
+- 启停脚本双平台对等：Windows 用 `start-demo.bat` / `stop-demo.bat`，Linux 与 macOS 用 `start-demo.sh` / `stop-demo.sh`。两侧的端口、host 绑定、`-Ddemo.config`、classpath 前缀、主类必须逐项等价；新增变体脚本（如号段模式、Dashboard 模式）同样补齐两侧。
+
 ## 构建与验证
 
 - 构建、测试可在仓库根执行 reactor（`mvn clean verify`，需先 `mvn -N install` 安装 BOM），也可在模块目录内单独执行；部分门禁测试依赖模块根相对路径 `src/main/java`，逐模块执行时须在该模块目录内进行。

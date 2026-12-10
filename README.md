@@ -258,24 +258,28 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 
 仓库含 14 个可运行 demo（均为**示例工程，不发布**），统一在各 demo 目录下用脚本启停：脚本先 `mvn compile dependency:build-classpath` 生成 classpath，再以 `java -cp ... cn.hg.aifei.<模块>.demo.DemoApp` 启动。运行前须先安装被演示的库模块（见上节"构建"，各 demo README 的"前置"小节亦有说明）。
 
+启动后一律打开 `http://localhost:<port>/`：根路径返回 200 跳转页（`view/demo/redirect.html`，meta refresh），自动进入该 demo 的演示页，无需记忆演示页路径。Windows 用 `.bat`，Linux / macOS 用 `.sh`，两者语义等价、端口与验证地址相同。
+
 | demo 目录 | 启动 / 停止脚本 | 端口 | 验证地址 | 外部依赖 |
 | --- | --- | --- | --- | --- |
-| `aifei-sentinel-demo` | `start-demo.bat` / `stop-demo.bat` | 18080 | `http://localhost:18080/` | 无（本地模式）；Dashboard 模式另需自备 sentinel-dashboard jar（8858） |
-| `aifei-oss-demo` | `start-demo.bat` / `stop-demo.bat` | 18092 | `http://localhost:18092/` | 无（本地存储） |
-| `aifei-websocket-demo` | `start-demo.bat` / `stop-demo.bat` | 18090（WS 18091） | `http://localhost:18090/` | 无（本地回环） |
-| `aifei-mq-demo` | `start-demo.bat` / `stop-demo.bat` | 18100 | `http://localhost:18100/` | 默认需公网 MQTT broker（emqx / hivemq）与本机 Redis，离线时先精简 `mq.names` |
-| `aifei-job-demo` | `start-demo.bat` / `stop-demo.bat` | 18110 | `http://localhost:18110/` | 无 |
-| `aifei-http-demo` | `start-demo.bat` / `stop-demo.bat` | 18120 | `http://localhost:18120/` | 无（全程回环） |
-| `aifei-trace-demo` | `start-demo.bat` / `stop-demo.bat` | 18130 | `http://localhost:18130/` | 无 |
-| `aifei-id-demo` | `start-demo.bat`（雪花）/ `start-demo-segment.bat`（号段）/ `stop-demo.bat` | 18140 | `http://localhost:18140/` | 无（两脚本互斥，勿同时运行） |
-| `aifei-excel-demo` | `start-demo.bat` / `stop-demo.bat` | 18150 | `http://localhost:18150/` | 无 |
-| `aifei-audit-demo` | `start-demo.bat` / `stop-demo.bat` | 18160 | `http://localhost:18160/` | 无 |
-| `aifei-i18n-demo` | `start-demo.bat` / `stop-demo.bat` | 18170 | `http://localhost:18170/` | 无 |
-| `aifei-sms-demo` | `start-demo.bat` / `stop-demo.bat` | 18180 | `http://localhost:18180/sms/demo/page` | 无（mock 发送，零外网） |
-| `aifei-email-demo` | `start-demo.bat` / `stop-demo.bat` | 18190 | `http://localhost:18190/email/demo/page` | 无（mock 发送，零外网） |
-| `aifei-tools-demo` | `start-demo.bat` / `stop-demo.bat` | 18200 | `http://localhost:18200/` | 无（离线，数据随包，零外网） |
+| `aifei-sentinel-demo` | `start-demo.bat` / `start-demo.sh`、`start-demo-dashboard.bat` / `start-demo-dashboard.sh`、`start-dashboard.bat` / `start-dashboard.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 80（可用首个参数或 `DEMO_PORT` 改） | `http://localhost/` | 无（本地模式）；Dashboard 模式另需自备 sentinel-dashboard jar（8858） |
+| `aifei-oss-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 80 | `http://localhost/` | 无（本地存储） |
+| `aifei-websocket-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18090（WS 18091） | `http://localhost:18090/` | 无（本地回环） |
+| `aifei-mq-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18100 | `http://localhost:18100/` | 默认需公网 MQTT broker（emqx / hivemq）与本机 Redis，离线时先精简 `mq.names` |
+| `aifei-job-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18110 | `http://localhost:18110/` | 无 |
+| `aifei-http-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18120 | `http://localhost:18120/` | 无（全程回环） |
+| `aifei-trace-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18130 | `http://localhost:18130/` | 无 |
+| `aifei-id-demo` | `start-demo.bat` / `start-demo.sh`（雪花）、`start-demo-segment.bat` / `start-demo-segment.sh`（号段）；停止 `stop-demo.bat` / `stop-demo.sh` | 18140 | `http://localhost:18140/` | 无（两脚本互斥，勿同时运行） |
+| `aifei-excel-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18150 | `http://localhost:18150/` | 无 |
+| `aifei-audit-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18160 | `http://localhost:18160/` | 无 |
+| `aifei-i18n-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18170 | `http://localhost:18170/` | 无 |
+| `aifei-sms-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18180 | `http://localhost:18180/` | 无（mock 发送，零外网） |
+| `aifei-email-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18190 | `http://localhost:18190/` | 无（mock 发送，零外网） |
+| `aifei-tools-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18200 | `http://localhost:18200/` | 无（离线，数据随包，零外网） |
 
-**正式部署**：库模块以 Maven 依赖方式集成进消费方应用，由消费方自行打包启动；本仓库不提供 `aifei-*.sh` / `aifei-*.bat` 的 `start` / `stop` / `restart` 部署脚本，示例工程也不作为部署形态。
+80 属特权端口，Linux / macOS 非 root 需以 `sudo` 运行启动脚本；`aifei-sentinel-demo` 可改用 `DEMO_PORT=18080 ./start-demo.sh` 换端口。
+
+**正式部署**：库模块以 Maven 依赖方式集成进消费方应用，由消费方自行打包启动；本仓库不提供库模块的 `aifei-*.sh` / `aifei-*.bat` 部署脚本（`start` / `stop` / `restart`），`*-demo` 目录下的 `start-demo.*` / `stop-demo.*` 仅供本地演示，示例工程也不作为部署形态。
 
 ## 依赖说明
 

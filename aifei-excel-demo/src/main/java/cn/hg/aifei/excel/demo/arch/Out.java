@@ -101,6 +101,13 @@ public class Out implements Output {
     }
 
     /**
+     * 创建空 out
+     */
+    public static Out of() {
+        return new Out();
+    }
+
+    /**
      * 创建二进制下载响应（HTTP 200，body 直写字节，带 attachment 头）。
      *
      * @param body        文件字节

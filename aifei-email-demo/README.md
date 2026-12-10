@@ -7,16 +7,18 @@
 先安装库模块到本地仓库：
 
 ```bash
-cd ..\aifei-email && mvn -q -DskipTests clean install
+cd ../aifei-email && mvn -q -DskipTests clean install
 ```
 
-再双击 `start-demo.bat`（或命令行执行），访问：
+再执行启动脚本（Windows 用 `start-demo.bat`，Linux / macOS 用 `start-demo.sh`；两者均编译、组 classpath 并以 `-Dundertow.port=18190` 启动），然后访问：
 
 ```
-http://localhost:18190/email/demo/page
+http://localhost:18190/
 ```
 
-停止用 `stop-demo.bat`（按端口 18190 结束进程）。
+根路径返回 200 跳转页（`view/demo/redirect.html`，meta refresh），自动进入演示页 `/email/demo/page`；直达地址为 `http://localhost:18190/email/demo/page`。
+
+停止用 `stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS），按端口 18190 结束进程。
 
 依赖口径：demo 以 `compile` 自带 `aifei` 与 `org.dromara.sms4j:sms4j-Email-core`，用于验证库本体 `provided` / `optional` 的声明；这**不改变**库的零强制依赖口径。
 
@@ -60,12 +62,12 @@ http://localhost:18190/email/demo/page
 
 ```
 aifei-email-demo/
-├── pom.xml / start-demo.bat / stop-demo.bat / README.md
+├── pom.xml / start-demo.bat / start-demo.sh / stop-demo.bat / stop-demo.sh / README.md
 └── src/main/
     ├── java/cn/hg/aifei/email/
     │   ├── demo/            DemoApp / DemoAppConfig / arch（自写 HIO）/ console（自带日志）/ mock / service
     │   ├── internal/smtp/   MailMockBridge（同包桥接：mock 注入 + 依赖探测）
     │   └── aifei/           ConfigBridge（同包桥接：配置校验）
     ├── resources/           app-config.txt（两个通道）/ template/notice.html
-    └── webapp/              view/email/index.html + assets/{css,js}
+    └── webapp/              view/demo/redirect.html（根路径跳转页）+ view/email/index.html + assets/{css,js}
 ```

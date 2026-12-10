@@ -5,7 +5,7 @@
 
 - 端口 **18120**（`aifei-job-demo` 占 18110）；IDEA 直接启动未带 `-Dundertow.port` 时落在 Undertow 默认 **80**
 - 依赖 `io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` + `cn.aifei:aifei:1.1.2`（`aifei-http` 以 `provided` 声明，消费方自带）
-- 页面入口：`http://127.0.0.1:18120/`（根路径经跳转页进入 `/http/demo/page`；静态层：`view/http/index.html` + `assets/{js,css}` + 本地全局 Vue，零 CDN）
+- 页面入口：`http://127.0.0.1:18120/`（根路径返回 200 跳转页，meta refresh 进入 `/http/demo/page`；静态层：`view/http/index.html` + `assets/{js,css}` + 本地全局 Vue，零 CDN）
 
 ## ★ 全程零外网声明
 
@@ -29,11 +29,18 @@ cd ../aifei-http-demo
 ## 启动 / 停止
 
 ```bat
-start-demo.bat        :: 编译 + 打包 classpath + 启动（-Dundertow.port=18120）
-stop-demo.bat         :: 按 18120 找监听进程并结束
+start-demo.bat        :: 编译 + 打包 classpath + 启动（-Dundertow.port=18120），Windows
+stop-demo.bat         :: 按 18120 找监听进程并结束，Windows
 ```
 
-手工启动（参数同 `start-demo.bat`，PowerShell 可直接执行）：
+```bash
+./start-demo.sh       # 同上，Linux / macOS
+./stop-demo.sh        # 同上，Linux / macOS
+```
+
+启动后浏览器打开 `http://localhost:18120/`：根路径返回 200 跳转页（meta refresh），自动进入 `/http/demo/page`；直达地址 `http://localhost:18120/http/demo/page`。
+
+手工启动（参数同 `start-demo.bat` / `start-demo.sh`，PowerShell 可直接执行）：
 
 ```powershell
 mvn -q compile dependency:build-classpath -Dmdep.outputFile=target\cp.txt

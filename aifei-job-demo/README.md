@@ -24,16 +24,26 @@ Windows：
 start-demo.bat
 ```
 
+Linux / macOS：
+
+```bash
+./start-demo.sh
+```
+
 脚本做三件事：`mvn compile dependency:build-classpath` → 读 classpath → 以
-`-Ddemo.config=app-config.txt -Dundertow.port=18110` 启动 `cn.hg.aifei.job.demo.DemoApp`。
+`-Ddemo.config=app-config.txt -Dundertow.port=18110` 启动 `cn.hg.aifei.job.demo.DemoApp`（`.bat` 与 `.sh` 参数一致）。
 
 停止：
 
 ```bat
-stop-demo.bat
+stop-demo.bat        :: Windows
 ```
 
-手工启动（参数同 `start-demo.bat`，PowerShell 可直接执行）：
+```bash
+./stop-demo.sh       # Linux / macOS
+```
+
+手工启动（参数同 `start-demo.bat` / `start-demo.sh`，PowerShell 可直接执行）：
 
 ```powershell
 mvn -q compile dependency:build-classpath -Dmdep.outputFile=target\cp.txt
@@ -124,14 +134,14 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | `job.shutdown.timeoutMillis` | `1000` | 停机等待上限（缺省 10000），取小值便于观察超时中断 |
 
 非 `job.*` 的演示开关：`enjoyDevMode = true`（模板热加载）、`printAction = false`（打印 action 便于排查路由）。
-HTTP 端口不在配置文件里，由 `start-demo.bat` 的 `-Dundertow.port=18110` 传入。
+HTTP 端口不在配置文件里，由 `start-demo.bat`（Windows）/ `start-demo.sh`（Linux、macOS）的 `-Dundertow.port=18110` 传入。
 
 ## 8. 工程结构
 
 ```text
 aifei-job-demo/
 ├── pom.xml                                  # aifei 1.1.2 + aifei-job 1.0.0 + undertow + log4j-core
-├── start-demo.bat / stop-demo.bat           # 端口 18110
+├── start-demo.bat / start-demo.sh / stop-demo.bat / stop-demo.sh   # 端口 18110
 ├── README.md
 └── src/main/
     ├── resources/app-config.txt             # job.* 四个键 + 演示开关

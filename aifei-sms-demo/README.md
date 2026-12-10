@@ -7,16 +7,18 @@
 先安装库模块到本地仓库：
 
 ```bash
-cd ..\aifei-sms && mvn -q -DskipTests clean install
+cd ../aifei-sms && mvn -q -DskipTests clean install
 ```
 
-再双击 `start-demo.bat`（或命令行执行），访问：
+再执行启动脚本（Windows 用 `start-demo.bat`，Linux / macOS 用 `start-demo.sh`；两者均编译、组 classpath 并以 `-Dundertow.port=18180` 启动），然后访问：
 
 ```
-http://localhost:18180/sms/demo/page
+http://localhost:18180/
 ```
 
-停止用 `stop-demo.bat`。依赖树中 demo 以 `compile` 自带 `sms4j-core` 与 `aifei`，验证库的 `optional` / `provided` 口径，不改变库本体零强制依赖口径。
+根路径返回 200 跳转页（`view/demo/redirect.html`，meta refresh），自动进入演示页 `/sms/demo/page`；直达地址为 `http://localhost:18180/sms/demo/page`。
+
+停止用 `stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS），按端口 18180 结束进程。依赖树中 demo 以 `compile` 自带 `sms4j-core` 与 `aifei`，验证库的 `optional` / `provided` 口径，不改变库本体零强制依赖口径。
 
 ## 六场景
 

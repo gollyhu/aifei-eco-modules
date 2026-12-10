@@ -40,13 +40,18 @@ mvn -q -DskipTests clean package
 ## 3. 启动与停止
 
 ```bat
-start-demo.bat   :: 编译 + classpath + java -Dundertow.port=18200 -Dundertow.host=127.0.0.1
-stop-demo.bat    :: 按 18200 结束监听进程
+start-demo.bat   :: 编译 + classpath + java -Dundertow.port=18200 -Dundertow.host=127.0.0.1，Windows
+stop-demo.bat    :: 按 18200 结束监听进程，Windows
 ```
 
-- 访问：<http://localhost:18200/>（根路径跳转到 `/tools/demo/page`）；
+```bash
+./start-demo.sh   # 同上，Linux / macOS
+./stop-demo.sh    # 同上，Linux / macOS
+```
+
+- 访问：<http://localhost:18200/>——根路径返回 200 跳转页（meta refresh），自动进入 `/tools/demo/page`；直达地址 <http://localhost:18200/tools/demo/page>；
 - 仅监听回环 `127.0.0.1:18200`；`netstat -ano | findstr :18200` 应只见 `127.0.0.1:18200 LISTENING`；
-- 若端口被占用，先执行 `stop-demo.bat`；若构建失败，先完成第 1 节的前置 install。
+- 若端口被占用，先执行 `stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS）；若构建失败，先完成第 1 节的前置 install。
 
 ## 4. 端点总表
 
@@ -152,7 +157,7 @@ IP 先做**字面量校验**（IPv4 四段 0..255；IPv6 含 `:` 且仅 `[0-9a-f
 - **切换后本进程所有验证码均走集群存储，恢复单机需重启 Demo**；页面与 `note` 均固定提示。
 - 切换成功后旧 token 存在旧存储，校验必然失败（不做迁移）；页面会清空 token 与图片并提示重新生成。
 - 本 Demo 用 `aifei-cache 1.2.0-SNAPSHOT` 的进程内 `caffeine` 后端模拟共享缓存；**真实多实例需换 Redis 后端，不在本期**。
-- **验收顺序固定：先验单机全部用例，再切集群**；每次验收前 `stop-demo.bat` → `start-demo.bat`，让进程状态干净（captcha 模式与 GeoIp 开关都不持久化）。
+- **验收顺序固定：先验单机全部用例，再切集群**；每次验收前 `stop-demo.*` → `start-demo.*`（Windows 用 `.bat`，Linux / macOS 用 `.sh`），让进程状态干净（captcha 模式与 GeoIp 开关都不持久化）。
 
 ## 8. 零外网判定
 
@@ -175,7 +180,7 @@ IP 先做**字面量校验**（IPv4 四段 0..255；IPv6 含 `:` 且仅 `[0-9a-f
 ```text
 aifei-tools-demo/
 ├── pom.xml
-├── start-demo.bat / stop-demo.bat
+├── start-demo.bat / start-demo.sh / stop-demo.bat / stop-demo.sh
 ├── docs/{prd.md, design.md}
 └── src/main/
     ├── java/cn/hg/aifei/tools/demo/

@@ -33,21 +33,26 @@ cd aifei-mq && mvn -B clean install
 ### 1.2 启动
 
 ```bat
-start-demo.bat    :: 启动 demo（HTTP 18100），按 Ctrl+C 或运行 stop-demo.bat 结束
-stop-demo.bat     :: 按端口 18100 找到监听进程并结束
+start-demo.bat    :: 启动 demo（HTTP 18100），按 Ctrl+C 或运行 stop-demo.bat 结束，Windows
+stop-demo.bat     :: 按端口 18100 找到监听进程并结束，Windows
 ```
 
-HTTP 端口不在配置文件里，由 `start-demo.bat` 的 `-Dundertow.port=18100` 传入；需要换配置源时用 `-Ddemo.config=<file>`。
+```bash
+./start-demo.sh    # 启动 demo（HTTP 18100），Linux / macOS
+./stop-demo.sh     # 按端口 18100 找到监听进程并结束，Linux / macOS
+```
+
+HTTP 端口不在配置文件里，由 `start-demo.bat`（Windows）/ `start-demo.sh`（Linux、macOS）的 `-Dundertow.port=18100` 传入；需要换配置源时用 `-Ddemo.config=<file>`。
 
 | 用途 | 端口 | 来源 |
 | --- | --- | --- |
-| HTTP（页面 + 演示端点） | **18100** | `start-demo.bat` 的 `-Dundertow.port=18100` |
+| HTTP（页面 + 演示端点） | **18100** | `start-demo.bat` / `start-demo.sh` 的 `-Dundertow.port=18100` |
 
-主实例的内存后端在进程内、不监听端口；`demoA`（MQTT v3.1.1）/ `demoB`（Redis Stream）/ `demoC`（MQTT v5）连外部服务，也不额外占用本机端口。故本 demo 只占一个 HTTP 端口，与 `aifei-sentinel-demo` 的 18080、`aifei-websocket-demo` 的 18090 / 18091 均错开。
+主实例的内存后端在进程内、不监听端口；`demoA`（MQTT v3.1.1）/ `demoB`（Redis Stream）/ `demoC`（MQTT v5）连外部服务，也不额外占用本机端口。故本 demo 只占一个 HTTP 端口，与 `aifei-sentinel-demo` 的 80（可用 `DEMO_PORT=18080` 换端口）、`aifei-websocket-demo` 的 18090 / 18091 均错开。
 
 ### 1.3 验证
 
-打开 <http://localhost:18100/> 自动进入主实例演示页（`/mq/demo/page`）；需要看 **4 张实例卡**（`__MAIN__` / memory、`demoA` / mqtt、`demoB` / redisstream、`demoC` / mqtt5）时，访问 <http://localhost:18100/view/mq/index.html>。
+打开 <http://localhost:18100/> 即可——根路径返回 200 跳转页（meta refresh），自动进入主实例演示页 `/mq/demo/page`；需要看 **4 张实例卡**（`__MAIN__` / memory、`demoA` / mqtt、`demoB` / redisstream、`demoC` / mqtt5）时，访问 <http://localhost:18100/view/mq/index.html>。
 
 访问 <http://localhost:18100/mq/demo/state>，看到 `mqType=memory`、`subscribedTopics` 含默认主题即为正常（省略 `instance` 时取主实例）。
 

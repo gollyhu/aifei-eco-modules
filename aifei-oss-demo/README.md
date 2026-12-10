@@ -18,11 +18,22 @@ cd ..\aifei-oss-demo
 start-demo.bat
 ```
 
+```bash
+cd ../aifei-oss-demo
+./start-demo.sh
+```
+
 停止：
 
 ```bat
-stop-demo.bat
+stop-demo.bat        :: Windows
 ```
+
+```bash
+./stop-demo.sh       # Linux / macOS
+```
+
+80 属特权端口：Linux / macOS 非 root 用户需 `sudo ./start-demo.sh`（或将 `java` 的 `CAP_NET_BIND_SERVICE` 放行给普通用户）。
 
 ## 演示端点（均为 GET，HTTP 恒 200，业务状态由 `code` 承载）
 
@@ -53,7 +64,7 @@ curl "http://localhost/oss/demo/delete?path=demo/b.txt"
 
 ## Web 演示台
 
-启动后访问 `http://localhost/` 会自动跳转到演示页；也可直接访问 `http://localhost/oss/demo/index`。页面直接调用上述接口，可完成状态查看、文本上传、列举/分页、下载/存在性检查、复制、删除与签名 URL 生成；每次调用的 `code` 与原始响应会显示在页面底部日志区。
+启动后访问 `http://localhost/`：根路径返回 200 跳转页（meta refresh），自动进入演示页 `/oss/demo/index`；直达地址 `http://localhost/oss/demo/index`。页面直接调用上述接口，可完成状态查看、文本上传、列举/分页、下载/存在性检查、复制、删除与签名 URL 生成；每次调用的 `code` 与原始响应会显示在页面底部日志区。
 
 > 本地存储下生成的 `url` 仅作字段演示，demo 未配置静态文件服务。
 

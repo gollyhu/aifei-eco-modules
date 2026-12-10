@@ -43,6 +43,13 @@ public class Out implements Output {
         return new Out().set(field, value);
     }
 
+    /**
+     * 创建空 out
+     */
+    public static Out of() {
+        return new Out();
+    }
+
     public Out data(Object data) {
         this.data = data;
         return this;

@@ -12,10 +12,10 @@
 
 | 用途 | 端口 | 来源 |
 | --- | --- | --- |
-| HTTP（演示端点） | **18090** | `start-demo.bat` 的 `-Dundertow.port=18090` |
+| HTTP（演示端点） | **18090** | `start-demo.bat` / `start-demo.sh` 的 `-Dundertow.port=18090` |
 | WebSocket 服务端（本地回环） | **18091** | `app-config.txt` 的 `websocket.server.port` |
 
-两个端口都与 `aifei-sentinel-demo` 的 18080 错开。客户端地址为 `ws://127.0.0.1:18091/ws`。
+两个端口都与 `aifei-sentinel-demo` 的 80（可用 `DEMO_PORT=18080` 换端口）错开。客户端地址为 `ws://127.0.0.1:18091/ws`。
 
 ## 前置：先把 aifei-websocket 装入本地仓库
 
@@ -30,15 +30,20 @@ cd ../aifei-websocket-demo
 ## 运行
 
 ```bat
-start-demo.bat    :: 启动 demo（HTTP 18090 / WS 18091），按 Ctrl+C 或运行 stop-demo.bat 结束
-stop-demo.bat     :: 按端口 18090 找到监听进程并结束
+start-demo.bat    :: 启动 demo（HTTP 18090 / WS 18091），按 Ctrl+C 或运行 stop-demo.bat 结束，Windows
+stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 ```
 
-启动后访问 <http://localhost:18090/ws/demo/state> 看到客户端为 `OPEN` 即为正常。
+```bash
+./start-demo.sh    # 启动 demo（HTTP 18090 / WS 18091），Linux / macOS
+./stop-demo.sh     # 按端口 18090 找到监听进程并结束，Linux / macOS
+```
+
+启动后访问 <http://localhost:18090/> 即为正常：根路径返回 200 跳转页（meta refresh），自动进入演示页 `/ws/demo/page`；状态直达地址 <http://localhost:18090/ws/demo/state>（客户端为 `OPEN`）。
 
 ## Web 演示页面
 
-浏览器打开 <http://localhost:18090/> 即进入演示页面（根路径经跳转页进入 `/ws/demo/page`）。
+浏览器打开 <http://localhost:18090/> 即进入演示页面（由根路径跳转页进入 `/ws/demo/page`；直达地址 `http://localhost:18090/ws/demo/page`）。
 
 ![演示页面](demo.png)
 

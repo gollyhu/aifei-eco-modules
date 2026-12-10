@@ -7,11 +7,16 @@ aifei-i18n 的示例工程（**示例工程，不发布**，版本 `1.0.0`），
 ## 启动
 
 ```bat
-start-demo.bat        :: 编译 + 组 classpath，HTTP 监听 18170
-stop-demo.bat         :: 按端口 18170 结束进程
+start-demo.bat        :: 编译 + 组 classpath，HTTP 监听 18170，Windows
+stop-demo.bat         :: 按端口 18170 结束进程，Windows
 ```
 
-验证地址：<http://localhost:18170/>（自动进入 `/i18n/demo/page`）
+```bash
+./start-demo.sh       # 同上，Linux / macOS
+./stop-demo.sh        # 同上，Linux / macOS
+```
+
+验证地址：<http://localhost:18170/>——根路径返回 200 跳转页（meta refresh），自动进入 `/i18n/demo/page`；直达地址 <http://localhost:18170/i18n/demo/page>。
 
 ## 端点
 

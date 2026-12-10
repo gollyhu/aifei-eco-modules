@@ -3,7 +3,7 @@
 `io.github.gollyhu:aifei-id` 的**示例工程**（**示例工程，不发布**）：全程离线演示雪花与号段两种发号策略，覆盖单号生成、并发生重、号段换段与装配状态四个场景。
 
 - HTTP 端口 **18140**（回环访问 `localhost`），零外部服务、零 CDN
-- 单页入口 `http://localhost:18140/`（根路径经跳转页进入 `/id/demo/page`；页面模板 `src/main/webapp/view/id/index.html`，本地 Vue）
+- 单页入口 `http://localhost:18140/`（根路径返回 200 跳转页，meta refresh 进入 `/id/demo/page`；页面模板 `src/main/webapp/view/id/index.html`，本地 Vue）
 - 依赖 `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` + `cn.aifei:aifei:1.1.2`（均以 `compile` 自带）+ `io.undertow:undertow-core:2.2.39.Final`；零日志绑定（demo 自带 `ConsoleLogFactory`）
 
 ## 前置：先把 aifei-id 装入本地仓库
@@ -18,22 +18,28 @@ cd ../aifei-id-demo
 
 ## 两个启动脚本（互斥，勿同时运行）
 
-本 demo 提供两份启动脚本，**共用 18140 端口，同一时刻只能运行一个**；切换前先用 `stop-demo.bat` 停掉正在运行的那个。
+本 demo 提供两份启动脚本，**共用 18140 端口，同一时刻只能运行一个**；切换前先用 `stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS）停掉正在运行的那个。
 
 | 脚本 | 策略 | 配置文件 | 关键配置 |
 | --- | --- | --- | --- |
-| `start-demo.bat` | 雪花（`1+41+10+12`） | `app-config.txt` | `id.strategy=snowflake`、`id.worker.source=config`、`id.workerId=1` |
-| `start-demo-segment.bat` | 号段 + 本地存储 | `app-config-segment.txt` | `id.strategy=segment`、`id.segment.step=200`、`id.segment.store=local` |
+| `start-demo.bat` / `start-demo.sh` | 雪花（`1+41+10+12`） | `app-config.txt` | `id.strategy=snowflake`、`id.worker.source=config`、`id.workerId=1` |
+| `start-demo-segment.bat` / `start-demo-segment.sh` | 号段 + 本地存储 | `app-config-segment.txt` | `id.strategy=segment`、`id.segment.step=200`、`id.segment.store=local` |
 
 ```bat
-start-demo.bat           :: 雪花模式启动（HTTP 18140），按 Ctrl+C 或运行 stop-demo.bat 结束
-start-demo-segment.bat   :: 号段模式启动（HTTP 18140），与上一脚本互斥
-stop-demo.bat            :: 按端口 18140 找到监听进程并结束
+start-demo.bat           :: 雪花模式启动（HTTP 18140），按 Ctrl+C 或运行 stop-demo.bat 结束，Windows
+start-demo-segment.bat   :: 号段模式启动（HTTP 18140），与上一脚本互斥，Windows
+stop-demo.bat            :: 按端口 18140 找到监听进程并结束，Windows
 ```
 
-两个脚本都做三步：`mvn compile dependency:build-classpath` → 读 classpath → 以 `-Ddemo.config=<配置文件> -Dundertow.port=18140 -Dundertow.host=127.0.0.1` 启动 `cn.hg.aifei.id.demo.DemoApp`。
+```bash
+./start-demo.sh           # 雪花模式启动（HTTP 18140），Linux / macOS
+./start-demo-segment.sh   # 号段模式启动（HTTP 18140），与上一脚本互斥，Linux / macOS
+./stop-demo.sh            # 按端口 18140 找到监听进程并结束，Linux / macOS
+```
 
-启动后访问 `http://localhost:18140/` 即为正常（根路径经跳转页进入 `/id/demo/page`）。
+两个脚本都做三步：`mvn compile dependency:build-classpath` → 读 classpath → 以 `-Ddemo.config=<配置文件> -Dundertow.port=18140 -Dundertow.host=127.0.0.1` 启动 `cn.hg.aifei.id.demo.DemoApp`（`.bat` 与 `.sh` 参数一致）。
+
+启动后访问 `http://localhost:18140/` 即为正常：根路径返回 200 跳转页（meta refresh），自动进入 `/id/demo/page`；直达地址 `http://localhost:18140/id/demo/page`。
 
 > 号段模式用 `local` 存储，进程重启会从 `[1, step]` 重新取段、**与重启前的号重叠**，仅限单实例 / 开发测试；生产多实例场景请改用 `cache` 号段存储与 `cache` / `lock` workerId 来源（见 [aifei-id README](../aifei-id/README.md)）。
 
@@ -60,5 +66,9 @@ stop-demo.bat            :: 按端口 18140 找到监听进程并结束
 ## 停止
 
 ```bat
-stop-demo.bat    :: 按端口 18140 找到监听进程并结束
+stop-demo.bat    :: 按端口 18140 找到监听进程并结束，Windows
+```
+
+```bash
+./stop-demo.sh    # 按端口 18140 找到监听进程并结束，Linux / macOS
 ```

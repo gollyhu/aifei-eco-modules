@@ -10,8 +10,8 @@
 
 | 用途 | 端口 | 来源 |
 | --- | --- | --- |
-| HTTP（主页面 + 演示端点） | **80** | `start-demo.bat` / `start-demo-dashboard.bat` 的 `-Dundertow.port` |
-| Sentinel 控制台（仅 Dashboard 模式） | 8858 | `start-dashboard.bat`（需自备 sentinel-dashboard jar） |
+| HTTP（主页面 + 演示端点） | **80** | `start-demo.bat` / `start-demo.sh`、`start-demo-dashboard.bat` / `start-demo-dashboard.sh` 的 `-Dundertow.port` |
+| Sentinel 控制台（仅 Dashboard 模式） | 8858 | `start-dashboard.bat` / `start-dashboard.sh`（需自备 sentinel-dashboard jar） |
 
 ## 前置：先把 aifei-sentinel 装入本地仓库
 
@@ -26,15 +26,24 @@ cd ../aifei-sentinel-demo
 ## 运行
 
 ```bat
-start-demo.bat              :: 本地模式启动 demo（默认端口 80），主页面 http://localhost:80/
-start-dashboard.bat         :: 启动本地 Sentinel 控制台（端口 8858，账号 sentinel/sentinel），需自备 sentinel-dashboard jar
-start-demo-dashboard.bat    :: Dashboard 模式启动 demo（控制台未起时会自动拉起并等待就绪）
-stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启动脚本共用 DEMO_PORT）
+start-demo.bat              :: 本地模式启动 demo（默认端口 80），主页面 http://localhost/，Windows
+start-dashboard.bat         :: 启动本地 Sentinel 控制台（端口 8858，账号 sentinel/sentinel），需自备 sentinel-dashboard jar，Windows
+start-demo-dashboard.bat    :: Dashboard 模式启动 demo（控制台未起时会自动拉起并等待就绪），Windows
+stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启动脚本共用 DEMO_PORT），Windows
 ```
+
+```bash
+./start-demo.sh              # 本地模式启动 demo（默认端口 80），主页面 http://localhost/，Linux / macOS
+./start-dashboard.sh         # 启动本地 Sentinel 控制台（端口 8858，账号 sentinel/sentinel），需自备 sentinel-dashboard jar
+./start-demo-dashboard.sh    # Dashboard 模式启动 demo（控制台未起时会自动拉起并等待就绪）
+./stop-demo.sh               # 按端口 80 找到监听进程并结束（与启动脚本共用 DEMO_PORT）
+```
+
+默认端口 80 属特权端口：Linux / macOS 非 root 用户需 `sudo ./start-demo.sh`，或改用非特权端口 `DEMO_PORT=18080 ./start-demo.sh`（`./stop-demo.sh` 读取同一变量）。
 
 ## 主页面与模式识别
 
-启动后访问 <http://localhost:80/> 即进入 Web 演示页（根路径由 `RootPageService.index()` 提供跳转页，meta refresh 到 `/demo/page`）。
+启动后访问 <http://localhost/> 即进入 Web 演示页：根路径返回 200 跳转页（meta refresh），自动进入 `/demo/page`；直达地址 <http://localhost/demo/page>。
 
 页面加载时请求 `GET /demo/state`，按配置文件里的 `sentinel.dashboard.server` **自动识别运行模式**，无需随启动脚本手动切换：
 
@@ -45,11 +54,11 @@ stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启
 
 ## 端口被占用怎么办
 
-启动脚本默认绑定 80。若 80 已被其它进程（IIS / Apache / Nginx 等）占用，脚本会**明确失败**：打印监听进程的 PID 与 `taskkill /f /pid <PID>` 命令，并以退出码 1 结束；**不会静默换端口、也不会谎报启动成功**。
+启动脚本默认绑定 80。若 80 已被其它进程（IIS / Apache / Nginx 等）占用，脚本会**明确失败**：Windows 下打印监听进程的 PID 与 `taskkill /f /pid <PID>` 命令，并以退出码 1 结束；**不会静默换端口、也不会谎报启动成功**。
 
 两种处理方式：
 
-1. 释放 80：按脚本提示执行 `taskkill /f /pid <PID>`，再重新运行启动脚本。
+1. 释放 80：按脚本提示结束占用进程，再重新运行启动脚本。
 2. 指定备用端口（推荐，无需动系统服务）：
 
    ```bat
@@ -57,7 +66,11 @@ stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启
    start-demo.bat
    ```
 
-   也可直接传参：`start-demo.bat 18080`（命令行参数优先于环境变量）。此时主页面为 `http://localhost:18080/`；`stop-demo.bat` 读取同一个 `DEMO_PORT`，按端口精确匹配 PID，不会误杀 8080 / 18080 等相近端口的进程。
+   ```bash
+   DEMO_PORT=18080 ./start-demo.sh
+   ```
+
+   也可直接传参：`start-demo.bat 18080` / `./start-demo.sh 18080`（命令行参数优先于环境变量）。此时主页面为 `http://localhost:18080/`；`stop-demo.bat` / `stop-demo.sh` 读取同一个 `DEMO_PORT`（或同名传参），按端口精确匹配 PID，不会误杀 8080 / 18080 等相近端口的进程。
 
 ## 演示端点
 
@@ -72,7 +85,7 @@ stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启
 
 ## 现场演示脚本（约 1 分钟）
 
-1. 打开主页面 <http://localhost:80/>，确认顶栏模式徽标（本地或 Dashboard）。
+1. 打开主页面 <http://localhost/>，确认顶栏模式徽标（本地或 Dashboard）。
 2. 流控卡点「单次请求」→ `code=0`（正常）；点「连发测试」超过 2 次/秒：前 2 次 `code=0`，之后标为「限流」。
 3. 熔断卡逐次串行连发 6 次（每次 ~800ms）：累计 2~3 次慢调用后熔断，后续标为「熔断降级」，不再执行 `slow` 方法。
 4. 热点卡连发 8 次（`id=1`）：前 5 次 `code=0`，之后标为「限流」。
@@ -86,9 +99,9 @@ stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启
 | 模式 | 配置 | 规则来源 | 控制台 |
 | --- | --- | --- | --- |
 | 本地（默认） | `app-config.txt` | `sentinel-rules.json` 物理文件，`FileRefreshableDataSource` 秒级热读；改文件即时生效，无需重启 | 不需要 |
-| Dashboard | `app-config-dashboard.txt` | 初始规则一次性加载，控制台推送并**合并回写** `sentinel-rules.json`（重启不丢） | 需先 `start-dashboard.bat`（端口 8858） |
+| Dashboard | `app-config-dashboard.txt` | 初始规则一次性加载，控制台推送并**合并回写** `sentinel-rules.json`（重启不丢） | 需先 `start-dashboard.bat` / `start-dashboard.sh`（端口 8858） |
 
-切换：用 `start-demo-dashboard.bat`（自动拉起控制台）；若手动切配置，在启动命令上加 `-Ddemo.config=app-config-dashboard.txt`。注意 `start-demo.bat` 的首个参数是端口而非模式名。页面无需切换，打开时自动识别。
+切换：用 `start-demo-dashboard.bat` / `start-demo-dashboard.sh`（自动拉起控制台）；若手动切配置，在启动命令上加 `-Ddemo.config=app-config-dashboard.txt`。注意 `start-demo.bat` / `start-demo.sh` 的首个参数是端口而非模式名。页面无需切换，打开时自动识别。
 
 ## 规则文件（`sentinel-rules.json`）
 

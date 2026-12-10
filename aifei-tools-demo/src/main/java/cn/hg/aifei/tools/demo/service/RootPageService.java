@@ -7,19 +7,12 @@
 package cn.hg.aifei.tools.demo.service;
 
 import cn.aifei.core.Path;
+import cn.hg.aifei.tools.demo.arch.Out;
 
-/**
- * 根路径入口：把 {@code /} 引导至跳转页 {@code /demo/redirect.html}。
- */
+/** 根路径入口：把 {@code /} 引导至演示主页面 {@code /tools/demo/page}。 */
 @Path("/")
 public class RootPageService {
-
-    /**
-     * 根路径视图。
-     *
-     * @return 模板路径，必须以 {@code /} 开头
-     */
-    public String index() {
-        return "/demo/redirect.html";
+    public Out index() {
+        return Out.of().view("/demo/redirect.html");
     }
 }
