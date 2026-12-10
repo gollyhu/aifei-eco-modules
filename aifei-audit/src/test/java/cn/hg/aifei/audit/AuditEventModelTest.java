@@ -34,8 +34,6 @@ import org.junit.Test;
 
 /**
  * 20 字段事件模型契约用例：字段集合 / 声明顺序 / 不可变性 / 无 {@code client} 残留。
- *
- * <p>覆盖 AC-I-01、AC-I-02（源码与公共面部分）、AC-I-24、AC-I-26。</p>
  */
 public class AuditEventModelTest {
 
@@ -89,7 +87,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * AC-I-01：事件类型既无 {@code client} 字段，也无 {@code getClient}；装配入口无客户端 supplier。
+     * 事件类型既无 {@code client} 字段，也无 {@code getClient}；装配入口无客户端 supplier。
      *
      * @throws Exception 反射取方法失败
      */
@@ -121,7 +119,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * AC-I-01：{@code toString()} 不含 {@code client=} 段，且 20 段仍逐项可见。
+     * {@code toString()} 不含 {@code client=} 段，且 20 个字段段仍逐项可见。
      */
     @Test
     public void toStringCarriesNoClientSegment() {
@@ -136,7 +134,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * AC-I-24：getter 恰 20 个，且与字段声明顺序逐项对应。
+     * getter 恰 20 个，且与字段声明顺序逐项对应。
      */
     @Test
     public void gettersAreExactlyTwentyInDeclarationOrder() throws Exception {
@@ -170,7 +168,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * AC-I-24：20 字段全 {@code final}，且不存在 setter。
+     * 20 个字段全 {@code final}，且不存在 setter。
      */
     @Test
     public void everyFieldIsFinalAndNoSetterExists() {
@@ -192,7 +190,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * AC-I-26：不开放访问权时反射置值一律被拒；不可变性由「20 字段全 final + 无 setter」共同保证。
+     * 不开放访问权时反射置值一律被拒；不可变性由「20 字段全 final + 无 setter」共同保证。
      *
      * <p>注意：{@code Field#setAccessible(true)} 对非静态 final 字段可绕过 final 检查（JDK 语义），
      * 故此用例不开放访问权，按既有 {@code AuditEventTest} 的口径断言反射写入被拒。</p>
@@ -218,7 +216,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * AC-I-02：模块源码不再残留客户端键名与客户端取值 API。
+     * 模块源码不再残留客户端键名与客户端取值 API。
      *
      * @throws IOException 读源码失败
      */

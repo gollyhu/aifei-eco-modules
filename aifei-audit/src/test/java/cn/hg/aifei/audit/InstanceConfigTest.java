@@ -26,8 +26,6 @@ import org.junit.Test;
 
 /**
  * 服务端实例名用例：配置值逐字符落地、未配置 / 空白为 null、启动期快照不串值。
- *
- * <p>覆盖 AC-I-14、AC-I-15。</p>
  */
 public class InstanceConfigTest {
 
@@ -68,7 +66,7 @@ public class InstanceConfigTest {
     }
 
     /**
-     * AC-I-14：配置值逐字符落到事件，同一实例多次采集取值一致。
+     * 配置值逐字符落到事件，同一实例多次采集取值一致。
      *
      * @throws Exception 调用失败
      */
@@ -94,7 +92,7 @@ public class InstanceConfigTest {
     }
 
     /**
-     * AC-I-15：未配置实例标识时事件字段为 null，且不产生告警。
+     * 未配置实例标识时事件字段为 null，且不产生告警。
      *
      * @throws Exception 调用失败
      */
@@ -113,7 +111,7 @@ public class InstanceConfigTest {
     }
 
     /**
-     * AC-I-15：空白配置归一为 null，且不构成启动失败。
+     * 空白配置归一为 null，且不构成启动失败。
      */
     @Test
     public void blankInstanceIsNullAndStartupSucceeds() {
@@ -134,7 +132,7 @@ public class InstanceConfigTest {
     }
 
     /**
-     * AC-I-15：两次启动的快照各自独立，事件不串值。
+     * 两次启动的快照各自独立，事件不串值。
      *
      * @throws Exception 调用失败
      */
@@ -161,7 +159,7 @@ public class InstanceConfigTest {
     }
 
     /**
-     * AC-I-15：配置在 {@code start()} 期快照，运行期修改配置源不得改变已生效取值。
+     * 配置在 {@code start()} 期快照，运行期修改配置源不得改变已生效取值。
      */
     @Test
     public void configurationIsSnapshottedAtStart() {

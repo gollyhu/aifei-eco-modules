@@ -33,8 +33,6 @@ import org.junit.Test;
 
 /**
  * 来源终端与访问入口用例：注入取值、未注入为空、取值异常隔离、渠道闭集、入口空值与超长。
- *
- * <p>覆盖 AC-I-08、AC-I-09、AC-I-10、AC-I-11、AC-I-12、AC-I-13。</p>
  */
 public class TerminalAccessTest {
 
@@ -89,7 +87,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-08：注入的 7 个终端子项逐字符落到事件。
+     * 注入的 7 个终端子项逐字符落到事件。
      *
      * @throws Exception 调用失败
      */
@@ -118,7 +116,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-09：未注入终端与入口时字段为 {@code null}，不抛错、不告警、业务语义不变。
+     * 未注入终端与入口时字段为 {@code null}，不抛错、不告警、业务语义不变。
      *
      * @throws Exception 调用失败
      */
@@ -140,7 +138,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-10：终端取值器抛异常 → 事件照出、字段 null、恰一条 warn、返回值不变。
+     * 终端取值器抛异常 → 事件照出、字段 null、恰一条 warn、返回值不变。
      *
      * @throws Exception 调用失败
      */
@@ -163,7 +161,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-10：入口取值器抛异常 → 事件照出、字段 null、恰一条 warn、返回值不变。
+     * 入口取值器抛异常 → 事件照出、字段 null、恰一条 warn、返回值不变。
      *
      * @throws Exception 调用失败
      */
@@ -186,7 +184,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-11：渠道 {@code code()} / {@code label()} 正确，入口逐字符相等。
+     * 渠道 {@code code()} / {@code label()} 正确，入口逐字符相等。
      *
      * @throws Exception 调用失败
      */
@@ -210,7 +208,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-12：渠道枚举恰 8 个常量，{@code code()} 唯一非空白、{@code label()} 非空白。
+     * 渠道枚举恰 8 个常量，{@code code()} 唯一非空白、{@code label()} 非空白。
      */
     @Test
     public void channelEnumHasEightUniqueCodeConstants() {
@@ -236,7 +234,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-13：空入口归一为 {@code null}；注入渠道但入口为空时 {@code access} 仍非空。
+     * 空入口归一为 {@code null}；注入渠道但入口为空时 {@code access} 仍非空。
      *
      * @throws Exception 调用失败
      */
@@ -268,7 +266,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-13：入口 5000 字符时长度必须收敛到摘要上限内，且不抛错、事件仍 1 条。
+     * 入口 5000 字符时长度必须收敛到摘要上限内，且不抛错、事件仍 1 条。
      *
      * @throws Exception 调用失败
      */
@@ -292,7 +290,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-13 新口径：摘要上限非正时入口归一为 {@code null}（渠道保留），且不得出现入参占位符。
+     * 摘要上限非正时入口归一为 {@code null}（渠道保留），且不得出现入参占位符。
      *
      * <p>两条路径（注解 / 手动埋点）同一规则。</p>
      *
@@ -329,7 +327,7 @@ public class TerminalAccessTest {
     }
 
     /**
-     * AC-I-10 ②：主源码不读取任何请求上下文（零 {@code java.net} / Servlet / 容器 API）。
+     * 主源码不读取任何请求上下文（零 {@code java.net} / Servlet / 容器 API）。
      *
      * @throws IOException 读源码失败
      */

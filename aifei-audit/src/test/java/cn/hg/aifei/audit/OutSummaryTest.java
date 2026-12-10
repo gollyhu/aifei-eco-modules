@@ -29,8 +29,6 @@ import org.junit.Test;
 
 /**
  * 返回值摘要用例：默认关闭、注解 / 全局 OR 口径、三类强制排除、容器只记规模、超长截断。
- *
- * <p>覆盖 AC-I-16、AC-I-17、AC-I-18、AC-I-19。</p>
  */
 public class OutSummaryTest {
 
@@ -134,7 +132,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-16：默认关闭时 {@code outSummary} 为 null，且 {@code toString()} 不含返回值原文。
+     * 默认关闭时 {@code outSummary} 为 null，且 {@code toString()} 不含返回值原文。
      *
      * @throws Exception 调用失败
      */
@@ -156,7 +154,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-17：{@code @Audit(out=true)} 单方法开启即采集，长度不超过上限。
+     * {@code @Audit(out=true)} 单方法开启即采集，长度不超过上限。
      *
      * @throws Exception 调用失败
      */
@@ -178,7 +176,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-17：全局开关开启、注解未声明时同样采集（OR 关系）。
+     * 全局开关开启、注解未声明时同样采集（开关与注解取 OR）。
      *
      * @throws Exception 调用失败
      */
@@ -197,7 +195,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-17：摘要长度受 {@code audit.out.max-length} 约束。
+     * 摘要长度受 {@code audit.out.max-length} 约束。
      *
      * @throws Exception 调用失败
      */
@@ -218,7 +216,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-18：文件 / 二进制 / 流三类不记内容，均不抛错且事件照出。
+     * 文件 / 二进制 / 流三类不记内容，均不抛错且事件照出。
      *
      * @throws Exception 调用失败
      */
@@ -250,7 +248,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-19：集合 / 数组 / 映射只记规模，不含任何元素文本。
+     * 集合 / 数组 / 映射只记规模，不含任何元素文本。
      *
      * @throws Exception 调用失败
      */
@@ -293,7 +291,7 @@ public class OutSummaryTest {
     }
 
     /**
-     * AC-I-19：10000 字符返回值截断到上限内，方法正常返回、事件 1 条、无异常。
+     * 10000 字符返回值截断到上限内，方法正常返回、事件 1 条、无异常。
      *
      * @throws Exception 调用失败
      */

@@ -1,6 +1,6 @@
 # AGENTS.md — aifei-audit 开发约束
 
-> 面向开发代理。契约事实来源：`docs/design.md`（事件模型增量见 §3.4）；需求：`docs/prd.md` + 增量 `docs/prd-increment.md`；增量实施任务与文件归属：`docs/design-increment-tasks.md`。
+> 面向开发代理。契约事实来源：`docs/design.md`（事件模型见 §3.1.2 与 §3.4）；需求：`docs/prd.md`；门禁与测试纪律：`docs/testing.md`。
 
 ## 硬约束
 
@@ -15,7 +15,7 @@
 9. **失败隔离口径**：一次失败一条 `warn`；`fail-fast` 只覆盖落点契约违约；业务异常永远原样上抛（`assertSame`）。
 10. **采集时机**：入参只能在 `inv.invoke()` 之后读取，返回值摘要（`outSummary`）同源同期，采集全部在 `finally`；`outSummary` 在业务失败时恒 `null`；`deliver` 先判断 `businessFailed` 再决定是否上抛落点异常。
 11. **`internal` 可见性与定位**：全部类型 `public` 是 Java 跨包硬约束（根包与 `aifei` 包必须调用），属**非承诺 API**；消费方不得引用 `cn.hg.aifei.audit.internal.*`，模块不保证其兼容性。
-12. **事件契约（v1.1）**：`AuditEvent` 恰 **20 字段**，顺序 `eventId, occurredAt, action, actionType, module, desc, actorId, actorName, target, argsSummary, outSummary, result, errorCode, errorMessage, elapsedMillis, traceId, terminal, access, serverInstance, extensions`；**唯一 20 参 public 构造器**（无 Builder、无 EMPTY）。`client` 已删除：无 `getClient`、无 `toString` 段、无 `audit.client.enabled` 键、无 `setClientSupplier`。`terminal` / `access` 未注入即 `null`（不造空对象、不用占位串）；`extensions` 未提供即空 map（防御性拷贝 + 不可修改视图，空白键值条目丢弃）。`@Audit` 的 `type()` / `out()` 只能显式声明，`action` 码不推导 `actionType`。
+12. **事件契约**：`AuditEvent` 恰 **20 字段**，顺序 `eventId, occurredAt, action, actionType, module, desc, actorId, actorName, target, argsSummary, outSummary, result, errorCode, errorMessage, elapsedMillis, traceId, terminal, access, serverInstance, extensions`；**唯一 20 参 public 构造器**（无 Builder、无 EMPTY、无其它参数个数的重载）。不设 `client` 字段：无 `getClient`、无 `toString` 段、无 `audit.client.enabled` 键、无 `setClientSupplier`（来源信息由 `terminal` / `access` / `serverInstance` 承载）。`terminal` / `access` 未注入即 `null`（不造空对象、不用占位串）；`extensions` 未提供即空 map（防御性拷贝 + 不可修改视图，空白键值条目丢弃）。`@Audit` 的 `type()` / `out()` 只能显式声明，`action` 码不推导 `actionType`。
 13. **枚举口径**：`Result` / `ActionType` / `Channel` 均须 `String code()`（稳定机器码，统计 / 检索 / 落库唯一键）与 `String label()`（简体中文，仅展示）；`code()` 取大写下划线，`Result` 沿用 `SUCCESS` / `FAILURE`。
 
 ## 测试纪律
@@ -24,7 +24,7 @@
 - 断言「恰一条告警」用 `RecordingLogFactory.count("warn")`，不要抓标准输出。
 - 注解路径单测不启动 HTTP：`AuditTestSupport.invocation(...)` 按 `Action + Invocation` 真实形态驱动。
 - 框架拒绝同类型二次注册：`AuditSink` 只在 `ConfigAndLifecycleTest` 里注册一次，其余用例直接装运行期快照（`AuditHolder`）。
-- 装快照统一走 `AuditTestSupport.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)`：**6 个可空参数**（对应 `AuditRuntime` 的 7 参构造器），不提供 5 参兼容重载——旧 `client` 槽位已删除，调用点必须显式补 `null`。
+- 装快照统一走 `AuditTestSupport.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)`：**6 个可空参数**（对应 `AuditRuntime` 的 7 参构造器），不提供其它参数个数的兼容重载；`terminal` / `access` 无需注入时显式传 `null`。
 
 ## 门禁
 

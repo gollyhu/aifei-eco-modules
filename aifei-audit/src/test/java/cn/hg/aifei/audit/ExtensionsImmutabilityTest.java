@@ -24,8 +24,6 @@ import org.junit.Test;
 
 /**
  * 扩展字段不可变性用例：防御性拷贝、不可修改视图、未提供为空 map、空白键值丢弃。
- *
- * <p>覆盖 AC-I-20、AC-I-21。</p>
  */
 public class ExtensionsImmutabilityTest {
 
@@ -53,7 +51,7 @@ public class ExtensionsImmutabilityTest {
     }
 
     /**
-     * AC-I-20：外部修改原 map 不影响已交付事件（防御性拷贝）。
+     * 外部修改原 map 不影响已交付事件（防御性拷贝）。
      */
     @Test
     public void mutatingSourceMapDoesNotAffectDeliveredEvent() {
@@ -83,7 +81,7 @@ public class ExtensionsImmutabilityTest {
     }
 
     /**
-     * AC-I-21 / AC-I-26：读取返回不可修改视图，写操作一律抛异常且事件内容不变。
+     * 读取返回不可修改视图，写操作一律抛异常且事件内容不变。
      */
     @Test
     public void writeOperationsOnDeliveredMapAreRejected() {
@@ -139,7 +137,7 @@ public class ExtensionsImmutabilityTest {
     }
 
     /**
-     * AC-I-21：未提供扩展、传入 null、传入空 map 三种情况均为空 map（非 null）。
+     * 未提供扩展、传入 null、传入空 map 三种情况均为空 map（非 null）。
      */
     @Test
     public void missingOrEmptyExtensionsBecomeEmptyMap() {
@@ -165,7 +163,7 @@ public class ExtensionsImmutabilityTest {
     }
 
     /**
-     * AC-I-21：键或值为空白的条目被丢弃，其余条目保留插入序。
+     * 键或值为空白的条目被丢弃，其余条目保留插入序。
      */
     @Test
     public void blankKeysAndValuesAreDiscarded() {
@@ -191,7 +189,7 @@ public class ExtensionsImmutabilityTest {
     }
 
     /**
-     * AC-I-21：全空白条目等价于未提供，仍为空 map。
+     * 全空白条目等价于未提供，仍为空 map。
      */
     @Test
     public void allBlankEntriesDegradeToEmptyMap() {

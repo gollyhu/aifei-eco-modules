@@ -26,8 +26,6 @@ import org.junit.Test;
 
 /**
  * 枚举契约用例：动作类型闭集、{@code code()} / {@code label()} 纪律、显式声明与兜底口径。
- *
- * <p>覆盖 AC-I-04、AC-I-05、AC-I-06、AC-I-22、AC-I-23。</p>
  */
 public class ActionTypeContractTest {
 
@@ -70,7 +68,7 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * AC-I-06：动作类型恰 11 个常量，且覆盖需求要求的语义。
+     * 动作类型恰 11 个常量，且覆盖全部标准动作语义。
      */
     @Test
     public void actionTypeIsClosedSetOfElevenConstants() {
@@ -88,7 +86,7 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * AC-I-06：每个常量的 {@code code()} 唯一非空白、{@code label()} 非空白。
+     * 每个常量的 {@code code()} 唯一非空白、{@code label()} 非空白。
      */
     @Test
     public void actionTypeCodesAreUniqueAndLabelsNonBlank() {
@@ -107,7 +105,7 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * AC-I-23：遍历全部嵌套枚举，{@code code()} 唯一非空白、{@code label()} 非空白。
+     * 遍历全部嵌套枚举，{@code code()} 唯一非空白、{@code label()} 非空白。
      *
      * @throws Exception 反射调用失败
      */
@@ -151,7 +149,7 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * AC-I-22：{@code Result} 两常量补齐 {@code code()} / {@code label()}，失败判定语义不变。
+     * {@code Result} 两常量均具备 {@code code()} / {@code label()}，失败判定语义不变。
      */
     @Test
     public void resultCodesAndFailureSemantics() {
@@ -165,7 +163,7 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * AC-I-04：注解显式声明的动作类型逐项落到事件，动作码不被改写。
+     * 注解显式声明的动作类型逐项落到事件，动作码不被改写。
      *
      * @throws Exception 调用失败
      */
@@ -187,7 +185,7 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * AC-I-05：未声明动作类型即兜底 {@code OTHER}，且不按 action 字符串推导。
+     * 未声明动作类型即兜底 {@code OTHER}，且不按 action 字符串推导。
      *
      * @throws Exception 调用失败
      */

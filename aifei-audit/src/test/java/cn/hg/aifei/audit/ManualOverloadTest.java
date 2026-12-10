@@ -27,8 +27,6 @@ import org.junit.Test;
 
 /**
  * 手动埋点重载用例：旧重载兜底 {@code OTHER}、显式重载按入参落值、两条路径 20 字段同源。
- *
- * <p>覆盖 AC-I-07、AC-I-25。</p>
  */
 public class ManualOverloadTest {
 
@@ -69,7 +67,7 @@ public class ManualOverloadTest {
     }
 
     /**
-     * AC-I-07：4 个旧重载的动作类型恒 {@code OTHER}、扩展恒空。
+     * 4 个旧重载的动作类型恒 {@code OTHER}、扩展恒空。
      */
     @Test
     public void legacyOverloadsFallBackToOtherWithEmptyExtensions() {
@@ -101,7 +99,7 @@ public class ManualOverloadTest {
     }
 
     /**
-     * AC-I-07：显式重载的动作类型、扩展、错误码按入参落值。
+     * 显式重载的动作类型、扩展、错误码按入参落值。
      */
     @Test
     public void explicitTypeOverloadsLandDeclaredValues() {
@@ -142,7 +140,7 @@ public class ManualOverloadTest {
     }
 
     /**
-     * AC-I-07：显式重载的 type 为 null 时应先抛参数异常，且不产事件。
+     * 显式重载的动作类型为 null 时应先抛参数异常，且不产事件。
      */
     @Test
     public void nullTypeIsRejectedByExplicitOverloads() {
@@ -179,7 +177,7 @@ public class ManualOverloadTest {
     }
 
     /**
-     * AC-I-07：注解路径的扩展字段恒为空 map。
+     * 注解路径的扩展字段恒为空 map。
      *
      * @throws Exception 调用失败
      */
@@ -197,7 +195,7 @@ public class ManualOverloadTest {
     }
 
     /**
-     * AC-I-25：注解路径与手动埋点 20 字段同源（除已声明的 4 处差异）。
+     * 注解路径与手动埋点 20 字段同源（除已声明的 4 处差异）。
      *
      * @throws Exception 调用失败
      */
