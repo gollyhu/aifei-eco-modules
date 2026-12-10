@@ -119,7 +119,7 @@ public final class EventFeed {
         item.put("actorId", event.getActorId());
         item.put("actorName", event.getActorName());
         item.put("target", event.getTarget());
-        item.put("argsSummary", event.getArgsSummary());
+        item.put("inSummary", event.getInSummary());
         item.put("outSummary", event.getOutSummary());
         item.put("result", event.getResult() == null ? null : event.getResult().code());
         item.put("errorCode", event.getErrorCode());

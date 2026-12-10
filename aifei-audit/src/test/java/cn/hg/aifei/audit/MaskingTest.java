@@ -82,7 +82,7 @@ public class MaskingTest {
 
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertNull("默认不记录入参", event.getArgsSummary());
+        Assert.assertNull("默认不记录入参", event.getInSummary());
         Assert.assertFalse("toString 不得含入参原文", event.toString().contains(SECRET));
         Assert.assertTrue("toString 应含动作码", event.toString().contains("order.default"));
         Assert.assertTrue("toString 应含事件号", event.toString().contains(event.getEventId()));
@@ -97,7 +97,7 @@ public class MaskingTest {
                 new Object[]{VISIBLE, SECRET}, new AuditInterceptor());
         inv.invoke();
 
-        String summary = sink.first().getArgsSummary();
+        String summary = sink.first().getInSummary();
         Assert.assertNotNull("开启参数记录后应有摘要", summary);
         Assert.assertTrue("摘要应保留未剔除参数: " + summary, summary.contains(VISIBLE));
         Assert.assertFalse("摘要不得含被剔除参数原文: " + summary, summary.contains(SECRET));
@@ -114,7 +114,7 @@ public class MaskingTest {
                 new Object[]{SECRET}, new AuditInterceptor());
         inv.invoke();
 
-        String summary = sink.first().getArgsSummary();
+        String summary = sink.first().getInSummary();
         Assert.assertNotNull(summary);
         Assert.assertTrue("全局开关打开后入参可见: " + summary, summary.contains(SECRET));
     }
@@ -134,7 +134,7 @@ public class MaskingTest {
 
         Assert.assertEquals("ok", inv.getReturnValue());
         Assert.assertEquals(1, sink.count());
-        String summary = sink.first().getArgsSummary();
+        String summary = sink.first().getInSummary();
         Assert.assertNotNull(summary);
         Assert.assertTrue("摘要长度应 <= 512，实际 " + summary.length(), summary.length() <= 512);
     }
@@ -148,7 +148,7 @@ public class MaskingTest {
                 new Object[]{VISIBLE, SECRET}, new AuditInterceptor());
         inv.invoke();
 
-        String summary = sink.first().getArgsSummary();
+        String summary = sink.first().getInSummary();
         Assert.assertNotNull(summary);
         Assert.assertTrue("越界下标不得剔除任何参数: " + summary,
                 summary.contains(VISIBLE) && summary.contains(SECRET));

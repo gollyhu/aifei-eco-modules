@@ -33,7 +33,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 20 字段事件模型契约用例：字段集合 / 声明顺序 / 不可变性 / 无 {@code client} 残留。
+ * 7 字段事件模型契约用例：字段集合 / 声明顺序 / 不可变性 / 无 {@code client} 残留。
  */
 public class AuditEventModelTest {
 
@@ -42,13 +42,10 @@ public class AuditEventModelTest {
     private static final Path MAIN = Paths.get("").toAbsolutePath().resolve("src/main/java");
 
     /**
-     * 契约字段顺序（PRD §4.9）：只允许在其后追加。
+     * 契约字段顺序（7 分类分组）：只允许在其后追加。
      */
     private static final List<String> FIELD_ORDER = Arrays.asList(
-            "eventId", "occurredAt", "action", "actionType", "module", "desc", "actorId",
-            "actorName", "target", "argsSummary", "outSummary", "result", "errorCode",
-            "errorMessage", "elapsedMillis", "traceId", "terminal", "access", "serverInstance",
-            "extensions");
+            "identity", "actor", "actionInfo", "source", "outcome", "params", "extensions");
 
     private static LogFactory previous;
 
@@ -76,14 +73,20 @@ public class AuditEventModelTest {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("tenant", "T-01");
         extensions.put("orderNo", "SO-9");
-        return new AuditEvent("evt-model-1", 1700000000000L, "order.cancel",
-                AuditEvent.ActionType.DELETE, "demo-module", "取消订单", "alice", "Alice",
-                "order-9", "#0=<masked>", "#0=cancelled", AuditEvent.Result.SUCCESS, null, null,
-                7L, "trace-model-1",
+        AuditEvent.Identity identity = new AuditEvent.Identity("evt-model-1", 1700000000000L,
+                "trace-model-1");
+        AuditEvent.Actor actor = new AuditEvent.Actor("alice", "Alice");
+        AuditEvent.ActionInfo actionInfo = new AuditEvent.ActionInfo("order.cancel",
+                AuditEvent.ActionType.DELETE, "demo-module", "取消订单", "order-9");
+        AuditEvent.Source source = new AuditEvent.Source(
                 new AuditEvent.Terminal("10.0.0.7", "Chrome", "131.0", "Windows 11", "dev-abc",
                         "2.3.1", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"),
                 new AuditEvent.Access(AuditEvent.Channel.OPEN_API, "/open/v1/orders/{id}"),
-                "audit-node-01", extensions);
+                "audit-node-01");
+        AuditEvent.Outcome outcome = new AuditEvent.Outcome(AuditEvent.Result.SUCCESS, null, null,
+                7L);
+        AuditEvent.Params params = new AuditEvent.Params("#0=<masked>", "#0=cancelled");
+        return new AuditEvent(identity, actor, actionInfo, source, outcome, params, extensions);
     }
 
     /**
@@ -119,7 +122,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * {@code toString()} 不含 {@code client=} 段，且 20 个字段段仍逐项可见。
+     * {@code toString()} 不含 {@code client=} 段，且 20 个要素段仍逐项可见。
      */
     @Test
     public void toStringCarriesNoClientSegment() {
@@ -134,12 +137,12 @@ public class AuditEventModelTest {
     }
 
     /**
-     * getter 恰 20 个，且与字段声明顺序逐项对应。
+     * getter 恰 26 个（20 个扁平委托 + 6 个分组访问器），字段与声明顺序逐项对应。
      */
     @Test
-    public void gettersAreExactlyTwentyInDeclarationOrder() throws Exception {
+    public void gettersAreExactlyTwentySixInDeclarationOrder() throws Exception {
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertEquals("事件字段数应为 20", FIELD_ORDER.size(), fields.length);
+        Assert.assertEquals("事件字段数应为 7", FIELD_ORDER.size(), fields.length);
 
         List<String> names = new ArrayList<String>();
         for (int i = 0; i < fields.length; i++) {
@@ -156,7 +159,7 @@ public class AuditEventModelTest {
                 getterCount++;
             }
         }
-        Assert.assertEquals("getter 应恰为 20 个", 20, getterCount);
+        Assert.assertEquals("getter 应恰为 26 个（20 扁平 + 6 分组）", 26, getterCount);
 
         for (int i = 0; i < FIELD_ORDER.size(); i++) {
             String getter = "get" + Character.toUpperCase(FIELD_ORDER.get(i).charAt(0))
@@ -168,12 +171,48 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 20 个字段全 {@code final}，且不存在 setter。
+     * 20 个扁平 getter 的名字、参数个数、返回类型与分组前逐项相同，{@code getArgsSummary} 已不存在。
+     */
+    @Test
+    public void flatGetterSignaturesAreUnchanged() throws Exception {
+        String[] names = {"getEventId", "getOccurredAt", "getAction", "getActionType", "getModule",
+                "getDesc", "getActorId", "getActorName", "getTarget", "getInSummary",
+                "getOutSummary", "getResult", "getErrorCode", "getErrorMessage",
+                "getElapsedMillis", "getTraceId", "getTerminal", "getAccess", "getServerInstance",
+                "getExtensions"};
+        Class<?>[] returns = {String.class, long.class, String.class,
+                AuditEvent.ActionType.class, String.class, String.class, String.class, String.class,
+                String.class, String.class, String.class, AuditEvent.Result.class, String.class,
+                String.class, long.class, String.class, AuditEvent.Terminal.class,
+                AuditEvent.Access.class, String.class, Map.class};
+
+        Assert.assertEquals("扁平 getter 清单应恰为 20 项", 20, names.length);
+        Assert.assertEquals("返回类型清单应与 getter 清单等长", names.length, returns.length);
+        for (int i = 0; i < names.length; i++) {
+            Method method = AuditEvent.class.getMethod(names[i]);
+            Assert.assertEquals("扁平 getter 不得有参数: " + names[i], 0,
+                    method.getParameterTypes().length);
+            Assert.assertEquals("扁平 getter 返回类型不得变: " + names[i], returns[i],
+                    method.getReturnType());
+            Assert.assertFalse("扁平 getter 不得为静态: " + names[i],
+                    Modifier.isStatic(method.getModifiers()));
+        }
+
+        try {
+            AuditEvent.class.getMethod("getArgsSummary");
+            Assert.fail("getArgsSummary 必须已删除");
+        } catch (NoSuchMethodException expected) {
+            // 期望路径：旧 getter 已删除
+        }
+    }
+
+    /**
+     * 7 个字段全 {@code final}，且不存在 setter。
      */
     @Test
     public void everyFieldIsFinalAndNoSetterExists() {
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertEquals(20, fields.length);
+        Assert.assertEquals(7, fields.length);
         for (int i = 0; i < fields.length; i++) {
             Assert.assertTrue("字段必须 final: " + fields[i].getName(),
                     Modifier.isFinal(fields[i].getModifiers()));
@@ -190,7 +229,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 不开放访问权时反射置值一律被拒；不可变性由「20 字段全 final + 无 setter」共同保证。
+     * 不开放访问权时反射置值一律被拒；不可变性由「7 字段全 final + 无 setter」共同保证。
      *
      * <p>注意：{@code Field#setAccessible(true)} 对非静态 final 字段可绕过 final 检查（JDK 语义），
      * 故此用例不开放访问权，按既有 {@code AuditEventTest} 的口径断言反射写入被拒。</p>

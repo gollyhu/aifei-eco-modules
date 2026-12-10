@@ -226,7 +226,7 @@ public class ManualOverloadTest {
         Assert.assertEquals(annotated.getActorId(), manual.getActorId());
         Assert.assertEquals(annotated.getActorName(), manual.getActorName());
         Assert.assertEquals(annotated.getTarget(), manual.getTarget());
-        Assert.assertEquals(annotated.getArgsSummary(), manual.getArgsSummary());
+        Assert.assertEquals(annotated.getInSummary(), manual.getInSummary());
         Assert.assertEquals(annotated.getOutSummary(), manual.getOutSummary());
         Assert.assertEquals(annotated.getResult(), manual.getResult());
         Assert.assertEquals(annotated.getErrorCode(), manual.getErrorCode());
@@ -244,8 +244,8 @@ public class ManualOverloadTest {
         Assert.assertEquals("手动埋点耗时恒 0", 0L, manual.getElapsedMillis());
         Assert.assertTrue("注解路径发生时刻应 > 0", annotated.getOccurredAt() > 0L);
         Assert.assertTrue("手动埋点发生时刻应 > 0", manual.getOccurredAt() > 0L);
-        Assert.assertNull("注解路径默认不带入参摘要", annotated.getArgsSummary());
-        Assert.assertNull("手动埋点恒不带入参摘要", manual.getArgsSummary());
+        Assert.assertNull("注解路径默认不带入参摘要", annotated.getInSummary());
+        Assert.assertNull("手动埋点恒不带入参摘要", manual.getInSummary());
     }
 
     /**

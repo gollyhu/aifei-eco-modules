@@ -32,7 +32,7 @@
     { key: "actorId", label: "操作人 id", index: "7" },
     { key: "actorName", label: "操作人名", index: "8" },
     { key: "target", label: "目标对象", index: "9" },
-    { key: "argsSummary", label: "入参摘要", index: "10" },
+    { key: "inSummary", label: "入参摘要", index: "10" },
     { key: "outSummary", label: "返回值摘要", index: "11" },
     { key: "result", label: "结果", index: "12" },
     { key: "errorCode", label: "错误码", index: "13" },

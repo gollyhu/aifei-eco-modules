@@ -127,7 +127,7 @@ public class AcceptanceSupplementTest {
         Assert.assertEquals("alice", event.getActorId());
         Assert.assertEquals("Alice", event.getActorName());
         Assert.assertNull("注解路径无目标对象标识", event.getTarget());
-        Assert.assertNull("默认不记录入参", event.getArgsSummary());
+        Assert.assertNull("默认不记录入参", event.getInSummary());
         Assert.assertEquals(AuditEvent.Result.SUCCESS, event.getResult());
         Assert.assertNull(event.getErrorCode());
         Assert.assertNull(event.getErrorMessage());
@@ -151,7 +151,7 @@ public class AcceptanceSupplementTest {
         AuditTestSupport.install(AuditTestSupport.runtime(annotationOn, null, null, null, null, null));
         AuditTestSupport.invocation(ElementService.class, "withArgs",
                 new Object[]{"o-2"}, new AuditInterceptor()).invoke();
-        String override = annotationOn.first().getArgsSummary();
+        String override = annotationOn.first().getInSummary();
         Assert.assertNotNull("注解 args=true 可逐方法覆盖全局默认", override);
         Assert.assertTrue("摘要应含入参原文: " + override, override.contains("o-2"));
 
@@ -160,7 +160,7 @@ public class AcceptanceSupplementTest {
                 "audit.args.enabled", "true"));
         AuditTestSupport.invocation(ElementService.class, "cancel",
                 new Object[]{"o-3"}, new AuditInterceptor()).invoke();
-        String global = annotationOff.first().getArgsSummary();
+        String global = annotationOff.first().getInSummary();
         Assert.assertNotNull("全局开关打开后应生成入参摘要", global);
         Assert.assertTrue("摘要应含入参原文: " + global, global.contains("o-3"));
     }
@@ -186,7 +186,7 @@ public class AcceptanceSupplementTest {
         Assert.assertEquals("demo-module", manual.getModule());
         Assert.assertFalse(manual.getResult().isFailure());
         Assert.assertEquals("手动埋点耗时恒 0", 0L, manual.getElapsedMillis());
-        Assert.assertNull("手动埋点不带入参摘要", manual.getArgsSummary());
+        Assert.assertNull("手动埋点不带入参摘要", manual.getInSummary());
     }
 
     @Test
@@ -231,7 +231,7 @@ public class AcceptanceSupplementTest {
                 new Object[]{SECRET}, new AuditInterceptor()).invoke();
 
         AuditEvent event = sink.first();
-        Assert.assertNull(event.getArgsSummary());
+        Assert.assertNull(event.getInSummary());
         String text = event.toString();
         Assert.assertFalse("toString 不得含入参原文", text.contains(SECRET));
         Assert.assertTrue("toString 应含事件号", text.contains(event.getEventId()));
@@ -246,7 +246,7 @@ public class AcceptanceSupplementTest {
         AuditTestSupport.invocation(ZeroBasedService.class, "run",
                 new Object[]{SECRET, VISIBLE}, new AuditInterceptor()).invoke();
 
-        String summary = sink.first().getArgsSummary();
+        String summary = sink.first().getInSummary();
         Assert.assertNotNull(summary);
         Assert.assertTrue("索引 0 应被剔除: " + summary, summary.contains("#0=<masked>"));
         Assert.assertFalse("被剔除参数原文不得出现: " + summary, summary.contains(SECRET));
@@ -269,7 +269,7 @@ public class AcceptanceSupplementTest {
 
         Assert.assertEquals("ok", inv.getReturnValue());
         Assert.assertEquals("事件仍应产出 1 条", 1, sink.count());
-        String summary = sink.first().getArgsSummary();
+        String summary = sink.first().getInSummary();
         Assert.assertNotNull("上限 0 时应留占位符", summary);
         Assert.assertTrue("上限 0 的摘要长度应 <= 512，实际 " + summary.length(), summary.length() <= 512);
         Assert.assertEquals("[args omitted]", summary);

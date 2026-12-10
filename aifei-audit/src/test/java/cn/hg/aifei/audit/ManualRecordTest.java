@@ -71,7 +71,7 @@ public class ManualRecordTest {
         Assert.assertEquals("item-1", event.getTarget());
         Assert.assertEquals("demo-module", event.getModule());
         Assert.assertEquals("手动埋点耗时恒 0", 0L, event.getElapsedMillis());
-        Assert.assertNull("手动埋点不带入参摘要", event.getArgsSummary());
+        Assert.assertNull("手动埋点不带入参摘要", event.getInSummary());
         Assert.assertFalse(event.getResult().isFailure());
 
         AuditKit.recordFailure("order.batch", "批量任务项", null, "E-500", "业务码失败");

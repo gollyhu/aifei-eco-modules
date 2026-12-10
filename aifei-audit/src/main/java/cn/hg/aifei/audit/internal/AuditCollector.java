@@ -107,7 +107,7 @@ public final class AuditCollector {
     private static AuditEvent build(AuditRuntime rt, Audit spec, AuditInvocation inv,
                                     long occurredAt, long startNanos, Throwable businessFailure) {
         AuditConfig config = rt.config();
-        String argsSummary = config.argsEnabled() || spec.args()
+        String inSummary = config.argsEnabled() || spec.args()
                 ? Truncator.summary(inv.args(), spec.mask(), config.maxLength())
                 : null;
         String outSummary = (config.outEnabled() || spec.out()) && businessFailure == null
@@ -117,7 +117,7 @@ public final class AuditCollector {
                 spec.action(), rt.judge());
         return EventFactory.builder(rt)
                 .action(spec.action(), spec.type(), spec.desc())
-                .args(argsSummary).out(outSummary).occurredAt(occurredAt)
+                .inSummary(inSummary).out(outSummary).occurredAt(occurredAt)
                 .elapsed(Clock.elapsedMillis(startNanos)).result(result)
                 .error(ResultPolicy.errorCode(businessFailure, result),
                         businessFailure == null ? null : businessFailure.getMessage())

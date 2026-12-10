@@ -63,7 +63,7 @@ public final class EventFactory {
 
         private String target;
 
-        private String argsSummary;
+        private String inSummary;
 
         private String outSummary;
 
@@ -113,11 +113,11 @@ public final class EventFactory {
         }
 
         /**
-         * @param argsSummary 脱敏后的入参摘要
+         * @param inSummary 脱敏后的入参摘要
          * @return 自身
          */
-        public Builder args(String argsSummary) {
-            this.argsSummary = argsSummary;
+        public Builder inSummary(String inSummary) {
+            this.inSummary = inSummary;
             return this;
         }
 
@@ -181,10 +181,15 @@ public final class EventFactory {
          * @return 已构造完成的事件；事件号在此生成
          */
         public AuditEvent build() {
-            // 此处是全模块唯一的 20 参位置参数对齐点，实参顺序 = AuditEvent 字段顺序
-            return new AuditEvent(EventIds.next(), occurredAt, action, actionType, module, desc,
-                    actorId, actorName, target, argsSummary, outSummary, result, errorCode,
-                    errorMessage, elapsedMillis, traceId, terminal, access, serverInstance,
+            // 7 个具名对象：跨组错序由类型系统挡住；组内同类相邻项（ActionInfo 的
+            // module / desc / target）仍靠此处唯一构造点约束
+            return new AuditEvent(
+                    new AuditEvent.Identity(EventIds.next(), occurredAt, traceId),
+                    new AuditEvent.Actor(actorId, actorName),
+                    new AuditEvent.ActionInfo(action, actionType, module, desc, target),
+                    new AuditEvent.Source(terminal, access, serverInstance),
+                    new AuditEvent.Outcome(result, errorCode, errorMessage, elapsedMillis),
+                    new AuditEvent.Params(inSummary, outSummary),
                     extensions);
         }
     }
