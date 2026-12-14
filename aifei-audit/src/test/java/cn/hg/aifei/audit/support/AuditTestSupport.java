@@ -22,6 +22,7 @@ import cn.hg.aifei.audit.spi.AuditActorProvider;
 import cn.hg.aifei.audit.spi.AuditResultJudge;
 import cn.hg.aifei.audit.spi.AuditSink;
 import java.lang.reflect.Method;
+import java.net.InetAddress;
 import java.util.LinkedHashSet;
 import java.util.Properties;
 import java.util.Set;
@@ -69,6 +70,24 @@ public final class AuditTestSupport {
      */
     public static AuditConfig config(String... keyValues) {
         return AuditConfig.parse(props(keyValues));
+    }
+
+    /**
+     * {@code audit.instance} 的缺省值：本机主机名。
+     *
+     * @return 本机主机名；解析不到时为 {@code null}（断言按此口径写成「等于 Host 或同为 null」）
+     */
+    public static String localHostName() {
+        try {
+            String name = InetAddress.getLocalHost().getHostName();
+            if (name == null) {
+                return null;
+            }
+            String trimmed = name.trim();
+            return trimmed.isEmpty() ? null : trimmed;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /**

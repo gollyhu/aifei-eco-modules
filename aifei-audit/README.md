@@ -34,6 +34,59 @@ routes.scan("com.example.biz", new AuditInterceptor());
 
 > **拦截器顺序是硬约束**：审计拦截器必须首个注册。顺序颠倒时审计完全失效（不是少记字段，而是一条都不记）。
 
+### 1.1 三个 SPI 的最小实现
+
+落点（必填，同一时刻只注册一个）：
+
+```java
+public final class MyAuditSink implements AuditSink {
+
+    private final Log log = Log.get(MyAuditSink.class);   // cn.aifei.log.Log（框架日志门面）
+
+    @Override
+    public void accept(AuditEvent event) {
+        // 同步、同线程直写：这里只打一行，落库请自行缓冲，不要在方法内做阻塞 IO
+        log.info("[audit] " + event.getEventId() + " " + event.getAction()
+                + " " + event.getResult().code() + " ms=" + event.getElapsedMillis());
+    }
+}
+```
+
+操作人（可选，不注册则事件无操作人）：
+
+```java
+public final class MyActorProvider implements AuditActorProvider {
+
+    @Override
+    public String actorId() {
+        return CurrentUser.id();          // 自己的登录态；未登录返回 null，此时 actorName() 不再被调用
+    }
+
+    @Override
+    public String actorName() {
+        return CurrentUser.displayName();  // 可返回 null
+    }
+}
+```
+
+结果判定（可选，不注册则「正常返回」一律算成功）：
+
+```java
+public final class MyJudge implements AuditResultJudge {
+
+    @Override
+    public boolean isFailure(String action, Object returnValue) {
+        // 只补「正常返回也可能是失败」这一种情况：业务码非 0 即失败；实际项目换成自己的返回类型
+        if (returnValue instanceof Integer) {
+            return (Integer) returnValue != 0;
+        }
+        return false;
+    }
+}
+```
+
+三条共同约束：三个实现都在**业务方法所在线程**上被调用，须线程安全、不加锁、不回调业务方法（否则递归采集）；判定为失败时错误码固定 `BUSINESS_CODE_FAILURE`；判定实现自身抛异常时退回默认口径（`false`，即不因判定而失败），只记一条模块告警。示例工程里的 `ConsoleAuditSink` 与 `SaTokenActorProvider` 就是这两段的最小实形。
+
 ## 2. 配置项
 
 全部可选，插件 `start()` 时一次性解析校验：非法取值**启动即失败**（消息含键名与原值），键缺省取默认值，存在但空白视同缺省。不配置任何键也能启动并采集事件（扫描范围仍须由 `addScanPackages` 或 `audit.scan.*` 给出）。
@@ -47,7 +100,7 @@ routes.scan("com.example.biz", new AuditInterceptor());
 | `audit.out.enabled` | `false` | 全局返回值摘要开关（与注解 `out` 取 OR） |
 | `audit.out.max-length` | `512` | 返回值摘要长度上限，`>= 0`，与入参上限各自独立 |
 | `audit.module` | 空 | 事件上的业务模块标识 |
-| `audit.instance` | 空 | 事件上的服务端实例标识；任意文本，空白归一为空 |
+| `audit.instance` | 本机主机名 | 事件上的服务端实例标识；任意文本，空白归一为「未配置」并取本机主机名（`InetAddress.getLocalHost().getHostName()`），主机名解析不到时为 `null` |
 | `audit.scan.packages` | 无 | 逗号分隔包名，供启动期注解校验 |
 | `audit.scan.classes` | 无 | 逗号分隔全限定类名，jar / fat-jar 场景兜底 |
 
@@ -127,7 +180,7 @@ public String createOrder(String sku, String password) { ... }
 调用一次后核对落点收到的 `AuditEvent`，全部命中即视为装配成功：
 
 - 事件恰到达一次（同步、同线程），`getEventId` 非空、`getOccurredAt` 非 `0`
-- `getActionType` 为注解声明值（未声明时 `OTHER`）；`getTerminal` / `getAccess` 等于对应 supplier 返回值，`getServerInstance` 等于 `audit.instance`，未注入或未配置时为 `null`
+- `getActionType` 为注解声明值（未声明时 `OTHER`）；`getTerminal` / `getAccess` 等于对应 supplier 返回值，`getServerInstance` 等于 `audit.instance`（未配置时为**本机主机名**，主机名解析不到才为 `null`）
 - 全局与注解开关都未开启时 `getOutSummary` 为 `null`；`getExtensions` 在注解路径恒为空 map
 - 业务抛异常时事件照常产生、`getResult` 为 `FAILURE` 且异常原样上抛；`audit.fail-fast = false` 时落点异常不改变业务返回值
 

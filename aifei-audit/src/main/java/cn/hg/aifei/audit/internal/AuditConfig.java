@@ -17,6 +17,8 @@ import java.util.Properties;
  * <p>只读原始字符串自行解析：框架 {@code Prop#getBoolean} 的非法值消息不含键名，不满足「启动失败须指出键名与原值」。
  * 校验顺序固定：enabled → fail-fast → args.enabled → args.max-length → out.enabled → out.max-length →
  * module → instance → scan.packages → scan.classes，顺序即错误优先级。</p>
+ *
+ * <p>{@code audit.instance} 未配置或为空白时取本机主机名（JVM 内只解析一次），解析失败退回 {@code null}。</p>
  */
 public final class AuditConfig {
 
@@ -109,6 +111,9 @@ public final class AuditConfig {
         int outMaxLength = parseNonNegativeInt(props, OUT_MAX_LENGTH_KEY, DEFAULT_MAX_LENGTH);
         String module = normalize(text(props, MODULE_KEY));
         String instance = normalize(text(props, INSTANCE_KEY));
+        if (instance == null) {
+            instance = LocalHost.NAME;
+        }
         List<String> scanPackages = parseItems(props, SCAN_PACKAGES_KEY, RULE_PACKAGE);
         List<String> scanClasses = parseItems(props, SCAN_CLASSES_KEY, RULE_CLASS);
         return new AuditConfig(enabled, failFast, argsEnabled, maxLength, outEnabled, outMaxLength,
@@ -156,7 +161,7 @@ public final class AuditConfig {
     }
 
     /**
-     * @return 服务端实例标识；未配置或空白为 {@code null}
+     * @return 服务端实例标识；未配置或空白时为本机主机名，主机名解析失败为 {@code null}
      */
     public String instance() {
         return instance;
@@ -168,6 +173,15 @@ public final class AuditConfig {
 
     public List<String> scanClasses() {
         return scanClasses;
+    }
+
+    /**
+     * 本机主机名缺省值：JVM 内只解析一次（{@code getLocalHost} 可能触发反向解析，不放到每条事件上）。
+     * 取值与失败隔离都在 {@link SafeInvoker}（模块唯一的异常隔离点），解析失败退回 {@code null}。
+     */
+    private static final class LocalHost {
+
+        static final String NAME = SafeInvoker.localHostName();
     }
 
     private static String text(Properties props, String key) {

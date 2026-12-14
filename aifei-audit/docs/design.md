@@ -164,7 +164,7 @@ public final class AuditEvent {
 | 16 | `traceId` | `String` | 是 | `Identity` | 装配期注入的 `Supplier<String>`（未注入 `null`） |
 | 17 | `terminal` | `AuditEvent.Terminal` | 是 | `Source` | 装配期注入的 `Supplier<AuditEvent.Terminal>`（未注入 `null`；7 子项**不截断**） |
 | 18 | `access` | `AuditEvent.Access` | 是 | `Source` | 装配期注入的 `Supplier<AuditEvent.Access>`（未注入 `null`；`entry` 按摘要上限截断，见 C-12） |
-| 19 | `serverInstance` | `String` | 是 | `Source` | `audit.instance`（未配置 / 空白 → `null`） |
+| 19 | `serverInstance` | `String` | 是 | `Source` | `audit.instance`（未配置 / 空白 → 本机主机名，解析不到才 `null`） |
 | 20 | `extensions` | `Map<String,String>` | 否（空 map 表示无） | —（平铺，不装箱） | 显式入参（注解路径空 map），不可变 |
 | — | — | — | — | 不设 `client` 字段：来源信息由 `terminal` / `access` / `serverInstance` 承载（R-01 字段契约、R-08 键面） |
 
@@ -587,7 +587,7 @@ AuditEvent
 | `audit.out.enabled` | boolean | `false` | 同上 | 其它 | `audit.out.enabled 取值非法: 'on'（只接受 true / false）` |
 | `audit.out.max-length` | int | `512` | `>= 0` | 非整数 / 负数 | `audit.out.max-length 取值非法: '-1'（要求 >= 0）` |
 | `audit.module` | String | 空（→ `null`） | 任意，去空白；空串归一为 `null` | 无 | — |
-| `audit.instance` | String | 空（→ `null`） | 任意，去空白；空串归一为 `null`；自由文本，任何取值都不构成启动失败 | 无 | — |
+| `audit.instance` | String | 本机主机名 | 任意，去空白；空串归一为「未配置」并取 `InetAddress.getLocalHost().getHostName()`（JVM 内只解析一次），解析不到才为 `null`；自由文本，任何取值都不构成启动失败 | 无 | — |
 | `audit.scan.packages` | String | 无 | 逗号分隔、每项非空 | 含空项 | `audit.scan.packages 取值非法: 'a..b,,'（每项须为非空包名）` |
 | `audit.scan.classes` | String | 无 | 逗号分隔全限定类名、每项非空 | 含空项 / 类加载失败 | `audit.scan.classes 取值非法: 'com..Foo'（每项须为全限定类名）` |
 
@@ -636,7 +636,7 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 | `Clock` | 时钟采样唯一（发生时刻 / 单调耗时） | `static long epochMillis()` / `static long startNanos()` / `static long elapsedMillis(long startNanos)` |
 | `EventIds` | 事件号生成唯一 | `static String next()`（`UUID` 去横线，32 位十六进制） |
 | `Truncator` | **脱敏与截断唯一实现**（args 与 out 共用 `truncate`） | `static String summary(Object[] args, int[] mask, int maxLength)`；`static String out(Object value, int maxLength)`；`static String truncate(String text, int maxLength)` |
-| `SafeInvoker` | **运行期 / 装配期失败隔离唯一实现 + 模块日志唯一写入点** | `static void deliver(AuditRuntime rt, AuditEvent event, boolean businessFailed)`；`static AuditEvent capture(Supplier<AuditEvent> builder)`；`static String actorId(AuditRuntime rt)` / `actorName(...)`；`static boolean judge(AuditResultJudge judge, String action, Object returnValue)`；`static String supply(Supplier<String> supplier)`；`static <T> T supplyObject(Supplier<T> supplier, String label)`；`static Class<?> loadClass(String className)`；`static void warn(String message)`；`private static Log log()` |
+| `SafeInvoker` | **运行期 / 装配期失败隔离唯一实现 + 模块日志唯一写入点** | `static void deliver(AuditRuntime rt, AuditEvent event, boolean businessFailed)`；`static AuditEvent capture(Supplier<AuditEvent> builder)`；`static String actorId(AuditRuntime rt)` / `actorName(...)`；`static boolean judge(AuditResultJudge judge, String action, Object returnValue)`；`static String supply(Supplier<String> supplier)`；`static <T> T supplyObject(Supplier<T> supplier, String label)`；`static Class<?> loadClass(String className)`；`static String localHostName()`；`static void warn(String message)`；`private static Log log()` |
 | `AuditSpi` | 启动期从容器探测 SPI（异常即未装配）；容器访问全部经内嵌 `Environment` 端口，本类**零 `cn.aifei.*`** | `static AuditSink sink(Environment env)` / `actorProvider(Environment env)` / `judge(Environment env)`；`public interface Environment { <T> T lookup(Class<T> type); Set<Class<?>> scan(String packageName); }`（`lookup` 取不到须抛，由本类捕获；`scan` 空包返回空集合） |
 | `AuditAnnotations` | **注解属性读取唯一** | `static Audit of(Method method)`：返回 `@Audit` 注解本身（JDK 注解代理不可变，`mask()` 每次返回新数组），未标注返回 `null` |
 | `AuditScanner` | 扫描范围展开 + 空 `action` 校验；包扫描经 `AuditSpi.Environment` 端口，本类**零 `cn.aifei.*`** | `static void validate(AuditConfig config, List<String> extraPackages, List<Class<?>> extraClasses, AuditSpi.Environment env)` |
@@ -673,7 +673,7 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 
 | 文件 | 允许的 `catch` | 语义 |
 | --- | --- | --- |
-| `internal/SafeInvoker.java` | 全部方法：`deliver` / `capture` / `actorId` / `actorName` / `judge` / `supply` / `supplyObject` / `loadClass` / `warn` / `log`（完整清单） | 运行期与装配期隔离的唯一落点：吞异常 + 记一条模块日志（`capture` 隔离模块内部缺陷，`loadClass` 隔离扫描类加载，`supplyObject` 隔离 `terminal` / `access` 注入取值，`warn` 供 `AuditPlugin` 启动告警，`log` 惰性获取） |
+| `internal/SafeInvoker.java` | 全部方法：`deliver` / `capture` / `actorId` / `actorName` / `judge` / `supply` / `supplyObject` / `loadClass` / `localHostName` / `warn` / `log`（完整清单） | 运行期与装配期隔离的唯一落点：吞异常 + 记一条模块日志（`capture` 隔离模块内部缺陷，`loadClass` 隔离扫描类加载，`localHostName` 隔离本机主机名解析（`audit.instance` 缺省值），`supplyObject` 隔离 `terminal` / `access` 注入取值，`warn` 供 `AuditPlugin` 启动告警，`log` 惰性获取） |
 | `internal/AuditSpi.java` | 仅 `sink()` / `actorProvider()` / `judge()` | 启动期探测：容器异常 = 未装配 |
 | `internal/AuditCollector.java` | 仅 `intercept(...)` | 观察业务异常以生成失败事件，**必须 rethrow** |
 
@@ -944,7 +944,7 @@ sequenceDiagram
 | `G-03` | `aifei` 包存在两构件；`cn.aifei.*` 只在该包与白名单 | `src/main/java` | 文件存在断言 + 文本扫描：`cn.aifei.` 出现在 `aifei/` 之外的文件必须**同时**满足「文件 == `internal/SafeInvoker.java`」且「该处 fqn 以 `cn.aifei.log.` 开头」；且白名单登记项**精确等于 1 条**（集合等值，多一条即失败，防"实现顺手扩名单"）。`cn.hg.aifei.audit.AuditEvent` 因 `hg.` 分隔**不匹配** `cn.aifei.` 前缀，`AuditEvent.Terminal` 引用不会被误判 |
 | `G-04` | 零存储 | `src/main/java` | 文本含 `java.sql.` 即失败 |
 | `G-05` | 零 `cn.aifei.vip.` | `src/main/java` + `src/test/java` | 文本含 `cn.aifei.vip.` 即失败 |
-| `G-06` | 零生态模块引用 | `src/main/java` + `src/test/java` | 文本含 `cn.hg.aifei.satoken` / `.mq` / `.trace` / `.cache` / `.lock` / `.sentinel` / `.weixin` / `.oss` / `.job` / `.http` / `.id` / `.excel` / `.websocket` 任一即失败。`AuditEvent` 与 6 个分组值对象只引入 `String` / `long` / `Map` / 枚举与值对象，`Terminal` 的 IP / UA 只是字符串，**不引入 `java.net` / Servlet / 容器 API**（`AC-42` ②） |
+| `G-06` | 零生态模块引用 | `src/main/java` + `src/test/java` | 文本含 `cn.hg.aifei.satoken` / `.mq` / `.trace` / `.cache` / `.lock` / `.sentinel` / `.weixin` / `.oss` / `.job` / `.http` / `.id` / `.excel` / `.websocket` 任一即失败。`AuditEvent` 与 6 个分组值对象只引入 `String` / `long` / `Map` / 枚举与值对象，`Terminal` 的 IP / UA 只是字符串，**不引入 HTTP 客户端类型 / Servlet / 容器 API**（`AC-42` ②）；`java.net` 仅允许 `InetAddress`，且只出现在 `SafeInvoker#localHostName`（`audit.instance` 缺省取值，异常按 G-09 白名单就地隔离） |
 | `G-07` | 零线程 / 线程池 / 定时器 | 仅 `src/main/java` | 文本含 `new Thread(` / `Executors.` / `ThreadPoolExecutor` / `ForkJoinPool` / `java.util.Timer` / `ScheduledExecutorService` 任一即失败 |
 | `G-08` | 脱敏与截断唯一定义点 | 仅 `src/main/java` | §5.4 四条判据（`#out` 与 `#summary` 同在 `Truncator.java`，共用 `#truncate`）。分组值对象的校验只用 `trim().isEmpty()`，不触碰被禁字面量 |
 | `G-09` | 失败隔离 `catch` 白名单 | 仅 `src/main/java` | §5.4 三条判据 |
@@ -1073,7 +1073,7 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 | `traceId` | `TraceHandler` 绑定 + `plugin.setTraceIdSupplier(TraceKit::getTraceId)` | 零 trace 依赖（`AC-20` 的 `TraceKit` 引用只出现在 demo） |
 | 来源终端 `terminal` | 在 `DemoAppConfig` 注入**固定值** supplier（IP `127.0.0.1`、浏览器 `Chrome`、浏览器版本 `131.0`、OS `Windows 11`、设备 `demo-device`、客户端版本 `1.0.0`、UA 固定串），演示 7 子项非空展示，**不为演示引入** Undertow / sa-token 请求上下文读取 | 模块不读 HTTP 上下文，值全部来自注入 |
 | 访问渠道 `access` | 注入 `Access(WEB_CONSOLE, "/audit/demo")` 固定值 | 渠道与入口由接入方给出（闭集，业务不可扩） |
-| 服务端实例 | `app-config.txt` 配 `audit.instance = audit-demo-01` | 配置 `audit.instance`，空白归一 `null` |
+| 服务端实例 | `app-config.txt` 配 `audit.instance = audit-demo-01` | 配置 `audit.instance`；未配置时取本机主机名 |
 
 ### 12.5 场景 ↔ 端点 ↔ 可观测点（`AC-30`）
 

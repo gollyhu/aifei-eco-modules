@@ -100,7 +100,7 @@ graph LR
 | 动作 | 9 | `target` | `String` | 是 | 目标对象标识 |
 | 来源 | 17 | `terminal` | 值对象 `Terminal` | 是 | 来源终端（7 子项） |
 | 来源 | 18 | `access` | 值对象 `Access` | 是 | 访问渠道 + 具体入口 |
-| 来源 | 19 | `serverInstance` | `String` | 是 | 服务端实例标识（`audit.instance`） |
+| 来源 | 19 | `serverInstance` | `String` | 是 | 服务端实例标识（`audit.instance`，未配置时为本机主机名） |
 | 结果 | 12 | `result` | 枚举 `Result` | 否 | 成功 / 失败 |
 | 结果 | 13 | `errorCode` | `String` | 是 | 错误码 |
 | 结果 | 14 | `errorMessage` | `String` | 是 | 错误消息 |
@@ -117,7 +117,7 @@ graph LR
 
 **动作类型只能显式声明**：注解路径由 `@Audit#type()` 声明，手动埋点由显式重载入参声明；**严禁从 `action` 码字符串推导或做映射表**（`action="login"` 不得被推断为登录）。未声明即兜底 `OTHER`，不抛异常、不启动失败、不产生告警；`action` 与 `actionType` 互不推导、互不改写。
 
-**来源信息由接入方注入**：`terminal` 的 7 个子项（客户端 IP、浏览器、浏览器版本、操作系统、设备标识、客户端版本、User-Agent）与 `access` 的渠道 + 具体入口（控制台路由、API 路径或任务名）全部由接入方经注入点或显式声明提供。模块**零 HTTP 能力**（无 `java.net`、无 Servlet / 容器 API、不调 `getHeader`、不解析 User-Agent、不内置 `unknown` / `0.0.0.0` / 主机名 等默认值）。未注入时 `terminal` / `access` 为 `null`（不是空对象）；`Access#channel` 不得为 `null`，显式声明渠道而入口为空串时入口归一为 `null`。`terminal` 子项与 `channel` 原样保留、不截断（UA 原串照存，超长由注入侧控制）；`access.entry` 按 §3.6 的摘要长度上限截断，超长不抛错。
+**来源信息由接入方注入**：`terminal` 的 7 个子项（客户端 IP、浏览器、浏览器版本、操作系统、设备标识、客户端版本、User-Agent）与 `access` 的渠道 + 具体入口（控制台路由、API 路径或任务名）全部由接入方经注入点或显式声明提供。模块**零 HTTP 能力**（无 HTTP 客户端类型、无 Servlet / 容器 API、不调 `getHeader`、不解析 User-Agent；`java.net` 仅允许 `InetAddress`，且只用于 `audit.instance` 缺省取本机主机名），其余要素**不内置** `unknown` / `0.0.0.0` 等占位默认值。未注入时 `terminal` / `access` 为 `null`（不是空对象）；`Access#channel` 不得为 `null`，显式声明渠道而入口为空串时入口归一为 `null`。`terminal` 子项与 `channel` 原样保留、不截断（UA 原串照存，超长由注入侧控制）；`access.entry` 按 §3.6 的摘要长度上限截断，超长不抛错。
 
 **空值纪律与扩展字段**：可空字段一律 `null`，不用空串占位；`extensions` 例外——未提供时为**空 map**（`isEmpty()` 为真、永不返回 `null`），集合语义用空集合，避免消费方判空分支。`extensions` 为 `Map<String,String>` 单层键值（不嵌套、不做对象序列化、不设条目数与值长度上限），构造期防御性拷贝并保留插入序，键或值为空白的条目丢弃，`getExtensions()` 返回不可修改视图（写操作抛不支持操作异常）；它**不参与脱敏与截断**（业务自负：不得放明文密码、证件号等），也不得覆盖任何标准字段语义。
 
@@ -237,13 +237,13 @@ stateDiagram-v2
 | G-07-2 | `fail-fast=true`、业务方法正常返回、sink 抛 `RuntimeException` | 调用被标注方法 | 调用方收到该 sink 异常；且事件已构造完成并已交付 sink（先交付、后上抛的顺序可断言） | AC-17a |
 | G-07-3 | `fail-fast=true`、业务方法抛业务异常、sink 同时抛异常 | 调用被标注方法 | 调用方 `assertSame` 收到**业务原异常**；sink 异常被吞掉并记一条模块日志 | AC-17b |
 | G-07-4 | judge 抛 `RuntimeException` | 调用被标注方法 | 事件仍产生；结果按「异常 = 失败、正常返回 = 成功」兜底；业务返回值不变；模块日志一条告警 | AC-12 |
-| G-07-5 | 来源信息注入方每次取值都抛 `RuntimeException` | 调用被标注方法与手动埋点 | 事件仍产出 1 条、`terminal` / `access` 为 `null`、业务返回值不变、模块日志**恰一条** warn（不重复记录）；主源码无 `java.net.`、无 Servlet / 容器类型与 `getHeader(` 调用 | AC-42 |
+| G-07-5 | 来源信息注入方每次取值都抛 `RuntimeException` | 调用被标注方法与手动埋点 | 事件仍产出 1 条、`terminal` / `access` 为 `null`、业务返回值不变、模块日志**恰一条** warn（不重复记录）；主源码无 HTTP 客户端类型（`java.net.URL` / `HttpURLConnection` / `Socket`）、无 Servlet / 容器类型与 `getHeader(` 调用（`java.net.InetAddress` 仅限 `audit.instance` 缺省主机名） | AC-42 |
 
 ### 3.8 R-08 装配与配置（P0）
 
 **需求要义**：`AuditPlugin` 完成装配（与 `MqPlugin` / `JobPlugin` / `HttpPlugin` 同构：构造期只持配置源引用，解析与校验全部在 `start()`，校验顺序即错误优先级）；配置前缀 `audit.*`，键面恰 10 个：`audit.enabled`、`audit.fail-fast`、`audit.args.enabled`、`audit.args.max-length`、`audit.out.enabled`、`audit.out.max-length`、`audit.module`、`audit.instance`、`audit.scan.packages`、`audit.scan.classes`。配置非法**启动即失败**（消息含**键名与原值**）；**半装配禁止**（启动失败须清除已写入静态引用 / 已注册对象 / 已登记注解索引，再次以合法配置可正常启动）；重复 `start()` / `stop()` **幂等**。
 
-**来源信息的注入点**：`terminal` / `access` 由装配期注入的两个 supplier 提供（未注入即 `null`），与 `traceId` 注入点同形，**不新增 SPI**（`spi` 包仍 3 类型）；事件中不存在「客户端标识」字段与对应的注入点与配置键——`audit.client.enabled` 既不是合法键也不是非法键，出现即按「未知键」忽略（不识别、不校验、不导致启动失败），实现不得残留该键名常量。`audit.instance` 为自由文本，去空白后空串归一为 `null`，任何取值都不构成启动失败，且与 `audit.module` 同级同性质（均属「多实例 / 多应用共用一份流水时的来源区分」要素，互不替代）。采集构件的注册（AOP 拦截器 / 路由链）由消费方在自身 `AppConfig` 内完成；SPI 实现从容器按类型取。
+**来源信息的注入点**：`terminal` / `access` 由装配期注入的两个 supplier 提供（未注入即 `null`），与 `traceId` 注入点同形，**不新增 SPI**（`spi` 包仍 3 类型）；事件中不存在「客户端标识」字段与对应的注入点与配置键——`audit.client.enabled` 既不是合法键也不是非法键，出现即按「未知键」忽略（不识别、不校验、不导致启动失败），实现不得残留该键名常量。`audit.instance` 为自由文本，去空白后空串归一为「未配置」并取**本机主机名**（`InetAddress.getLocalHost().getHostName()`，主机名解析不到才为 `null`），任何取值都不构成启动失败，且与 `audit.module` 同级同性质（均属「多实例 / 多应用共用一份流水时的来源区分」要素，互不替代）。采集构件的注册（AOP 拦截器 / 路由链）由消费方在自身 `AppConfig` 内完成；SPI 实现从容器按类型取。
 
 | 编号 | Given | When | Then | AC |
 | --- | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ stateDiagram-v2
 | G-08-4 | 装配时提供扫描范围（包名 / 类清单），范围内存在 `action` 为空串的 `@Audit` 方法 | `AuditPlugin.start()` | 抛模块异常、**启动失败**，消息含 `类名#方法名`；静态引用 / 已注册对象 / 注解索引已清除；改用合法配置再 `start()` 可正常采集 | AC-29 |
 | G-08-5 | 公共面源码、装配类与配置解析实现 | 编译期 / 反射检查装配类的 public 方法，并全模块文本扫描键名 | 不存在「设置客户端标识 supplier」的注入点；全模块源码不含 `audit.client.enabled` 键名常量；配置文件中出现该键时不被识别、不被校验、不导致启动失败 | AC-34 |
 | G-08-6 | 配置 `audit.instance=audit-node-01` | 启动插件后调用被标注方法 | 事件 `serverInstance` 与配置值逐字符相等；同一实例的多次采集取值一致 | AC-46 |
-| G-08-7 | 一路未配置 `audit.instance`、一路配置为空白串；另有 `node-A` / `node-B` 两套配置先后启动同一进程内插件 | 分别启动并各采集若干条 | 未配置与空白均 → `serverInstance` 为 `null`、启动不失败、无告警；两套配置的事件按启动时快照分组、互不串值（运行期不重读配置） | AC-47 |
+| G-08-7 | 一路未配置 `audit.instance`、一路配置为空白串；另有 `node-A` / `node-B` 两套配置先后启动同一进程内插件 | 分别启动并各采集若干条 | 未配置与空白均 → `serverInstance` 为本机主机名（解析不到时为 `null`）、启动不失败、无告警；两套配置的事件按启动时快照分组、互不串值（运行期不重读配置） | AC-47 |
 
 **运行模式与生命周期**：`AuditPlugin` 的 `start()` 负责配置解析与校验、SPI 解析（容器按类型取）、注解索引建立与静态引用写入；`stop()` 清除引用并停止采集。三态行为见 §3.4 表。
 
@@ -314,7 +314,7 @@ stateDiagram-v2
 | 6 | 批量落库 | 不攒批、不设 flush 周期、不批量写入 | 单条事件交付 |
 | 7 | 重试 | sink 失败不重试、不入死信、不补偿 | 失败即记模块日志后丢弃 |
 | 8 | 与 sa-token / mq / trace 的硬依赖 | 不 import 任何生态模块；操作人、链路、投递分别经 SPI / supplier / sink 由消费方提供 | 单向不依赖 |
-| 9 | 来源信息的自动采集 | 零 HTTP 能力（无 Servlet、无容器、无 `java.net`）；IP / User-Agent / 浏览器 / 操作系统 / 渠道 / 入口全部由接入方经注入点或显式声明提供，未注入即 `null`，不内置「未知」占位 | 不读请求上下文、不造默认值 |
+| 9 | 来源信息的自动采集 | 零 HTTP 能力（无 Servlet、无容器、无 HTTP 客户端类型；`java.net.InetAddress` 仅用于 `audit.instance` 缺省主机名）；IP / User-Agent / 浏览器 / 操作系统 / 渠道 / 入口全部由接入方经注入点或显式声明提供，未注入即 `null`，不内置「未知」占位 | 不读请求上下文、不造占位默认值 |
 | 10 | User-Agent 解析 | 不内置 UA 解析库或正则规则，UA 原串照存，解析交给消费方 | 不做解析、不截断 UA |
 | 11 | 动作类型的推导 | 不从 `action` 码字符串推导或映射动作类型，只能显式声明（缺声明即 `OTHER`） | 不做隐式映射 |
 | 12 | 动作类型 / 渠道的业务自定义扩展值 | 两者均为闭集，业务自定义维度走 `action` 码与 `extensions`，不扩充枚举常量 | 枚举封版后不加值 |
@@ -430,7 +430,7 @@ stateDiagram-v2
 | AC-44 | R-01 | 渠道枚举 ≥ 8 常量，`code()` / `label()` 非空且 `code()` 唯一 | 单测 + 反射 |
 | AC-45 | R-01 | 未注入 → `access` 为 `null`；渠道 + 空入口 → 入口为 `null`；入口超长截断 ≤ 上限且不抛错 | 单测 |
 | AC-46 | R-08 | `audit.instance` 配置值逐字符落到 `serverInstance`，同一实例多次采集一致 | 单测 |
-| AC-47 | R-08 | 未配置 / 空白 → `null` 且不启动失败、无告警；两次启动的取值互不串值 | 单测 |
+| AC-47 | R-08 | 未配置 / 空白 → 本机主机名（解析不到为 `null`）且不启动失败、无告警；两次启动的取值互不串值 | 单测 |
 | AC-48 | R-06 | `默认关闭` **或** `业务调用抛异常` 时 `outSummary` 均为 `null`（后者由错误码 / 消息承载失败信息），且 `toString()` 不含返回值原文 | 单测 |
 | AC-49 | R-06 | 注解 `out` 或全局开关任一开启即采集，长度 ≤ 返回值上限 | 单测 |
 | AC-50 | R-06 | 文件 / 二进制 / 流三类返回值不记内容、不抛错、事件照出 | 单测 |

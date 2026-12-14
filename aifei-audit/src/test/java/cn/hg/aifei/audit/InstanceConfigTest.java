@@ -25,7 +25,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 服务端实例名用例：配置值逐字符落地、未配置 / 空白为 null、启动期快照不串值。
+ * 服务端实例名用例：配置值逐字符落地、未配置 / 空白取本机主机名、启动期快照不串值。
  */
 public class InstanceConfigTest {
 
@@ -92,30 +92,34 @@ public class InstanceConfigTest {
     }
 
     /**
-     * 未配置实例标识时事件字段为 null，且不产生告警。
+     * 未配置实例标识时落到事件的值即本机主机名，且不产生告警。
+     *
+     * <p>主机名本身解析不到的机器上，期望值与实际值同为 {@code null}，本用例退化为弱断言。</p>
      *
      * @throws Exception 调用失败
      */
     @Test
-    public void unconfiguredInstanceIsNullWithoutWarning() throws Exception {
+    public void unconfiguredInstanceFallsBackToHostName() throws Exception {
         CountingSink sink = new CountingSink();
         AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
 
         AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-3"},
                 new AuditInterceptor()).invoke();
 
+        String expected = AuditTestSupport.localHostName();
         Assert.assertEquals(1, sink.count());
-        Assert.assertNull("未配置时不得填主机名或占位串", sink.first().getServerInstance());
-        Assert.assertNull("配置层同样为 null", AuditTestSupport.config().instance());
+        Assert.assertEquals("未配置时落到本机主机名", expected, sink.first().getServerInstance());
+        Assert.assertEquals("配置层同取本机主机名", expected, AuditTestSupport.config().instance());
         Assert.assertEquals("未配置不应告警", 0, RecordingLogFactory.count("warn"));
     }
 
     /**
-     * 空白配置归一为 null，且不构成启动失败。
+     * 空白配置同取本机主机名，且不构成启动失败。
      */
     @Test
-    public void blankInstanceIsNullAndStartupSucceeds() {
-        Assert.assertNull("空白实例标识在配置层归一为 null",
+    public void blankInstanceFallsBackToHostNameAndStartupSucceeds() {
+        String expected = AuditTestSupport.localHostName();
+        Assert.assertEquals("空白实例标识在配置层同取本机主机名", expected,
                 AuditTestSupport.config("audit.instance", "   ").instance());
 
         AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop("audit.instance", "   "))
@@ -124,7 +128,7 @@ public class InstanceConfigTest {
         try {
             AuditRuntime runtime = AuditHolder.snapshot();
             Assert.assertNotNull("空白实例标识不得导致启动失败", runtime);
-            Assert.assertNull("空白实例标识归一为 null", runtime.config().instance());
+            Assert.assertEquals("空白实例标识取本机主机名", expected, runtime.config().instance());
             Assert.assertFalse("实例标识不得产生告警", RecordingLogFactory.contains("instance"));
         } finally {
             plugin.stop();

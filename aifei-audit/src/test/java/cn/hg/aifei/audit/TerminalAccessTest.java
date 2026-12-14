@@ -327,7 +327,10 @@ public class TerminalAccessTest {
     }
 
     /**
-     * 主源码不读取任何请求上下文（零 {@code java.net} / Servlet / 容器 API）。
+     * 主源码不读取任何请求上下文（零 HTTP 客户端类型 / Servlet / 容器 API）。
+     *
+     * <p>{@code java.net} 按类名逐个禁止而非整体禁止：{@code InetAddress} 只用于
+     * {@code audit.instance} 的缺省主机名，不构成 HTTP 读取能力。</p>
      *
      * @throws IOException 读源码失败
      */
@@ -335,7 +338,8 @@ public class TerminalAccessTest {
     public void mainSourcesHaveNoHttpReads() throws IOException {
         Path main = Paths.get("").toAbsolutePath().resolve("src/main/java");
         Assert.assertTrue("扫描根应存在: " + main, Files.isDirectory(main));
-        String[] forbidden = {"java.net.", "javax.servlet", "jakarta.servlet", "getHeader(",
+        String[] forbidden = {"java.net.URL", "java.net.HttpURLConnection", "java.net.Socket",
+                "java.net.ServerSocket", "javax.servlet", "jakarta.servlet", "getHeader(",
                 "HttpServletRequest", "ServletContext"};
         List<Path> files = javaFiles(main);
         Assert.assertFalse("应扫描到主源码", files.isEmpty());

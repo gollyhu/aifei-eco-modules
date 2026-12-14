@@ -219,11 +219,13 @@ public class ConfigAndLifecycleTest {
         AuditRuntime defaults = AuditTestSupport.runtime(null, null, null, null, null, null);
         Assert.assertFalse("返回值记录默认关闭", defaults.config().outEnabled());
         Assert.assertEquals("返回值摘要上限默认 512", 512, defaults.config().outMaxLength());
-        Assert.assertNull("未配置实例标识为 null", defaults.config().instance());
+        Assert.assertEquals("未配置实例标识取本机主机名",
+                AuditTestSupport.localHostName(), defaults.config().instance());
 
         AuditRuntime blankInstance = AuditTestSupport.runtime(null, null, null, null, null, null,
                 "audit.instance", "   ", "audit.out.enabled", "true", "audit.out.max-length", "256");
-        Assert.assertNull("空白实例标识归一为 null", blankInstance.config().instance());
+        Assert.assertEquals("空白实例标识同取本机主机名",
+                AuditTestSupport.localHostName(), blankInstance.config().instance());
         Assert.assertTrue(blankInstance.config().outEnabled());
         Assert.assertEquals(256, blankInstance.config().outMaxLength());
 

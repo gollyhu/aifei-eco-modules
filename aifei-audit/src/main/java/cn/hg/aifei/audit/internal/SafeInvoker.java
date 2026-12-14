@@ -11,10 +11,11 @@ import cn.hg.aifei.audit.AuditEvent;
 import cn.hg.aifei.audit.spi.AuditActorProvider;
 import cn.hg.aifei.audit.spi.AuditResultJudge;
 import cn.hg.aifei.audit.spi.AuditSink;
+import java.net.InetAddress;
 import java.util.function.Supplier;
 
 /**
- * 运行期失败隔离的唯一实现点，也是模块日志的唯一写入点（非承诺 API）。
+ * 运行期与启动期（扫描类加载、主机名解析）失败隔离的唯一实现点，也是模块日志的唯一写入点（非承诺 API）。
  *
  * <p>日志必须惰性获取：应用未装配 {@code LogFactory} 时 {@code Log.get} 直接抛异常，
  * 本类吞掉并放弃本条日志（不得改用标准输出）。</p>
@@ -169,6 +170,20 @@ public final class SafeInvoker {
             return Class.forName(className);
         } catch (Throwable t) {
             warn("扫描类加载失败: " + className);
+            return null;
+        }
+    }
+
+    /**
+     * 取本机主机名，供 {@code audit.instance} 缺省值使用。
+     *
+     * @return 本机主机名；解析失败（无网络配置、安全策略限制等）为 {@code null} 并记一条告警
+     */
+    public static String localHostName() {
+        try {
+            return blankToNull(InetAddress.getLocalHost().getHostName());
+        } catch (Throwable t) {
+            warn("本机主机名解析失败，audit.instance 缺省为空: " + t);
             return null;
         }
     }
