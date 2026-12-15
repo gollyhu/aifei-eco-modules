@@ -41,7 +41,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * 发送契约：纯文本与 HTML 发送、多收件人 / 抄送密送、附件字节转换与临时文件清理、
- * 结果字段映射、多通道独立实例、换默认通道与换 SMTP 服务器只改配置。
+ * 结果字段映射、主实例与扩展实例独立、换 SMTP 服务器只改配置。
  *
  * <p>全程零外网：内核客户端由模拟实现替代，"发送成功"即 {@code send} 不抛异常。</p>
  */
@@ -55,7 +55,7 @@ public class SendContractTest {
     private EmailPlugin plugin;
 
     /**
-     * 装配双通道（模拟内核客户端），默认通道为 qq。
+     * 装配主实例（SMTP 服务器为 qqServer）与扩展实例 corp（模拟内核客户端）。
      */
     @Before
     public void setUp() {
@@ -92,7 +92,7 @@ public class SendContractTest {
                 .body("plain body")
                 .build());
 
-        assertEquals("qq", result.getChannelName());
+        assertEquals("__MAIN__", result.getChannelName());
         assertTrue(result.isSuccess());
         assertEquals("sent", result.getMessage());
 
@@ -195,25 +195,26 @@ public class SendContractTest {
         assertEquals(1, factory.requireClientFor(CORP_SERVER).count());
         assertEquals("qq 通道不应收到 corp 通道的邮件", 0, factory.requireClientFor(QQ_SERVER).count());
         assertEquals(2, MailKit.channels().size());
-        assertTrue(MailKit.channels().containsAll(Arrays.asList("qq", "corp")));
+        assertTrue(MailKit.channels().containsAll(Arrays.asList("__MAIN__", "corp")));
         assertNotNull("每通道独立构建一次客户端", factory.clientFor(QQ_SERVER));
         assertNotNull("每通道独立构建一次客户端", factory.clientFor(CORP_SERVER));
     }
 
-    /** 换默认通道只改配置，业务发送代码零改动。 */
+    /** 主实例恒为默认通道；扩展实例只经 use(name) 取用，两类配置互不干扰。 */
     @Test
-    public void switchingDefaultChannelOnlyChangesConfig() {
-        assertEquals("qq", MailKit.defaultClient().channelName());
+    public void mainStaysDefaultAndExtensionsStayIndependent() {
+        assertEquals("__MAIN__", MailKit.defaultClient().channelName());
 
         plugin.stop();
-        TestProps.set(prop, "email.default-channel", "corp");
+        TestProps.set(prop, "email.smtp-server", "smtp.qq.migrated.test");
         plugin.start();
 
-        assertEquals("corp", MailKit.defaultClient().channelName());
+        assertEquals("__MAIN__", MailKit.defaultClient().channelName());
         MailResult result = MailKit.send(plainMessage());
-        assertEquals("corp", result.getChannelName());
-        assertEquals(1, factory.requireClientFor(CORP_SERVER).count());
-        assertEquals(0, factory.requireClientFor(QQ_SERVER).count());
+        assertEquals("__MAIN__", result.getChannelName());
+        assertEquals(1, factory.requireClientFor("smtp.qq.migrated.test").count());
+        assertEquals(0, factory.requireClientFor(CORP_SERVER).count());
+        assertEquals("corp", MailKit.use("corp").channelName());
     }
 
     /** 换 SMTP 服务器只改配置，业务发送代码零改动仍能发送。 */
@@ -221,11 +222,11 @@ public class SendContractTest {
     public void switchingSmtpServerOnlyChangesConfig() {
         plugin.stop();
         String newServer = "smtp.qq.migrated.test";
-        TestProps.set(prop, "email.qq.smtp-server", newServer);
+        TestProps.set(prop, "email.smtp-server", newServer);
         plugin.start();
 
         MailResult result = MailKit.send(plainMessage());
-        assertEquals("qq", result.getChannelName());
+        assertEquals("__MAIN__", result.getChannelName());
         assertNotNull("新配置的 SMTP 服务器必须被用于构建客户端", factory.clientFor(newServer));
         assertEquals(1, factory.requireClientFor(newServer).count());
     }

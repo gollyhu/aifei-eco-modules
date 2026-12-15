@@ -74,10 +74,10 @@ public class PluginLifecycleTest {
         plugin.start();
 
         assertTrue(MailClients.isStarted());
-        assertEquals("qq", MailKit.defaultClient().channelName());
+        assertEquals("__MAIN__", MailKit.defaultClient().channelName());
         assertEquals("corp", MailKit.use("corp").channelName());
         assertEquals(2, MailKit.channels().size());
-        assertEquals("两个通道各构建一次客户端", 2, factory.receivedConfigs().size());
+        assertEquals("两个实例各构建一次客户端", 2, factory.receivedConfigs().size());
     }
 
     /** 停止后门面调用与已注入客户端一律抛「插件未启动或已停止」。 */
@@ -85,7 +85,7 @@ public class PluginLifecycleTest {
     public void stopRejectsFacadeAndInjectedClient() {
         plugin.start();
         final MailClient injected = new DefaultMailClientProxy();
-        assertEquals("qq", injected.channelName());
+        assertEquals("__MAIN__", injected.channelName());
         plugin.stop();
 
         assertMessage(NOT_STARTED, new Runnable() {
@@ -103,7 +103,7 @@ public class PluginLifecycleTest {
         assertMessage(NOT_STARTED, new Runnable() {
             @Override
             public void run() {
-                MailKit.use("qq");
+                MailKit.use("corp");
             }
         });
         assertMessage(NOT_STARTED, new Runnable() {
@@ -135,7 +135,7 @@ public class PluginLifecycleTest {
 
         assertEquals("重复启动不得重建客户端", 2, factory.receivedConfigs().size());
         assertEquals(2, MailKit.channels().size());
-        assertEquals("qq", MailKit.defaultClient().channelName());
+        assertEquals("__MAIN__", MailKit.defaultClient().channelName());
     }
 
     /** 停止幂等——重复停止无副作用。 */
@@ -158,12 +158,12 @@ public class PluginLifecycleTest {
     /** 启动失败无残留，修正配置后可用同一装配入口重新装配。 */
     @Test
     public void failedStartLeavesNoResidueAndCanRecover() {
-        TestProps.remove(prop, "email.qq.password");
+        TestProps.remove(prop, "email.password");
         try {
             plugin.start();
             fail("配置非法时启动必须失败");
         } catch (MailException e) {
-            assertEquals("email: config email.qq.password is required but was: <empty>", e.getMessage());
+            assertEquals("email: config email.password is required but was: <empty>", e.getMessage());
         }
 
         assertFalse("失败后装配状态必须复位", MailClients.isStarted());
@@ -176,56 +176,59 @@ public class PluginLifecycleTest {
             }
         });
 
-        TestProps.set(prop, "email.qq.password", "secret");
-        TestProps.set(prop, "email.corp.password", "secret");
+        TestProps.set(prop, "email.password", "secret");
         plugin.start();
 
         assertTrue(MailClients.isStarted());
-        assertEquals("qq", MailKit.send(plainMessage()).getChannelName());
+        assertEquals("__MAIN__", MailKit.send(plainMessage()).getChannelName());
         assertEquals(1, factory.requireClientFor(QQ_SERVER).count());
     }
 
-    /** 停止后重装配，动态委托代理自动指向新装配的实例（配置变更即时生效）。 */
+    /** 停止后重装配，动态委托代理自动指向新装配的主实例（配置变更即时生效）。 */
     @Test
     public void stopThenStartRefreshesDynamicProxy() {
         plugin.start();
         final MailClient injected = new DefaultMailClientProxy();
-        assertEquals("qq", injected.channelName());
-        MockSms4jMailClient qqBeforeRestart = factory.requireClientFor(QQ_SERVER);
-        assertEquals("qq", MailKit.send(plainMessage()).getChannelName());
-        assertEquals(1, qqBeforeRestart.count());
+        assertEquals("__MAIN__", injected.channelName());
+        MockSms4jMailClient beforeRestart = factory.requireClientFor(QQ_SERVER);
+        assertEquals("__MAIN__", MailKit.send(plainMessage()).getChannelName());
+        assertEquals(1, beforeRestart.count());
 
         plugin.stop();
-        TestProps.set(prop, "email.default-channel", "corp");
+        String newServer = "smtp.qq.migrated.test";
+        TestProps.set(prop, "email.smtp-server", newServer);
         plugin.start();
 
-        assertEquals("重装配后代理必须指向新默认通道", "corp", injected.channelName());
-        assertEquals("旧实例不应再被使用", 1, qqBeforeRestart.count());
-        MockSms4jMailClient corpAfterRestart = factory.requireClientFor(CORP_SERVER);
-        assertEquals("重装配后的 corp 客户端尚未发送", 0, corpAfterRestart.count());
+        assertEquals("重装配后代理仍指向主实例", "__MAIN__", injected.channelName());
+        assertEquals("旧实例不应再被使用", 1, beforeRestart.count());
+        MockSms4jMailClient afterRestart = factory.requireClientFor(newServer);
+        assertEquals("重装配后的主实例客户端尚未发送", 0, afterRestart.count());
 
         MailResult result = injected.send(plainMessage());
-        assertEquals("corp", result.getChannelName());
-        assertEquals(1, corpAfterRestart.count());
-        assertEquals("重装配后的 qq 客户端不应收到默认通道邮件", 0,
+        assertEquals("__MAIN__", result.getChannelName());
+        assertEquals(1, afterRestart.count());
+        assertEquals("旧 SMTP 服务器不应再收到新邮件", 1,
                 factory.requireClientFor(QQ_SERVER).count());
     }
 
     /** 框架注入的单例同样随重装配刷新（若框架可取到单例则断言刷新语义）。 */
     @Test
-    public void injectedSingletonFollowsCurrentDefaultChannel() {
+    public void injectedSingletonFollowsCurrentMainInstance() {
         plugin.start();
         MailClient injected = AopKit.get().getAopFactory().get(MailClient.class);
         assertNotNull("装配后应可取得注入的客户端单例", injected);
         assertTrue("注入单例应为动态委托代理", injected instanceof DefaultMailClientProxy);
-        assertEquals("qq", injected.channelName());
+        assertEquals("__MAIN__", injected.channelName());
 
         plugin.stop();
-        TestProps.set(prop, "email.default-channel", "corp");
+        String newServer = "smtp.qq.migrated.test";
+        TestProps.set(prop, "email.smtp-server", newServer);
         plugin.start();
 
-        assertEquals("重装配后注入单例必须指向新默认通道", "corp", injected.channelName());
-        assertEquals("corp", injected.send(plainMessage()).getChannelName());
+        assertEquals("重装配后注入单例仍指向主实例", "__MAIN__", injected.channelName());
+        assertEquals("__MAIN__", injected.send(plainMessage()).getChannelName());
+        assertEquals(1, factory.requireClientFor(newServer).count());
+        assertEquals(0, factory.requireClientFor(QQ_SERVER).count());
     }
 
     private static void assertMessage(String expected, Runnable action) {

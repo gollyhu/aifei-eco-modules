@@ -81,8 +81,8 @@ public class EmailDemoService {
     @Path("config-error")
     public Out configError() {
         Prop invalid = new Prop();
-        invalid.getProperties().setProperty("email.qq.smtp-server", "smtp.qq.test");
-        invalid.getProperties().setProperty("email.qq.port", "465");
+        invalid.getProperties().setProperty("email.smtp-server", "smtp.qq.test");
+        invalid.getProperties().setProperty("email.port", "465");
         try {
             ConfigBridge.validate(invalid);
             return Out.fail("unexpected: invalid config accepted");

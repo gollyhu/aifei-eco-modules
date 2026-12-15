@@ -46,47 +46,72 @@ public final class TestProps {
     }
 
     /**
-     * 追加一条合法通道（SMTP 服务器 / 端口 / 发件人 / 用户名 / 密码）。
+     * 按前缀追加一条合法实例配置（SMTP 服务器 / 端口 / 发件人 / 用户名 / 密码）。
      *
      * @param prop   配置源
-     * @param name   通道标识
+     * @param prefix 实例键前缀（主实例 {@code email.}，扩展实例 {@code email.<name>.}）
+     * @param server SMTP 服务器地址
+     * @param port   端口
+     * @param from   发件人地址（同时作为用户名）
+     */
+    public static void appendValidChannelAt(Prop prop, String prefix, String server, String port, String from) {
+        set(prop, prefix + "smtp-server", server);
+        set(prop, prefix + "port", port);
+        set(prop, prefix + "from-address", from);
+        set(prop, prefix + "username", from);
+        set(prop, prefix + "password", "secret");
+    }
+
+    /**
+     * 追加一条合法扩展实例配置。
+     *
+     * @param prop   配置源
+     * @param name   扩展实例名
      * @param server SMTP 服务器地址
      * @param port   端口
      * @param from   发件人地址（同时作为用户名）
      */
     public static void appendValidChannel(Prop prop, String name, String server, String port, String from) {
-        set(prop, "email." + name + ".smtp-server", server);
-        set(prop, "email." + name + ".port", port);
-        set(prop, "email." + name + ".from-address", from);
-        set(prop, "email." + name + ".username", from);
-        set(prop, "email." + name + ".password", "secret");
+        appendValidChannelAt(prop, "email." + name + ".", server, port, from);
     }
 
     /**
-     * 单通道配置（缺省默认通道，用于验证「单通道可缺省」）。
+     * 追加主实例配置（根级 {@code email.*}）。
+     *
+     * @param prop   配置源
+     * @param server SMTP 服务器地址
+     * @param port   端口
+     * @param from   发件人地址（同时作为用户名）
+     */
+    public static void appendMainChannel(Prop prop, String server, String port, String from) {
+        appendValidChannelAt(prop, "email.", server, port, from);
+    }
+
+    /**
+     * 单实例配置：仅主实例（{@code email.channelNames} 缺省，无扩展实例）。
      *
      * @param server SMTP 服务器地址
      * @return 配置源
      */
     public static Prop singleChannel(String server) {
         Prop prop = empty();
-        appendValidChannel(prop, "qq", server, "465", "a@qq.test");
-        set(prop, "email.qq.nick-name", "Aifei");
+        appendMainChannel(prop, server, "465", "a@qq.test");
+        set(prop, "email.nick-name", "Aifei");
         return prop;
     }
 
     /**
-     * 双通道配置（默认通道为 {@code qq}；{@code corp} 覆盖 SSL 与重试次数）。
+     * 主实例 + 一个扩展实例（扩展名 {@code corp}，覆盖 SSL 与重试次数）。
      *
-     * @param qqServer   qq 通道的 SMTP 服务器地址
-     * @param corpServer corp 通道的 SMTP 服务器地址
+     * @param qqServer   主实例的 SMTP 服务器地址
+     * @param corpServer 扩展实例 {@code corp} 的 SMTP 服务器地址
      * @return 配置源
      */
     public static Prop twoChannels(String qqServer, String corpServer) {
         Prop prop = empty();
-        set(prop, "email.default-channel", "qq");
-        appendValidChannel(prop, "qq", qqServer, "465", "a@qq.test");
-        set(prop, "email.qq.nick-name", "Aifei");
+        appendMainChannel(prop, qqServer, "465", "a@qq.test");
+        set(prop, "email.nick-name", "Aifei");
+        set(prop, "email.channelNames", "corp");
         appendValidChannel(prop, "corp", corpServer, "587", "b@corp.test");
         set(prop, "email.corp.is-ssl", "false");
         set(prop, "email.corp.max-retries", "3");
@@ -98,9 +123,7 @@ public final class TestProps {
      *
      * @return 配置源
      */
-    public static Prop channelSkeleton(String name, String server) {
-        Prop prop = empty();
-        appendValidChannel(prop, name, server, "465", "a@qq.test");
-        return prop;
+    public static Prop channelSkeleton() {
+        return empty();
     }
 }

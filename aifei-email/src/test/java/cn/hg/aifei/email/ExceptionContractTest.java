@@ -47,7 +47,7 @@ public class ExceptionContractTest {
     private EmailPlugin plugin;
 
     /**
-     * 装配单通道（默认通道缺省取唯一通道），安装模拟内核客户端。
+     * 装配仅主实例配置，安装模拟内核客户端。
      */
     @Before
     public void setUp() {
@@ -106,27 +106,27 @@ public class ExceptionContractTest {
         });
     }
 
-    /** 场景 4：通道已声明但必填项值为空（键保留、值置空 → 通道被发现后报必填缺失）。 */
+    /** 场景 4：主实例必填项值为空（键保留、值置空 → 报必填缺失）。 */
     @Test
     public void scenario4RequiredConfigMissing() {
         Prop broken = TestProps.singleChannel(QQ_SERVER);
-        TestProps.set(broken, "email.qq.smtp-server", "");
-        assertStartMessage(broken, "email: config email.qq.smtp-server is required but was: <empty>");
+        TestProps.set(broken, "email.smtp-server", "");
+        assertStartMessage(broken, "email: config email.smtp-server is required but was: <empty>");
     }
 
-    /** 场景 4：通道已声明但另一必填项缺失（键不存在）。 */
+    /** 场景 4：主实例必填项缺失（键不存在）。 */
     @Test
     public void scenario4RequiredKeyMissing() {
         Prop broken = TestProps.singleChannel(QQ_SERVER);
-        TestProps.remove(broken, "email.qq.username");
-        assertStartMessage(broken, "email: config email.qq.username is required but was: <empty>");
+        TestProps.remove(broken, "email.username");
+        assertStartMessage(broken, "email: config email.username is required but was: <empty>");
     }
 
-    /** 场景 4：未声明任何通道时以通道键占位提示。 */
+    /** 场景 4：空配置缺少主实例 SMTP 服务器。 */
     @Test
     public void scenario4NoChannelDeclared() {
         assertStartMessage(TestProps.empty(),
-                "email: config email.<name>.smtp-server is required but was: <empty>");
+                "email: config email.smtp-server is required but was: <empty>");
     }
 
     /** 场景 5：插件已停止时调用门面。 */
@@ -152,12 +152,13 @@ public class ExceptionContractTest {
         });
     }
 
-    /** 场景 7：默认通道指向未声明的通道。 */
+    /** 场景 7：扩展实例名单非法（含点号）。 */
     @Test
-    public void scenario7InvalidDefaultChannel() {
+    public void scenario7InvalidChannelNames() {
         Prop broken = TestProps.twoChannels(QQ_SERVER, "smtp.corp.test");
-        TestProps.set(broken, "email.default-channel", "ghost");
-        assertStartMessage(broken, "email: default-channel ghost is invalid or missing");
+        TestProps.set(broken, "email.channelNames", "bad.name");
+        assertStartMessage(broken, "email: config email.channelNames is invalid but was: bad.name,"
+                + " reason: channel name must not contain '.', '=', ':' or whitespace: bad.name");
     }
 
     /** 场景 8：内核依赖缺失。 */
@@ -176,8 +177,8 @@ public class ExceptionContractTest {
     @Test
     public void scenario9InvalidInteger() {
         Prop broken = TestProps.singleChannel(QQ_SERVER);
-        TestProps.set(broken, "email.qq.max-retries", "many");
-        assertStartMessage(broken, "email: config email.qq.max-retries must be an integer but was: many");
+        TestProps.set(broken, "email.max-retries", "many");
+        assertStartMessage(broken, "email: config email.max-retries must be an integer but was: many");
     }
 
     /** 场景 10：SMTP 返回错误（认证失败）判为 SMTP 错误，原因链完整保留。 */
@@ -195,7 +196,7 @@ public class ExceptionContractTest {
             }
         });
 
-        assertEquals("email: smtp error on channel qq, cause: 535 auth failed", exception.getMessage());
+        assertEquals("email: smtp error on channel __MAIN__, cause: 535 auth failed", exception.getMessage());
         assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
         assertSame("原因链不得被截断", root, exception.getCause().getCause());
         assertNoThirdPartyTypeName(exception.getMessage());
@@ -216,7 +217,7 @@ public class ExceptionContractTest {
             }
         });
 
-        assertEquals("email: network error on channel qq, cause: connection reset", exception.getMessage());
+        assertEquals("email: network error on channel __MAIN__, cause: connection reset", exception.getMessage());
         assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
         assertTrue("原因链中应可遍历到网络异常",
                 chainContains(exception, SocketException.class));
@@ -236,7 +237,7 @@ public class ExceptionContractTest {
             }
         });
 
-        assertEquals("email: smtp error on channel qq, cause: mailbox rejected", exception.getMessage());
+        assertEquals("email: smtp error on channel __MAIN__, cause: mailbox rejected", exception.getMessage());
     }
 
     /**
@@ -262,7 +263,7 @@ public class ExceptionContractTest {
             }
         });
 
-        assertEquals("email: network error on channel qq, cause: read timed out", exception.getMessage());
+        assertEquals("email: network error on channel __MAIN__, cause: read timed out", exception.getMessage());
         assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
         assertTrue("next 链上的网络异常应可遍历到",
                 chainContains(exception, SocketTimeoutException.class));
@@ -292,7 +293,7 @@ public class ExceptionContractTest {
             }
         });
 
-        assertEquals("email: smtp error on channel qq, cause: 535 auth failed", exception.getMessage());
+        assertEquals("email: smtp error on channel __MAIN__, cause: 535 auth failed", exception.getMessage());
         assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
         assertTrue("嵌套的认证失败异常应可遍历到",
                 chainContains(exception, AuthenticationFailedException.class));
@@ -382,7 +383,7 @@ public class ExceptionContractTest {
             new EmailPlugin(TestProps.singleChannel(QQ_SERVER)).start();
             fail("构建失败时启动必须失败");
         } catch (MailException e) {
-            assertEquals("email: failed to build smtp client for channel qq, cause: boom", e.getMessage());
+            assertEquals("email: failed to build smtp client for channel __MAIN__, cause: boom", e.getMessage());
             assertTrue("原因应为内核构建异常", e.getCause() instanceof MessagingException);
             assertNoThirdPartyTypeName(e.getMessage());
         }
@@ -407,12 +408,12 @@ public class ExceptionContractTest {
             MailErrors.messageNull().getMessage(),
             MailErrors.emptyRecipients().getMessage(),
             MailErrors.blankSubject().getMessage(),
-            MailErrors.requiredConfig("email.qq.port", null).getMessage(),
+            MailErrors.requiredConfig("email.port", null).getMessage(),
             MailErrors.notStarted().getMessage(),
             MailErrors.channelNotFound("ghost").getMessage(),
-            MailErrors.invalidDefaultChannel("ghost").getMessage(),
+            MailErrors.invalidConfig("email.channelNames", "bad.name", "channel name is reserved: bad.name").getMessage(),
             MailErrors.sms4jMissing().getMessage(),
-            MailErrors.invalidInteger("email.qq.port", "x").getMessage(),
+            MailErrors.invalidInteger("email.port", "x").getMessage(),
             MailErrors.smtpError("qq", new MessagingException("boom")).getMessage(),
             MailErrors.networkError("qq", new SocketException("boom")).getMessage(),
             MailErrors.mutuallyExclusiveHtml().getMessage(),

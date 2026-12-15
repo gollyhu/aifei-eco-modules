@@ -1,6 +1,6 @@
 # aifei-email-demo
 
-`aifei-email` 的演示工程（**不发布**）：端口 **18190**，离线可跑、零外网、零真实邮件。发送经 mock 内核客户端（`send` 不抛异常即成功），**全链路真实**走 `MailKit` → `SmtpMailSender` → 消息映射 → 内核客户端。
+`aifei-email` 的演示工程（**不发布**）：端口 **18190**，离线可跑、零外网、零真实邮件。演示主实例（根级 `email.*`，标识 `__MAIN__`）+ `email.channelNames` 声明的扩展实例（`corp` / `ali`）配置模型；发送经 mock 内核客户端（`send` 不抛异常即成功），**全链路真实**走 `MailKit` → `SmtpMailSender` → 消息映射 → 内核客户端。
 
 ## 启动
 
@@ -27,7 +27,7 @@ http://localhost:18190/
 | 场景 | 页面入口 | 说明 |
 | --- | --- | --- |
 | 1 发送邮件 | 「发送（mock）」 | 真实走 `MailKit.use(channel)` → `SmtpMailSender` → mock 内核；支持纯文本 / HTML 内容 / HTML 模板 + 附件字节，展示 `channel` / `success` / `message` |
-| 2 多通道切换 | 通道下拉 + 「刷新通道」 | 同一段发送代码，切换 `qq` / `corp` 后结果中的通道标识不同 |
+| 2 多通道切换 | 通道下拉 + 「刷新通道」 | 同一段发送代码，切换主实例 `__MAIN__` / 扩展实例 `corp` / `ali` 后结果中的通道标识不同 |
 | 3 配置错误态 | 「触发必填项缺失」 | 只调用配置校验（同包桥接，**不触发装配**），消息由库内 `MailErrors` 真实构造，含键名与原值 |
 | 4 依赖缺失态 | 「模拟未引入 sms4j-Email-core」 | 隔离类加载器触发依赖探测失败，消息含坐标与引入提示 |
 | 5 HTML 模板渲染 | 「渲染预览并发送」 | 模板在 classpath `template/notice.html`，占位符 `#{变量名}`；预览由 demo 展示层同名替换生成，发送仍走真实链路 |
@@ -40,7 +40,7 @@ http://localhost:18190/
 - `GET /email/demo/page` — 演示页
 - `POST /email/demo/send` — body `{channel, to, subject, bodyType(text|html|template), content, templateName, variables, attachmentName, attachmentContent}`；返回 `data: {channel, success, message}`
 - `GET /email/demo/channels` — `data: {channels: [...], default: "..."}`
-- `GET /email/demo/config-error` — `data: {error: "email: config email.qq.from-address is required but was: <empty>"}`（校验真实触发，不改全局状态）
+- `GET /email/demo/config-error` — `data: {error: "email: config email.from-address is required but was: <empty>"}`（校验真实触发，不改全局状态）
 - `GET /email/demo/dependency-missing` — `data: {error: "email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your dependencies"}`
 - `POST /email/demo/html-template` — body `{templateName, variables, channel?, to?}`；`data: {templateName, renderedHtml, channel, success, message}`
 - `GET /email/demo/state` — `data: {sms4jAvailable, version, mock, channels}`
@@ -68,6 +68,6 @@ aifei-email-demo/
     │   ├── demo/            DemoApp / DemoAppConfig / arch（自写 HIO）/ console（自带日志）/ mock / service
     │   ├── internal/smtp/   MailMockBridge（同包桥接：mock 注入 + 依赖探测）
     │   └── aifei/           ConfigBridge（同包桥接：配置校验）
-    ├── resources/           app-config.txt（两个通道）/ template/notice.html
+    ├── resources/           app-config.txt（主实例 + 扩展实例 corp / ali）/ template/notice.html
     └── webapp/              view/demo/redirect.html（根路径跳转页）+ view/email/index.html + assets/{css,js}
 ```

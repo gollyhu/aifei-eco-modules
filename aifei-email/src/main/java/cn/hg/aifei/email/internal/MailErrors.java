@@ -56,9 +56,10 @@ public final class MailErrors {
         return new MailException("email: channel not found: " + display(name));
     }
 
-    /** 场景 7：默认通道指向不存在通道 / 多通道时缺失。 */
-    public static MailException invalidDefaultChannel(String rawValue) {
-        return new MailException("email: default-channel " + display(rawValue) + " is invalid or missing");
+    /** 场景 7：扩展实例名单非法（名称为空 / 含非法字符 / 保留字 / 重名）。 */
+    public static MailException invalidConfig(String fullKey, String rawValue, String reason) {
+        return new MailException("email: config " + fullKey + " is invalid but was: " + display(rawValue)
+                + ", reason: " + reason);
     }
 
     /** 场景 8：sms4j 邮件插件依赖缺失。 */

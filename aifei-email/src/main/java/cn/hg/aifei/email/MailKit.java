@@ -21,7 +21,7 @@ public final class MailKit {
     }
 
     /**
-     * 取默认通道客户端（由默认通道配置项指定，单通道时取唯一通道）。
+     * 取默认通道客户端（恒为主实例 {@code __MAIN__}，配置在根级 {@code email.*}）。
      *
      * @return 默认通道客户端
      * @throws MailException 插件未启动或已停止
@@ -31,9 +31,9 @@ public final class MailKit {
     }
 
     /**
-     * 按通道标识取命名通道客户端。
+     * 按通道标识取扩展通道客户端。
      *
-     * @param channelName 通道标识（配置键 {@code email.<name>.*} 中的 {@code <name>}）
+     * @param channelName 扩展通道标识（{@code email.channelNames} 声明的实例名）
      * @return 命名通道客户端
      * @throws MailException 插件未启动或已停止、通道不存在
      */

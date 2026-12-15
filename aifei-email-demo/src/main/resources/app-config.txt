@@ -2,16 +2,18 @@
 # HTTP 端口不在本文件：start-demo.bat 用 -Dundertow.port=18190 传入。
 # 以下凭据均为演示占位值；真实发送能力由 mock 内核客户端提供，全程零外网、零真实邮件。
 
-# 两个通道：通知邮箱（默认）与营销邮箱
-email.default-channel = qq
+# 主实例（恒存在，对外通道标识 __MAIN__，也是 @Inject / MailKit.defaultClient() 的默认通道）
+email.smtp-server = smtp.qq.test
+email.port = 465
+email.from-address = notice@example.com
+email.username = notice@example.com
+email.password = demo-notice-password
+email.nick-name = 订单中心
 
-email.qq.smtp-server = smtp.qq.test
-email.qq.port = 465
-email.qq.from-address = notice@example.com
-email.qq.username = notice@example.com
-email.qq.password = demo-notice-password
-email.qq.nick-name = 订单中心
+# 扩展实例名单（逗号分隔；不写则只有主实例）
+email.channelNames = corp
 
+# 扩展实例 corp：营销邮箱
 email.corp.smtp-server = smtp.corp.test
 email.corp.port = 587
 email.corp.from-address = market@example.com

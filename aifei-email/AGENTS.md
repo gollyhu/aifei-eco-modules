@@ -58,7 +58,7 @@ cn.hg.aifei.email.internal        适配层（非承诺）：注册表 / 错误�
 | --- | --- | --- | --- |
 | 1 | 异常消息措辞（`email: ` 前缀，16 条逐字） | `internal/MailErrors.java` | ⑨ |
 | 2 | 依赖探测（全模块唯一 `Class.forName`） | `internal/smtp/MailDeps.java` | ⑧ |
-| 3 | 配置键名解析（`email.` 前缀、默认通道键、kebab 键全集） | `aifei/EmailConfigLoader.java` | ⑬ |
+| 3 | 配置键名解析（`email.` 前缀、扩展实例名单键 `email.channelNames`、kebab 键全集） | `aifei/EmailConfigLoader.java` | ⑬ |
 | 4 | Provider 发现（`ServiceLoader` + 同 type 去重） | `internal/MailProviderRegistry.java` | — |
 | 5 | 客户端构建（配置项 → 内核配置 → 内核客户端 → 模块发送实现、mock 注入点） | `internal/smtp/SmtpClientFactory.java` | — |
 | 6 | 附件映射与临时文件清理（`byte[]` → 临时文件 → 显示名映射；`finally` 按本次清单清理） | `internal/smtp/SmtpMappers.java` + `MappedMessage` | — |
@@ -116,7 +116,7 @@ cn.hg.aifei.email.internal        适配层（非承诺）：注册表 / 错误�
 | ⑩ | `java8Compatibility` | 无 Java 8 之后的语法 / API |
 | ⑪ | `noStarterDependency` | pom 无 starter / solon / Spring |
 | ⑫ | `pluginBridgeContract` | `aifei` 包两个接入构件存在且引用框架包 |
-| ⑬ | `configKeysOnlyInLoader` | 配置前缀 / 默认通道键仅在 `EmailConfigLoader.java` |
+| ⑬ | `configKeysOnlyInLoader` | 配置前缀 / 扩展实例名单键 `email.channelNames` 仅在 `EmailConfigLoader.java` |
 | ⑭ | `testSourcesOfflineOnly` | 测试源码无外网 host（仅 `127.0.0.1` / `localhost`） |
 
 ## 九、测试纪律
@@ -133,7 +133,7 @@ cn.hg.aifei.email.internal        适配层（非承诺）：注册表 / 错误�
 ```bash
 mvn -q -DskipTests clean compile                 # 编译（Java 8，产物 major 52）
 mvn test -Dtest=ArchitectureBoundaryTest         # 架构门禁 14 例
-mvn clean verify                                 # 全量：83 个测试，必须 0 failure / 0 error
+mvn clean verify                                 # 全量：87 个测试，必须 0 failure / 0 error
 mvn dependency:tree                               # 仅 aifei(provided) / sms4j-Email-core(optional) / junit(test)
 javap -verbose -classpath target/classes cn.hg.aifei.email.MailClient | findstr /C:"major version"   # 期望 52
 ```
@@ -142,7 +142,7 @@ javap -verbose -classpath target/classes cn.hg.aifei.email.MailClient | findstr 
 
 ## 十一、提交前检查清单
 
-- [ ] `mvn clean verify` 0 failure / 0 error（83 例含门禁 14 例）。
+- [ ] `mvn clean verify` 0 failure / 0 error（87 例含门禁 14 例）。
 - [ ] 未引入 Java 8 之后的语法 / API；未新增未声明的第三方依赖（`optional` / `provided` 之外一律先回报）。
 - [ ] 未改动公共面（根包 5 + spi 1）与 16 条异常消息措辞；如确需改动，已先更新 `docs/design.md` 与测试断言。
 - [ ] 六个唯一定义点未被复制；附件临时文件无静态字段 / `ThreadLocal` 跟踪。

@@ -230,7 +230,7 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 - 根包精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；`spi` 包 1 个通道扩展点 `MailProvider`，公共签名零第三方 / 零框架类型
 - 纯文本 + HTML 内容 + HTML 模板（classpath `template/` + `#{变量名}`）+ 多收件人 / 抄送密送 + 附件**字节**（适配层转临时文件，发送后清理），只做同步发送
-- 多 SMTP 配置池：`email.<name>.*` 声明通道，`email.default-channel` 定默认，`MailKit.use(name)` 取命名通道；`stop()` → `start()` 改配置后注入的客户端自动指向新实例
+- 多 SMTP 配置池（对齐 aifei-cache）：主实例恒为根级 `email.*`（对外标识 `__MAIN__`、默认通道），`email.channelNames` 声明扩展实例、`email.<name>.*` 配参数，`MailKit.use(name)` 取扩展通道；`stop()` → `start()` 改配置后注入的客户端自动指向新实例
 - 唯一内核 `sms4j-Email-core:3.3.6` 为 **`optional`**（缺失时 `EmailPlugin.start()` 启动即失败并给可读 `MailException`）；零存储、零线程池、零日志绑定、禁 starter
 - 内核传递依赖 `com.sun.mail:javax.mail:1.6.2` 许可证为 CDDL 1.1 + GPL 2.0 with CPE，声明见 [aifei-email/NOTICE](aifei-email/NOTICE)
 - 详细用法见 [aifei-email/README.md](aifei-email/README.md)，设计文档见 [docs/design.md](aifei-email/docs/design.md)

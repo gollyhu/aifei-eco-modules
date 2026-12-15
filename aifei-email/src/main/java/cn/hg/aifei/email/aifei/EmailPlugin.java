@@ -48,7 +48,7 @@ public final class EmailPlugin implements Plugin {
     }
 
     /**
-     * 执行装配：依赖探测 → 配置全量解析校验 → 取通道 Provider → 逐通道构建客户端并登记 →
+     * 执行装配：依赖探测 → 配置全量解析校验 → 取通道 Provider → 逐实例构建客户端并登记 →
      * 置位装配状态 → 注册注入单例；任一步失败先清空注册表再上抛。
      *
      * @throws cn.hg.aifei.email.MailException 内核依赖缺失、配置非法、通道 Provider 缺失、客户端构建失败
@@ -61,7 +61,6 @@ public final class EmailPlugin implements Plugin {
         try {
             MailDeps.requireSms4j();
             List<MailChannelConfig> configs = EmailConfigLoader.load(prop);
-            String defaultChannel = EmailConfigLoader.defaultChannel(prop, configs);
             MailProvider provider = MailProviderRegistry.getProvider(PROVIDER_TYPE);
             if (provider == null) {
                 throw MailErrors.providerMissing(PROVIDER_TYPE);
@@ -70,7 +69,7 @@ public final class EmailPlugin implements Plugin {
                 MailClient client = provider.createClient(config.getName(), config.getOptions());
                 MailClients.register(config.getName(), client);
             }
-            MailClients.registerDefault(defaultChannel);
+            MailClients.registerDefault(EmailConfigLoader.MAIN_INSTANCE_NAME);
             MailClients.setStarted(true);
             if (!singletonRegistered) {
                 // 框架无注销单例的公开 API 且注册不幂等：生命周期内只注册一次（代理内部不缓存客户端）。

@@ -11,9 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 单通道配置值对象（不可变，非承诺实现层）：承载通道标识与原始 kebab-case 配置项。
+ * 单实例配置值对象（不可变，非承诺实现层）：承载实例标识与原始 kebab-case 配置项。
  *
- * <p>由配置解析唯一定义点构造；键名到内核配置字段的映射由适配层完成，本类只做数据承载。</p>
+ * <p>由配置解析唯一定义点构造：主实例标识为 {@code __MAIN__}，扩展实例为 {@code email.channelNames}
+ * 声明的名字；键名到内核配置字段的映射由适配层完成，本类只做数据承载。</p>
  */
 public final class MailChannelConfig {
 

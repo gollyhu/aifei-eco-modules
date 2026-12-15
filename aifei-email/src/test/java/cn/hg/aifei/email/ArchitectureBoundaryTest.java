@@ -55,7 +55,7 @@ public class ArchitectureBoundaryTest {
     private static final String LOADER_FILE = BRIDGE_PACKAGE + "EmailConfigLoader.java";
     private static final String DEPS_FILE = SMTP_PACKAGE + "MailDeps.java";
 
-    private static final String DEFAULT_CHANNEL_KEY = "email.default-channel";
+    private static final String CHANNEL_NAMES_KEY = "email.channelNames";
     private static final String CONFIG_PREFIX_LITERAL = "\"email.";
 
     /** ① 内核类型只能出现在适配子包。 */
@@ -232,12 +232,12 @@ public class ArchitectureBoundaryTest {
             String text = stripComments(read(file));
             assertFalse("配置前缀解析只能在 EmailConfigLoader.java: " + path,
                     text.contains(CONFIG_PREFIX_LITERAL));
-            assertFalse("默认通道键只能在 EmailConfigLoader.java: " + path,
-                    text.contains(DEFAULT_CHANNEL_KEY));
+            assertFalse("扩展实例名单键只能在 EmailConfigLoader.java: " + path,
+                    text.contains(CHANNEL_NAMES_KEY));
         }
         String loader = stripComments(read(SOURCE_ROOT.resolve(LOADER_FILE)));
         assertTrue("EmailConfigLoader 必须定义配置前缀", loader.contains(CONFIG_PREFIX_LITERAL));
-        assertTrue("EmailConfigLoader 必须定义默认通道键", loader.contains(DEFAULT_CHANNEL_KEY));
+        assertTrue("EmailConfigLoader 必须定义扩展实例名单键", loader.contains(CHANNEL_NAMES_KEY));
     }
 
     /** ⑭ 测试源码零外网 host。 */

@@ -7,9 +7,9 @@
 | 层 | 测试类 | 判据 |
 | --- | --- | --- |
 | 架构门禁 | `ArchitectureBoundaryTest`（14 例） | 全绿；按源码文本断言分层边界与唯一定义点，**不得删减或放宽** |
-| 发送契约 | `SendContractTest`（10 例） | 纯文本 / HTML / 模板 / 附件 / 多通道 / 换配置；结果字段与内核收到内容逐项断言 |
+| 发送契约 | `SendContractTest`（10 例） | 纯文本 / HTML / 模板 / 附件 / 主实例与扩展实例 / 换配置；结果字段与内核收到内容逐项断言 |
 | 装配生命周期 | `PluginLifecycleTest`（7 例） | 启动可用、停止拒绝、双幂等、失败无残留、重装配刷新 |
-| 配置校验 | `ConfigValidationTest`（13 例） | 通道发现 / 必填 / 整数 / 默认通道 / Provider 缺失，消息含键名与原值 |
+| 配置校验 | `ConfigValidationTest`（17 例） | 主实例声明 / 扩展实例名单 / 必填 / 整数 / Provider 缺失，消息含键名与原值 |
 | 依赖缺失 | `DependencyMissingTest`（4 例） | 可读异常、无 `NoClassDefFoundError` 逸出、隔离手段有效 |
 | 异常契约 | `ExceptionContractTest`（23 例） | §7.5 场景 1–16 逐字消息 + cause 链 + 分类判据 + 不泄漏第三方类名 |
 | 公共面契约 | `PublicApiContractTest`（12 例） | 根包 5 + spi 1、门面形态、反射零第三方/框架类型、不可变与字节克隆 |
@@ -20,13 +20,13 @@
 
 ```text
 Tests run: 14, Failures: 0, Errors: 0  -- ArchitectureBoundaryTest
-Tests run: 13, Failures: 0, Errors: 0  -- ConfigValidationTest
+Tests run: 17, Failures: 0, Errors: 0  -- ConfigValidationTest
 Tests run:  4, Failures: 0, Errors: 0  -- DependencyMissingTest
 Tests run: 23, Failures: 0, Errors: 0  -- ExceptionContractTest
 Tests run:  7, Failures: 0, Errors: 0  -- PluginLifecycleTest
 Tests run: 12, Failures: 0, Errors: 0  -- PublicApiContractTest
 Tests run: 10, Failures: 0, Errors: 0  -- SendContractTest
-Tests run: 83, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 87, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -40,14 +40,14 @@ BUILD SUCCESS
 
 | 用例 | 断言要点 | AC |
 | --- | --- | --- |
-| `sendsPlainTextWithRecipientsAndCopies` | 多收件人 / 抄送 / 密送 / 正文进入内核消息；`MailResult{channel=qq, success=true, message="sent"}`；纯文本不带 HTML | AC-01 |
+| `sendsPlainTextWithRecipientsAndCopies` | 多收件人 / 抄送 / 密送 / 正文进入内核消息；`MailResult{channel=__MAIN__, success=true, message="sent"}`；纯文本不带 HTML | AC-01 |
 | `sendsHtmlContentDirectly` | `htmlContent` 直传内核；不产生模板流、不走按路径读取；`templateVariables` 对 HTML 内容不生效 | AC-01 |
 | `sendsHtmlTemplateWithVariables` | 模板以**流**交给内核（`getHtmlInputStream()` 非空、`getHtmlPath()` 为空）；`getHtmlValues()` 等于传入变量；流内容由上下文类加载器读到 `template/notice.html` | AC-01 |
 | `convertsAttachmentsAndCleansTempFiles` | 发送时刻临时文件真实存在且字节一致；`send` 返回后同路径已删除 | AC-01 |
 | `ignoresEmptyAttachments` | 空数组 / `null` 附件被忽略，不产生临时文件 | AC-01 |
-| `namedChannelsUseIndependentClients` | 命名通道只落到自己的客户端；两通道各自独立构建 | AC-02 |
-| `switchingDefaultChannelOnlyChangesConfig` | 只改 `email.default-channel` + 重装配，业务发送代码不变即落新通道 | AC-02 |
-| `switchingSmtpServerOnlyChangesConfig` | 只改 `email.qq.smtp-server` 即用新服务器构建客户端并发送成功 | AC-03 |
+| `namedChannelsUseIndependentClients` | 扩展实例 `corp` 只落到自己的客户端；主实例与扩展实例各自独立构建 | AC-02 |
+| `mainStaysDefaultAndExtensionsStayIndependent` | 改主实例 `email.smtp-server` + 重装配，`defaultClient()` 仍为 `__MAIN__`，扩展实例 `corp` 可独立取用 | AC-02 |
+| `switchingSmtpServerOnlyChangesConfig` | 只改 `email.smtp-server` 即用新服务器构建客户端并发送成功 | AC-03 |
 | `mapsConfigToCoreConfigWithDefaults` | 必填项直传；`is-ssl`/`is-auth`=`true`、`retry-interval`=5、`max-retries`=0；通道覆盖值生效 | AC-03 |
 | `sendsConcurrentlyWithoutCrossTalk` | 8 线程并发：每次调用只带自己的附件、无串扰、临时文件各自清理 | AC-01（§7.3 并发） |
 
@@ -55,29 +55,33 @@ BUILD SUCCESS
 
 | 用例 | 断言要点 | AC |
 | --- | --- | --- |
-| `startExposesClients` | 启动后默认通道可用、命名通道可用、通道集合 2 个、每通道各构建一次 | AC-04 |
+| `startExposesClients` | 启动后主实例 `__MAIN__` 可用、扩展实例 `corp` 可用、通道集合 2 个、每实例各构建一次 | AC-04 |
 | `stopRejectsFacadeAndInjectedClient` | 停止后 6 个入口（`defaultClient` / `send` / `use` / `channels` / 注入客户端 `send` / `channelName`）全抛场景 5，且未触发发送 | AC-04 |
 | `startIsIdempotent` | 连续两次 `start()` 不重建客户端（构建次数仍为 2） | AC-04 |
 | `stopIsIdempotent` | 连续两次 `stop()` 无副作用，注册表为空 | AC-04 |
-| `failedStartLeavesNoResidueAndCanRecover` | 配置非法启动失败后：状态复位、注册表空、默认通道空、门面抛场景 5；补全配置后同一入口可重新装配并发送成功 | AC-05 |
-| `stopThenStartRefreshesDynamicProxy` | 停止 → 改默认通道 → 重启后 `DefaultMailClientProxy` 指向新实例；旧实例不再被使用 | AC-05（P1 #10） |
-| `injectedSingletonFollowsCurrentDefaultChannel` | 框架注入的单例（`AopKit.get().getAopFactory().get(MailClient.class)`）为动态代理，重装配后 `channelName()` / `send()` 自动落到新默认通道 | AC-04（P1 #10） |
+| `failedStartLeavesNoResidueAndCanRecover` | 主实例必填项缺失启动失败后：状态复位、注册表空、默认通道空、门面抛场景 5；补全配置后同一入口可重新装配并发送成功 | AC-05 |
+| `stopThenStartRefreshesDynamicProxy` | 停止 → 改主实例 SMTP 服务器 → 重启后 `DefaultMailClientProxy` 指向新主实例；旧 SMTP 服务器不再收到新邮件 | AC-05（P1 #10） |
+| `injectedSingletonFollowsCurrentMainInstance` | 框架注入的单例（`AopKit.get().getAopFactory().get(MailClient.class)`）为动态代理，重装配后 `channelName()` 仍为 `__MAIN__`，`send()` 落到新主实例 | AC-04（P1 #10） |
 
-### `ConfigValidationTest`（13 例）— AC-05 + 场景 3/4/7/9/13
+### `ConfigValidationTest`（17 例）— AC-05 + 场景 4/7/9/13
 
 | 用例 | 断言要点 | AC / 场景 |
 | --- | --- | --- |
-| `rejectsMissingChannel` | 无 `email.<name>.smtp-server` → 占位键消息 | AC-05 / 场景 4 |
-| `rejectsMissingRequiredKey` | 删 `from-address` → 含完整键名与 `<empty>` | AC-05 / 场景 4 |
-| `rejectsBlankRequiredKey` | 值置空白 → `<empty>` | AC-05 / 场景 4 |
-| `rejectsNonNumericRetryInterval` | `retry-interval=five` | AC-05 / 场景 9 |
-| `rejectsNonNumericMaxRetries` | `max-retries=3.5` | AC-05 / 场景 9 |
-| `rejectsMultipleChannelsWithoutDefault` | 两通道无默认 → `<empty>` | AC-05 / 场景 7 |
-| `rejectsUnknownDefaultChannel` | 默认通道指向未声明通道 | AC-05 / 场景 7 |
-| `acceptsSingleChannelWithoutDefault` | 单通道缺省默认 → 取唯一通道 | AC-05 |
+| `rejectsMissingMainConfig` | 空配置缺主实例 `email.smtp-server` → 完整键名 + `<empty>` | AC-05 / 场景 4 |
+| `rejectsMissingRequiredKey` | 删主实例 `email.from-address` → 含完整键名与 `<empty>` | AC-05 / 场景 4 |
+| `rejectsBlankRequiredKey` | 主实例值置空白 → `<empty>` | AC-05 / 场景 4 |
+| `rejectsMissingExtensionRequiredKey` | 已声明扩展 `corp` 缺 `email.corp.from-address` | AC-05 / 场景 4 |
+| `rejectsNonNumericRetryInterval` | 主实例 `email.retry-interval=five` | AC-05 / 场景 9 |
+| `rejectsNonNumericMaxRetries` | 扩展 `email.corp.max-retries=3.5` | AC-05 / 场景 9 |
+| `rejectsChannelNameWithDot` | `email.channelNames=bad.name` → 场景 7 逐字消息 | AC-05 / 场景 7 |
+| `rejectsReservedChannelName` | `port` 为保留字 → 场景 7 | AC-05 / 场景 7 |
+| `rejectsMainInstanceNameAsExtension` | `__MAIN__` 不得作扩展名 → 场景 7 | AC-05 / 场景 7 |
+| `rejectsDuplicateChannelName` | `corp,corp` 重名 → 场景 7 | AC-05 / 场景 7 |
+| `rejectsBlankChannelNameItem` | `corp,,ali` 空项 → 场景 7 | AC-05 / 场景 7 |
+| `acceptsSingleMainWithoutChannelNames` | 无 `email.channelNames` 时仅主实例 `__MAIN__` | AC-05 |
+| `declaresExtensionChannelsInOrder` | `email.channelNames=corp,ali` → 顺序 `__MAIN__,corp,ali`，各自构建客户端 | §6.2 规则 1 |
+| `ignoresUndeclaredExtensionConfig` | 未声明 `email.orphan.*` 不装配 | §6.2 规则 1 |
 | `rejectsMissingProvider` | 屏蔽服务资源后启动失败（场景 13 逐字消息）；`reset()` 后正常类路径可发现 `smtp` | 场景 13 |
-| `ignoresChannelNameWithDot` | `email.a.b.smtp-server` 被忽略 → 表现为无通道 | §6.2 规则 1 |
-| `ignoresReservedChannelName` | `default-channel` 保留字被忽略 | §6.2 规则 1 |
 | `ignoresUnknownOptionKeys` | 拼写错误 / 未来参数静默忽略，不影响合法装配 | §6.2 规则 6 |
 | `appliesConfigDefaults` | 默认值填充（SSL / 认证 / 重试） | §6.2 规则 7 |
 
@@ -97,12 +101,12 @@ BUILD SUCCESS
 | `scenario1MessageMustNotBeNull` | 1 | 逐字消息 |
 | `scenario2RecipientListMustNotBeEmpty` | 2 | 构建期拒绝 |
 | `scenario3SubjectMustNotBeBlank` | 3 | 空白主题被拒绝 |
-| `scenario4RequiredConfigMissing` | 4 | 通道已声明但 `smtp-server` 值为空 → `email.qq.smtp-server` + `<empty>` |
+| `scenario4RequiredConfigMissing` | 4 | 主实例 `smtp-server` 值为空 → `email.smtp-server` + `<empty>` |
 | `scenario4RequiredKeyMissing` | 4 | 必填键缺失（`username`） |
-| `scenario4NoChannelDeclared` | 4 | 完全无通道 → 占位键 |
+| `scenario4NoChannelDeclared` | 4 | 空配置 → 主实例必填键 `email.smtp-server` |
 | `scenario5PluginStopped` | 5 | 停止后发送被拒 |
 | `scenario6ChannelNotFound` | 6 | 逐字消息含通道名 |
-| `scenario7InvalidDefaultChannel` | 7 | 默认通道指向未知 |
+| `scenario7InvalidChannelNames` | 7 | `email.channelNames` 含非法实例名 → 逐字消息含键名 / 原值 / 原因 |
 | `scenario8DependencyMissing` | 8 | 内核缺失逐字消息 |
 | `scenario9InvalidInteger` | 9 | 整数项非法 |
 | `scenario10SmtpError` | 10 | `cause: 535 auth failed`；`assertSame` 原异常为 cause 且原异常 cause 未截断；消息不含第三方类名 |
@@ -144,7 +148,7 @@ BUILD SUCCESS
 | AC | 判定条件（摘要） | 验证通道 |
 | --- | --- | --- |
 | AC-01 | 发送能力（纯文本 / HTML / 多收件人 / 抄送密送 / 附件字节 / 模板变量 / 失败抛可读异常） | `SendContractTest` + `ExceptionContractTest` |
-| AC-02 | 多通道独立实例；换默认通道只改配置 | `SendContractTest` |
+| AC-02 | 主实例与扩展实例独立；改配置不改发送代码 | `SendContractTest` |
 | AC-03 | 换 SMTP 服务器只改配置，业务代码零改动 | `SendContractTest` |
 | AC-04 | 启动可用 / 停止后拒绝 / 双幂等 / 注入单例刷新 | `PluginLifecycleTest` |
 | AC-05 | 配置非法启动即失败（消息含键名原值）；失败无残留、可重装配 | `ConfigValidationTest` + `PluginLifecycleTest` |
@@ -179,7 +183,7 @@ BUILD SUCCESS
 | --- | --- |
 | 场景 13 的触发方式 | 通过 `MailProviderRegistry.setDiscoveryClassLoader(...)` 传入屏蔽服务资源的类加载器（覆盖模式下不做事后回退），属真实 `ServiceLoader` 调用，但依赖内部非承诺钩子；`reset()` 恢复默认策略后另断言正常可发现，避免「services 文件缺失」假通过 |
 | 场景 2 / 3 的触发时机 | 收件人为空与主题空白在 `MailMessage.build()` 校验（设计 §5.3），故用例在构建期断言；发送期不再重复校验 |
-| 框架单例用例 | `injectedSingletonFollowsCurrentDefaultChannel` 依赖 aifei `AopKit` 单例缓存语义（`addSingletonObject` 存对象、`get` 原样返回）；框架变更需同步调整 |
+| 框架单例用例 | `injectedSingletonFollowsCurrentMainInstance` 依赖 aifei `AopKit` 单例缓存语义（`addSingletonObject` 存对象、`get` 原样返回）；框架变更需同步调整 |
 | 真实 SMTP 未验证 | 全部用例走模拟内核，未对真实 SMTP 服务器做过端到端联调（受零外网纪律约束）；demo 亦为 mock 发送 |
 | 静态状态隔离 | 三个静态注册表按类复位，**不支持测试类并行** |
 
@@ -214,7 +218,7 @@ io.github.gollyhu:aifei-email:jar:1.0.0-SNAPSHOT
 
 ```bash
 cd aifei-email
-mvn clean verify                                # 83 例，期望 0 failure / 0 error
+mvn clean verify                                # 87 例，期望 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest        # 门禁 14 例
 mvn test -Dtest=ExceptionContractTest           # 异常契约 23 例
 mvn test -Dtest=SendContractTest#convertsAttachmentsAndCleansTempFiles   # 单用例

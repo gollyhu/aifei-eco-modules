@@ -44,18 +44,27 @@
 ### 2. 最少配置（`app-config.txt`）
 
 ```properties
-# 单通道时默认通道可缺省；多通道时必须显式声明
-email.default-channel=qq
-
-email.qq.smtp-server=smtp.qq.com
-email.qq.port=465
-email.qq.from-address=notice@example.com
-email.qq.username=notice@example.com
-email.qq.password=你的授权码
-email.qq.nick-name=订单中心
+# 主实例（恒存在，根级 email.*；对外标识 __MAIN__，也是默认通道）
+email.smtp-server=smtp.qq.com
+email.port=465
+email.from-address=notice@example.com
+email.username=notice@example.com
+email.password=你的授权码
+email.nick-name=订单中心
 ```
 
 其余键（`is-ssl` / `is-auth` / `nick-name` / `retry-interval` / `max-retries`）可缺省，默认值见[参考](#七参考)。凭据一律走配置，不要硬编码。
+
+需要多个发件账号时，用 `email.channelNames` 声明扩展实例名（逗号分隔），再按 `email.<name>.*` 配各自参数；不声明则只有主实例：
+
+```properties
+email.channelNames=corp,ali
+email.corp.smtp-server=smtp.corp.example.com
+email.corp.port=587
+email.corp.from-address=market@example.com
+email.corp.username=market@example.com
+email.corp.password=你的授权码
+```
 
 ### 3. 装配
 
@@ -122,9 +131,9 @@ flowchart LR
 
 | 方式 | 取到的实例 | 说明 |
 | --- | --- | --- |
-| `@Inject MailClient` | 默认通道 | 由 `email.default-channel` 指定（单通道可缺省）；字段注入后长期可用 |
-| `MailKit.defaultClient()` | 默认通道 | 与上者等价 |
-| `MailKit.use("corp")` | 命名通道 | 通道名即配置键 `email.<name>.*` 中的 `<name>` |
+| `@Inject MailClient` | 主实例（默认通道） | 恒指向根级 `email.*` 配置的主实例；字段注入后长期可用 |
+| `MailKit.defaultClient()` | 主实例（默认通道） | 与上者等价 |
+| `MailKit.use("corp")` | 扩展实例 | 实例名须在 `email.channelNames` 中声明，配置为 `email.corp.*` |
 | `MailKit.channels()` | 已装配通道名集合 | 不可变 `Set`（顺序不保证） |
 
 `MailKit` 是**有状态门面**：须先 `EmailPlugin.start()`；未装配或 `stop()` 后调用一律抛 `MailException`。
@@ -185,16 +194,15 @@ plugin.start();      // 可再次装配（配置变更即时生效）
 
 **业务问题**：发货、退款等状态变更要第一时间通知买家，邮件带样式且内容随订单变化。订单内容由业务自己拼装（可用任意模板能力），本模块只负责「把这段 HTML 发出去」。
 
-配置（沿用 `email.qq.*` 通知邮箱即可）：
+配置（通知邮箱作为主实例）：
 
 ```properties
-email.default-channel=notice
-email.notice.smtp-server=smtp.exmail.qq.com
-email.notice.port=465
-email.notice.from-address=notice@example.com
-email.notice.username=notice@example.com
-email.notice.password=${MAIL_NOTICE_PASSWORD}
-email.notice.nick-name=订单中心
+email.smtp-server=smtp.exmail.qq.com
+email.port=465
+email.from-address=notice@example.com
+email.username=notice@example.com
+email.password=${MAIL_NOTICE_PASSWORD}
+email.nick-name=订单中心
 ```
 
 发送端（业务代码）：
@@ -261,21 +269,21 @@ public class SignupMailer {
 - `templateVariables` **只对 `htmlTemplate` 生效**，对 `htmlContent` 不做事后替换；
 - 模板不存在时发送前即抛 `MailException`（`html template not found: <name> on classpath template/`），不会发出空邮件。
 
-### 场景三：通知邮箱与营销邮箱双账号切换（多通道 + 默认通道）
+### 场景三：通知邮箱与营销邮箱双账号切换（主实例 + 扩展实例）
 
-**业务问题**：通知类邮件走企业邮箱（要进收件箱），营销类走另一个账号（独立信誉、独立限流）。两条业务线共用同一套发送代码，只按通道取客户端。
+**业务问题**：通知类邮件走企业邮箱（要进收件箱），营销类走另一个账号（独立信誉、独立限流）。两条业务线共用同一套发送代码，按实例取客户端。
 
-配置：
+配置（通知邮箱放主实例根级配置，营销邮箱声明为扩展实例）：
 
 ```properties
-email.default-channel=notice
+email.smtp-server=smtp.exmail.qq.com
+email.port=465
+email.from-address=notice@example.com
+email.username=notice@example.com
+email.password=${MAIL_NOTICE_PASSWORD}
+email.nick-name=订单中心
 
-email.notice.smtp-server=smtp.exmail.qq.com
-email.notice.port=465
-email.notice.from-address=notice@example.com
-email.notice.username=notice@example.com
-email.notice.password=${MAIL_NOTICE_PASSWORD}
-
+email.channelNames=marketing
 email.marketing.smtp-server=smtpdm.aliyun.com
 email.marketing.port=465
 email.marketing.from-address=market@mail.example.com
@@ -291,23 +299,23 @@ email.marketing.max-retries=0
 public class MailDispatcher {
 
     public void notifyOps(String to, String text) {
-        MailKit.use("notice").send(MailMessage.builder()      // 命名通道
+        MailKit.send(MailMessage.builder()                    // 默认通道 = 主实例
                 .to(to).subject("系统告警").body(text).build());
     }
 
     public void sendCampaign(String to, String html) {
-        MailKit.use("marketing").send(MailMessage.builder()
+        MailKit.use("marketing").send(MailMessage.builder()   // 扩展实例
                 .to(to).subject("本周上新").htmlContent(html).build());
     }
 
     public void replyToBuyer(String to, String html) {
-        MailKit.defaultClient().send(MailMessage.builder()    // 默认通道（notice）
+        MailKit.defaultClient().send(MailMessage.builder()    // 主实例
                 .to(to).subject("订单回复").htmlContent(html).build());
     }
 }
 ```
 
-**切换成本**：把 `email.default-channel` 改成 `marketing`，`defaultClient()` / `@Inject MailClient` 立刻指向新通道，**上面三处业务代码一行不改**（`start()` → `stop()` → `start()` 后注入的客户端会自动指向新实例，无需重启应用）。
+**切换成本**：改主实例的 SMTP 参数只改根级 `email.*`，改营销邮箱只改 `email.marketing.*`，**上面三处业务代码一行不改**（`start()` → `stop()` → `start()` 后注入的客户端会自动指向新装配的实例，无需重启应用）。
 
 ### 场景四：容器 / 云函数里发送带附件的邮件（字节数组 + 临时目录）
 
@@ -377,7 +385,7 @@ MailKit.use("marketing").send(message);
 
 - `type()` 必须唯一——同一 type 出现多个实现属装配期错误（启动即失败）；
 - 找不到所需 type 的实现（资源文件缺失 / 未打包）→ 启动失败并提示检查该服务资源文件；
-- `createClient` 的 `options` 是该通道的原始配置项（`email.<name>.*` 去掉前缀，kebab-case 键名）；
+- `createClient` 的 `options` 是该实例的原始配置项（主实例为 `email.*`、扩展实例为 `email.<name>.*` 去掉实例前缀，kebab-case 键名）；
 - SPI 签名不得引用内核或内部类型（`cn.hg.aifei.email.internal.*` 非承诺实现层，可随时重构）。
 
 ### 与框架注入配合
@@ -386,7 +394,7 @@ MailKit.use("marketing").send(message);
 
 - 代理不持有具体客户端，每次 `send` / `channelName()` 都现取当前默认通道的实例；
 - 因此 `stop()` 之后调用会立刻失败（而不是「继续用旧连接发出去」）；
-- `stop()` → `start()`（改了 SMTP 账号 / 默认通道）后，注入的字段自动指向新实例，**不需要重启应用**。
+- `stop()` → `start()`（改了 SMTP 账号等配置）后，注入的字段自动指向新装配的主实例，**不需要重启应用**。
 
 ### 依赖探测时机
 
@@ -402,7 +410,7 @@ email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your depe
 `send` 阻塞至 SMTP 返回。需要「不拖慢接口」请在业务侧用自有线程池 / 消息队列包装；本模块不自建线程模型（库模块纪律）。
 
 **2. 失败一律抛异常，不隐藏、不重试。**
-`max-retries` 默认 **0**（不重试）：重试会掩盖 SMTP 配置错误与网络故障，排障更难。要重试请在业务侧显式决策（配置层可调 `email.<name>.max-retries` / `retry-interval`，但公共 API 不提供重试参数）。
+`max-retries` 默认 **0**（不重试）：重试会掩盖 SMTP 配置错误与网络故障，排障更难。要重试请在业务侧显式决策（配置层可调主实例 `email.max-retries` / 扩展实例 `email.<name>.max-retries` 与 `retry-interval`，但公共 API 不提供重试参数）。
 
 **3. 附件走系统临时目录，发送后清理。**
 `byte[]` 先写入 `java.io.tmpdir` 下的随机临时文件供内核读取，`send` 的 `finally` 中按本次清单删除（成功与失败都删）；并发发送时各次调用只清理自己的临时文件。
@@ -422,8 +430,8 @@ sms4j-Email-core 传递依赖 `com.sun.mail:javax.mail:1.6.2`（JavaMail），�
 **8. 凭据与 TLS。**
 账号密码走配置中心 / 环境变量，禁止硬编码；`is-ssl` 默认 `true`（465 常见），`is-auth` 默认 `true`。证书校验由 JDK 与 SMTP 内核负责，本模块不做例外放行。
 
-**9. 通道命名限制。**
-通道名不得含 `.`（键归属会歧义）、不得为空、不得占用保留字 `default-channel`；含点或保留字的键被忽略，可能表现为「未声明任何通道」而非「键非法」——配置错误时请对照[参考](#七参考)的键总表核对拼写（本模块零日志绑定，不做运行期告警）。
+**9. 扩展实例命名限制。**
+`email.channelNames` 中的实例名不得为空白、不得含 `.` / `=` / `:` 或空白字符、不得重名、不得为保留字（根级配置键名与 `channelNames` / `default-channel`）、不得为 `__MAIN__`；非法名单在装配期直接失败，消息含完整键名与原值（参考异常表场景 7）。未写入 `email.channelNames` 的 `email.<name>.*` 配置不会装配。
 
 **10. 不支持的能力（首期明确不做）。**
 IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内容审核 / 敏感词、附件病毒扫描、多 SMTP 负载均衡 / 故障切换、批量群发优化、黑名单与附件压缩包（内核有，但未在公共面暴露）、异步 API。
@@ -432,19 +440,21 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 
 ### 配置键总表（`email.*`）
 
+主实例恒存在，配置在根级 `email.*`（即下表 `<prefix>` 为 `email.`，对外标识 `__MAIN__`）；扩展实例由 `email.channelNames` 声明，配置在 `email.<name>.*`（`<prefix>` 为 `email.<name>.`）。
+
 | 键 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `email.default-channel` | 多通道时必填 | 单通道缺省取唯一通道 | 默认通道标识（`@Inject MailClient` / `MailKit.defaultClient()` 对应它） |
-| `email.<name>.smtp-server` | 是 | — | SMTP 服务器地址 |
-| `email.<name>.port` | 是 | — | SMTP 端口（值按字符串传递） |
-| `email.<name>.from-address` | 是 | — | 发件人地址 |
-| `email.<name>.username` | 是 | — | 认证用户名 |
-| `email.<name>.password` | 是 | — | 认证密码 / 授权码 |
-| `email.<name>.is-ssl` | 否 | `true` | 是否启用 SSL（`true` / `false`） |
-| `email.<name>.is-auth` | 否 | `true` | 是否启用认证（`true` / `false`） |
-| `email.<name>.nick-name` | 否 | 无 | 发件人显示名称 |
-| `email.<name>.retry-interval` | 否 | `5` | 重试间隔（秒，配置层可调；公共 API 不暴露重试） |
-| `email.<name>.max-retries` | 否 | `0` | 最大重试次数，**默认 0 = 不重试** |
+| `email.channelNames` | 否 | 空（无扩展实例） | 扩展实例名单，逗号分隔（如 `corp,ali`）；只声明扩展实例，主实例不在名单内 |
+| `{prefix}smtp-server` | 是 | — | SMTP 服务器地址 |
+| `{prefix}port` | 是 | — | SMTP 端口（值按字符串传递） |
+| `{prefix}from-address` | 是 | — | 发件人地址 |
+| `{prefix}username` | 是 | — | 认证用户名 |
+| `{prefix}password` | 是 | — | 认证密码 / 授权码 |
+| `{prefix}is-ssl` | 否 | `true` | 是否启用 SSL（`true` / `false`） |
+| `{prefix}is-auth` | 否 | `true` | 是否启用认证（`true` / `false`） |
+| `{prefix}nick-name` | 否 | 无 | 发件人显示名称 |
+| `{prefix}retry-interval` | 否 | `5` | 重试间隔（秒，配置层可调；公共 API 不暴露重试） |
+| `{prefix}max-retries` | 否 | `0` | 最大重试次数，**默认 0 = 不重试** |
 
 ### 异常对照表（16 条，消息逐字稳定）
 
@@ -453,10 +463,10 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 | 1 | 参数 | 消息为 `null` | `email: message must not be null` |
 | 2 | 参数 | 收件人为空 | `email: recipient list must not be empty` |
 | 3 | 参数 | 主题空白 | `email: subject must not be blank` |
-| 4 | 装配 | 未声明通道 / 必填项缺失 | `email: config {fullKey} is required but was: {rawValue}`（空值显示 `<empty>`） |
+| 4 | 装配 | 主实例或已声明扩展实例的必填项缺失 | `email: config {fullKey} is required but was: {rawValue}`（空值显示 `<empty>`） |
 | 5 | 状态 | 插件未启动 / 已停止 | `email: plugin not started or stopped, call EmailPlugin.start() first` |
 | 6 | 状态 | 通道不存在 | `email: channel not found: {name}` |
-| 7 | 装配 | 默认通道非法或缺失 | `email: default-channel {rawValue} is invalid or missing` |
+| 7 | 装配 | `email.channelNames` 非法（空项 / 非法字符 / 保留字 / 重名 / `__MAIN__`） | `email: config email.channelNames is invalid but was: {rawValue}, reason: {reason}` |
 | 8 | 依赖 | 内核依赖缺失 | `email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your dependencies` |
 | 9 | 装配 | 整数项格式非法 | `email: config {fullKey} must be an integer but was: {rawValue}` |
 | 10 | SMTP | SMTP 返回错误（认证失败 / 收件人拒绝） | `email: smtp error on channel {name}, cause: {causeMsg}` |
@@ -486,7 +496,7 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 
 ```bash
 cd aifei-email
-mvn clean verify                                  # 编译 + 83 个测试（含 14 例架构门禁），0/0
+mvn clean verify                                  # 编译 + 87 个测试（含 14 例架构门禁），0/0
 mvn test -Dtest=ArchitectureBoundaryTest          # 仅跑架构门禁
 mvn dependency:tree                               # 仅 aifei(provided) / sms4j-Email-core(optional) / junit(test)
 ```
