@@ -61,9 +61,9 @@ public final class ExcelErrors {
     }
 
     /**
-     * 底层 IO 失败的包装（场景 6 / 13）。
+     * 底层 IO 失败的包装（场景 6 / 13 / 22）。
      *
-     * @param operation 操作名：read / write / finish
+     * @param operation 操作名：read / write / finish / template read
      * @param cause     底层 IO 异常
      * @return 已构造的 IO 类异常，cause 为原异常
      */
@@ -133,6 +133,70 @@ public final class ExcelErrors {
      */
     public static ExcelException missingDependency() {
         return new ExcelException("excel: com.alibaba:easyexcel:3.3.2 is required, add it to your dependencies");
+    }
+
+    /**
+     * 模板内容无法被解析或构建工作簿的异常（场景 16）。
+     *
+     * @param cause 模板解析或构建失败的原始异常，取最内层原始异常作为 cause
+     * @return 已构造的解析转换类异常，cause 为最内层原始异常
+     */
+    public static ExcelException invalidTemplate(Throwable cause) {
+        Throwable root = cause;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return new ExcelException("excel: template is not a valid excel file, cause: "
+                + causeMessage(root), root);
+    }
+
+    /**
+     * 模板中不存在指定 Sheet 的异常（场景 17）。
+     *
+     * @param sheetName 指定的 Sheet 名
+     * @return 已构造的参数错误异常
+     */
+    public static ExcelException templateSheetNotFound(String sheetName) {
+        return new ExcelException("excel: template sheet \"" + sheetName + "\" not found");
+    }
+
+    /**
+     * 已结束的模板会话再次填充的异常（场景 18）。
+     *
+     * @return 已构造的参数错误异常
+     */
+    public static ExcelException templateFinished() {
+        return new ExcelException("excel: template session already finished, create a new template session");
+    }
+
+    /**
+     * 对 writer 会话调用填充的异常（场景 19）。
+     *
+     * @return 已构造的参数错误异常
+     */
+    public static ExcelException fillOnWriterSession() {
+        return new ExcelException("excel: fill requires a template session created by Excel.template(...)");
+    }
+
+    /**
+     * 对模板会话调用写入的异常（场景 20）。
+     *
+     * @return 已构造的参数错误异常
+     */
+    public static ExcelException writeOnTemplateSession() {
+        return new ExcelException("excel: write requires a writer session created by Excel.writer(...)");
+    }
+
+    /**
+     * 行列表包含 null 元素的异常（场景 21）。
+     *
+     * @param method 公共方法名：fill / fillTemplate
+     * @param index  null 元素的下标（从 0 起）
+     * @return 已构造的参数错误异常
+     */
+    public static ExcelException nullRow(String method, int index) {
+        return new ExcelException("excel: " + method + " argument rows must not contain null element at index "
+                + index);
     }
 
     /**

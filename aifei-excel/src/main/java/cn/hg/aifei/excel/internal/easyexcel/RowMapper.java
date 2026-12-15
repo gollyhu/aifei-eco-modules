@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,9 +30,9 @@ import java.util.Set;
 /**
  * 字段参与、表头名、列序与类型校验的唯一定义点。
  *
- * <p>读写两侧共用同一映射规则：构建时扫描当前类声明字段（不含父类，跳过 static / transient），
+ * <p>读写与模板填充共用同一映射规则：构建时扫描当前类声明字段（不含父类，跳过 static / transient），
  * {@code ExcelIgnore} 优先排除；读时按「列序优先、表头名原样匹配」定位列，写时按「列序优先、
- * 声明顺序填空位」生成列。类型仅支持内置常用类型，无自定义转换器入口。</p>
+ * 声明顺序填空位」生成列，模板填充按字段名原样生成行映射。类型仅支持内置常用类型，无自定义转换器入口。</p>
  *
  * <p>本类为非承诺实现层类型，不出现在任何公共签名中。</p>
  *
@@ -241,6 +242,36 @@ public final class RowMapper<T> {
     }
 
     /**
+     * 把一个模型对象转换为模板填充行映射：key 为字段名原样，value 为经写出值转换后的字段值。
+     *
+     * <p>不含被排除字段与父类字段；字段值为 null 时保留 null 映射；字段类型不在内置支持范围时
+     * 按写侧同一口径拒绝。</p>
+     *
+     * @param row 模型对象，为 null 时返回空映射
+     * @return 字段名到单元格值的映射（保持字段声明顺序）
+     */
+    public LinkedHashMap<String, Object> templateValues(T row) {
+        LinkedHashMap<String, Object> values = new LinkedHashMap<String, Object>();
+        if (row == null) {
+            return values;
+        }
+        for (int i = 0; i < fields.size(); i++) {
+            FieldMeta meta = fields.get(i);
+            if (!isSupportedType(meta.javaType())) {
+                throw ExcelErrors.unsupportedType(meta.javaType(), meta.name());
+            }
+            Object raw;
+            try {
+                raw = meta.field().get(row);
+            } catch (IllegalAccessException e) {
+                throw ExcelErrors.convert(-1, -1, meta.name(), meta.javaType(), e);
+            }
+            values.put(meta.name(), toCellValue(raw));
+        }
+        return values;
+    }
+
+    /**
      * 字段类型是否在内置支持范围内。
      *
      * @param type 字段类型
@@ -250,8 +281,19 @@ public final class RowMapper<T> {
         return type != null && SUPPORTED_TYPES.contains(type);
     }
 
-    private static Object toCellValue(Object value) {
+    /**
+     * 写出值转换：单字符与 {@code LocalTime} 转为字符串，其余值原样返回。
+     *
+     * <p>常规写与模板填充共用该转换，保证两条写路径行为一致。</p>
+     *
+     * @param value 字段原始值，可为 null
+     * @return 可交给内核写出的单元格值
+     */
+    public static Object toCellValue(Object value) {
         if (value instanceof Character) {
+            return value.toString();
+        }
+        if (value instanceof LocalTime) {
             return value.toString();
         }
         return value;

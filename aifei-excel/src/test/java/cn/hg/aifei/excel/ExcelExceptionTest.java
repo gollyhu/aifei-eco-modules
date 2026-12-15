@@ -5,23 +5,31 @@
  */
 package cn.hg.aifei.excel;
 
+import cn.hg.aifei.excel.support.OrderRow;
 import cn.hg.aifei.excel.support.SampleFactory;
 import cn.hg.aifei.excel.support.UserRow;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -30,7 +38,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * 异常语义测试：
  * 两段构造器、参数 null 逐字消息、batchSize<=0、index<0 非错误、cause 保留、
- * EasyExcel 缺失可读失败（隔离 classloader 实测，禁止裸 NoClassDefFoundError）。
+ * 场景 16–22 逐字消息与 cause 策略（模板无效保留最内层原始异常）、
+ * EasyExcel 缺失可读失败（隔离 classloader 实测，覆盖读与模板入口，禁止裸 NoClassDefFoundError）。
  */
 public class ExcelExceptionTest {
 
@@ -116,13 +125,178 @@ public class ExcelExceptionTest {
             Method readAll = kit.getMethod("readAll", InputStream.class, Class.class);
             InvocationTargetException ite = assertThrows(InvocationTargetException.class,
                     () -> readAll.invoke(null, new ByteArrayInputStream(new byte[0]), UserRow.class));
-            Throwable cause = ite.getCause();
-            assertEquals("cn.hg.aifei.excel.ExcelException", cause.getClass().getName());
-            assertEquals("excel: com.alibaba:easyexcel:3.3.2 is required, add it to your dependencies",
-                    cause.getMessage());
+            assertMissingDependency(ite.getCause());
+
+            Class<?> excel = Class.forName("cn.hg.aifei.excel.Excel", true, isolated);
+            Method template = excel.getMethod("template", InputStream.class, OutputStream.class, Class.class);
+            ByteArrayOutputStream templateOut = new ByteArrayOutputStream();
+            InvocationTargetException templateIte = assertThrows(InvocationTargetException.class,
+                    () -> template.invoke(null, new ByteArrayInputStream(new byte[0]), templateOut,
+                            OrderRow.class));
+            assertMissingDependency(templateIte.getCause());
+            assertEquals("模板入口依赖缺失时不得写出字节", 0, templateOut.size());
+
+            Method fillTemplate = kit.getMethod("fillTemplate", InputStream.class, OutputStream.class,
+                    Class.class, List.class);
+            ByteArrayOutputStream fillOut = new ByteArrayOutputStream();
+            InvocationTargetException fillIte = assertThrows(InvocationTargetException.class,
+                    () -> fillTemplate.invoke(null, new ByteArrayInputStream(new byte[0]), fillOut,
+                            OrderRow.class, new ArrayList<OrderRow>()));
+            assertMissingDependency(fillIte.getCause());
+            assertEquals("一次模板入口依赖缺失时不得写出字节", 0, fillOut.size());
         } finally {
             isolated.close();
         }
+    }
+
+    @Test
+    public void ioAndConvertFailures_preserveCause() {
+        final IOException ioFailure = new IOException("read boom");
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw ioFailure;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                throw ioFailure;
+            }
+        };
+        ExcelException ioEx = assertThrows(ExcelException.class, () -> ExcelKit.readAll(broken, UserRow.class));
+        assertEquals("excel: io error during read, cause: read boom", ioEx.getMessage());
+        assertSame("IO 失败须保留原始 cause", ioFailure, ioEx.getCause());
+
+        List<List<Object>> sheet = new ArrayList<List<Object>>();
+        sheet.add(SampleFactory.cells("name", "Age", "score"));
+        sheet.add(SampleFactory.cells("Alice", "not-a-number", "1.0"));
+        ExcelException convertEx = assertThrows(ExcelException.class,
+                () -> ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
+        assertTrue(convertEx.getMessage(), convertEx.getMessage().startsWith("excel: convert failed at row 1, column 1"));
+        assertNotNull("转换失败须保留 cause", convertEx.getCause());
+    }
+
+    @Test
+    public void templateStateAndNullElementScenes17To21_exactMessagesWithoutCause() {
+        byte[] template = SampleFactory.template(orderTemplate());
+
+        ByteArrayOutputStream missingSheetOut = new ByteArrayOutputStream();
+        ExcelException sheetNotFound = assertThrows(ExcelException.class,
+                () -> Excel.template(new ByteArrayInputStream(template), missingSheetOut, OrderRow.class, "missing"));
+        assertEquals("excel: template sheet \"missing\" not found", sheetNotFound.getMessage());
+        assertNull(sheetNotFound.getCause());
+        assertEquals(0, missingSheetOut.size());
+
+        ByteArrayOutputStream writerOut = new ByteArrayOutputStream();
+        Excel writer = Excel.writer(writerOut, OrderRow.class);
+        ExcelException fillOnWriter = assertThrows(ExcelException.class,
+                () -> writer.fill(Collections.singletonList(new OrderRow("E-1", new java.math.BigDecimal("1.5")))));
+        assertEquals("excel: fill requires a template session created by Excel.template(...)",
+                fillOnWriter.getMessage());
+        assertNull(fillOnWriter.getCause());
+
+        ByteArrayOutputStream templateOut = new ByteArrayOutputStream();
+        Excel templateSession = Excel.template(new ByteArrayInputStream(template), templateOut, OrderRow.class);
+        ExcelException writeOnTemplate = assertThrows(ExcelException.class,
+                () -> templateSession.write(
+                        Collections.singletonList(new OrderRow("E-2", new java.math.BigDecimal("2.5")))));
+        assertEquals("excel: write requires a writer session created by Excel.writer(...)",
+                writeOnTemplate.getMessage());
+        assertNull(writeOnTemplate.getCause());
+
+        templateSession.finish();
+        ExcelException finished = assertThrows(ExcelException.class,
+                () -> templateSession.fill(new ArrayList<OrderRow>()));
+        assertEquals("excel: template session already finished, create a new template session",
+                finished.getMessage());
+        assertNull(finished.getCause());
+
+        ByteArrayOutputStream nullRowOut = new ByteArrayOutputStream();
+        Excel fillSession = Excel.template(new ByteArrayInputStream(template), nullRowOut, OrderRow.class);
+        ExcelException fillNullRow = assertThrows(ExcelException.class,
+                () -> fillSession.fill(Arrays.asList(new OrderRow(), null, new OrderRow())));
+        assertEquals("excel: fill argument rows must not contain null element at index 1",
+                fillNullRow.getMessage());
+        assertNull(fillNullRow.getCause());
+
+        ByteArrayOutputStream fillTemplateOut = new ByteArrayOutputStream();
+        ExcelException fillTemplateNullRow = assertThrows(ExcelException.class,
+                () -> ExcelKit.fillTemplate(new ByteArrayInputStream(template), fillTemplateOut, OrderRow.class,
+                        Arrays.asList((OrderRow) null)));
+        assertEquals("excel: fillTemplate argument rows must not contain null element at index 0",
+                fillTemplateNullRow.getMessage());
+        assertNull(fillTemplateNullRow.getCause());
+        assertEquals(0, fillTemplateOut.size());
+    }
+
+    @Test
+    public void templateFormatScene16And22_exactMessagesAndCausePolicy() {
+        byte[] xlsTemplate = SampleFactory.xlsTemplate(orderTemplate());
+        ByteArrayOutputStream xlsOut = new ByteArrayOutputStream();
+        ExcelException xlsEx = assertThrows(ExcelException.class,
+                () -> Excel.template(new ByteArrayInputStream(xlsTemplate), xlsOut, OrderRow.class));
+        assertInvalidTemplate(xlsEx, "OLE2NotOfficeXmlFileException");
+        assertEquals(0, xlsOut.size());
+
+        ByteArrayOutputStream plainOut = new ByteArrayOutputStream();
+        ExcelException plainEx = assertThrows(ExcelException.class,
+                () -> Excel.template(new ByteArrayInputStream("not an excel".getBytes(StandardCharsets.UTF_8)),
+                        plainOut, OrderRow.class));
+        assertInvalidTemplate(plainEx, "NotOfficeXmlFileException");
+        assertEquals(0, plainOut.size());
+
+        byte[] template = SampleFactory.template(orderTemplate());
+        byte[] truncated = Arrays.copyOf(template, template.length / 2);
+        ByteArrayOutputStream truncatedOut = new ByteArrayOutputStream();
+        ExcelException truncatedEx = assertThrows(ExcelException.class,
+                () -> Excel.template(new ByteArrayInputStream(truncated), truncatedOut, OrderRow.class));
+        assertInvalidTemplate(truncatedEx, "IOException");
+        assertEquals(0, truncatedOut.size());
+
+        final IOException readFailure = new IOException("template read broken");
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw readFailure;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                throw readFailure;
+            }
+        };
+        ByteArrayOutputStream readOut = new ByteArrayOutputStream();
+        ExcelException scene22 = assertThrows(ExcelException.class,
+                () -> Excel.template(broken, readOut, OrderRow.class));
+        assertEquals("excel: io error during template read, cause: template read broken",
+                scene22.getMessage());
+        assertSame("场景 22 须保留原始 IO cause", readFailure, scene22.getCause());
+        assertEquals(0, readOut.size());
+    }
+
+    private static void assertInvalidTemplate(ExcelException ex, String expectedInnermostType) {
+        assertNotNull("模板无效须保留最内层 cause", ex.getCause());
+        assertNull("cause 须为最内层原始异常", ex.getCause().getCause());
+        assertNotNull("最内层 cause 消息须可读", ex.getCause().getMessage());
+        assertEquals("模板无效消息须逐字包含最内层原因",
+                "excel: template is not a valid excel file, cause: " + ex.getCause().getMessage(),
+                ex.getMessage());
+        assertEquals("最内层 cause 类型不符", expectedInnermostType,
+                ex.getCause().getClass().getSimpleName());
+        assertFalse("消息不得含 .xlsx 格式限定", ex.getMessage().contains(".xlsx"));
+    }
+
+    private static void assertMissingDependency(Throwable cause) {
+        assertFalse("依赖缺失不得抛裸 NoClassDefFoundError", cause instanceof NoClassDefFoundError);
+        assertEquals("cn.hg.aifei.excel.ExcelException", cause.getClass().getName());
+        assertEquals("excel: com.alibaba:easyexcel:3.3.2 is required, add it to your dependencies",
+                cause.getMessage());
+    }
+
+    private static List<List<Object>> orderTemplate() {
+        return Arrays.asList(
+                SampleFactory.cells("orderNo", "amount"),
+                SampleFactory.cells("{.orderNo}", "{.amount}"));
     }
 
     public static class NegativeIndexRow {

@@ -30,8 +30,8 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-http-demo](aifei-http-demo/README.md) | （示例工程，不发布） | aifei-http 的完整接入示例：回环靶子演示超时 / 重试 / 拦截 / gzip / 资源名（端口 18120，零外网） |
 | [aifei-i18n](aifei-i18n/README.md) | `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT` | 国际化能力：开放来源扩展 + 3 默认来源（properties/db/kv）+ 单条取文案/整包导出 + Locale 上下文贯通 + JDK 格式化薄封装 + Enjoy 三条模板指令，零第三方 |
 | [aifei-i18n-demo](aifei-i18n-demo/README.md) | （示例工程，不发布） | aifei-i18n 的完整接入示例：真实 Enjoy 渲染演示 `#i18n`/`#lang`/`#dir` 三条指令与语言包下发（端口 18170，零外网） |
-| [aifei-excel](aifei-excel/README.md) | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写统一门面：注解表头映射、一次性便捷读写、流式分批读写，唯一内核 easyexcel 可选引入 |
-| [aifei-excel-demo](aifei-excel-demo/README.md) | （示例工程，不发布） | aifei-excel 的完整接入示例：上传解析 / 一次性导出 / 流式导出演示（端口 18150） |
+| [aifei-excel](aifei-excel/README.md) | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写与模板导出统一门面：支持 `.xls` / `.xlsx`（内核按文件签名自动识别），注解表头映射、一次性便捷读写、流式分批读写、模板填充导出，唯一内核 easyexcel 可选引入 |
+| [aifei-excel-demo](aifei-excel-demo/README.md) | （示例工程，不发布） | aifei-excel 的完整接入示例：上传解析（支持 `.xls` / `.xlsx`，内核自动识别）/ 一次性导出 / 流式导出演示（端口 18150） |
 | [aifei-audit](aifei-audit/README.md) | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：`@Audit` 声明式采集 + `AuditKit` 手动埋点，事件交 `AuditSink` SPI，零存储 / 零线程池 / 零生态依赖 |
 | [aifei-audit-demo](aifei-audit-demo/README.md) | （示例工程，不发布） | aifei-audit 的完整接入示例：8 场景单页演示——注解与未标注对照 / 手动埋点 / 脱敏对照 / sink 切换 / 业务异常 / traceId 关联 / 空态 / 失败隔离（端口 18160，零外网） |
 | [aifei-tools](aifei-tools/README.md) | `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT` | 极简工具集：9 子包（ipdb / captcha / qr / mask / kdf / crypto / random / xml / codec），子包隔离各自独立可用，零强制第三方（内核 optional） |
@@ -185,13 +185,15 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 ### aifei-excel
 
-为 aifei 应用补齐 Excel 读写能力（库模块 / SDK 而非应用工程）：业务只认注解模型与输入输出流，表头映射、流式分批、异常口径由模块统一负责。与 `aifei-oss` 仅经 `InputStream` / `OutputStream` 组合，不产生代码依赖。
+为 aifei 应用补齐 Excel 读写与模板导出能力（库模块 / SDK 而非应用工程）：业务只认注解模型与输入输出流，表头映射、流式分批、模板填充、异常口径由模块统一负责。与 `aifei-oss` 仅经 `InputStream` / `OutputStream` 组合，不产生代码依赖。
 
-- 根包精确 5 个公共类型：`Excel`（流式门面：静态分批读 + 有状态 writer 会话）/ `ExcelKit`（一次性便捷门面：全量读 / 列表一次写）/ `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`；零第三方 / 零框架类型、无 Plugin、无配置键
+- 根包精确 5 个公共类型：`Excel`（流式门面：静态分批读 + 有状态 writer 会话 + 模板填充会话）/ `ExcelKit`（一次性便捷门面：全量读 / 列表一次写 / 模板一次填充 `fillTemplate`）/ `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`；零第三方 / 零框架类型、无 Plugin、无配置键
+- **格式自动识别**：读入 `.xls` / `.xlsx` 由内核 EasyExcel 按文件内容（签名）自动识别，模块不前置判定或拦截；写入口无格式选择参数、不做格式拦截，默认产出 `.xlsx`（ZIP 签名 `PK` 起始）；损坏 / 非法内容统一收敛 `ExcelException` 并保留 cause
 - 读：`Excel.read` 按行 SAX 解析、满 `batchSize`（默认 1000）回调、内存 `O(batchSize)`；`ExcelKit.readAll` 一次性全量读，**仅小文件**。写：`Excel.writer(...)` 会话分步 `write(...)` → `finish()` 多次追加，`ExcelKit.write` 一次写；`write` / `finish` 返回 `void`，不链式
+- 模板导出：`Excel.template(templateIn, out, type[, sheetName])` 会话多次 `fill` 追加或 `ExcelKit.fillTemplate(...)` 一次填充；模板列表占位符 `{.字段名}` 按行模型字段名原样匹配（`@ExcelColumn.value` / `index` 不改变占位符名），空列表合法、字段值 null 留空，固定 `forceNewRow=true` 下推列表下方固定区域；模板格式交 EasyExcel 处理（当前 `.xlsx` 模板可填充，`.xls` 模板交内核处理失败统一 `ExcelException`，不承诺填充）；模板填充为对象模型、非流式（不承诺 `O(batchSize)`）
 - 注解默认全部当前类字段参与、`@ExcelColumn.value` 指定表头名（严格相等）/ `index>=0` 按列序优先、`@ExcelIgnore` 排除；仅内置常用类型转换，无自定义转换器 SPI
-- 三段失败统一收敛 `ExcelException`（保留 cause）；流所有权归调用方（读不关 `in`、写不关 `out`）
-- 唯一内核 `com.alibaba:easyexcel:3.3.2` 为 **`optional`**（不传递，消费方须显式引入，缺失时首次调用抛可读 `ExcelException`），`aifei:1.1.2` 为 `provided`
+- 三段失败统一收敛 `ExcelException`（保留 cause）；流所有权归调用方（读不关 `in`、写与模板填充不关 `out`，含模板输入流）
+- 唯一内核 `com.alibaba:easyexcel:3.3.2` 为 **`optional`**（不传递，消费方须显式引入，缺失时首次调用抛可读 `ExcelException`），`aifei:1.1.2` 为 `provided`；模板导出复用同一内核，不新增依赖
 - 详细用法见 [aifei-excel/README.md](aifei-excel/README.md)，设计文档见 [docs/design.md](aifei-excel/docs/design.md)
 
 ### aifei-audit
@@ -297,7 +299,7 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 - `aifei-id`：`aifei` 为 `provided`，消费方应用自带；`aifei-cache`（由 BOM 管理为 `1.2.0-SNAPSHOT`）与 `aifei-lock:1.0.0-SNAPSHOT` 均为 `optional`（**不向下游传递**，用到 `cache` / `lock` workerId 来源或 `cache` 号段存储时显式引入）；**零第三方**，不引入任何日志绑定
 - `aifei-trace`：`aifei` 为 `provided`，消费方应用自带；**零第三方、无 Plugin、无配置键**——纯静态门面 + 使用方在自身 `AppConfig` 显式构造接入构件（`TraceLogFactory` / `TraceHandler`），不绑定任何日志实现（只面向 `cn.aifei.log` 接口，`Slf4jLogFactory` 等适配器由消费方经 aifei-log 自带）
 - `aifei-http`：`aifei` 为 `provided`，消费方应用自带；**零第三方（纯 JDK `HttpURLConnection`）、无 `optional`、不引任何日志绑定**；不支持 HTTP/2，连接池仅受 JVM 全局 `http.maxConnections` / `http.keepAlive` 只读约束
-- `aifei-excel`：`aifei:1.1.2` 为 `provided`，消费方应用自带（源码零引用）；唯一内核 `com.alibaba:easyexcel:3.3.2` 为 **`optional`**（**不向下游传递**，消费方要用读写能力必须显式引入，缺失时首次调用抛可读 `ExcelException` 而非裸 `NoClassDefFoundError`），POI 随其传递；零 DB、零 Web 面、无 Plugin、无配置键、不引任何日志绑定
+- `aifei-excel`：`aifei:1.1.2` 为 `provided`，消费方应用自带（源码零引用）；唯一内核 `com.alibaba:easyexcel:3.3.2` 为 **`optional`**（**不向下游传递**，消费方要用读写与模板导出能力必须显式引入，缺失时首次调用抛可读 `ExcelException` 而非裸 `NoClassDefFoundError`），POI 随其传递；模板导出复用同一内核，不新增依赖；零 DB、零 Web 面、无 Plugin、无配置键、不引任何日志绑定；读入支持 `.xls` / `.xlsx`，由内核按文件签名自动识别
 - `aifei-audit`：`aifei:1.1.2` 为 `provided`，消费方应用自带；**零第三方 compile/runtime**（`junit` 仅 `test`），不引任何日志绑定（只面向 `cn.aifei.log` 接口），零 `java.sql`、零线程创建
 - `aifei-i18n`：`aifei` 为 `provided`，消费方应用自带；`aifei-cache` 为 `provided + optional`（**不向下游传递**，仅 `kv` 来源需要，用到时消费方须显式引入）；**零第三方 compile 依赖**（`junit` 仅 `test`），不引任何日志绑定；Java 8 / class major 52
 - `aifei-tools`：`aifei:1.1.2` 为 `provided`，消费方应用自带（源码零引用）；共 **9 子包**（`ipdb` / `captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec`）；三个能力内核 `org.lionsoul:ip2region:3.3.7`（IP 归属地）/ `com.google.zxing:core:3.5.3`（二维码，零传递、不引 javase）/ `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT`（captcha 集群存储）均为 **`optional`**（**不向下游传递**，用到哪个能力就显式引入哪个，缺失时首次调用抛可读模块异常而非裸 `NoClassDefFoundError`）；captcha 单机、mask 脱敏与四个新增纯 JDK 子包零外部依赖；零日志绑定、零 DB、零 Web 面；Java 8 / class major 52

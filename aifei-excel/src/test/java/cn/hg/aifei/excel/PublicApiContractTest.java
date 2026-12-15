@@ -35,7 +35,8 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * 公共 API 契约测试：
- * 精确 5 顶层公共类型、逐字方法签名、公共面零第三方/框架类型、class major 52、
+ * 精确 5 顶层公共类型、逐字方法签名（Excel 10 方法 / 2 私有构造，ExcelKit 5 方法 / 1 私有构造）、
+ * 公共面零第三方/框架类型、无 checked throws、无格式选择参数、class major 52（含新增模板内部类）、
  * 依赖 scope/optional、无 SPI 文件。全部基于运行时反射 / class 字节 / pom 文本实测。
  */
 public class PublicApiContractTest {
@@ -75,36 +76,72 @@ public class PublicApiContractTest {
 
     @Test
     public void excel_signaturesMatchSectionFiveExactly() {
-        assertEquals("Excel 仅 7 个公共方法", 7, publicDeclared(Excel.class).size());
+        assertEquals("Excel 仅 10 个公共方法", 10, publicDeclared(Excel.class).size());
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static void read(java.io.InputStream, java.lang.Class, java.util.function.Consumer)",
                 "static void read(java.io.InputStream, java.lang.Class, int, java.util.function.Consumer)",
                 "static cn.hg.aifei.excel.Excel writer(java.io.OutputStream, java.lang.Class)",
                 "static cn.hg.aifei.excel.Excel writer(java.io.OutputStream, java.lang.Class, java.lang.String)",
+                "static cn.hg.aifei.excel.Excel template(java.io.InputStream, java.io.OutputStream, java.lang.Class)",
+                "static cn.hg.aifei.excel.Excel template(java.io.InputStream, java.io.OutputStream, "
+                        + "java.lang.Class, java.lang.String)",
                 "void write(java.util.List)",
+                "void fill(java.util.List)",
                 "void finish()",
                 "void close()")), publicDeclared(Excel.class));
         assertTrue("Excel 须 implements AutoCloseable",
                 AutoCloseable.class.isAssignableFrom(Excel.class));
         Constructor<?>[] ctors = Excel.class.getDeclaredConstructors();
-        assertEquals("Excel 仅 1 个私有构造", 1, ctors.length);
-        assertTrue("Excel 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
-        assertEquals("Excel 构造签名不符",
-                Arrays.<Class<?>>asList(java.io.OutputStream.class, Class.class, String.class),
-                Arrays.asList(ctors[0].getParameterTypes()));
+        assertEquals("Excel 仅 2 个私有构造", 2, ctors.length);
+        Set<String> ctorSigs = new LinkedHashSet<String>();
+        for (Constructor<?> ctor : ctors) {
+            assertTrue("Excel 构造须 private", Modifier.isPrivate(ctor.getModifiers()));
+            ctorSigs.add(join(ctor.getParameterTypes()));
+        }
+        assertEquals("Excel 构造签名不符", new LinkedHashSet<String>(Arrays.asList(
+                "java.io.OutputStream, java.lang.Class, java.lang.String",
+                "java.io.InputStream, java.io.OutputStream, java.lang.Class, java.lang.String")), ctorSigs);
     }
 
     @Test
     public void excelKit_signaturesMatchSectionFiveExactly() {
+        assertEquals("ExcelKit 仅 5 个公共方法", 5, publicDeclared(ExcelKit.class).size());
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static java.util.List readAll(java.io.InputStream, java.lang.Class)",
                 "static void write(java.io.OutputStream, java.lang.Class, java.util.List)",
-                "static void write(java.io.OutputStream, java.lang.Class, java.lang.String, java.util.List)")),
+                "static void write(java.io.OutputStream, java.lang.Class, java.lang.String, java.util.List)",
+                "static void fillTemplate(java.io.InputStream, java.io.OutputStream, java.lang.Class, java.util.List)",
+                "static void fillTemplate(java.io.InputStream, java.io.OutputStream, java.lang.Class, "
+                        + "java.lang.String, java.util.List)")),
                 publicDeclared(ExcelKit.class));
         Constructor<?>[] ctors = ExcelKit.class.getDeclaredConstructors();
         assertEquals("ExcelKit 仅 1 个私有构造", 1, ctors.length);
         assertTrue("ExcelKit 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
         assertEquals("ExcelKit 构造须无参", 0, ctors[0].getParameterTypes().length);
+    }
+
+    @Test
+    public void publicMethods_declareNoCheckedThrowsAndNoFormatSelectionParameters() {
+        Class<?>[] roots = {Excel.class, ExcelKit.class, ExcelException.class};
+        for (Class<?> root : roots) {
+            for (Method m : root.getDeclaredMethods()) {
+                if (!Modifier.isPublic(m.getModifiers())) {
+                    continue;
+                }
+                String where = root.getSimpleName() + "#" + m.getName();
+                assertEquals(where + " 不得声明 checked throws", 0, m.getExceptionTypes().length);
+                assertNoFormatSelectionName(where, m.getName());
+                for (Class<?> p : m.getParameterTypes()) {
+                    assertNoFormatSelectionName(where, p.getName());
+                }
+            }
+            for (Constructor<?> c : root.getDeclaredConstructors()) {
+                if (Modifier.isPublic(c.getModifiers())) {
+                    assertEquals(root.getSimpleName() + "#<init> 不得声明 checked throws",
+                            0, c.getExceptionTypes().length);
+                }
+            }
+        }
     }
 
     @Test
@@ -163,7 +200,10 @@ public class PublicApiContractTest {
                 "cn/hg/aifei/excel/ExcelIgnore.class",
                 "cn/hg/aifei/excel/internal/easyexcel/BatchReadListener.class",
                 "cn/hg/aifei/excel/internal/easyexcel/RowMapper.class",
-                "cn/hg/aifei/excel/internal/easyexcel/ExcelWriterAdapter.class"};
+                "cn/hg/aifei/excel/internal/easyexcel/ExcelWriterAdapter.class",
+                "cn/hg/aifei/excel/internal/easyexcel/ExcelTemplateAdapter.class",
+                "cn/hg/aifei/excel/internal/easyexcel/ExcelReaderAdapter.class",
+                "cn/hg/aifei/excel/internal/easyexcel/ExcelErrors.class"};
         for (String name : classes) {
             assertEquals(name + " 的 class major 须为 52（Java 8）", 52, classMajor(name));
         }
@@ -225,6 +265,12 @@ public class PublicApiContractTest {
             sb.append(types[i].getName());
         }
         return sb.toString();
+    }
+
+    private static void assertNoFormatSelectionName(String where, String name) {
+        String lower = name.toLowerCase();
+        assertFalse(where + " 不得出现格式选择语义参数: " + name,
+                lower.contains("exceltype") || lower.contains("format"));
     }
 
     private static void assertPureJdkOrModule(Class<?> type, String where) {

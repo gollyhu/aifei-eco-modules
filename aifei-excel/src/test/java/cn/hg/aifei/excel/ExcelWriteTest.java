@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -24,9 +25,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * 流式写测试：
  * 同会话多次追加且顺序不变、表头只写一次、finish 前补写表头、finish/close 幂等、
- * 不关闭输出流、finished 后再写报错（场景 3）、flush 失败包装（场景 13）。
- * 说明：写格式由内核按 OutputStream 默认 xlsx；模块公共 API 无 ExcelType 入参，
- * 「写 xls」不在本期契约（xls 读已由 ExcelReadTest / AnnotationMappingTest 覆盖）。
+ * 不关闭输出流、finished 后再写报错（场景 3）、flush 失败包装（场景 13）、
+ * 成功输出以 PK 本地头起始（.xlsx）、LocalTime 字段写读往返一致。
  */
 public class ExcelWriteTest {
 
@@ -38,6 +38,7 @@ public class ExcelWriteTest {
         writer.write(Arrays.asList(row("c", 3)));
         writer.finish();
 
+        assertPkHeader(out.toByteArray());
         List<UserRow> back = ExcelKit.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class);
         assertEquals("三行须全部追加", 3, back.size());
         assertEquals("a", back.get(0).getName());
@@ -116,7 +117,37 @@ public class ExcelWriteTest {
         assertTrue("cause 须保留", ex.getCause() != null);
     }
 
+    @Test
+    public void writer_localTimeField_roundTrips() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        LocalTimeRow row = new LocalTimeRow();
+        row.orderNo = "T-1";
+        row.time = LocalTime.of(9, 30, 15);
+        Excel writer = Excel.writer(out, LocalTimeRow.class);
+        writer.write(Arrays.asList(row));
+        writer.finish();
+
+        assertPkHeader(out.toByteArray());
+        List<LocalTimeRow> back = ExcelKit.readAll(new ByteArrayInputStream(out.toByteArray()), LocalTimeRow.class);
+        assertEquals(1, back.size());
+        assertEquals("T-1", back.get(0).orderNo);
+        assertEquals(LocalTime.of(9, 30, 15), back.get(0).time);
+    }
+
+    private static void assertPkHeader(byte[] bytes) {
+        assertTrue("输出须为 xlsx 字节", bytes.length >= 4);
+        assertEquals("PK 本地文件头第 1 字节", 0x50, bytes[0] & 0xFF);
+        assertEquals("PK 本地文件头第 2 字节", 0x4B, bytes[1] & 0xFF);
+        assertEquals("PK 本地文件头第 3 字节", 0x03, bytes[2] & 0xFF);
+        assertEquals("PK 本地文件头第 4 字节", 0x04, bytes[3] & 0xFF);
+    }
+
     private static UserRow row(String name, int age) {
         return new UserRow(name, age, age * 1.0D, "ignore-me");
+    }
+
+    public static class LocalTimeRow {
+        public String orderNo;
+        public LocalTime time;
     }
 }

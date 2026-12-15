@@ -25,7 +25,7 @@ import static org.junit.Assert.assertTrue;
 /**
  * 注解表头映射测试：
  * 默认全字段、按名原样匹配、value 表头、index 优先、ExcelIgnore 优先、
- * 重复表头/缺列/大小写敏感、重复 index、无字段、不支持类型、xls 可读。
+ * 重复表头/缺列/大小写敏感、重复 index、无字段、不支持类型；真实 .xls 样本读回一致。
  */
 public class AnnotationMappingTest {
 
@@ -42,6 +42,25 @@ public class AnnotationMappingTest {
         assertEquals(30, rows.get(0).getAge());
         assertEquals(95.5D, rows.get(0).getScore(), 0.0001D);
         assertNull("@ExcelIgnore 字段在读侧不参与", rows.get(0).getInternalNote());
+    }
+
+    @Test
+    public void xlsSample_isReadable() {
+        List<List<Object>> sheet = new ArrayList<List<Object>>();
+        sheet.add(SampleFactory.cells("name", "Age", "score"));
+        sheet.add(SampleFactory.cells("Alice", "30", "95.5"));
+        sheet.add(SampleFactory.cells("Bob", "41", "88.25"));
+
+        List<UserRow> rows = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xls(sheet)), UserRow.class);
+
+        assertEquals("真实 .xls 样本须读回全部 2 行", 2, rows.size());
+        assertEquals("Alice", rows.get(0).getName());
+        assertEquals(30, rows.get(0).getAge());
+        assertEquals(95.5D, rows.get(0).getScore(), 0.0001D);
+        assertNull("@ExcelIgnore 字段在读侧不参与", rows.get(0).getInternalNote());
+        assertEquals("Bob", rows.get(1).getName());
+        assertEquals(41, rows.get(1).getAge());
+        assertEquals(88.25D, rows.get(1).getScore(), 0.0001D);
     }
 
     @Test
@@ -164,17 +183,6 @@ public class AnnotationMappingTest {
                 () -> ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
         assertTrue(ex.getMessage(), ex.getMessage().startsWith("excel: convert failed at row 1, column 1"));
         assertTrue(ex.getMessage(), ex.getMessage().contains("field age") && ex.getMessage().contains("type int"));
-    }
-
-    @Test
-    public void xlsSample_isReadable() {
-        List<List<Object>> sheet = new ArrayList<List<Object>>();
-        sheet.add(SampleFactory.cells("name", "Age", "score"));
-        sheet.add(SampleFactory.cells("XlsUser", "28", "88.5"));
-        List<UserRow> rows = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xls(sheet)), UserRow.class);
-        assertEquals(1, rows.size());
-        assertEquals("XlsUser", rows.get(0).getName());
-        assertEquals(28, rows.get(0).getAge());
     }
 
     // ---------------------------------------------------------------- 测试用行模型

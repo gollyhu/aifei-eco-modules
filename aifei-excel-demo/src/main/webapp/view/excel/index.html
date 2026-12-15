@@ -14,7 +14,7 @@
         <span class="semantic-tag">真实读写</span>
         <span class="semantic-text">
             本页所有数据都来自本进程对 <code>aifei-excel</code> 的真实调用：
-            <code>/parse</code> 真实解析你上传的 xlsx/xls，<code>/export-*</code> 真实生成可打开的 Excel。
+            <code>/parse</code> 真实解析你上传的 .xls / .xlsx 文件（支持 .xls 与 .xlsx，由内核按文件签名自动识别；无法解析时返回可读错误），<code>/export-*</code> 真实生成可打开的 Excel。
             库模块是 SDK（无 Plugin、无配置键），<code>Excel</code> / <code>ExcelKit</code> 随取随用。全程零外网、零假数据。
         </span>
     </p>
@@ -38,7 +38,7 @@
 
     <section class="card">
         <h2 class="card-title">① 上传解析 <small>Excel.read 分批回调</small></h2>
-        <p class="card-desc">选择 xlsx/xls 文件，设置批大小后提交。服务端逐行 SAX 解析、满批回调，返回总行数、回调批次数、表头与前若干行样例。</p>
+        <p class="card-desc">选择 .xls / .xlsx 文件（支持 .xls 与 .xlsx，由内核按文件签名自动识别），设置批大小后提交。服务端逐行 SAX 解析、满批回调，返回总行数、回调批次数、表头与前若干行样例。</p>
         <div class="form-row">
             <label class="field">
                 <span>Excel 文件</span>

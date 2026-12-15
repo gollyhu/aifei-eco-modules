@@ -17,7 +17,8 @@ import java.util.List;
 /**
  * writer 会话实现：唯一持有 EasyExcel {@code ExcelWriter} 的类型。
  *
- * <p>构建时不写表头；首次 write 写一次表头，同一会话可多次追加数据行；finish 幂等，
+ * <p>构建时不写表头，不指定输出格式（默认产出由内核决定，当前为 {@code .xlsx}）；首次 write 写一次表头，
+ * 同一会话可多次追加数据行，单元格值经 {@link RowMapper#toCellValue(Object)} 转换；finish 幂等，
  * flush 并关闭底层 writer 但不关闭调用方输出流（流所有权归调用方）。</p>
  */
 public final class ExcelWriterAdapter {
