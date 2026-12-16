@@ -128,18 +128,19 @@ javap -verbose target/classes/cn/hg/aifei/excel/Excel.class | findstr "major ver
 | GWT-23 | `PublicApiContractTest#excelException_twoPublicConstructorsOnly` / `#publicMethods_declareNoCheckedThrowsAndNoFormatSelectionParameters` | 通过 |
 | GWT-24 | `ArchitectureBoundaryTest#publicSurfaceExact` / `#publicSignaturesNoThirdParty` / `#annotationShapeExact` + `PublicApiContractTest#rootPackage_hasExactlySixPublicTopLevelTypes` / `#excelReadKit_signaturesMatchContractExactly` / `#excelWriteKit_signaturesMatchContractExactly` / `#annotations_runtimeFieldTargetAndShapeExact` / `#publicSignatures_noThirdPartyOrFrameworkTypes` | 通过 |
 | GWT-25 | `ArchitectureBoundaryTest`（14 例）+ `PublicApiContractTest`（11 例）+ `javap` 抽查（15 个类 major 52）+ `mvn dependency:tree` | 通过 |
-| GWT-26 | 源码 / 文档文本核对：`ExcelDemoService` 调用 `ExcelWriteKit.write`，demo 源码、`README.md`、页面与配置注释及模块 / 根 `README.md` 无旧门面类名引用；**demo 编译未通过**（遗留问题，见下） | 部分通过（遗留） |
+| GWT-26 | 编译与文本核对：`aifei-excel-demo` 执行 `mvn -q -DskipTests compile` 通过；`ExcelDemoService` 调用 `ExcelWriteKit.write`；demo 源码 / README / 页面 / 配置注释、模块与根 `README.md` 及 `docs/计划` 中 `aifei-excel` 行均无旧门面类名引用（未启动 demo 端口） | 通过 |
 | GWT-27 | 文档口径核对（见下节） | 通过 |
 | GWT-28 | `mvn clean verify` → `Tests run: 110, Failures: 0, Errors: 0, Skipped: 0`、`BUILD SUCCESS`；计数与本文一致；class major 52；依赖树仅允许清单 | 通过 |
 
 ## 文档口径核对
 
-- 核对文件：`aifei-excel/README.md`、`AGENTS.md`、`CHANGELOG.md`、`docs/prd.md`、`docs/design.md`、`docs/testing.md`、仓库根 `README.md` 的 `aifei-excel` 段落、`aifei-excel-demo/README.md`、demo Java 源码、页面与 `app-config.txt` 注释。
+- 核对文件：`aifei-excel/README.md`、`AGENTS.md`、`CHANGELOG.md`、`docs/prd.md`、`docs/design.md`、`docs/testing.md`、仓库根 `README.md` 的 `aifei-excel` 段落、`docs/计划/aifei-eco-modules 模块规划与排期.md` 的 `aifei-excel` 行、`aifei-excel-demo/README.md`、demo Java 源码、页面与 `app-config.txt` 注释。
 - 术语统一：流式门面 `Excel`、一次性全量读门面 `ExcelReadKit`、一次性写与模板一次填充门面 `ExcelWriteKit`、异常 `ExcelException`、注解 `ExcelColumn` / `ExcelIgnore`；根包公共类型精确 6 个，门禁 ⑤⑥ 与契约测试计数一致。
-- 旧门面引用：模块 README / AGENTS / CHANGELOG / design / testing、仓库根 README、demo 源码 / README / 页面 / 配置注释均无旧门面类名引用；`docs/prd.md` 仅在删除旧门面与不保留兼容别名的需求 / 验收条款中提及该名称，无使用示例或兼容入口。
+- 旧门面引用：模块 README / AGENTS / CHANGELOG / `docs/prd.md` / `docs/design.md` / `docs/testing.md`、仓库根 README、`docs/计划` 中 `aifei-excel` 行、demo 源码 / README / 页面 / 配置注释均无旧门面类名引用；纳入版本管理的文件全仓检索旧门面类名 0 命中（`.gitignore` 忽略的本地 IDE / 协作记忆 / 本地上下文文件不属交付内容）。
 - 格式与能力口径：读入 `.xls` / `.xlsx` 由内核按内容自动识别；模板格式交内核处理（当前 `.xlsx` 可填充，`.xls` 模板创建会话时统一 `ExcelException`）；公共写 API 无格式选择参数、默认产出 `.xlsx`；各文档表述一致。
 - 版本与构建口径：`pom.xml`、README 坐标与 `CHANGELOG.md` 保持 `1.0.0-SNAPSHOT`，`CHANGELOG.md` 仅保留当前 `[1.0.0]` 未发布条目；验证命令与门禁 14 例口径一致。
+- 演示工程：在 `aifei-excel/` 执行 `mvn -q -DskipTests install` 后，`aifei-excel-demo/` 执行 `mvn -q -DskipTests compile` 通过；`DemoAppConfig#config` 的 `setServer` 与 `addHandler` 分两步调用。
 
 ## 遗留问题
 
-- **demo 编译失败（既有问题）**：`aifei-excel-demo/src/main/java/cn/hg/aifei/excel/demo/DemoAppConfig.java:40` 对 `settings.setServer(new UndertowServer(), new IoDispatcher())` 的返回值链式调用 `.addHandler(new IoHandler("view"))`，而 `cn.aifei.config.Settings#setServer`（`cn.aifei:aifei:1.1.2`）返回 `void`；在 demo 目录执行 `mvn -q -DskipTests compile` 报编译错误「无法取消引用void」。该写法在当前基线提交之前已存在，与本次门面拆分和文档收敛无关；需在 demo 侧拆为两次调用后复测 demo 编译与页面 / 端点。
+无。
