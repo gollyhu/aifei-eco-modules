@@ -6,29 +6,27 @@
 
 package cn.hg.aifei.cache.internal;
 
-import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.TestSupport;
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link CacheProviderRegistry} 的内置后端、注册通道、按类型复用与异常用例。
- *
- * <p>注册表是进程级静态的，{@link CacheProviderRegistry#register} 写入全局状态；因此需要注册的用例
- * 都使用各自唯一的 {@code type} 名，避免相互污染。</p>
+ * {@link CacheProviderRegistry} 的内置后端、按类型复用、异常用例与「无注册通道」用例。
  */
 public class CacheProviderRegistryTest {
 
     /**
      * 注册表<b>内置</b> {@code jedis} 与 {@code caffeine} 两个后端，无需外部注册。
      *
-     * <p>只断言「包含」而不断言「恰好等于」：注册表是进程级静态的，同 JVM 内其它用例注册的类型会永久留在表中。</p>
+     * <p>只断言「包含」而不断言「恰好等于」：内置后端集合是进程级静态的。</p>
      */
     @Test
     public void shouldHaveBuiltInBackends() {
@@ -71,32 +69,14 @@ public class CacheProviderRegistryTest {
     }
 
     /**
-     * 空白 type 与 {@code null} provider 都必须失败。
+     * 后端集合是编译期事实：注册表不提供运行期注册通道，避免「谁都能往全局表里加后端」。
      */
     @Test
-    public void shouldRejectBlankTypeOrNullProvider() {
-        CacheProviderRegistry registry = new CacheProviderRegistry();
-
-        assertThrows(IllegalArgumentException.class,
-                () -> registry.register(null, new StubProvider("reg-null-type")));
-        assertThrows(IllegalArgumentException.class,
-                () -> registry.register("  ", new StubProvider("reg-blank-type")));
-        assertThrows(IllegalArgumentException.class, () -> registry.register("reg-null-provider", null));
-    }
-
-    /**
-     * 同类型重复注册必须失败，包括与<b>内置类型</b>冲突。
-     */
-    @Test
-    public void shouldRejectDuplicateType() {
-        CacheProviderRegistry registry = new CacheProviderRegistry();
-
-        assertThrows(IllegalStateException.class,
-                () -> registry.register("jedis", new StubProvider("jedis")));
-
-        registry.register("reg-dup", new StubProvider("reg-dup"));
-        assertThrows(IllegalStateException.class,
-                () -> registry.register("reg-dup", new StubProvider("reg-dup")));
+    public void shouldExposeNoRegistrationChannel() {
+        for (Method method : CacheProviderRegistry.class.getDeclaredMethods()) {
+            assertFalse("CacheProviderRegistry 不得暴露运行期注册通道: " + method.getName(),
+                    "register".equals(method.getName()));
+        }
     }
 
     /**
@@ -120,27 +100,5 @@ public class CacheProviderRegistryTest {
     public void shouldExposeUnmodifiableTypes() {
         CacheProviderRegistry registry = new CacheProviderRegistry();
         assertThrows(UnsupportedOperationException.class, () -> registry.types().add("gamma"));
-    }
-
-    /**
-     * 最小 provider 桩：<b>无状态</b>，不产出实例。
-     */
-    static final class StubProvider implements CacheProvider {
-
-        private final String type;
-
-        StubProvider(String type) {
-            this.type = type;
-        }
-
-        @Override
-        public String type() {
-            return type;
-        }
-
-        @Override
-        public Cache buildCache(String instanceName, String prefix, Prop prop) {
-            return null;
-        }
     }
 }

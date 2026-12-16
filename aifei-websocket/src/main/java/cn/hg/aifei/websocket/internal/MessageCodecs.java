@@ -12,7 +12,7 @@ import cn.hg.aifei.websocket.WebSocketCodecException;
 
 /**
  * 对象编解码的唯一定义点：客户端 {@code send(Object)} 与服务端 {@code broadcast(Object)} 都经此把业务对象
- * 编码为线缆消息，避免各骨架各自复制一份等价的编码逻辑。
+ * 编码为线缆消息，避免客户端与服务端各自复制一份等价的编码逻辑。
  *
  * <p>校验与异常语义集中于此：{@code payload} 为 {@code null} 抛用户错误 {@link IllegalArgumentException}；
  * 未配置编解码器抛用户错误 {@link IllegalStateException}；编解码器抛出的任何运行时异常与返回

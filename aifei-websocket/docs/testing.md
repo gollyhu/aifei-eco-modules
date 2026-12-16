@@ -70,7 +70,7 @@ mvn test -Dtest=Rfc6455FrameCodecTest :: 单个测试类
 | 结果 | `Tests run: 121, Failures: 0, Errors: 0, Skipped: 0`（与分层表逐类相加及 11 份 surefire 报告实测求和一致） |
 | 编译目标 | Java 8（class major version = 52） |
 
-> 基线随功能演进更新；提交前 `mvn clean verify` 必须 0 failure / 0 error，且用例数不得减少。
+> 基线随功能演进更新；提交前 `mvn clean verify` 必须 0 failure / 0 error；门禁断言与冻结契约断言不得放宽，删减能力时其专属用例随之删除，用例数按实测更新。
 
 ## 7. 新增测试约定
 

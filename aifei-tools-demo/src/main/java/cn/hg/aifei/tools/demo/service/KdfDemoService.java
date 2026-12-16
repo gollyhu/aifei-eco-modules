@@ -10,7 +10,7 @@ import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.aifei.eco.arch.OutCode;
 import cn.hg.aifei.tools.kdf.KdfHash;
-import cn.hg.aifei.tools.kdf.KdfKit;
+import cn.hg.aifei.tools.kdf.KdfUtil;
 import cn.hg.aifei.tools.kdf.KdfSpec;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -55,7 +55,7 @@ public class KdfDemoService {
         String keyHex;
         try {
             KdfSpec spec = KdfSpec.hkdf(hashOf(h), bytes(sl), bytes(nf), len);
-            keyHex = hex(KdfKit.derive(spec, bytes(in)));
+            keyHex = hex(KdfUtil.derive(spec, bytes(in)));
         } catch (RuntimeException e) {
             return Out.fail(OutCode.PARAM_INVALID, "密钥派生失败：内核执行异常");
         }
@@ -100,7 +100,7 @@ public class KdfDemoService {
         String keyHex;
         try {
             KdfSpec spec = KdfSpec.pbkdf2(hashOf(h), bytes(sl), iter, len);
-            keyHex = hex(KdfKit.derive(spec, bytes(pwd)));
+            keyHex = hex(KdfUtil.derive(spec, bytes(pwd)));
         } catch (RuntimeException e) {
             return Out.fail(OutCode.PARAM_INVALID, "密钥派生失败：内核执行异常");
         }
@@ -136,7 +136,7 @@ public class KdfDemoService {
         String keyHex;
         try {
             KdfSpec spec = KdfSpec.hmac(hashOf(h), len);
-            keyHex = hex(KdfKit.derive(spec, bytes(sc)));
+            keyHex = hex(KdfUtil.derive(spec, bytes(sc)));
         } catch (RuntimeException e) {
             return Out.fail(OutCode.PARAM_INVALID, "密钥派生失败：内核执行异常");
         }

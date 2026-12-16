@@ -12,7 +12,7 @@ import java.io.OutputStream;
 import java.util.List;
 
 /**
- * Excel 一次性写与模板一次填充门面：全静态、随取随用，无 Plugin 装配期。
+ * Excel 一次性写与模板一次填充无状态工具类：全静态，结果仅由入参决定，无运行期装配、无 Plugin 装配期。
  *
  * <p>{@link #write} 是「writer 会话 + 一批写 + finish」的语法糖；{@link #fillTemplate} 是
  * 「模板会话 + 一批填充 + finish」的语法糖。写出不指定格式，默认产出由底层库决定（当前为
@@ -22,9 +22,9 @@ import java.util.List;
  *
  * <p>一律不关闭调用方传入的流（含模板输入流）；模板解析与构建失败前不向输出流写字节。</p>
  */
-public final class ExcelWriteKit {
+public final class ExcelWriteUtil {
 
-    private ExcelWriteKit() {
+    private ExcelWriteUtil() {
     }
 
     /**
@@ -116,16 +116,9 @@ public final class ExcelWriteKit {
         if (type == null) {
             throw ExcelErrors.argument("fillTemplate", "type");
         }
-        if (rows == null) {
-            throw ExcelErrors.argument("fillTemplate", "rows");
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i) == null) {
-                throw ExcelErrors.nullRow("fillTemplate", i);
-            }
-        }
+        Excel.requireRows(rows, "fillTemplate");
         Excel session = Excel.template(templateIn, out, type, sheetName);
-        session.fill(rows);
+        session.fillValidated(rows);
         session.finish();
     }
 }

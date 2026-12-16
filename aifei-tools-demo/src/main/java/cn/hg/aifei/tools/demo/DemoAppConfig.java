@@ -29,7 +29,7 @@ import cn.hg.aifei.tools.demo.console.ConsoleLogFactory;
  *   <li>零日志绑定：{@link ConsoleLogFactory} 直接写 {@code System.out}；</li>
  *   <li>HTTP 形态：{@link UndertowServer} + 自定义 {@link IoDispatcher} + {@link IoHandler}("view")；</li>
  *   <li>插件：只装 {@link CachePlugin}（{@code CaptchaKit.enableClusterStore()} 依赖 {@code CacheKit}）；</li>
- *   <li>九个工具均为静态门面，不需要 Plugin。</li>
+ *   <li>九个工具均以静态方法取用（无状态工具与有状态门面），不需要 Plugin。</li>
  * </ul>
  *
  * <p>生命周期解耦：本类 {@link #onStop()} 只打印日志；IP 数据会话在首次使用时自行注册
@@ -58,8 +58,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
         // aifei 内核默认 NoLogFactory 每次取日志即抛，必须给一个真实实现；此处零日志绑定
         settings.setLogFactory(new ConsoleLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler("view"));
     }
 
     /**

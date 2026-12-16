@@ -7,6 +7,7 @@
 package cn.hg.aifei.http;
 
 import cn.hg.aifei.http.internal.HttpCodec;
+import cn.hg.aifei.http.internal.HttpHeaders;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -120,16 +121,7 @@ public final class HttpResponse {
      * @return 取值列表；不存在时返回空列表（非 {@code null}）
      */
     public List<String> headers(String name) {
-        if (name == null) {
-            return Collections.emptyList();
-        }
-        List<String> merged = new ArrayList<>();
-        for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-            if (entry.getKey().equalsIgnoreCase(name)) {
-                merged.addAll(entry.getValue());
-            }
-        }
-        return Collections.unmodifiableList(merged);
+        return HttpHeaders.values(headers, name);
     }
 
     /**

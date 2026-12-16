@@ -41,16 +41,8 @@ public class PublicApiContractMaskTest {
     public void maskUtil_signaturesExactly() {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static java.lang.String mask(java.lang.String, int, int)",
-                "static java.lang.String mask(java.lang.String, int, int, char)",
-                "static java.lang.String maskPhone(java.lang.String)",
-                "static java.lang.String maskIdCard(java.lang.String)",
-                "static java.lang.String maskBankCard(java.lang.String)",
-                "static java.lang.String maskEmail(java.lang.String)",
-                "static java.lang.String maskName(java.lang.String)",
-                "static java.lang.String maskFixedPhone(java.lang.String)",
-                "static java.lang.String maskPassword(java.lang.String)",
-                "static java.lang.String maskAddress(java.lang.String)",
-                "static java.lang.String maskIp(java.lang.String)")), publicDeclared(MaskUtil.class));
+                "static java.lang.String mask(java.lang.String, int, int, char)")),
+                publicDeclared(MaskUtil.class));
         Constructor<?>[] ctors = MaskUtil.class.getDeclaredConstructors();
         assertEquals("MaskUtil 仅 1 个私有构造", 1, ctors.length);
         assertTrue("MaskUtil 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
@@ -61,7 +53,16 @@ public class PublicApiContractMaskTest {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static void register(java.lang.String, java.util.function.UnaryOperator)",
                 "static void replace(java.lang.String, java.util.function.UnaryOperator)",
-                "static java.util.function.UnaryOperator use(java.lang.String)")),
+                "static java.util.function.UnaryOperator use(java.lang.String)",
+                "static java.lang.String maskPhone(java.lang.String)",
+                "static java.lang.String maskIdCard(java.lang.String)",
+                "static java.lang.String maskBankCard(java.lang.String)",
+                "static java.lang.String maskEmail(java.lang.String)",
+                "static java.lang.String maskName(java.lang.String)",
+                "static java.lang.String maskFixedPhone(java.lang.String)",
+                "static java.lang.String maskPassword(java.lang.String)",
+                "static java.lang.String maskAddress(java.lang.String)",
+                "static java.lang.String maskIp(java.lang.String)")),
                 publicDeclared(MaskKit.class));
         Constructor<?>[] ctors = MaskKit.class.getDeclaredConstructors();
         assertEquals("MaskKit 仅 1 个私有构造", 1, ctors.length);

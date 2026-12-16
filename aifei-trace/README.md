@@ -122,12 +122,7 @@ public class OrderAppConfig implements AifeiConfig<OrderRequestInput, OutputImpl
     public void config(Settings settings) {
         settings.setLogFactory(new TraceLogFactory(new Slf4jLogFactory()));
         settings.addHandler(new TraceHandler<OrderRequestInput, OutputImpl>(
-                new TraceIdExtractor<OrderRequestInput>() {
-                    @Override
-                    public String extract(OrderRequestInput input) {
-                        return input.getHeader("X-Trace-Id");
-                    }
-                }));
+                input -> input.getHeader("X-Trace-Id")));
     }
 }
 ```

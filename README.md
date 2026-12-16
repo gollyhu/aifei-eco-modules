@@ -30,7 +30,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-http-demo](aifei-http-demo/README.md) | （示例工程，不发布） | aifei-http 的完整接入示例：回环靶子演示超时 / 重试 / 拦截 / gzip / 资源名（端口 18120，零外网） |
 | [aifei-i18n](aifei-i18n/README.md) | `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT` | 国际化能力：开放来源扩展 + 3 默认来源（properties/db/kv）+ 单条取文案/整包导出 + Locale 上下文贯通 + JDK 格式化薄封装 + Enjoy 三条模板指令，零第三方 |
 | [aifei-i18n-demo](aifei-i18n-demo/README.md) | （示例工程，不发布） | aifei-i18n 的完整接入示例：真实 Enjoy 渲染演示 `#i18n`/`#lang`/`#dir` 三条指令与语言包下发（端口 18170，零外网） |
-| [aifei-excel](aifei-excel/README.md) | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写与模板导出统一门面：根包 6 个公共类型（`Excel` / `ExcelReadKit` / `ExcelWriteKit` / `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`），支持 `.xls` / `.xlsx`（内核按文件签名自动识别）读入、一次性便捷读写、流式分批读写与模板填充导出，唯一内核 easyexcel 可选引入 |
+| [aifei-excel](aifei-excel/README.md) | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写与模板导出统一门面：根包 6 个公共类型（`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`），支持 `.xls` / `.xlsx`（内核按文件签名自动识别）读入、一次性便捷读写、流式分批读写与模板填充导出，唯一内核 easyexcel 可选引入 |
 | [aifei-excel-demo](aifei-excel-demo/README.md) | （示例工程，不发布） | aifei-excel 的完整接入示例：上传解析（支持 `.xls` / `.xlsx`，内核自动识别）/ 一次性导出 / 流式导出演示（端口 18150） |
 | [aifei-audit](aifei-audit/README.md) | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：`@Audit` 声明式采集 + `AuditKit` 手动埋点，事件交 `AuditSink` SPI，零存储 / 零线程池 / 零生态依赖 |
 | [aifei-audit-demo](aifei-audit-demo/README.md) | （示例工程，不发布） | aifei-audit 的完整接入示例：8 场景单页演示——注解与未标注对照 / 手动埋点 / 脱敏对照 / sink 切换 / 业务异常 / traceId 关联 / 空态 / 失败隔离（端口 18160，零外网） |
@@ -187,10 +187,10 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 为 aifei 应用补齐 Excel 读写与模板导出能力（库模块 / SDK 而非应用工程）：业务只认注解模型与输入输出流，表头映射、流式分批、一次性读写、模板填充、异常口径由模块统一负责。与 `aifei-oss` 仅经 `InputStream` / `OutputStream` 组合，不产生代码依赖。
 
-- 根包精确 6 个公共类型：`Excel`（流式门面：静态分批读 + 有状态 writer 会话 + 模板填充会话）/ `ExcelReadKit`（一次性全量读 `readAll`，仅小文件）/ `ExcelWriteKit`（一次性写 `write` + 模板一次填充 `fillTemplate`）/ `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`；零第三方 / 零框架类型、无 Plugin、无配置键
+- 根包精确 6 个公共类型：`Excel`（流式门面：静态分批读 + 有状态 writer 会话 + 模板填充会话）/ `ExcelReadUtil`（一次性全量读 `readAll`，仅小文件）/ `ExcelWriteUtil`（一次性写 `write` + 模板一次填充 `fillTemplate`）/ `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`；零第三方 / 零框架类型、无 Plugin、无配置键
 - **格式自动识别**：读入 `.xls` / `.xlsx` 由内核 EasyExcel 按文件内容（签名）自动识别，模块不前置判定或拦截；写入口无格式选择参数、不做格式拦截，默认产出 `.xlsx`（ZIP 签名 `PK` 起始）；模板格式交内核处理（当前 `.xlsx` 模板可填充，`.xls` 模板交内核处理失败统一 `ExcelException`，不承诺填充）；损坏 / 非法内容统一收敛 `ExcelException` 并保留 cause
-- 读：`Excel.read` 按行 SAX 解析、满 `batchSize`（默认 1000）回调、内存 `O(batchSize)`；`ExcelReadKit.readAll` 一次性全量读，**仅小文件**。写：`Excel.writer(...)` 会话分步 `write(...)` → `finish()` 多次追加，`ExcelWriteKit.write` 一次写；`write` / `finish` 返回 `void`，不链式
-- 模板导出：`Excel.template(templateIn, out, type[, sheetName])` 会话多次 `fill` 追加或 `ExcelWriteKit.fillTemplate(...)` 一次填充；模板列表占位符 `{.字段名}` 按行模型字段名原样匹配（`@ExcelColumn.value` / `index` 不改变占位符名），空列表合法、字段值 null 留空，固定 `forceNewRow=true` 下推列表下方固定区域；模板填充为对象模型、非流式（不承诺 `O(batchSize)`）
+- 读：`Excel.read` 按行 SAX 解析、满 `batchSize`（默认 1000）回调、内存 `O(batchSize)`；`ExcelReadUtil.readAll` 一次性全量读，**仅小文件**。写：`Excel.writer(...)` 会话分步 `write(...)` → `finish()` 多次追加，`ExcelWriteUtil.write` 一次写；`write` / `finish` 返回 `void`，不链式
+- 模板导出：`Excel.template(templateIn, out, type[, sheetName])` 会话多次 `fill` 追加或 `ExcelWriteUtil.fillTemplate(...)` 一次填充；模板列表占位符 `{.字段名}` 按行模型字段名原样匹配（`@ExcelColumn.value` / `index` 不改变占位符名），空列表合法、字段值 null 留空，固定 `forceNewRow=true` 下推列表下方固定区域；模板填充为对象模型、非流式（不承诺 `O(batchSize)`）
 - 注解默认全部当前类字段参与、`@ExcelColumn.value` 指定表头名（严格相等）/ `index>=0` 按列序优先、`@ExcelIgnore` 排除；仅内置常用类型转换（`char` / `Character` 与 `LocalTime` 写出统一转字符串），无自定义转换器 SPI
 - 三段失败统一收敛 `ExcelException`（保留 cause）；流所有权归调用方（读不关 `in`、写与模板填充不关 `out`，含模板输入流）
 - 唯一内核 `com.alibaba:easyexcel:3.3.2` 为 **`optional`**（不传递，消费方须显式引入，缺失时首次调用抛可读 `ExcelException`），`junit:junit:4.13.2` 仅 `test`；模块 pom 不声明 `cn.aifei` 依赖、不引任何日志绑定
@@ -220,7 +220,7 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 基于 IJPay 的多支付通道聚合 SDK：把配置装配、交易动作与回调验签收口为稳定公共契约，换通道只改配置、不改业务代码。
 
-- 根包精确 4 个类型：`PayClient` / `PayKit` / `PayNotifyUtil` / `PayException`，`model` 包 4 个值对象、`spi` 包 2 个回执类型、`aifei` 包 `PayHandler`；零存储、不做幂等与状态机
+- 根包精确 4 个类型：`PayClient` / `PayKit` / `PayNotifyKit` / `PayException`，`model` 包 4 个值对象、`spi` 包 2 个回执类型、`aifei` 包 `PayHandler`；零存储、不做幂等与状态机
 - 交易动作：`createOrder` / `query` / `refund` / `channelName`；入参金额统一「分」（`long ...Fen`），出参为内核元字符串
 - 回调验签支持公钥与证书双模式、多凭据轮换；`merchantId` 为交易方法首参，多应用 / 多通道隔离。`wxpay` 与 `aifei-weixin` 二选一、当前未落地
 - 支付内核构件（`IJPay-AliPay-V3` / `alipay-sdk-java-v3` / `bcprov-jdk18on` / `dom4j`，以及各渠道 IJPay 构件）均为 `optional`，消费方须显式声明并锁定版本

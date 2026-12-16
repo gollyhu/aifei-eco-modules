@@ -52,7 +52,7 @@ public class TemplateExportTest {
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
-        List<OrderRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
+        List<OrderRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
         assertEquals(3, back.size());
         for (int i = 0; i < rows.size(); i++) {
             assertEquals(rows.get(i).getOrderNo(), back.get(i).getOrderNo());
@@ -76,7 +76,7 @@ public class TemplateExportTest {
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
-        List<OrderRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
+        List<OrderRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
         assertEquals(5, back.size());
         List<OrderRow> expected = new ArrayList<OrderRow>(batch1);
         expected.addAll(batch2);
@@ -101,7 +101,7 @@ public class TemplateExportTest {
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
-        List<OrderRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
+        List<OrderRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
         assertEquals("空列表填充读回 0 数据行", 0, back.size());
         List<List<String>> raw = SampleFactory.rawRows(bytes);
         assertFalse("输出须保留静态内容", raw.isEmpty());
@@ -137,7 +137,7 @@ public class TemplateExportTest {
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
-        List<CustomerRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(bytes), CustomerRow.class);
+        List<CustomerRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), CustomerRow.class);
         assertEquals(2, back.size());
         assertEquals("客户甲", back.get(0).customerName);
         assertEquals("T-1", back.get(0).orderNo);
@@ -162,7 +162,7 @@ public class TemplateExportTest {
         session.finish();
 
         assertPkHeader(out.toByteArray());
-        List<OrderRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), OrderRow.class);
+        List<OrderRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), OrderRow.class);
         assertEquals(1, back.size());
         assertEquals("S-1", back.get(0).getOrderNo());
         assertAmountEquals(new BigDecimal("3.5"), back.get(0).getAmount());
@@ -212,7 +212,7 @@ public class TemplateExportTest {
         ExcelException ex = assertThrows(ExcelException.class,
                 () -> session.fill(Collections.singletonList(order("I-2", "7.5"))));
         assertEquals("excel: template session already finished, create a new template session", ex.getMessage());
-        assertEquals(1, ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), OrderRow.class).size());
+        assertEquals(1, ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), OrderRow.class).size());
     }
 
     @Test
@@ -233,11 +233,11 @@ public class TemplateExportTest {
             }
         };
         List<OrderRow> rows = Arrays.asList(order("K-1", "2.5"), order("K-2", "4.5"));
-        ExcelWriteKit.fillTemplate(in, out, OrderRow.class, rows);
+        ExcelWriteUtil.fillTemplate(in, out, OrderRow.class, rows);
 
         byte[] bytes = ((ByteArrayOutputStream) out).toByteArray();
         assertPkHeader(bytes);
-        List<OrderRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
+        List<OrderRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class);
         assertEquals(2, back.size());
         assertEquals("K-1", back.get(0).getOrderNo());
         assertEquals("K-2", back.get(1).getOrderNo());
@@ -247,10 +247,10 @@ public class TemplateExportTest {
 
         ByteArrayOutputStream namedOut = new ByteArrayOutputStream();
         byte[] namedTemplate = SampleFactory.template(orderTemplate(), "导出页");
-        ExcelWriteKit.fillTemplate(new ByteArrayInputStream(namedTemplate), namedOut, OrderRow.class, "导出页", rows);
+        ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(namedTemplate), namedOut, OrderRow.class, "导出页", rows);
         assertPkHeader(namedOut.toByteArray());
         assertEquals(2,
-                ExcelReadKit.readAll(new ByteArrayInputStream(namedOut.toByteArray()), OrderRow.class).size());
+                ExcelReadUtil.readAll(new ByteArrayInputStream(namedOut.toByteArray()), OrderRow.class).size());
     }
 
     @Test
@@ -292,7 +292,7 @@ public class TemplateExportTest {
         session.finish();
 
         assertPkHeader(out.toByteArray());
-        List<TimedTemplateRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()),
+        List<TimedTemplateRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()),
                 TimedTemplateRow.class);
         assertEquals(1, back.size());
         assertEquals("LT-1", back.get(0).orderNo);
@@ -340,27 +340,27 @@ public class TemplateExportTest {
         assertFalse("模板失败不得关闭模板流", inClosed[0]);
         assertFalse("模板失败不得关闭输出流", outClosed[0]);
 
-        final boolean[] kitInClosed = {false};
-        final boolean[] kitOutClosed = {false};
-        InputStream kitIn = new ByteArrayInputStream(xlsTemplate) {
+        final boolean[] utilInClosed = {false};
+        final boolean[] utilOutClosed = {false};
+        InputStream utilIn = new ByteArrayInputStream(xlsTemplate) {
             @Override
             public void close() {
-                kitInClosed[0] = true;
+                utilInClosed[0] = true;
             }
         };
-        final ByteArrayOutputStream kitOut = new ByteArrayOutputStream() {
+        final ByteArrayOutputStream utilOut = new ByteArrayOutputStream() {
             @Override
             public void close() {
-                kitOutClosed[0] = true;
+                utilOutClosed[0] = true;
             }
         };
         ExcelException kitEx = assertThrows(ExcelException.class,
-                () -> ExcelWriteKit.fillTemplate(kitIn, kitOut, OrderRow.class,
+                () -> ExcelWriteUtil.fillTemplate(utilIn, utilOut, OrderRow.class,
                         Collections.singletonList(order("X-1", "1.5"))));
         assertInvalidTemplateException(kitEx, "OLE2NotOfficeXmlFileException");
-        assertEquals("fillTemplate 失败不得写出字节", 0, kitOut.size());
-        assertFalse("模板失败不得关闭模板流", kitInClosed[0]);
-        assertFalse("模板失败不得关闭输出流", kitOutClosed[0]);
+        assertEquals("fillTemplate 失败不得写出字节", 0, utilOut.size());
+        assertFalse("模板失败不得关闭模板流", utilInClosed[0]);
+        assertFalse("模板失败不得关闭输出流", utilOutClosed[0]);
     }
 
     // ---------------------------------------------------------------- 测试工具与模型

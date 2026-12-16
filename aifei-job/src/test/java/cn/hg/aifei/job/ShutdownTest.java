@@ -11,11 +11,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.job.internal.JobEvents;
-import cn.hg.aifei.job.internal.JobHolder;
-import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobState;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.local.QuartzCronSupport;
 import cn.hg.aifei.job.support.EventProbe;
@@ -69,11 +67,6 @@ public class ShutdownTest {
     private JobScheduler scheduler;
 
     /**
-     * 状态记账。
-     */
-    private JobState state;
-
-    /**
      * 事件探针。
      */
     private EventProbe probe;
@@ -104,7 +97,6 @@ public class ShutdownTest {
             }
         });
         probe = new EventProbe();
-        state = new JobState();
     }
 
     /**
@@ -118,7 +110,7 @@ public class ShutdownTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobHolder.clear();
+        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("停机不得外抛（含续排被拒的 RejectedExecutionException），实际收到：" + uncaught,
                 uncaught.isEmpty());
@@ -233,9 +225,9 @@ public class ShutdownTest {
      * @param task 任务定义
      */
     private void start(long shutdownTimeoutMillis, JobTask task) {
-        JobRegistry registry = TestJobs.registry(task);
-        JobHolder.install(registry, state);
-        scheduler = new JobScheduler(TestJobs.config(2, 4, shutdownTimeoutMillis), registry, state,
+        JobStore store = TestJobs.store(task);
+        JobStore.install(store);
+        scheduler = new JobScheduler(TestJobs.config(2, 4, shutdownTimeoutMillis), store,
                 new JobEvents(probe), new JobSchedule(new QuartzCronSupport()));
         scheduler.start();
     }

@@ -14,15 +14,15 @@ import java.io.InputStream;
 import java.util.List;
 
 /**
- * Excel 一次性全量读门面：全静态、随取随用，无 Plugin 装配期。
+ * Excel 一次性全量读无状态工具类：全静态，结果仅由入参决定，无运行期装配、无 Plugin 装配期。
  *
  * <p>{@link #readAll} 一次性把全部数据行读进列表返回，<b>内存 O(行数)，仅定位小文件，大文件请用
  * {@link Excel#read} 分批回调</b>。读入的 {@code .xls} / {@code .xlsx} 由底层库按文件内容自动识别；
  * 一律不关闭调用方传入的流。</p>
  */
-public final class ExcelReadKit {
+public final class ExcelReadUtil {
 
-    private ExcelReadKit() {
+    private ExcelReadUtil() {
     }
 
     /**

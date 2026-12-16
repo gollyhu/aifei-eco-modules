@@ -12,14 +12,14 @@ import cn.hg.aifei.tools.qr.internal.QrDeps;
 import cn.hg.aifei.tools.qr.internal.QrErrors;
 
 /**
- * 二维码全静态门面：文本与 PNG 字节互转。
+ * 二维码无状态工具：文本与 PNG 字节互转，结果仅由入参决定。
  *
  * <p>内核依赖为可选，首次调用才探测，缺失时抛可读 {@link QrException}；
  * 空串是合法内容，可正常编码并还原。</p>
  */
-public final class QrKit {
+public final class QrUtil {
 
-    private QrKit() {
+    private QrUtil() {
     }
 
     /**

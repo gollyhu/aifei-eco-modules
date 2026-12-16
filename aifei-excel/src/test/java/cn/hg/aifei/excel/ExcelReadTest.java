@@ -31,7 +31,7 @@ import static org.junit.Assert.assertTrue;
  * 流式读测试：
  * 分批回调（默认与自定义批大小、末批兜底、批次数/顺序/总量）、回调异常包装、IO 包装、
  * 前导读取失败包装、不关闭入参流、12000 行内存边界与批引用释放（弱引用可观测）；
- * 真实 .xls 经 ExcelReadKit.readAll 与 Excel.read 两参 / 四参读回、非 mark 流可读 .xls / .xlsx；
+ * 真实 .xls 经 ExcelReadUtil.readAll 与 Excel.read 两参 / 四参读回、非 mark 流可读 .xls / .xlsx；
  * 空内容与截断 .xls 按读 IO 失败包装并保留 cause。
  */
 public class ExcelReadTest {
@@ -132,7 +132,7 @@ public class ExcelReadTest {
         assertXlsHeader(xls);
 
         final boolean[] readAllClosed = {false};
-        List<OrderRow> all = ExcelReadKit.readAll(trackingStream(xls, readAllClosed), OrderRow.class);
+        List<OrderRow> all = ExcelReadUtil.readAll(trackingStream(xls, readAllClosed), OrderRow.class);
         assertEquals("readAll 须读回全部 5 行", 5, all.size());
         assertXlsOrders(all);
         assertFalse("readAll 读 .xls 不得关闭入参流", readAllClosed[0]);
@@ -168,7 +168,7 @@ public class ExcelReadTest {
                 SampleFactory.cells("X-2", "2.5")));
 
         NonMarkInputStream readAllIn = new NonMarkInputStream(xls);
-        List<OrderRow> rows = ExcelReadKit.readAll(readAllIn, OrderRow.class);
+        List<OrderRow> rows = ExcelReadUtil.readAll(readAllIn, OrderRow.class);
         assertEquals(2, rows.size());
         assertEquals("X-1", rows.get(0).getOrderNo());
         assertEquals(0, new BigDecimal("1.5").compareTo(rows.get(0).getAmount()));
@@ -194,7 +194,7 @@ public class ExcelReadTest {
                 SampleFactory.cells("Y-2", "2.5")));
 
         NonMarkInputStream readAllIn = new NonMarkInputStream(xlsx);
-        List<OrderRow> rows = ExcelReadKit.readAll(readAllIn, OrderRow.class);
+        List<OrderRow> rows = ExcelReadUtil.readAll(readAllIn, OrderRow.class);
         assertEquals(2, rows.size());
         assertEquals("Y-1", rows.get(0).getOrderNo());
         assertEquals(0, new BigDecimal("1.5").compareTo(rows.get(0).getAmount()));
@@ -215,7 +215,7 @@ public class ExcelReadTest {
     @Test
     public void read_emptyContent_wrappedAsIoErrorWithCause() {
         ExcelException readAllEx = assertThrows(ExcelException.class,
-                () -> ExcelReadKit.readAll(new ByteArrayInputStream(new byte[0]), OrderRow.class));
+                () -> ExcelReadUtil.readAll(new ByteArrayInputStream(new byte[0]), OrderRow.class));
         assertReadIoError(readAllEx);
         assertTrue("最内层 cause 须说明内容为空",
                 innermost(readAllEx.getCause()).getMessage().toLowerCase().contains("empty"));
@@ -239,7 +239,7 @@ public class ExcelReadTest {
         assertXlsHeader(truncated);
 
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> ExcelReadKit.readAll(new ByteArrayInputStream(truncated), OrderRow.class));
+                () -> ExcelReadUtil.readAll(new ByteArrayInputStream(truncated), OrderRow.class));
         assertReadIoError(ex);
         Throwable root = innermost(ex.getCause());
         assertNotNull("最内层 cause 须存在", root);
@@ -342,7 +342,7 @@ public class ExcelReadTest {
             data.add(new UserRow("u" + i, i, i * 1.0D, "secret-" + i));
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelWriteKit.write(out, UserRow.class, data);
+        ExcelWriteUtil.write(out, UserRow.class, data);
         return out.toByteArray();
     }
 

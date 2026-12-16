@@ -10,6 +10,7 @@ import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
+import cn.hg.aifei.mq.internal.LocalSubscriptions;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import redis.clients.jedis.DefaultJedisClientConfig;
 import redis.clients.jedis.HostAndPort;
 import redis.clients.jedis.Jedis;
@@ -141,7 +140,7 @@ public class RedisStreamMessageBus implements MessageBus {
 
     private static final byte[] CLAIM_START_TOKEN = utf8("0-0");
 
-    private final Map<String, List<MessageListener>> subscriptions = new ConcurrentHashMap<>();
+    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已登记的流键；由 {@link #consumerLock} 保护。 */
     private final Set<String> subscribedStreams = new LinkedHashSet<>();
@@ -190,8 +189,6 @@ public class RedisStreamMessageBus implements MessageBus {
     /** 本消费者 pending 是否已读完（{@code start-mode=pending} 时用于切换到新消息）。 */
     private volatile boolean pendingDrained;
 
-    private volatile boolean closed;
-
     /**
      * 读取配置并创建 Jedis 连接池：只对<b>配置</b>错误立即失败，<b>不</b>校验 Redis 连通性。
      *
@@ -203,40 +200,40 @@ public class RedisStreamMessageBus implements MessageBus {
         if (config == null) {
             throw new IllegalArgumentException("config can not be null");
         }
-        String host = textValue(config, KEY_HOST);
+        String host = config.textValue(KEY_HOST);
         if (host == null) {
             throw new MqException("redisstream host is required: "
                     + config.prefix() + "." + config.type() + "." + KEY_HOST);
         }
-        int port = intValue(config, KEY_PORT, DEFAULT_PORT);
+        int port = config.intValue(KEY_PORT, DEFAULT_PORT);
         if (port < MIN_PORT || port > MAX_PORT) {
             throw new IllegalArgumentException("redisstream config value must be within " + MIN_PORT + "-" + MAX_PORT
                     + ": " + KEY_PORT + "=" + port);
         }
-        int database = intValue(config, KEY_DATABASE, DEFAULT_DATABASE);
-        requireNonNegative(KEY_DATABASE, database);
-        String username = textValue(config, KEY_USERNAME);
+        int database = config.intValue(KEY_DATABASE, DEFAULT_DATABASE);
+        config.requireNonNegative(KEY_DATABASE, database);
+        String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
-        String groupValue = stringValue(config, KEY_GROUP, DEFAULT_GROUP);
-        String consumerNameValue = stringValue(config, KEY_CONSUMER_NAME, generatedConsumerName());
-        String startModeValue = normalizeStartMode(stringValue(config, KEY_START_MODE, DEFAULT_START_MODE));
-        boolean claimEnabledValue = booleanValue(config, KEY_CLAIM_ENABLED, DEFAULT_CLAIM_ENABLED);
-        long claimIdleMillisValue = longValue(config, KEY_CLAIM_IDLE_MILLIS, DEFAULT_CLAIM_IDLE_MILLIS);
-        requireNonNegativeLong(KEY_CLAIM_IDLE_MILLIS, claimIdleMillisValue);
-        int countValue = intValue(config, KEY_COUNT, DEFAULT_COUNT);
-        requirePositive(KEY_COUNT, countValue);
-        int blockMsValue = intValue(config, KEY_BLOCK_MS, DEFAULT_BLOCK_MS);
-        requireNonNegative(KEY_BLOCK_MS, blockMsValue);
+        String groupValue = config.stringValue(KEY_GROUP, DEFAULT_GROUP);
+        String consumerNameValue = config.stringValue(KEY_CONSUMER_NAME, generatedConsumerName());
+        String startModeValue = normalizeStartMode(config.stringValue(KEY_START_MODE, DEFAULT_START_MODE));
+        boolean claimEnabledValue = config.booleanValue(KEY_CLAIM_ENABLED, DEFAULT_CLAIM_ENABLED);
+        long claimIdleMillisValue = config.longValue(KEY_CLAIM_IDLE_MILLIS, DEFAULT_CLAIM_IDLE_MILLIS);
+        config.requireNonNegative(KEY_CLAIM_IDLE_MILLIS, claimIdleMillisValue);
+        int countValue = config.intValue(KEY_COUNT, DEFAULT_COUNT);
+        config.requirePositive(KEY_COUNT, countValue);
+        int blockMsValue = config.intValue(KEY_BLOCK_MS, DEFAULT_BLOCK_MS);
+        config.requireNonNegative(KEY_BLOCK_MS, blockMsValue);
         Long maxlenValue = null;
-        String maxlenRaw = textValue(config, KEY_MAXLEN);
+        String maxlenRaw = config.textValue(KEY_MAXLEN);
         if (maxlenRaw != null) {
-            long parsed = parseLong(KEY_MAXLEN, maxlenRaw);
-            requirePositiveLong(KEY_MAXLEN, parsed);
+            long parsed = config.parseLong(KEY_MAXLEN, maxlenRaw);
+            config.requirePositive(KEY_MAXLEN, parsed);
             maxlenValue = Long.valueOf(parsed);
         }
-        int timeoutMillis = intValue(config, KEY_TIMEOUT_MILLIS, DEFAULT_TIMEOUT_MILLIS);
-        requireNonNegative(KEY_TIMEOUT_MILLIS, timeoutMillis);
-        boolean autoReconnect = booleanValue(config, KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
+        int timeoutMillis = config.intValue(KEY_TIMEOUT_MILLIS, DEFAULT_TIMEOUT_MILLIS);
+        config.requireNonNegative(KEY_TIMEOUT_MILLIS, timeoutMillis);
+        boolean autoReconnect = config.booleanValue(KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
 
         DefaultJedisClientConfig.Builder clientConfigBuilder = DefaultJedisClientConfig.builder()
                 .database(database)
@@ -269,10 +266,9 @@ public class RedisStreamMessageBus implements MessageBus {
     /** {@inheritDoc} */
     @Override
     public void close() {
-        if (closed) {
+        if (!subscriptions.close()) {
             return;
         }
-        closed = true;
         Thread thread = pollThread;
         if (thread != null) {
             thread.interrupt();
@@ -287,7 +283,6 @@ public class RedisStreamMessageBus implements MessageBus {
         } catch (RuntimeException e) {
             // 关闭阶段不因故障上抛：连接随池释放
         }
-        subscriptions.clear();
     }
 
     /**
@@ -300,9 +295,7 @@ public class RedisStreamMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         try (Jedis jedis = pool.getResource()) {
             Map<byte[], byte[]> hash = new LinkedHashMap<>();
             hash.put(PAYLOAD_FIELD, message.payload());
@@ -333,14 +326,10 @@ public class RedisStreamMessageBus implements MessageBus {
      */
     @Override
     public void subscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         synchronized (consumerLock) {
-            if (closed) {
-                throw new IllegalStateException("message bus has been closed");
-            }
-            subscriptions.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(listener);
+            subscriptions.requireOpen();
+            subscriptions.subscribe(topic, listener);
             boolean newStream = subscribedStreams.add(topic);
             if (newStream) {
                 streamSnapshot = new ArrayList<>(subscribedStreams);
@@ -370,14 +359,7 @@ public class RedisStreamMessageBus implements MessageBus {
      */
     @Override
     public void unsubscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        List<MessageListener> listeners = subscriptions.get(topic);
-        if (listeners == null) {
-            return;
-        }
-        listeners.removeIf(e -> e == listener);
+        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -407,7 +389,7 @@ public class RedisStreamMessageBus implements MessageBus {
      * 拉取循环：以 {@code block-ms} 阻塞批量读取，逐条按本地登记顺序派发并确认；{@code claim-enabled} 时空闲回收。
      */
     private void pollLoop() {
-        while (!closed) {
+        while (!subscriptions.isClosed()) {
             List<String> streams = streamSnapshot;
             if (streams.isEmpty()) {
                 sleepQuietly(IDLE_SLEEP_MILLIS);
@@ -504,22 +486,7 @@ public class RedisStreamMessageBus implements MessageBus {
      * @param fields 流条目的字段映射
      */
     private void dispatch(String stream, Map<byte[], byte[]> fields) {
-        byte[] payload = payloadOf(fields);
-        if (payload == null) {
-            return;
-        }
-        List<MessageListener> listeners = subscriptions.get(stream);
-        if (listeners == null || listeners.isEmpty()) {
-            return;
-        }
-        Message message = Message.of(stream, payload);
-        for (MessageListener listener : listeners) {
-            try {
-                listener.onMessage(message);
-            } catch (RuntimeException e) {
-                // 监听器异常就地隔离：不中断其余订阅者、不上抛给生产者
-            }
-        }
+        subscriptions.dispatch(stream, stream, payloadOf(fields));
     }
 
     /**
@@ -643,97 +610,6 @@ public class RedisStreamMessageBus implements MessageBus {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        }
-    }
-
-    /** 读取配置值并去除首尾空白；未配置或只含空白时返回 {@code null}。 */
-    private static String textValue(MqConfig config, String key) {
-        String value = config.get(key);
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /** 读取字符串配置：未配置或只含空白时取默认值。 */
-    private static String stringValue(MqConfig config, String key, String defaultValue) {
-        String value = textValue(config, key);
-        return (value == null) ? defaultValue : value;
-    }
-
-    /** 读取布尔配置：未配置取默认值，取值必须是 {@code true} / {@code false}（忽略大小写），否则抛
-     * {@link IllegalArgumentException}。 */
-    private static boolean booleanValue(MqConfig config, String key, boolean defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        if ("true".equalsIgnoreCase(value)) {
-            return true;
-        }
-        if ("false".equalsIgnoreCase(value)) {
-            return false;
-        }
-        throw new IllegalArgumentException("redisstream config value must be true or false: " + key);
-    }
-
-    /** 读取整型配置：未配置取默认值，取值非整型字面量时抛 {@link IllegalArgumentException}。 */
-    private static int intValue(MqConfig config, String key, int defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("redisstream config value must be an integer: " + key + "=" + value, e);
-        }
-    }
-
-    /** 读取长整型配置：未配置取默认值，取值非法时抛 {@link IllegalArgumentException}。 */
-    private static long longValue(MqConfig config, String key, long defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        return parseLong(key, value);
-    }
-
-    /** 解析长整型字面量；异常消息只含键名与取值。 */
-    private static long parseLong(String key, String value) {
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("redisstream config value must be a long: " + key + "=" + value, e);
-        }
-    }
-
-    /** 校验整型配置非负；异常消息只含键名与取值，不拼接凭据。 */
-    private static void requireNonNegative(String key, int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("redisstream config value must not be negative: " + key + "=" + value);
-        }
-    }
-
-    /** 校验整型配置为正；异常消息只含键名与取值。 */
-    private static void requirePositive(String key, int value) {
-        if (value <= 0) {
-            throw new IllegalArgumentException("redisstream config value must be positive: " + key + "=" + value);
-        }
-    }
-
-    /** 校验长整型配置非负；异常消息只含键名与取值。 */
-    private static void requireNonNegativeLong(String key, long value) {
-        if (value < 0L) {
-            throw new IllegalArgumentException("redisstream config value must not be negative: " + key + "=" + value);
-        }
-    }
-
-    /** 校验长整型配置为正；异常消息只含键名与取值。 */
-    private static void requirePositiveLong(String key, long value) {
-        if (value <= 0L) {
-            throw new IllegalArgumentException("redisstream config value must be positive: " + key + "=" + value);
         }
     }
 }

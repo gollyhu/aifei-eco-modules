@@ -14,14 +14,14 @@ import cn.hg.aifei.pay.spi.PayNotify;
 import java.util.Map;
 
 /**
- * 无状态回调验签入口：不读 HTTP、不写响应、不调监听器。
+ * 回调验签门面：依赖插件装配的通道验签器，未装配 / 已停止即失败；不读 HTTP、不写响应、不调监听器。
  */
-public final class PayNotifyUtil {
+public final class PayNotifyKit {
 
     private static final String PARAM_REFUND_FEE = "refund_fee";
     private static final String PARAM_OUT_REQUEST_NO = "out_request_no";
 
-    private PayNotifyUtil() {
+    private PayNotifyKit() {
     }
 
     /**

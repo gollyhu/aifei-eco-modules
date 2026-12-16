@@ -56,8 +56,7 @@ public final class SmsBlendFactory {
     public static Map<String, SmsClient> buildClients(List<SmsChannelConfig> configs) {
         Map<String, SmsClient> clients = new LinkedHashMap<String, SmsClient>();
         for (SmsChannelConfig config : configs) {
-            SupplierConfig supplierConfig = SmsSupplierTypes.newSupplierConfig(
-                    config.getType(), config.getName(), config.getOptions());
+            SupplierConfig supplierConfig = SmsSupplierTypes.newSupplierConfig(config);
             SmsBlend blend = blendFactory.apply(supplierConfig);
             clients.put(config.getName(), new SmsSender(config.getName(), blend));
         }

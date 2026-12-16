@@ -9,8 +9,11 @@ package cn.hg.aifei.email.internal.smtp;
 import cn.hg.aifei.email.MailClient;
 import cn.hg.aifei.email.MailException;
 import cn.hg.aifei.email.internal.MailErrors;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -19,23 +22,43 @@ import java.util.function.Function;
  * <p>默认经内核编程式构建 API 生成客户端（无静态注册表副作用，停止时无需清理内核全局状态）；
  * 包级注入点 {@link #setClientFactory(Function)} 供测试与示例工程注入模拟客户端，不进入公共面。
  * 本类返回模块 {@link MailClient}，使内核客户端类型不出适配层。</p>
+ *
+ * <p>kebab-case 配置键名与默认值的唯一定义点也在本类：配置解析方（{@code EmailConfigLoader}）
+ * 复用同一组常量做必填校验与默认值填充，键名与默认值不在两处各写一份。</p>
  */
 public final class SmtpClientFactory {
 
-    private static final String KEY_SMTP_SERVER = "smtp-server";
-    private static final String KEY_PORT = "port";
-    private static final String KEY_FROM_ADDRESS = "from-address";
-    private static final String KEY_USERNAME = "username";
-    private static final String KEY_PASSWORD = "password";
-    private static final String KEY_IS_SSL = "is-ssl";
-    private static final String KEY_IS_AUTH = "is-auth";
-    private static final String KEY_NICK_NAME = "nick-name";
-    private static final String KEY_RETRY_INTERVAL = "retry-interval";
-    private static final String KEY_MAX_RETRIES = "max-retries";
+    /** 实例级配置键（不含 {@code email.} 前缀与实例名前缀）。 */
+    public static final String KEY_SMTP_SERVER = "smtp-server";
+    /** 实例级配置键。 */
+    public static final String KEY_PORT = "port";
+    /** 实例级配置键。 */
+    public static final String KEY_FROM_ADDRESS = "from-address";
+    /** 实例级配置键。 */
+    public static final String KEY_USERNAME = "username";
+    /** 实例级配置键。 */
+    public static final String KEY_PASSWORD = "password";
+    /** 实例级配置键。 */
+    public static final String KEY_IS_SSL = "is-ssl";
+    /** 实例级配置键。 */
+    public static final String KEY_IS_AUTH = "is-auth";
+    /** 实例级配置键。 */
+    public static final String KEY_NICK_NAME = "nick-name";
+    /** 实例级配置键。 */
+    public static final String KEY_RETRY_INTERVAL = "retry-interval";
+    /** 实例级配置键。 */
+    public static final String KEY_MAX_RETRIES = "max-retries";
 
-    private static final String DEFAULT_TRUE = "true";
-    private static final int DEFAULT_RETRY_INTERVAL = 5;
-    private static final int DEFAULT_MAX_RETRIES = 0;
+    /** 布尔项缺失时的默认值。 */
+    public static final String DEFAULT_TRUE = "true";
+    /** 重试间隔（秒）缺失时的默认值。 */
+    public static final int DEFAULT_RETRY_INTERVAL = 5;
+    /** 重试次数缺失时的默认值（关闭重试）。 */
+    public static final int DEFAULT_MAX_RETRIES = 0;
+
+    private static final Set<String> OPTION_KEYS = Collections.unmodifiableSet(new LinkedHashSet<String>(Arrays.asList(
+            KEY_SMTP_SERVER, KEY_PORT, KEY_FROM_ADDRESS, KEY_USERNAME, KEY_PASSWORD,
+            KEY_IS_SSL, KEY_IS_AUTH, KEY_NICK_NAME, KEY_RETRY_INTERVAL, KEY_MAX_RETRIES)));
 
     private static final Function<org.dromara.email.comm.config.MailSmtpConfig,
             org.dromara.email.api.MailClient> DEFAULT_FACTORY =
@@ -64,6 +87,13 @@ public final class SmtpClientFactory {
     static void setClientFactory(Function<org.dromara.email.comm.config.MailSmtpConfig,
             org.dromara.email.api.MailClient> factory) {
         clientFactory = factory == null ? DEFAULT_FACTORY : factory;
+    }
+
+    /**
+     * @return 全部 kebab-case 配置键（不可变，保持字段顺序）
+     */
+    public static Set<String> optionKeys() {
+        return OPTION_KEYS;
     }
 
     /**

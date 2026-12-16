@@ -15,21 +15,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 三条指令的共享工具（非承诺 API，非规则定义点）。
+ * 三条指令的共享实参处理（包私有，非承诺 API，非规则定义点）。
  *
  * <p>本类只做「选语言层 + 具名参数扫描 + 取值规范化」，规则本身（规范化、回退、插值、dir 判定）一律委派
  * 唯一定义点 {@link LocaleNormalizer} / {@link LocaleResolver} / {@code I18nKit} / {@code LocaleMeta}，
  * 零复制。语言取值优先级链（局部 &gt; 页面级 &gt; 当前生效 locale）在 {@link #effectivePageLang()} 单点落地。</p>
  */
-public final class DirectiveSupport {
+final class DirectiveArgs {
 
     /** {@code #i18n} 的局部 locale 具名参数名。 */
-    public static final String LOCALE_PARAM = "locale";
+    static final String LOCALE_PARAM = "locale";
 
     /** {@code #i18n} 的默认文案具名参数名。 */
-    public static final String DEFAULT_PARAM = "default";
+    static final String DEFAULT_PARAM = "default";
 
-    private DirectiveSupport() {
+    private DirectiveArgs() {
     }
 
     /**
@@ -38,7 +38,7 @@ public final class DirectiveSupport {
      *
      * @return 页面级 lang（若已设）否则 {@code LocaleResolver.resolve(null)}（四级优先级唯一定义点）
      */
-    public static String effectivePageLang() {
+    static String effectivePageLang() {
         String page = DirectivePageState.pageLang();
         if (page != null) {
             return page;
@@ -53,7 +53,7 @@ public final class DirectiveSupport {
      * @return 规范化 BCP 47 tag
      * @throws IllegalArgumentException 空白或非法 BCP 47
      */
-    public static String normalizeLang(Object raw) {
+    static String normalizeLang(Object raw) {
         String tag = raw == null ? null : String.valueOf(raw);
         return LocaleNormalizer.normalize(tag);
     }
@@ -66,7 +66,7 @@ public final class DirectiveSupport {
      * @return 规范化 BCP 47 tag；{@code null} / 空白返回 {@code null}
      * @throws IllegalArgumentException 非空非法 BCP 47
      */
-    public static String normalizeLangOptional(Object raw) {
+    static String normalizeLangOptional(Object raw) {
         String tag = raw == null ? null : String.valueOf(raw);
         if (tag == null || tag.trim().isEmpty()) {
             return null;
@@ -83,7 +83,7 @@ public final class DirectiveSupport {
      * @return 该具名参数的赋值节点；未给返回 {@code null}
      * @throws IllegalArgumentException 同名具名参数重复
      */
-    public static Assign findNamedAssign(ExprList exprList, String name) {
+    static Assign findNamedAssign(ExprList exprList, String name) {
         Assign found = null;
         for (Expr expr : exprList.getExprArray()) {
             if (expr instanceof Assign && name.equals(((Assign) expr).getId())) {
@@ -104,7 +104,7 @@ public final class DirectiveSupport {
      * @param excludes 已识别的具名参数节点，可 {@code null}
      * @return 位置参数表达式数组（保序，可变副本）
      */
-    public static Expr[] positionalOf(ExprList exprList, Assign... excludes) {
+    static Expr[] positionalOf(ExprList exprList, Assign... excludes) {
         Expr[] all = exprList.getExprArray();
         if (excludes == null || excludes.length == 0) {
             return all.clone();

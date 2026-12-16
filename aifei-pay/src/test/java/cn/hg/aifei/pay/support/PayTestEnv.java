@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * 验签用例的装配夹具：解析配置、建验签器、装入门面持有器，使 {@code PayNotifyUtil} 可用。
+ * 验签用例的装配夹具：解析配置、建验签器、装入门面持有器，使 {@code PayNotifyKit} 可用。
  */
 public final class PayTestEnv {
 

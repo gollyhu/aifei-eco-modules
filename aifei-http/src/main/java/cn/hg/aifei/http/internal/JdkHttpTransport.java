@@ -90,12 +90,11 @@ public final class JdkHttpTransport implements HttpTransport {
     @Override
     public HttpResponse execute(HttpRequest request, int attempt) {
         URL url = target(request.url());
-        HttpTimeouts timeouts = HttpTimeouts.resolve(request.connectTimeout(), request.readTimeout(), config);
         long start = System.currentTimeMillis();
         HttpURLConnection connection = null;
         boolean completed = false;
         try {
-            connection = open(url, request, timeouts);
+            connection = open(url, request);
             writeBody(connection, request);
             int statusCode = connection.getResponseCode();
             byte[] body = readBody(connection, statusCode);
@@ -131,18 +130,17 @@ public final class JdkHttpTransport implements HttpTransport {
     /**
      * 建连并装配方法、超时、请求头与默认头。
      *
-     * @param url      目标地址
-     * @param request  请求
-     * @param timeouts 生效的超时
+     * @param url     目标地址
+     * @param request 请求
      * @return 已配置但尚未发送的连接
      * @throws IOException 打开连接失败
      */
-    private HttpURLConnection open(URL url, HttpRequest request, HttpTimeouts timeouts) throws IOException {
+    private HttpURLConnection open(URL url, HttpRequest request) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
-        connection.setConnectTimeout(timeouts.connectMillis());
-        connection.setReadTimeout(timeouts.readMillis());
+        connection.setConnectTimeout(connectTimeoutMillis(request.connectTimeout(), config));
+        connection.setReadTimeout(readTimeoutMillis(request.readTimeout(), config));
         connection.setRequestMethod(request.method());
 
         Map<String, List<String>> headers = request.headers();
@@ -156,13 +154,35 @@ public final class JdkHttpTransport implements HttpTransport {
                 }
             }
         }
-        if (!containsHeader(headers, HEADER_USER_AGENT) && !config.userAgent().isEmpty()) {
+        if (!HttpHeaders.contains(headers, HEADER_USER_AGENT) && !config.userAgent().isEmpty()) {
             connection.setRequestProperty(HEADER_USER_AGENT, config.userAgent());
         }
-        if (HttpGzip.acceptEncoding(config) && !containsHeader(headers, HEADER_ACCEPT_ENCODING)) {
+        if (HttpGzip.acceptEncoding(config) && !HttpHeaders.contains(headers, HEADER_ACCEPT_ENCODING)) {
             connection.setRequestProperty(HEADER_ACCEPT_ENCODING, GZIP);
         }
         return connection;
+    }
+
+    /**
+     * 合并逐请求建连超时与全局默认：逐请求值大于 0 时优先，否则取全局默认。
+     *
+     * @param requestMillis 逐请求建连超时，{@code <= 0} 表示继承全局默认
+     * @param config        配置域，不为 {@code null}（构造期已守卫）
+     * @return 生效的建连超时毫秒数
+     */
+    static int connectTimeoutMillis(int requestMillis, HttpConfig config) {
+        return requestMillis > 0 ? requestMillis : config.connectTimeout();
+    }
+
+    /**
+     * 合并逐请求读超时与全局默认：逐请求值大于 0 时优先，否则取全局默认；与建连超时相互独立。
+     *
+     * @param requestMillis 逐请求读超时，{@code <= 0} 表示继承全局默认
+     * @param config        配置域，不为 {@code null}（构造期已守卫）
+     * @return 生效的读超时毫秒数
+     */
+    static int readTimeoutMillis(int requestMillis, HttpConfig config) {
+        return requestMillis > 0 ? requestMillis : config.readTimeout();
     }
 
     /**
@@ -281,21 +301,5 @@ public final class JdkHttpTransport implements HttpTransport {
         if (read > limit) {
             throw new HttpException("响应体超过上限 " + limit + " 字节（已读 " + read + "）");
         }
-    }
-
-    /**
-     * 大小写不敏感地判断请求头是否已显式设置。
-     *
-     * @param headers 请求头
-     * @param name    头名
-     * @return 已设置时 {@code true}
-     */
-    private static boolean containsHeader(Map<String, List<String>> headers, String name) {
-        for (String key : headers.keySet()) {
-            if (key.equalsIgnoreCase(name)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

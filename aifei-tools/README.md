@@ -27,10 +27,10 @@
 **脱敏（纯 JDK，零额外依赖）**
 
 ```java
-import cn.hg.aifei.tools.mask.MaskUtil;
+import cn.hg.aifei.tools.mask.MaskKit;
 
-String safePhone = MaskUtil.maskPhone("13800138000");   // 138****8000
-String safeIp = MaskUtil.maskIp("192.168.2.1");          // 192.*.*.*
+String safePhone = MaskKit.maskPhone("13800138000");   // 138****8000
+String safeIp = MaskKit.maskIp("192.168.2.1");          // 192.*.*.*
 ```
 
 **验证码（默认进程内存储，单机开箱即用）**
@@ -59,10 +59,10 @@ boolean passed = CaptchaKit.verify(token, userInput);
 ```
 
 ```java
-import cn.hg.aifei.tools.qr.QrKit;
+import cn.hg.aifei.tools.qr.QrUtil;
 
-byte[] png = QrKit.encode("https://example.com/order/12345");
-String text = QrKit.decode(png);   // 还原为原文
+byte[] png = QrUtil.encode("https://example.com/order/12345");
+String text = QrUtil.decode(png);   // 还原为原文
 ```
 
 **IP 归属地（需显式引入 `org.lionsoul:ip2region:3.3.7`，xdb 数据文件需自备、显式传路径）**
@@ -185,14 +185,14 @@ IpKit.disableGeoIp();                            // 关闭开关，回到单源
 
 会话在打开时**快照**开关设置：`disableGeoIp()` 之后，已打开的 `IpSearcher` 仍按打开时的设置工作，只有之后新建的会话回到单源。
 
-### 二维码：`QrKit`
+### 二维码：`QrUtil`
 
 ```java
 import cn.hg.aifei.tools.qr.*;
 
-byte[] png = QrKit.encode("订单 12345 已发货");             // 默认 300×300、边距 4、纠错 M
-String text = QrKit.decode(png);                            // byte[] 解码
-String fromStream = QrKit.decode(inputStream);              // 流解码，不关闭你的流
+byte[] png = QrUtil.encode("订单 12345 已发货");             // 默认 300×300、边距 4、纠错 M
+String text = QrUtil.decode(png);                            // byte[] 解码
+String fromStream = QrUtil.decode(inputStream);              // 流解码，不关闭你的流
 ```
 
 ### 脱敏：`MaskUtil` 与 `MaskKit`
@@ -202,35 +202,35 @@ import cn.hg.aifei.tools.mask.*;
 
 String a = MaskUtil.mask("13800138000", 3, 4);   // 通用：保留左 3 右 4，中间 ****
 String b = MaskUtil.mask("13800138000", 3, 4, '#');  // 自定义掩码字符
-String c = MaskUtil.maskPhone("13800138000");
-String d = MaskUtil.maskIdCard("110101199001011234");
-String e = MaskUtil.maskEmail("zhangsan@example.com");
-String f = MaskUtil.maskPassword("abc123");             // 恒为 ******
+String c = MaskKit.maskPhone("13800138000");
+String d = MaskKit.maskIdCard("110101199001011234");
+String e = MaskKit.maskEmail("zhangsan@example.com");
+String f = MaskKit.maskPassword("abc123");             // 恒为 ******
 ```
 
-九个默认规则：`phone` / `idCard` / `bankCard` / `email` / `name` / `fixedPhone` / `password` / `address` / `ip`，均可经 `MaskKit.use("规则名")` 取用；规则可自定义注册与替换（见 §4 场景四）。
+九个默认规则：`phone` / `idCard` / `bankCard` / `email` / `name` / `fixedPhone` / `password` / `address` / `ip`，均有具名方法 `MaskKit.maskPhone` / `maskIdCard` / `maskBankCard` / `maskEmail` / `maskName` / `maskFixedPhone` / `maskPassword` / `maskAddress` / `maskIp`（读注册表，规则被 `replace` 后自动跟随），也可经 `MaskKit.use("规则名")` 取用；规则可自定义注册与替换（见 §4 场景四）。通用按位打码 `MaskUtil.mask(...)` 只由入参决定。
 
-### 密钥派生：`KdfKit`（纯 JDK，零额外依赖）
+### 密钥派生：`KdfUtil`（纯 JDK，零额外依赖）
 
 ```java
 import cn.hg.aifei.tools.kdf.KdfHash;
-import cn.hg.aifei.tools.kdf.KdfKit;
+import cn.hg.aifei.tools.kdf.KdfUtil;
 import cn.hg.aifei.tools.kdf.KdfSpec;
 
 // HKDF（RFC 5869）：从 IKM 派生 32 字节密钥，salt/info 可空
 KdfSpec hkdf = KdfSpec.hkdf(KdfHash.SHA256, salt, info, 32);
-byte[] key1 = KdfKit.derive(hkdf, ikm);
+byte[] key1 = KdfUtil.derive(hkdf, ikm);
 
 // PBKDF2（RFC 8018）：口令 + 盐 + 迭代次数派生密钥
 KdfSpec pbkdf2 = KdfSpec.pbkdf2(KdfHash.SHA256, salt, 10000, 32);
-byte[] key2 = KdfKit.derive(pbkdf2, "user-password".getBytes());
+byte[] key2 = KdfUtil.derive(pbkdf2, "user-password".getBytes());
 
 // HMAC 派生原语（RFC 4231）：HMAC(ikm, ikm) → HashLen 字节
 KdfSpec hmac = KdfSpec.hmac(KdfHash.SHA512, 64);
-byte[] key3 = KdfKit.derive(hmac, secret);
+byte[] key3 = KdfUtil.derive(hmac, secret);
 ```
 
-三种算法 + 两档哈希（SHA-256 / SHA-512）经 `KdfSpec` 工厂组合，`KdfKit.derive` 按 `algorithm` 分派；`javax.crypto` / `java.security` 仅 `kdf/internal`、`crypto/internal`、`random/internal` 引用，公共签名零 JDK 加密类型。
+三种算法 + 两档哈希（SHA-256 / SHA-512）经 `KdfSpec` 工厂组合，`KdfUtil.derive` 按 `algorithm` 分派；`javax.crypto` / `java.security` 仅 `kdf/internal`、`crypto/internal`、`random/internal` 引用，公共签名零 JDK 加密类型。
 
 ### 摘要与认证码：`CryptoUtil`（纯 JDK，零额外依赖）
 
@@ -349,12 +349,12 @@ IPv4 与 IPv6 分别传各自的数据文件（`ip2region_v4.xdb` / `ip2region_v
 ```java
 public class QrCodeService {
     public byte[] shortLinkQr(String url) {
-        return QrKit.encode(url);   // 默认 300 / 4 / M
+        return QrUtil.encode(url);   // 默认 300 / 4 / M
     }
 
     public byte[] ticketQr(String payload) {
         QrOptions opt = QrOptions.of(500, 4, QrErrorCorrection.H);  // 大尺寸 + 高纠错
-        return QrKit.encode(payload, opt);
+        return QrUtil.encode(payload, opt);
     }
 }
 ```
@@ -365,7 +365,7 @@ public class QrCodeService {
 
 业务问题：不同团队导出的客户资料，脱敏格式不一致；公司新规要求订单号按统一规则打码，且手机号规则要临时调整为只留后 4 位。
 
-新增规则用 `register`，覆盖已有规则用 `replace`；九个默认方法会跟随替换后的规则：
+新增规则用 `register`，覆盖已有规则用 `replace`；九个具名方法 `MaskKit.maskXxx` 会跟随替换后的规则：
 
 ```java
 public class ExportMaskConfig {
@@ -380,7 +380,7 @@ public class CustomerExportService {
         return MaskKit.use("orderNo").apply(orderNo);
     }
     public String maskPhone(String phone) {
-        return MaskUtil.maskPhone(phone);   // 自动跟随上面 replace 后的 phone 规则
+        return MaskKit.maskPhone(phone);   // 自动跟随上面 replace 后的 phone 规则
     }
 }
 ```
@@ -397,7 +397,7 @@ public class CustomerExportService {
 | --- | --- | --- |
 | IP 归属地 | `org.lionsoul:ip2region:3.3.7` | 首次调用 `IpSearcher` / `IpKit` 抛可读 `IpException` |
 | IP 归属地（GeoLite2 双源增强） | `com.maxmind.db:maxmind-db:2.1.0` | 启用双源后建会话时抛可读 `IpException`（消息含依赖坐标） |
-| 二维码 | `com.google.zxing:core:3.5.3` | 首次调用 `QrKit` 抛可读 `QrException` |
+| 二维码 | `com.google.zxing:core:3.5.3` | 首次调用 `QrUtil` 抛可读 `QrException` |
 | 验证码集群存储 | `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | 调用 `enableClusterStore()` 抛可读 `CaptchaException` |
 | 密钥派生 | 无（纯 JDK `javax.crypto` / `java.security`） | 始终可用，无缺失场景 |
 | 摘要与认证码 | 无（纯 JDK） | 始终可用，无缺失场景 |
@@ -444,9 +444,9 @@ GeoLite2 的 `.mmdb` 同样是独立数据文件：不打包进 JAR、不设配�
 | --- | --- |
 | `cn.hg.aifei.tools.captcha` | `Captcha` / `CaptchaKit` / `CaptchaType` / `CaptchaException` |
 | `cn.hg.aifei.tools.ipdb` | `IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode` |
-| `cn.hg.aifei.tools.qr` | `QrKit` / `QrOptions` / `QrErrorCorrection` / `QrException` |
+| `cn.hg.aifei.tools.qr` | `QrUtil` / `QrOptions` / `QrErrorCorrection` / `QrException` |
 | `cn.hg.aifei.tools.mask` | `MaskUtil` / `MaskKit` / `MaskException` |
-| `cn.hg.aifei.tools.kdf` | `KdfKit` / `KdfSpec` / `KdfHash` / `KdfException` |
+| `cn.hg.aifei.tools.kdf` | `KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException` |
 | `cn.hg.aifei.tools.crypto` | `CryptoUtil` / `CryptoException` |
 | `cn.hg.aifei.tools.random` | `RandomUtil` / `RandomException` |
 | `cn.hg.aifei.tools.xml` | `XmlUtil` / `XmlException` |
@@ -497,6 +497,6 @@ mvn clean verify                 # 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest   # 仅跑架构门禁（34 例）
 mvn dependency:tree              # 核对：ip2region / aifei-cache / zxing / maxmind-db 均为 optional 且不传递 + junit(test)；maxmind-db 下无子节点
 javap -verbose target/classes/cn/hg/aifei/tools/ipdb/IpSearcher.class | findstr "major version"   # 期望 52
-javap -verbose target/classes/cn/hg/aifei/tools/kdf/KdfKit.class | findstr "major version"        # 期望 52
+javap -verbose target/classes/cn/hg/aifei/tools/kdf/KdfUtil.class | findstr "major version"        # 期望 52
 javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findstr "major version"  # 期望 52
 ```

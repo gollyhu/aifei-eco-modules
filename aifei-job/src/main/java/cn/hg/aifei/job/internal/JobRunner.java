@@ -118,7 +118,7 @@ final class JobRunner implements Runnable {
      */
     private void record(JobEvent.Phase phase, long triggerTime, Throwable error) {
         JobEvent event = JobEvents.assemble(phase, task.name(), triggerTime, error);
-        scheduler.state().record(event);
+        scheduler.store().record(event);
         scheduler.events().dispatch(event);
     }
 

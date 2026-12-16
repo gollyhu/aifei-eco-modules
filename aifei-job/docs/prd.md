@@ -79,7 +79,7 @@
 
 - `JobKit.state()`：`Map<String, JobEvent>` **不可变**、按任务名排序；value 为该任务**最近一次终态**（`SUCCESS` / `FAILED` / `SKIPPED`）快照，`STARTED` **既不作结果也不清除记录**——任务执行中（`STARTED` 已发、终态未发）保留上一次终态，观测口径是「最后已知结果」，执行中的任务不会暂时消失；首次执行且尚无终态的任务在执行中仍不出现（只有终态才让任务进入观测面），因此 `state()` 无法区分「正在执行」与「空闲等待」，执行中视图只能由监听器事件流提供；每次调用构建新的不可变 `Map` 与新 `JobEvent` 值，不返回内部记录的实例、不返回活视图（见第五节第 3 小节）；从未执行过的任务不出现。
 - `JobKit.names()`：已注册任务名的不可变 `Set<String>`，区分「已注册未执行」与「未注册」。
-- 静态引用由 `JobPlugin.start()` 写入、`stop()` 清除，通道为 `internal.JobHolder`（对齐 `aifei-mq` 的 `MqHolder` 范式）；`JobKit` 只读、不对外暴露 setter。**未启动时两个方法返回空集合不抛异常**（停机后观测口径不破裂）。
+- 静态引用由 `JobPlugin.start()` 写入、`stop()` 清除，通道为 `internal.JobStore` 的静态安装槽（对齐 `aifei-mq` 的 `MqHolder` 范式）；`JobKit` 只读、不对外暴露 setter。**未启动时两个方法返回空集合不抛异常**（停机后观测口径不破裂）。
 
 ### 4. 启动期异常契约
 

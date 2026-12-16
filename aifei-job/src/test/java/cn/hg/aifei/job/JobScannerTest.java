@@ -11,8 +11,8 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobScanner;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import cn.hg.aifei.job.support.StubCronCalculator;
@@ -245,16 +245,16 @@ public class JobScannerTest {
     }
 
     /**
-     * 同一方法被扫到两次（扫描包存在包含关系）：由注册表按任务名判重失败，不静默去重。
+     * 同一方法被扫到两次（扫描包存在包含关系）：由任务表按任务名判重失败，不静默去重。
      */
     @Test
-    public void duplicateTaskNameFailsAtRegistry() {
+    public void duplicateTaskNameFailsOnStore() {
         container.register(ValidFixedRateJob.class, new ValidFixedRateJob());
         List<JobTask> tasks = scan(ValidFixedRateJob.class, ValidFixedRateJob.class);
         assertEquals("重复扫描应产出两个同名任务", 2, tasks.size());
         try {
-            new JobRegistry(tasks);
-            fail("重复任务名应在注册表构造期抛 JobException");
+            new JobStore(tasks);
+            fail("重复任务名应在任务表构造期抛 JobException");
         } catch (JobException e) {
             String expected = taskName(ValidFixedRateJob.class, "poll");
             assertTrue("消息应含重复的任务名 " + expected + "，实际：" + e.getMessage(),

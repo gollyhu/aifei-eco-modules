@@ -174,16 +174,4 @@ public final class CacheValidator {
         }
         return step;
     }
-
-    /**
-     * 校验缓存值不为 {@code null}。
-     *
-     * <p>保留自上游的校验入口，当前无调用方：写路径不使用它 —— 写入 {@code null} 按
-     * {@code cacheNull} 规则处理，不抛异常。</p>
-     */
-    public static void requireValue(Object value) {
-        if (value == null) {
-            throw new IllegalArgumentException("value can not be null");
-        }
-    }
 }

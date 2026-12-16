@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.job;
 
-import cn.hg.aifei.job.internal.JobHolder;
+import cn.hg.aifei.job.internal.JobStore;
 import java.util.Map;
 import java.util.Set;
 
@@ -34,7 +34,7 @@ public final class JobKit {
      * @return 不可变的、按任务名排序的任务名集合；未启动或已停机时返回空集合
      */
     public static Set<String> names() {
-        return JobHolder.names();
+        return JobStore.installedNames();
     }
 
     /**
@@ -44,6 +44,6 @@ public final class JobKit {
      *         每次调用都返回新的 {@code Map} 与新的 {@link JobEvent} 值，不暴露内部记录实例、不返回活视图
      */
     public static Map<String, JobEvent> state() {
-        return JobHolder.state();
+        return JobStore.installedState();
     }
 }

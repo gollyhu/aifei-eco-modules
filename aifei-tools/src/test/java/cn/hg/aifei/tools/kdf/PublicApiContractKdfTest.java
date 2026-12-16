@@ -30,7 +30,7 @@ public class PublicApiContractKdfTest {
 
     @Test
     public void publicTypes_areFinalAndWellFormed() {
-        assertTrue("KdfKit 须 public final", isPublicFinal(KdfKit.class));
+        assertTrue("KdfUtil 须 public final", isPublicFinal(KdfUtil.class));
         assertTrue("KdfSpec 须 public final", isPublicFinal(KdfSpec.class));
         assertTrue("KdfHash 须 public enum",
                 KdfHash.class.isEnum() && Modifier.isPublic(KdfHash.class.getModifiers()));
@@ -44,10 +44,10 @@ public class PublicApiContractKdfTest {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static byte[] derive(cn.hg.aifei.tools.kdf.KdfSpec, byte[])",
                 "static byte[] derive(cn.hg.aifei.tools.kdf.KdfSpec, byte[], byte[])")),
-                publicDeclared(KdfKit.class));
-        Constructor<?>[] ctors = KdfKit.class.getDeclaredConstructors();
-        assertEquals("KdfKit 仅 1 个私有构造", 1, ctors.length);
-        assertTrue("KdfKit 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
+                publicDeclared(KdfUtil.class));
+        Constructor<?>[] ctors = KdfUtil.class.getDeclaredConstructors();
+        assertEquals("KdfUtil 仅 1 个私有构造", 1, ctors.length);
+        assertTrue("KdfUtil 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
     }
 
     @Test
@@ -119,7 +119,7 @@ public class PublicApiContractKdfTest {
 
     @Test
     public void publicMethods_noThrowsClause() {
-        Class<?>[] types = {KdfKit.class, KdfSpec.class, KdfHash.class, KdfException.class};
+        Class<?>[] types = {KdfUtil.class, KdfSpec.class, KdfHash.class, KdfException.class};
         for (Class<?> t : types) {
             for (Method m : t.getDeclaredMethods()) {
                 if (Modifier.isPublic(m.getModifiers())) {
@@ -138,7 +138,7 @@ public class PublicApiContractKdfTest {
 
     @Test
     public void publicSignatures_noThirdPartyTypes() {
-        Class<?>[] types = {KdfKit.class, KdfSpec.class, KdfHash.class, KdfException.class};
+        Class<?>[] types = {KdfUtil.class, KdfSpec.class, KdfHash.class, KdfException.class};
         for (Class<?> t : types) {
             for (Method m : t.getDeclaredMethods()) {
                 if (!Modifier.isPublic(m.getModifiers())) {
@@ -155,7 +155,7 @@ public class PublicApiContractKdfTest {
     @Test
     public void mainClasses_majorVersionIsJava8() throws IOException {
         String[] classes = {
-                "cn/hg/aifei/tools/kdf/KdfKit.class",
+                "cn/hg/aifei/tools/kdf/KdfUtil.class",
                 "cn/hg/aifei/tools/kdf/KdfSpec.class",
                 "cn/hg/aifei/tools/kdf/KdfHash.class",
                 "cn/hg/aifei/tools/kdf/KdfException.class"};

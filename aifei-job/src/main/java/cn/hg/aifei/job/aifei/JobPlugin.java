@@ -14,13 +14,11 @@ import cn.hg.aifei.job.internal.CronCalculator;
 import cn.hg.aifei.job.internal.JobConfig;
 import cn.hg.aifei.job.internal.JobContainer;
 import cn.hg.aifei.job.internal.JobEvents;
-import cn.hg.aifei.job.internal.JobHolder;
 import cn.hg.aifei.job.internal.JobInstances;
-import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
 import cn.hg.aifei.job.internal.JobScanner;
-import cn.hg.aifei.job.internal.JobState;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.local.QuartzCronSupport;
 import java.util.ArrayList;
 import java.util.List;
@@ -88,11 +86,10 @@ public class JobPlugin implements Plugin {
             CronCalculator cron = new QuartzCronSupport();
             JobContainer container = new AifeiJobContainer();
             JobScanner scanner = new JobScanner(container, cron, config.scanPackages());
-            JobRegistry registry = new JobRegistry(scanner.scan(scanCandidates(config.scanPackages())));
+            JobStore store = new JobStore(scanner.scan(scanCandidates(config.scanPackages())));
             JobListener listener = JobInstances.optionalSingle(container, JobListener.class);
-            JobState state = new JobState();
-            created = new JobScheduler(config, registry, state, new JobEvents(listener), new JobSchedule(cron));
-            JobHolder.install(registry, state);
+            created = new JobScheduler(config, store, new JobEvents(listener), new JobSchedule(cron));
+            JobStore.install(store);
             created.start();
             this.scheduler = created;
             this.started = true;
@@ -120,7 +117,7 @@ public class JobPlugin implements Plugin {
         } finally {
             scheduler = null;
             started = false;
-            JobHolder.clear();
+            JobStore.clear();
         }
     }
 
@@ -139,7 +136,7 @@ public class JobPlugin implements Plugin {
                 failure.addSuppressed(e);
             }
         }
-        JobHolder.clear();
+        JobStore.clear();
     }
 
     /**

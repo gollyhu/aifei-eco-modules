@@ -47,16 +47,6 @@ public final class DefaultPayClient implements PayClient {
      */
     private static final String PRODUCT_CODE_FACE_TO_FACE = "FACE_TO_FACE_PAYMENT";
 
-    /**
-     * 商户订单号与退款请求号的长度上限。
-     */
-    private static final int MAX_TRADE_NO_LENGTH = 64;
-
-    /**
-     * 订单标题的长度上限。
-     */
-    private static final int MAX_SUBJECT_LENGTH = 256;
-
     private final PayConfig config;
 
     private final PayKernel kernel;
@@ -173,9 +163,9 @@ public final class DefaultPayClient implements PayClient {
     public PayOrderResult precreate(String appId, String outTradeNo, long amountFen, String subject,
                                     String notifyUrl) {
         requireConfiguredKernel();
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAmounts.requirePositive(amountFen, "amountFen");
-        requireText(subject, "subject", MAX_SUBJECT_LENGTH);
+        PayTexts.require(subject, "subject", PayTexts.MAX_SUBJECT_LENGTH);
         PayAppConfig app = config.resolve(appId);
         String notify = callback(app.notifyUrl(), notifyUrl, PayConfig.KEY_NOTIFY_URL, "precreate");
 
@@ -220,7 +210,7 @@ public final class DefaultPayClient implements PayClient {
     @Override
     public PayQueryResult query(String appId, String outTradeNo) {
         requireConfiguredKernel();
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAppConfig app = config.resolve(appId);
 
         Map<String, Object> bizParams = new LinkedHashMap<>();
@@ -242,8 +232,8 @@ public final class DefaultPayClient implements PayClient {
     public PayRefundResult refund(String appId, String outTradeNo, String outRequestNo, long refundFen,
                                   String refundReason) {
         requireConfiguredKernel();
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
-        requireText(outRequestNo, "outRequestNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outRequestNo, "outRequestNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAmounts.requirePositive(refundFen, "refundFen");
         PayAppConfig app = config.resolve(appId);
 
@@ -286,9 +276,9 @@ public final class DefaultPayClient implements PayClient {
                                    String notifyUrl, PayOrderResult.Channel channel, String method,
                                    String productCode, String action) {
         requireConfiguredKernel();
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAmounts.requirePositive(amountFen, "amountFen");
-        requireText(subject, "subject", MAX_SUBJECT_LENGTH);
+        PayTexts.require(subject, "subject", PayTexts.MAX_SUBJECT_LENGTH);
         PayAppConfig app = config.resolve(appId);
         String notify = callback(app.notifyUrl(), notifyUrl, PayConfig.KEY_NOTIFY_URL, action);
         String sync = callback(app.returnUrl(), returnUrl, PayConfig.KEY_RETURN_URL, action);
@@ -329,22 +319,5 @@ public final class DefaultPayClient implements PayClient {
             throw PayErrors.missingCallback(action, key);
         }
         return value.trim();
-    }
-
-    /**
-     * 校验必填文本与长度上限。
-     *
-     * @param value 文本
-     * @param name  参数名
-     * @param max   长度上限
-     */
-    private static void requireText(String value, String name, int max) {
-        if (PayConfig.isBlank(value)) {
-            throw new IllegalArgumentException(name + " 不能为空");
-        }
-        String trimmed = value.trim();
-        if (trimmed.length() > max) {
-            throw new IllegalArgumentException(name + " 长度不能超过 " + max + "，实际为 " + trimmed.length());
-        }
     }
 }

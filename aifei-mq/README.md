@@ -623,10 +623,10 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 新增一种后端 = **在本 JAR 内新增实现包**，实现契约层扩展点即可，装配逻辑无需改动：
 
 1. `XxxProvider implements MqProvider`——`public`、无参构造、**无状态**；提供 `type()`（后端标识）与 `createBus(MqConfig)`。
-2. `XxxMessageBus implements MessageBus`——实现 `publish` / `subscribe` / `unsubscribe` / `close` 四个方法，订阅登记与派发由本后端负责。
+2. `XxxMessageBus implements MessageBus`——实现 `publish` / `subscribe` / `unsubscribe` / `close` 四个方法；本地订阅登记、按实例身份取消、顺序派发、监听器异常隔离与关闭状态校验复用 `internal.LocalSubscriptions`，本后端只保留协议对接、建连时机与资源清理。
 3. 在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.internal.MqProvider` 追加一行 provider 全限定类名，并重新发布本 JAR。
 
-约束：`Producer` / `Consumer` 视图已统一提供，后端**不要**再写视图类；配置一律经 `MqConfig.get(relativeKey)` 读取，**不要手写** `"mq.<type>."` 前缀。
+约束：`Producer` / `Consumer` 视图已统一提供，后端**不要**再写视图类；配置一律经 `MqConfig` 的类型化读取方法（`textValue` / `stringValue` / `booleanValue` / `intValue` / `longValue`）读取，**不要手写** `"mq.<type>."` 前缀，也不要复制配置读取与取值校验。
 
 ### 7.2 topic 使用模式
 

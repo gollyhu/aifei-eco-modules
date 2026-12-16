@@ -23,7 +23,7 @@ public class Pbkdf2Test {
     @Test
     public void rfc7914_case1_sha256() {
         KdfSpec spec = KdfSpec.pbkdf2(KdfHash.SHA256, "salt".getBytes(), 1, 64);
-        byte[] dk = KdfKit.derive(spec, "passwd".getBytes());
+        byte[] dk = KdfUtil.derive(spec, "passwd".getBytes());
         assertArrayEquals(hex("55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"
                 + "49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"), dk);
     }
@@ -31,7 +31,7 @@ public class Pbkdf2Test {
     @Test
     public void rfc7914_case2_sha256() {
         KdfSpec spec = KdfSpec.pbkdf2(KdfHash.SHA256, "NaCl".getBytes(), 80000, 64);
-        byte[] dk = KdfKit.derive(spec, "Password".getBytes());
+        byte[] dk = KdfUtil.derive(spec, "Password".getBytes());
         assertArrayEquals(hex("4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56"
                 + "a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d"), dk);
     }
@@ -39,7 +39,7 @@ public class Pbkdf2Test {
     @Test
     public void rfc7914_case1_inputWithSha512() {
         KdfSpec spec = KdfSpec.pbkdf2(KdfHash.SHA512, "salt".getBytes(), 1, 64);
-        byte[] dk = KdfKit.derive(spec, "passwd".getBytes());
+        byte[] dk = KdfUtil.derive(spec, "passwd".getBytes());
         assertArrayEquals(hex("c74319d99499fc3e9013acff597c23c5baf0a0bec5634c46b8352b793e324723"
                 + "d55caa76b2b25c43402dcfdc06cdcf66f95b7d0429420b39520006749c51a04e"), dk);
     }
@@ -47,12 +47,12 @@ public class Pbkdf2Test {
     @Test
     public void pbkdf2_arbitraryKeyLen() {
         KdfSpec spec = KdfSpec.pbkdf2(KdfHash.SHA256, "salt".getBytes(), 100, 50);
-        byte[] dk = KdfKit.derive(spec, "password".getBytes());
+        byte[] dk = KdfUtil.derive(spec, "password".getBytes());
         assertEquals(50, dk.length);
-        assertEquals(64, KdfKit.derive(
+        assertEquals(64, KdfUtil.derive(
                 KdfSpec.pbkdf2(KdfHash.SHA256, "salt".getBytes(), 100, 64),
                 "password".getBytes()).length);
-        assertEquals(100, KdfKit.derive(
+        assertEquals(100, KdfUtil.derive(
                 KdfSpec.pbkdf2(KdfHash.SHA512, "salt".getBytes(), 100, 100),
                 "password".getBytes()).length);
     }
@@ -61,8 +61,8 @@ public class Pbkdf2Test {
     public void pbkdf2_iterationsAffectOutput() {
         byte[] salt = "salt".getBytes();
         byte[] pw = "password".getBytes();
-        byte[] dk1 = KdfKit.derive(KdfSpec.pbkdf2(KdfHash.SHA256, salt, 1, 32), pw);
-        byte[] dk2 = KdfKit.derive(KdfSpec.pbkdf2(KdfHash.SHA256, salt, 2, 32), pw);
+        byte[] dk1 = KdfUtil.derive(KdfSpec.pbkdf2(KdfHash.SHA256, salt, 1, 32), pw);
+        byte[] dk2 = KdfUtil.derive(KdfSpec.pbkdf2(KdfHash.SHA256, salt, 2, 32), pw);
         assertEquals(32, dk1.length);
         assertEquals(32, dk2.length);
         boolean diff = false;
@@ -78,7 +78,7 @@ public class Pbkdf2Test {
     @Test
     public void pbkdf2_nullIkm_throws() {
         try {
-            KdfKit.derive(KdfSpec.pbkdf2(KdfHash.SHA256, new byte[]{1}, 1, 32), null);
+            KdfUtil.derive(KdfSpec.pbkdf2(KdfHash.SHA256, new byte[]{1}, 1, 32), null);
             fail("ikm 为 null 应抛异常");
         } catch (KdfException e) {
             assertEquals("kdf: input key material must not be null", e.getMessage());

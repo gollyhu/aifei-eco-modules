@@ -119,7 +119,7 @@ public class ArchitectureBoundaryTest {
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
             "PayClient.java",
             "PayKit.java",
-            "PayNotifyUtil.java",
+            "PayNotifyKit.java",
             "PayException.java"
     ));
 
@@ -147,7 +147,7 @@ public class ArchitectureBoundaryTest {
     private static final String[] ROOT_FQNS = {
             "cn.hg.aifei.pay.PayClient",
             "cn.hg.aifei.pay.PayKit",
-            "cn.hg.aifei.pay.PayNotifyUtil",
+            "cn.hg.aifei.pay.PayNotifyKit",
             "cn.hg.aifei.pay.PayException"
     };
 

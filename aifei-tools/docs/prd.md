@@ -52,8 +52,8 @@
 - **公共面（精确 4 个，冻结）**：落 `cn.hg.aifei.tools.qr` 子包，类型与签名如下：
 
 ```java
-public final class QrKit {
-    private QrKit();
+public final class QrUtil {
+    private QrUtil();
     public static byte[] encode(String text);                     // 等价于 encode(text, QrOptions.defaults())
     public static byte[] encode(String text, QrOptions options);
     public static String decode(byte[] pngBytes);
@@ -80,7 +80,13 @@ public final class MaskUtil {
     private MaskUtil();
     public static String mask(String value, int keepLeft, int keepRight);
     public static String mask(String value, int keepLeft, int keepRight, char maskChar);
-    // 默认规则：转发注册表，replace 后跟随
+}
+public final class MaskKit {
+    private MaskKit();
+    public static void register(String name, UnaryOperator<String> masker);      // 已存在→MaskException
+    public static void replace(String name, UnaryOperator<String> masker);       // 不存在→MaskException
+    public static UnaryOperator<String> use(String name);                        // 未注册→MaskException
+    // 默认规则具名脱敏：读注册表，replace 后跟随
     public static String maskPhone(String value);
     public static String maskIdCard(String value);
     public static String maskBankCard(String value);
@@ -91,18 +97,12 @@ public final class MaskUtil {
     public static String maskAddress(String value);
     public static String maskIp(String value);
 }
-public final class MaskKit {
-    private MaskKit();
-    public static void register(String name, UnaryOperator<String> masker);      // 已存在→MaskException
-    public static void replace(String name, UnaryOperator<String> masker);       // 不存在→MaskException
-    public static UnaryOperator<String> use(String name);                        // 未注册→MaskException
-}
 public final class MaskException extends RuntimeException {
     public MaskException(String message); public MaskException(String message, Throwable cause);
 }
 ```
 
-- **默认规则与注册表**：默认规则名 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 初始即在注册表；`maskXxx(x)` ≡ `use("规则名").apply(x)`（如 `maskPhone(x)` ≡ `use("phone").apply(x)`）；默认规则不可删；注册表 `ConcurrentHashMap`；`MaskUtil` 默认方法转发注册表，`replace` 后跟随新规则。
+- **默认规则与注册表**：默认规则名 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 初始即在注册表；`MaskKit.maskXxx(x)` ≡ `use("规则名").apply(x)`（如 `MaskKit.maskPhone(x)` ≡ `use("phone").apply(x)`）；默认规则不可删；注册表 `ConcurrentHashMap`；九条具名方法读注册表，`replace` 后跟随新规则；通用 `MaskUtil.mask(...)` 只由入参决定。
 - **自定义规则**：类型为 `UnaryOperator<String>`，调用 `use("xxx").apply(value)`；`register`/`replace`/`use` 均用全拼写。
 - **默认规则格式（中国大陆格式假设）**：手机号 11 位前 3 后 4、身份证 18 位前 6 后 4、银行卡前 6 后 4、邮箱 @ 前保留首尾各 1 位、姓名保留姓；座机保留区号（含 `-`）与后 4 位、中间等长 `*`，无 `-` 时退化为保留前 4 后 4（`0571-88886666` → `0571-****6666`）；密码恒定返回 `******`，不保留原长度、不泄露位数（`abc123` → `******`）；地址保留前 6 字符、其余等长 `*`，长度 ≤6 时全打码（`浙江省杭州市金城坊街2号` → `浙江省杭州市******`）；IP 保留首段、其余每段一个 `*`，IPv4 用 `.` 分段、IPv6 用 `:` 分段（`192.168.2.1` → `192.*.*.*`；`2001:db8:85a3::8a2e:370:7334` → `2001:*:*:*:*:*:*:*`）——实现期可演进的约定，不臆造其它格式。
 - **异常**：统一收敛为 `MaskException`——重复 `register`、`replace` 不存在的规则、`use` 未注册规则均抛 `MaskException`。
@@ -132,12 +132,12 @@ public final class MaskException extends RuntimeException {
 - mask：未注册规则名 `use` 抛 `MaskException`。
 - mask：重复 `register` 抛 `MaskException`。
 - mask：`replace` 不存在的规则抛 `MaskException`。
-- mask：`replace` 后 `MaskUtil` 默认方法跟随新规则。
+- mask：`replace` 后 `MaskKit` 九条具名默认脱敏方法跟随新规则。
 - mask：默认规则不可删除。
 - mask：门禁断言 `mask` 子包公共类型精确 3 个。
-- mask：`maskFixedPhone` 按座机规则脱敏，`0571-88886666` → `0571-****6666`；且 `maskFixedPhone(x)` ≡ `use("fixedPhone").apply(x)`，`fixedPhone` 初始在册，`replace("fixedPhone", ...)` 后跟随新规则。
-- mask：`maskPassword` 恒定返回 `******`，`abc123` → `******`，不保留原长度、不泄露位数；且 `maskPassword(x)` ≡ `use("password").apply(x)`，`password` 初始在册，`replace("password", ...)` 后跟随新规则。
-- mask：`maskAddress` 保留前 6 字符、其余等长 `*`，`浙江省杭州市金城坊街2号` → `浙江省杭州市******`，长度 ≤6 时全打码；且 `maskAddress(x)` ≡ `use("address").apply(x)`，`address` 初始在册，`replace("address", ...)` 后跟随新规则。
+- mask：`MaskKit.maskFixedPhone` 按座机规则脱敏，`0571-88886666` → `0571-****6666`；且 `MaskKit.maskFixedPhone(x)` ≡ `use("fixedPhone").apply(x)`，`fixedPhone` 初始在册，`replace("fixedPhone", ...)` 后跟随新规则。
+- mask：`MaskKit.maskPassword` 恒定返回 `******`，`abc123` → `******`，不保留原长度、不泄露位数；且 `MaskKit.maskPassword(x)` ≡ `use("password").apply(x)`，`password` 初始在册，`replace("password", ...)` 后跟随新规则。
+- mask：`MaskKit.maskAddress` 保留前 6 字符、其余等长 `*`，`浙江省杭州市金城坊街2号` → `浙江省杭州市******`，长度 ≤6 时全打码；且 `MaskKit.maskAddress(x)` ≡ `use("address").apply(x)`，`address` 初始在册，`replace("address", ...)` 后跟随新规则。
 - mask：`maskIp` 保留首段、其余每段一个 `*`，IPv4/IPv6 分别按 `.`/`:` 分段，`192.168.2.1` → `192.*.*.*`、`2001:db8:85a3::8a2e:370:7334` → `2001:*:*:*:*:*:*:*`；且 `maskIp(x)` ≡ `use("ip").apply(x)`，`ip` 初始在册，`replace("ip", ...)` 后跟随新规则。
 
 ## 九、ipdb 双源归属地（ip2region + GeoLite2）

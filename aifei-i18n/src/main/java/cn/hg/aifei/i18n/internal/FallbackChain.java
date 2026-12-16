@@ -14,8 +14,8 @@ import java.util.List;
  * 回退链唯一定义点：
  * {@code 按 locale 逐来源 → 默认 locale 逐来源 → 未命中}，固定不可配、无 strict 模式。
  *
- * <p>两个入口共用同一轮询逻辑：{@link #get} 未命中原样返回 key，{@link #getOrNull} 未命中返回
- * {@code null}，供引擎区分「未命中」与「译文恰好等于 key」——命中判定不得靠比较返回值。</p>
+ * <p>{@link #getOrNull} 未命中返回 {@code null}，供引擎区分「未命中」与「译文恰好等于 key」——
+ * 命中判定不得靠比较返回值，故本类不提供「未命中返回 key」的入口。</p>
  *
  * <p>日志分级：未命中 DEBUG（含 key + locale），来源运行期故障 WARN（含稳定名 + key）后按「本次无译文」
  * 继续回退，绝不向上抛（取文案路径不得让业务接口 500）。</p>
@@ -23,15 +23,6 @@ import java.util.List;
 public final class FallbackChain {
 
     private FallbackChain() {
-    }
-
-    /**
-     * 两轮逐来源取文案，未命中返回 {@code key} 原文（参数语义同 {@link #getOrNull}）。
-     */
-    public static String get(String key, String locale, List<MessageSource> sources,
-                             String defaultLocale, CacheLayer cache) {
-        String hit = getOrNull(key, locale, sources, defaultLocale, cache);
-        return hit != null ? hit : key;
     }
 
     /**

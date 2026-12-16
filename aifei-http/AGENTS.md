@@ -55,7 +55,8 @@
 | 资源名拼装（默认推导 + 显式覆盖优先级；method 大写、端口归一、空 path 归一） | `internal.HttpResource#of` |
 | 幂等白名单、重试次数换算、重试触发条件（网络失败 / 5xx） | `internal.HttpRetry` |
 | 「网络层失败」标记（可重试判定依据） | `internal.HttpIoException`（唯一构造点 `JdkHttpTransport`） |
-| connect / read 超时的逐请求与全局合并 | `internal.HttpTimeouts#resolve` |
+| connect / read 超时的逐请求与全局合并 | `JdkHttpTransport#connectTimeoutMillis` / `#readTimeoutMillis` |
+| 头名大小写不敏感的查找与移除 | `internal.HttpHeaders` |
 | charset 解析、`String` ↔ `byte[]` | `internal.HttpCodec` |
 | `Accept-Encoding` 决策、gzip 解压 | `internal.HttpGzip` |
 | 响应体上限判定（读流与解压后共用） | `JdkHttpTransport#requireWithinLimit` |

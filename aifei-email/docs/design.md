@@ -320,6 +320,8 @@ public interface MailProvider {
 ### 6.2 实例声明与校验规则（唯一定义点 `aifei.EmailConfigLoader` + `internal.smtp.SmtpClientFactory`）
 
 > 对齐 `aifei-oss` / `aifei-sms` / `aifei-cache`：`EmailConfigLoader` 在 `aifei` 包（可读 `Prop`），配置规则委托 `internal`。本模块同理：`aifei.EmailConfigLoader` 读 `Prop`，实例配置项 → `MailSmtpConfig` builder 的填充在 `internal.smtp.SmtpClientFactory`。
+>
+> **键名与默认值单点**：kebab-case 配置键名（`smtp-server` / `port` / `is-ssl` / `retry-interval` / `max-retries` 等）与默认值（`"true"` / `5` / `0`）只在 `internal.smtp.SmtpClientFactory` 定义一次，`EmailConfigLoader` 复用同一组常量做必填校验、整数校验、保留名集合与默认值填充。
 
 1. **实例声明**：主实例恒存在（前缀 `email.`，标识 `__MAIN__`）；扩展实例名由 `email.channelNames` 逗号分隔声明（空项、重名、含 `.` / `=` / `:` / 空白、保留字或 `__MAIN__` → 启动失败，场景 7）。未写入名单的 `email.<name>.*` 配置不参与装配。
 2. **主实例必填**：根级 `{smtp-server, port, from-address, username, password}` 非空；缺失 → 启动失败，消息含**完整键名与原值**（原值为空显示 `<empty>`，场景 4）。
@@ -342,14 +344,14 @@ public interface MailProvider {
 | `MailMessage` / `MailResult` / `MailException` | 根 | 值对象 / 统一异常；三者 `public` 构造器因唯一构造点在异包 `internal.smtp`：`MailMessage` 经 Builder、`MailResult` 由 `SmtpMailSender`、`MailException` 由 `MailErrors` 构造（§5.3/§5.4/§7.5） |
 | `MailProvider` | spi | 通道扩展 SPI（消费方 / 厂商实现）；`type()` + `createClient(channelName, options)` |
 | `EmailPlugin` | aifei | ★ 装配生命周期：`implements Plugin`、`start/stop` 幂等、失败回滚、注册 `@Inject` 单例（带 `singletonRegistered` 守卫）、调用 `EmailConfigLoader` + `MailDeps` + `MailProviderRegistry` |
-| `EmailConfigLoader` | aifei | ★ `email.*` 配置键名解析唯一定义点（读 `Prop`，返回 `List<MailChannelConfig>`） |
+| `EmailConfigLoader` | aifei | ★ `email.*` 配置键名解析唯一定义点（读 `Prop`，返回 `List<MailChannelConfig>`）；kebab-case 键名与默认值取自 `SmtpClientFactory` |
 | `MailChannelConfig` | internal | **单通道配置值对象（非承诺实现层，非计数）**：不可变，承载 `name` / 原始 kebab-case `options` Map |
 | `MailClients` | internal | ★ 实例注册表：按实例标识存 `MailClient` 实例（主实例恒为 `__MAIN__`）+ 默认通道 + `started` 状态；`register` / `registerDefault` / `defaultClient` / `use` / `channels` / `isStarted` / `setStarted` / `clear`（进程内 `ConcurrentHashMap`） |
 | `MailErrors` | internal | ★ `MailException` 唯一构造点 + ★ 全部异常消息措辞唯一定义点（§7.5） |
 | `MailProviderRegistry` | internal | ★ Provider 发现：`ServiceLoader.load(MailProvider.class)` 按 `type()` 建索引；`getProvider(type)`（找不到返回 `null`，由 `EmailPlugin.start()` 判空抛场景 13）/ `types()`；同 type 多实现 → 装配期错误 |
 | `MailDeps` | internal.smtp | ★ 唯一 `Class.forName` 点（`org.dromara.email.core.factory.MailFactory`，不初始化，第二参 `false`）；`requireSms4j()` + 包级 `requireSms4j(ClassLoader)`（测试注入）；缺失抛可读异常 |
 | `SmtpMailProvider` | internal.smtp | ★ SMTP 通道 `MailProvider` 实现：`type()` 返回 `"smtp"`；`createClient(channelName, options)` 委托 `SmtpClientFactory.create`；**类签名无 sms4j 类型**（sms4j 引用仅在方法体，确保 ServiceLoader 可在 sms4j 缺失时加载本类） |
-| `SmtpClientFactory` | internal.smtp | ★ 客户端构建唯一装配点：`create(channelName, options) → MailClient`，内部经 `MailSmtpConfig.builder()...build()` → `MailBuild.build(config)` → `new SmtpMailSender(channelName, sms4jMailClient)`；★ mock 注入点 `setClientFactory(Function)` |
+| `SmtpClientFactory` | internal.smtp | ★ 客户端构建唯一装配点：`create(channelName, options) → MailClient`，内部经 `MailSmtpConfig.builder()...build()` → `MailBuild.build(config)` → `new SmtpMailSender(channelName, sms4jMailClient)`；★ mock 注入点 `setClientFactory(Function)`；★ kebab-case 配置键名与默认值常量的唯一定义点（`optionKeys()` 供解析方枚举合法键） |
 | `SmtpMailSender` | internal.smtp | 发送实现：`implements MailClient`，构造 `SmtpMailSender(String channelName, org.dromara.email.api.MailClient delegate)`，调 `delegate.send(mapped.getMessage())`，**在 `finally` 中按 `mapped.getTempFiles()` 清理临时文件**，结果 / 异常经 `SmtpMappers` / `MailErrors` 翻译 |
 | `SmtpMappers` | internal.smtp | `toSms4jMessage(MailMessage) → MappedMessage`：本模块 `MailMessage` → sms4j `MailMessage`（含附件 `byte[]` → 临时文件 → `Map<显示名, 路径>` 转换）；`cleanupTempFiles(List<Path>)`：按传入列表清理，**无静态字段 / ThreadLocal 跟踪** |
 | `MappedMessage` | internal.smtp | ★ 映射结果载体（非承诺构件）：不可变，含 `getMessage() → org.dromara.email.comm.entity.MailMessage` + `getTempFiles() → List<Path>`（本次调用产生的临时文件）。由 `toSms4jMessage` 每次新建返回，`SmtpMailSender.send` 持有并在 finally 按 `getTempFiles()` 清理，杜绝并发下静态字段 / ThreadLocal 泄漏与串扰 |
@@ -617,7 +619,7 @@ javap -verbose target/classes/cn/hg/aifei/email/MailClient.class | findstr "majo
 | **公共方法 javadoc** | 简体中文；根包 5 类型 + `spi` 每个公共方法写全 `@param` / `@return` / `@throws MailException`；`MailKit` 明确「须先 `EmailPlugin.start()`」 |
 | **异常消息** | 唯一定义点 `MailErrors`，逐字对齐 §7.5；`email: ` 前缀；禁止在其它实现类自拼（门禁 ⑨） |
 | **依赖探测** | 唯一 `Class.forName` 点 `MailDeps`（门禁 ⑧）；不反射实例化、不 `ServiceLoader`（`MailProviderRegistry` 的 `ServiceLoader` 是 Provider 发现，非依赖探测） |
-| **配置键解析** | 唯一 `aifei/EmailConfigLoader`（门禁 ⑬）；kebab→camel 转换只此一处 |
+| **配置键解析** | 唯一 `aifei/EmailConfigLoader`（门禁 ⑬）；kebab-case 键名与默认值常量唯一 `internal/smtp/SmtpClientFactory`（本类复用，不重写第二份）；kebab→camel 转换只此一处 |
 | **附件转换** | 唯一 `SmtpMappers.toSms4jMessage(MailMessage) → MappedMessage`（含临时文件列表）；`SmtpMailSender.send` 在 finally 调 `SmtpMappers.cleanupTempFiles(mapped.getTempFiles())` 按列表清理；**禁用静态字段 / ThreadLocal 跟踪临时文件** |
 | **线程安全** | `MailClients` 用 `ConcurrentHashMap`；`SmtpMailSender` / `DefaultMailClientProxy` 无可变字段；`EmailPlugin.start/stop` synchronized；模块不自建线程池 |
 | **测试注册表隔离** | `MailClients` 为进程内静态全局；每个测试类 `@After` 必须调 `MailClients.clear()`（含 started 复位），避免测试类间状态串扰；`PluginLifecycleTest` 额外覆盖 stop→start 注入单例刷新 |

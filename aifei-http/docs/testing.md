@@ -35,7 +35,7 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 | `internal.HttpGzipTest` | 5 | 单元（gzip） |
 | `internal.HttpResourceTest` | 6 | 单元（资源名） |
 | `internal.HttpRetryTest` | 9 | 单元（重试决策） |
-| `internal.HttpTimeoutsTest` | 4 | 单元（超时装配） |
+| `internal.JdkHttpTransportTimeoutsTest` | 4 | 单元（超时合并） |
 | `internal.JdkHttpTransportTest` | 16 | 集成（回环端点） |
 
 支撑类（不含独立用例）：`support.LoopbackServer`（回环端点：回显 query / 头 / 体、状态码、延迟、前 N 次 5xx、gzip、302、大响应体、GBK），`support.NoOpLogFactory`（空日志工厂，见「测试环境约定」），`internal.TransportStub`（伪传输：录制调用 + 脚本化响应 / 异常）。
@@ -146,7 +146,7 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 | `AC-R-06` | `HttpRequestTest#shouldRejectRetryForNonIdempotentMethod` / `HttpRetryTest#shouldRejectNonIdempotentMethod`、`#shouldIgnoreRetryTimesForNonIdempotentMethod` / `JdkHttpTransportTest#shouldRejectRetryForPost` | PASS |
 | `AC-R-07` | `JdkHttpTransportTest#shouldFailWhenConnectRefused` | PASS |
 | `AC-R-08` | `JdkHttpTransportTest#shouldFailOnReadTimeout` | PASS |
-| `AC-R-09` | `JdkHttpTransportTest#shouldPreferRequestReadTimeout` / `HttpTimeoutsTest#shouldPreferRequestValues`、`#shouldResolveSegmentsIndependently` | PASS |
+| `AC-R-09` | `JdkHttpTransportTest#shouldPreferRequestReadTimeout` / `JdkHttpTransportTimeoutsTest#shouldPreferRequestValues`、`#shouldResolveReadSegmentIndependently` | PASS |
 | `AC-R-10` | `DefaultHttpClientTest#shouldEnterInOrderAndExitInReverse` + demo interceptor trace | PASS |
 | `AC-R-11` | `DefaultHttpClientTest#shouldAbortWhenBeforeThrows` / `JdkHttpTransportTest#shouldNotSendWhenInterceptorThrows` | PASS |
 | `AC-R-12` | `HttpResourceTest#shouldDeriveDefaultResource` / `DefaultHttpClientTest#shouldDeriveDefaultResource` | PASS |

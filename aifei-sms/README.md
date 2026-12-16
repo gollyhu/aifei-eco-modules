@@ -65,9 +65,9 @@ SmsResult direct = SmsKit.send("13800138000", "短信内容");   // 内容直发
 
 ```java
 SmsHandler<In, Out> handler = new SmsHandler<>(smsIo, listeners);   // smsIo 提供回调参数/body 读取与响应写回
-settings.setServer(new UndertowServer(), new IoDispatcher())
-        .addHandler(handler)          // 先注册
-        .addHandler(new IoHandler("view"));
+settings.setServer(new UndertowServer(), new IoDispatcher());
+settings.addHandler(handler);            // 先注册
+settings.addHandler(new IoHandler("view"));
 ```
 
 回调路径 `/sms/callback/{channel}`：按通道验签（阿里云 HMAC-SHA1，纯 JDK）→ 解析 → 同步交付监听器。响应契约：验签通过 `200 {"Status":"SUCCESS"}`；验签失败 `403 {"Status":"FAIL"}`；解析/监听器异常 `500 {"Status":"FAIL"}`；未知通道 `404`。`SmsIo` 是接入层桥接接口（`Output` 为空接口，写响应须由传输层提供实现），零第三方 / 零框架类型。

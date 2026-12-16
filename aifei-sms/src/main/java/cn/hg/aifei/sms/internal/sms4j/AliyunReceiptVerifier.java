@@ -6,18 +6,22 @@
 
 package cn.hg.aifei.sms.internal.sms4j;
 
-import cn.hg.aifei.tools.crypto.CryptoException;
-import cn.hg.aifei.tools.crypto.CryptoUtil;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 阿里云短信状态报告回调验签唯一实现：HMAC-SHA1，纯 JDK，常量时间比较。
  *
- * <p>sms4j 只覆盖出站发送、不提供入站回执验签，故本类是职责边界补充，不替换发送内核。</p>
+ * <p>sms4j 只覆盖出站发送、不提供入站回执验签，故本类是职责边界补充，不替换发送内核。
+ * 验签只用 JDK 密码学 API，无第三方依赖，不存在「可选依赖缺失 → 验签恒 false」的失败模式。</p>
  */
 public final class AliyunReceiptVerifier {
 
@@ -53,26 +57,18 @@ public final class AliyunReceiptVerifier {
                 String value = params.get(key);
                 canonical.append(key).append(value == null ? "" : value);
             }
-            return SignHolder.verify(accessKeySecret, canonical.toString(), provided);
+            byte[] expected = base64HmacSha1(accessKeySecret, canonical.toString());
+            return MessageDigest.isEqual(expected, provided.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
-            return false;
-        } catch (NoClassDefFoundError e) {
             return false;
         }
     }
 
-    /**
-     * 隔离 tools 异常类型引用：可选依赖缺失或验签异常一律收敛为「验签失败」。
-     */
-    private static final class SignHolder {
-        private static boolean verify(String secret, String data, String provided)
-                throws GeneralSecurityException {
-            try {
-                String expected = CryptoUtil.hmacSha1(secret, data);
-                return CryptoUtil.constantTimeEquals(expected, provided);
-            } catch (CryptoException e) {
-                return false;
-            }
-        }
+    /** 计算 HMAC-SHA1 并返回标准 Base64 文本的 UTF-8 字节（与验签入参同口径比较）。 */
+    private static byte[] base64HmacSha1(String secret, String data) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance(ALGORITHM);
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), ALGORITHM));
+        String base64 = Base64.getEncoder().encodeToString(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+        return base64.getBytes(StandardCharsets.UTF_8);
     }
 }

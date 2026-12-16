@@ -11,7 +11,7 @@ import cn.hg.aifei.pay.internal.PayTypes;
 import java.util.Map;
 
 /**
- * 七渠道共用验签器：按通道类型分派到各内核的验签实现，与 {@code PayNotifyUtil} 共用此入口。
+ * 七渠道共用验签器：按通道类型分派到各内核的验签实现，与 {@code PayNotifyKit} 共用此入口。
  */
 public final class ChannelVerifier implements PayChannelVerifier {
 

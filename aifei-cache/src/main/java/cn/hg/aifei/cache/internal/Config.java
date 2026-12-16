@@ -8,7 +8,6 @@ package cn.hg.aifei.cache.internal;
 
 import cn.aifei.util.Prop;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -22,7 +21,7 @@ import java.util.Set;
  *
  * <p>本类可自主演进；配置错误消息格式与凭据脱敏规则属对使用者的可见行为。</p>
  */
-public abstract class Config implements Serializable {
+public abstract class Config {
 
     /**
      * 配置校验失败消息的固定前缀。
@@ -489,18 +488,6 @@ public abstract class Config implements Serializable {
             );
         }
         return instanceName;
-    }
-
-    /**
-     * 判断实例名是否合法。
-     */
-    public static boolean isValidInstanceName(String instanceName) {
-        try {
-            requireInstanceName(instanceName);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
     }
 
     /**

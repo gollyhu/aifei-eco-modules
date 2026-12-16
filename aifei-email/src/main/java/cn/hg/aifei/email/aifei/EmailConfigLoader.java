@@ -9,6 +9,7 @@ package cn.hg.aifei.email.aifei;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.internal.MailChannelConfig;
 import cn.hg.aifei.email.internal.MailErrors;
+import cn.hg.aifei.email.internal.smtp.SmtpClientFactory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -24,6 +25,7 @@ import java.util.Set;
  *
  * <p>主实例恒存在，配置在根级 {@code email.*}；扩展实例由 {@code email.channelNames} 声明，
  * 配置在 {@code email.<name>.*}。必填项、整数项与实例名规则均在装配期校验，错误消息含完整键名与原值。
+ * kebab-case 配置键名与默认值取自 {@link SmtpClientFactory}（唯一定义点），本类不重写第二份。
  * 本类属接入层非承诺构件，方法与返回值按包内可见收敛，仅由装配入口调用，不作为公共 API 暴露。</p>
  */
 public final class EmailConfigLoader {
@@ -31,24 +33,26 @@ public final class EmailConfigLoader {
     private static final String PREFIX = "email.";
     static final String MAIN_INSTANCE_NAME = "__MAIN__";
     private static final String CHANNEL_NAMES_KEY = "email.channelNames";
-    private static final String SMTP_SERVER_KEY = "smtp-server";
-    private static final String IS_SSL_KEY = "is-ssl";
-    private static final String IS_AUTH_KEY = "is-auth";
-    private static final String RETRY_INTERVAL_KEY = "retry-interval";
-    private static final String MAX_RETRIES_KEY = "max-retries";
-    private static final String DEFAULT_TRUE = "true";
-    private static final String DEFAULT_RETRY_INTERVAL = "5";
-    private static final String DEFAULT_MAX_RETRIES = "0";
+    private static final String CHANNEL_NAMES_OPTION = "channelNames";
+    private static final String DEFAULT_CHANNEL_OPTION = "default-channel";
 
     private static final String[] REQUIRED_KEYS = {
-        SMTP_SERVER_KEY, "port", "from-address", "username", "password"
+        SmtpClientFactory.KEY_SMTP_SERVER, SmtpClientFactory.KEY_PORT, SmtpClientFactory.KEY_FROM_ADDRESS,
+        SmtpClientFactory.KEY_USERNAME, SmtpClientFactory.KEY_PASSWORD
     };
-    private static final String[] INTEGER_KEYS = {RETRY_INTERVAL_KEY, MAX_RETRIES_KEY};
-    private static final Set<String> RESERVED_CHANNEL_NAMES = new LinkedHashSet<String>(Arrays.asList(
-            "channelNames", "default-channel", SMTP_SERVER_KEY, "port", "from-address", "username",
-            "password", IS_SSL_KEY, IS_AUTH_KEY, "nick-name", RETRY_INTERVAL_KEY, MAX_RETRIES_KEY));
+    private static final String[] INTEGER_KEYS = {
+        SmtpClientFactory.KEY_RETRY_INTERVAL, SmtpClientFactory.KEY_MAX_RETRIES
+    };
+    private static final Set<String> RESERVED_CHANNEL_NAMES = reservedChannelNames();
 
     private EmailConfigLoader() {
+    }
+
+    /** 保留实例名 = 实例级非配置键 + 全部 kebab-case 配置键，避免实例名与配置键相互遮蔽。 */
+    private static Set<String> reservedChannelNames() {
+        Set<String> names = new LinkedHashSet<String>(Arrays.asList(CHANNEL_NAMES_OPTION, DEFAULT_CHANNEL_OPTION));
+        names.addAll(SmtpClientFactory.optionKeys());
+        return names;
     }
 
     /**
@@ -151,15 +155,17 @@ public final class EmailConfigLoader {
                 continue;
             }
             String option = key.substring(prefix.length());
-            if (option.isEmpty() || option.indexOf('.') >= 0 || "channelNames".equals(option)) {
+            if (option.isEmpty() || option.indexOf('.') >= 0 || CHANNEL_NAMES_OPTION.equals(option)) {
                 continue;
             }
             options.put(option, properties.getProperty(key));
         }
-        putDefault(options, IS_SSL_KEY, DEFAULT_TRUE);
-        putDefault(options, IS_AUTH_KEY, DEFAULT_TRUE);
-        putDefault(options, RETRY_INTERVAL_KEY, DEFAULT_RETRY_INTERVAL);
-        putDefault(options, MAX_RETRIES_KEY, DEFAULT_MAX_RETRIES);
+        putDefault(options, SmtpClientFactory.KEY_IS_SSL, SmtpClientFactory.DEFAULT_TRUE);
+        putDefault(options, SmtpClientFactory.KEY_IS_AUTH, SmtpClientFactory.DEFAULT_TRUE);
+        putDefault(options, SmtpClientFactory.KEY_RETRY_INTERVAL,
+                String.valueOf(SmtpClientFactory.DEFAULT_RETRY_INTERVAL));
+        putDefault(options, SmtpClientFactory.KEY_MAX_RETRIES,
+                String.valueOf(SmtpClientFactory.DEFAULT_MAX_RETRIES));
         return options;
     }
 

@@ -12,6 +12,7 @@ import cn.hg.aifei.pay.internal.PayAmounts;
 import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.internal.PayErrors;
 import cn.hg.aifei.pay.internal.PayResults;
+import cn.hg.aifei.pay.internal.PayTexts;
 import cn.hg.aifei.pay.model.PayOrderResult;
 import cn.hg.aifei.pay.model.PayQueryResult;
 import cn.hg.aifei.pay.model.PayRefundResult;
@@ -22,9 +23,6 @@ import java.util.Map;
  * 七渠道共用的交易客户端：参数校验 + 编排 + 异常收敛，内核调用委托给 {@link ChannelKernel}。
  */
 public final class ChannelPayClient implements PayClient {
-
-    private static final int MAX_TRADE_NO_LENGTH = 64;
-    private static final int MAX_SUBJECT_LENGTH = 256;
 
     private final ChannelConfig config;
     private final ChannelKernel kernel;
@@ -42,9 +40,9 @@ public final class ChannelPayClient implements PayClient {
                                       String payType, String returnUrl, String notifyUrl,
                                       Map<String, String> options) {
         String type = PayConfig.isBlank(payType) ? "QRCODE" : payType.trim().toUpperCase();
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAmounts.requirePositive(amountFen, "amountFen");
-        requireText(subject, "subject", MAX_SUBJECT_LENGTH);
+        PayTexts.require(subject, "subject", PayTexts.MAX_SUBJECT_LENGTH);
 
         Map<String, String> params = base(merchantId);
         params.put(ChannelKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
@@ -87,7 +85,7 @@ public final class ChannelPayClient implements PayClient {
 
     @Override
     public PayQueryResult query(String merchantId, String outTradeNo) {
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
         Map<String, String> params = base(merchantId);
         params.put(ChannelKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
         Object response;
@@ -104,8 +102,8 @@ public final class ChannelPayClient implements PayClient {
     @Override
     public PayRefundResult refund(String merchantId, String outTradeNo, String outRequestNo, long refundFen,
                                   String refundReason) {
-        requireText(outTradeNo, "outTradeNo", MAX_TRADE_NO_LENGTH);
-        requireText(outRequestNo, "outRequestNo", MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
+        PayTexts.require(outRequestNo, "outRequestNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAmounts.requirePositive(refundFen, "refundFen");
         Map<String, String> params = base(merchantId);
         params.put(ChannelKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
@@ -143,15 +141,5 @@ public final class ChannelPayClient implements PayClient {
             throw PayErrors.missingCallback("下单", "notify-url");
         }
         return value.trim();
-    }
-
-    private static void requireText(String value, String name, int max) {
-        if (PayConfig.isBlank(value)) {
-            throw new IllegalArgumentException(name + " 不能为空");
-        }
-        String trimmed = value.trim();
-        if (trimmed.length() > max) {
-            throw new IllegalArgumentException(name + " 长度不能超过 " + max + "，实际为 " + trimmed.length());
-        }
     }
 }

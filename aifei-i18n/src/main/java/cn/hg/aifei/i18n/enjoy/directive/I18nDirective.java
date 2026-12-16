@@ -41,9 +41,9 @@ public class I18nDirective extends Directive {
      */
     @Override
     public void setExprList(ExprList exprList) {
-        this.localeAssign = DirectiveSupport.findNamedAssign(exprList, DirectiveSupport.LOCALE_PARAM);
-        this.defaultAssign = DirectiveSupport.findNamedAssign(exprList, DirectiveSupport.DEFAULT_PARAM);
-        this.positional = DirectiveSupport.positionalOf(exprList, this.localeAssign, this.defaultAssign);
+        this.localeAssign = DirectiveArgs.findNamedAssign(exprList, DirectiveArgs.LOCALE_PARAM);
+        this.defaultAssign = DirectiveArgs.findNamedAssign(exprList, DirectiveArgs.DEFAULT_PARAM);
+        this.positional = DirectiveArgs.positionalOf(exprList, this.localeAssign, this.defaultAssign);
     }
 
     @Override
@@ -51,7 +51,7 @@ public class I18nDirective extends Directive {
         // ① 局部 locale（具名参数右值读值，禁用 Assign.eval 以免污染 scope）；空白 = 未提供
         String localeVal = null;
         if (localeAssign != null) {
-            localeVal = DirectiveSupport.normalizeLangOptional(localeAssign.getRight().eval(scope));
+            localeVal = DirectiveArgs.normalizeLangOptional(localeAssign.getRight().eval(scope));
         }
 
         // ② 默认文案（具名参数右值读值）；null 右值 = 未提供，其余按字符串
@@ -74,7 +74,7 @@ public class I18nDirective extends Directive {
                 ? Arrays.copyOfRange(pos, 1, pos.length) : new Object[0];
 
         // ④ 选语言层：局部 locale > 页面级 #lang > 当前生效 locale（唯一落点）
-        String effLocale = localeVal != null ? localeVal : DirectiveSupport.effectivePageLang();
+        String effLocale = localeVal != null ? localeVal : DirectiveArgs.effectivePageLang();
 
         // ⑤ 单一分发：全量定式（无参路径同样走此入口）
         write(writer, I18nKit.messageOrDefault(Locale.forLanguageTag(effLocale), key, defaultVal, args));

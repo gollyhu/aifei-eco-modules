@@ -72,8 +72,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         // 展示用的三个 job.* 参数在装配早期镜像一份（解析与校验仍由 JobPlugin.start() 负责）
         DemoRuntimeConfig.init(p);
         settings.setLogFactory(new Log4jLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
         // 单例必须在插件 start() 之前进容器：JobPlugin 启动时按类型取一次
         registerSingletons();
     }

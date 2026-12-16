@@ -29,7 +29,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * 幂等职责边界：验签是纯函数——N 次结果一致、不修改入参、不保存「已处理」状态；
+ * 幂等职责边界：验签不改入参、不保存「已处理」状态，同一入参在已装配状态下 N 次结果一致；
  * 幂等键只透出，去重由业务负责。
  */
 public class PayIdempotencyTest {
@@ -40,12 +40,12 @@ public class PayIdempotencyTest {
     private static final String APP = PayTestProps.APP_MAIN;
 
     /**
-     * 验签路径的三个文件（唯一解析点 / 唯一验签入口 / 公共验签工具）。
+     * 验签路径的三个文件（报文解析 / 验签器 / 公共验签门面）。
      */
     private static final String[] VERIFY_PATH_FILES = {
             "src/main/java/cn/hg/aifei/pay/internal/PayVerifier.java",
             "src/main/java/cn/hg/aifei/pay/internal/PayForms.java",
-            "src/main/java/cn/hg/aifei/pay/PayNotifyUtil.java"
+            "src/main/java/cn/hg/aifei/pay/PayNotifyKit.java"
     };
 
     /**
@@ -102,8 +102,8 @@ public class PayIdempotencyTest {
         Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
 
         for (int i = 0; i < REPEAT; i++) {
-            assertTrue("第 " + (i + 1) + " 次验签应仍为通过", PayNotifyUtil.verify(APP, params));
-            PayNotify result = PayNotifyUtil.verifyAndParse(APP, params);
+            assertTrue("第 " + (i + 1) + " 次验签应仍为通过", PayNotifyKit.verify(APP, params));
+            PayNotify result = PayNotifyKit.verifyAndParse(APP, params);
             assertEquals("第 " + (i + 1) + " 次解析的幂等键应一致", "T2026010100001", result.outTradeNo());
         }
     }
@@ -117,8 +117,8 @@ public class PayIdempotencyTest {
         Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
         Map<String, String> snapshot = new LinkedHashMap<>(params);
 
-        assertTrue(PayNotifyUtil.verify(APP, params));
-        PayNotifyUtil.verifyAndParse(APP, params);
+        assertTrue(PayNotifyKit.verify(APP, params));
+        PayNotifyKit.verifyAndParse(APP, params);
 
         assertEquals("入参规模不应变化", snapshot.size(), params.size());
         assertEquals("sign 不应被移除", snapshot.get("sign"), params.get("sign"));
@@ -132,14 +132,14 @@ public class PayIdempotencyTest {
     @Test
     public void shouldExposeTradeAndRefundIdempotencyKeys() {
         Map<String, String> trade = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
-        PayNotify tradeResult = PayNotifyUtil.verifyAndParse(APP, trade);
+        PayNotify tradeResult = PayNotifyKit.verifyAndParse(APP, trade);
         assertEquals("交易类通知", PayNotify.Type.TRADE, tradeResult.type());
         assertEquals("交易幂等键", "T2026010100001", tradeResult.outTradeNo());
         assertEquals("无退款单号时为空串", "", tradeResult.outRequestNo());
 
         Map<String, String> refund = refundNotify();
         PayTestCrypto.signNotify(refund, PayTestCrypto.KEY_PAIR_OLD);
-        PayNotify refundResult = PayNotifyUtil.verifyAndParse(APP, refund);
+        PayNotify refundResult = PayNotifyKit.verifyAndParse(APP, refund);
         assertEquals("退款类通知", PayNotify.Type.REFUND, refundResult.type());
         assertEquals("退款幂等键", "R2026010100001", refundResult.outRequestNo());
         assertEquals("退款金额", "0.01", refundResult.refundFee());
@@ -150,7 +150,7 @@ public class PayIdempotencyTest {
      */
     @Test
     public void shouldReturnUnmodifiableParamsCopy() {
-        PayNotify result = PayNotifyUtil.verifyAndParse(APP, signedNotify(PayTestCrypto.KEY_PAIR_OLD));
+        PayNotify result = PayNotifyKit.verifyAndParse(APP, signedNotify(PayTestCrypto.KEY_PAIR_OLD));
 
         assertThrows(UnsupportedOperationException.class, () -> result.params().put("trade_status", "TRADE_CLOSED"));
     }

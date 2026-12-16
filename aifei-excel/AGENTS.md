@@ -26,10 +26,11 @@
 
 ### 公共面收敛（不得放宽）
 
-- 根包 `cn.hg.aifei.excel` 精确 **6 个公共类型**：`Excel` / `ExcelReadKit` / `ExcelWriteKit` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`。不得增删、不得改名；变更须先改 `docs/design.md` §2 并过设计决策。
+- 根包 `cn.hg.aifei.excel` 精确 **6 个公共类型**：`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`。不得增删、不得改名；变更须先改 `docs/design.md` §2 并过设计决策。
 - 公共签名零第三方类型、零框架类型：只出现 JDK 类型（`InputStream` / `OutputStream` / `Class` / `List` / `Consumer` / 基本类型 / `String`）+ 本模块类型；不出现 `com.alibaba.*` / `org.apache.poi.*` / `cn.aifei.*`。`internal.easyexcel` 为非承诺实现层，其类型不得出现在任何公共签名。
 - 无 provider / 无 SPI / 无 `META-INF/services`；无自定义转换器 SPI，`@ExcelColumn` 只有 `value` / `index` 两属性，`@ExcelIgnore` 无属性。
-- 门面职责：`Excel` 为流式门面（静态 `read` / `writer` / `template` + 实例 `write` / `fill` / `finish` / `close`）；`ExcelReadKit` 只收敛一次性全量读 `readAll`；`ExcelWriteKit` 只收敛一次性写 `write` 与模板一次填充 `fillTemplate`。
+- 类型职责与命名依据：`Excel` 为有生命周期的流式门面（静态 `read` / `writer` / `template` + 实例 `write` / `fill` / `finish` / `close`），会话对象由 `Excel.writer` / `Excel.template` 创建；`ExcelReadUtil` 为无状态工具类，只收敛一次性全量读 `readAll`；`ExcelWriteUtil` 为无状态工具类，只收敛一次性写 `write` 与模板一次填充 `fillTemplate`。
+- 后缀语义：`Util` = 无状态工具类——只提供 `public static` 方法、结果仅由入参决定、不依赖运行期装配（容器 / 注册表 / 连接 / 配置）、无装配期，任何时刻调用都成立（去掉入参即产不出结果）；`Kit` = 依赖装配入口（`Plugin.start()`）完成的有状态门面，本模块无此形态类型。
 
 ## 包边界与门禁
 
@@ -71,19 +72,19 @@
 | 读 builder 装配（唯一 `EasyExcelFactory.read(...)`） | `internal.easyexcel.ExcelReaderAdapter` |
 | 分批回调：`invoke` / 末批兜底 / 回调异常包装 | `internal.easyexcel.BatchReadListener` |
 | 默认批大小 `1000`（仅两参 `read` 重载） | 根包 `Excel#read(InputStream, Class, Consumer)` |
-| 一次性读入口与「仅小文件」内存边界声明 | 根包 `ExcelReadKit`（`readAll`） |
-| 一次性写 / 模板一次填充入口与入参校验顺序 | 根包 `ExcelWriteKit`（`write` / `fillTemplate`） |
+| 一次性读入口与「仅小文件」内存边界声明 | 根包 `ExcelReadUtil`（`readAll`） |
+| 一次性写 / 模板一次填充入口与入参校验顺序 | 根包 `ExcelWriteUtil`（`write` / `fillTemplate`） |
 | 会话类型互斥与 `Excel` 公共入口参数校验顺序 | 根包 `Excel` |
 | 流所有权（一律不关闭调用方流，含模板流） | 根包公共 API javadoc 契约 |
 
 ## 行为契约要点速查
 
-- **格式交内核**：读入口（`Excel.read` 两参 / 四参、`ExcelReadKit.readAll`）按文件内容由 EasyExcel 自动识别 `.xls` / `.xlsx`，模块不前置判定或拦截；模板格式交 EasyExcel 处理（当前 3.3.2 可填充 `.xlsx` 模板，`.xls` 模板交内核处理并在创建会话时失败，统一抛 `ExcelException` 并保留最内层 cause，不承诺填充）；写入口无格式参数、不做格式拦截，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始），不承诺 `.xls` 写出；损坏 / 非法内容统一 `ExcelException` 并保留 cause。
+- **格式交内核**：读入口（`Excel.read` 两参 / 四参、`ExcelReadUtil.readAll`）按文件内容由 EasyExcel 自动识别 `.xls` / `.xlsx`，模块不前置判定或拦截；模板格式交 EasyExcel 处理（当前 3.3.2 可填充 `.xlsx` 模板，`.xls` 模板交内核处理并在创建会话时失败，统一抛 `ExcelException` 并保留最内层 cause，不承诺填充）；写入口无格式参数、不做格式拦截，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始），不承诺 `.xls` 写出；损坏 / 非法内容统一 `ExcelException` 并保留 cause。
 - **流式读**：`Excel.read` 默认 `batchSize=1000`；逐行 SAX 解析、满批回调、末批不足兜底一次；0 数据行不回调空批；回调后不再持有该批引用，内存 `O(batchSize)`；回调内抛异常包装 `ExcelException`（保留 cause）并中止；不关闭 `in`（读前以关闭抑制包装交内核，兼容内核 `.xls` 路径关闭入参流）。
 - **流式写**：`Excel.writer` 创建会话时不写 `out`；首次 `write`（含空列表）写一次表头，同实例多次 `write` 按序追加同一 Sheet；`finish()` / `close()` 幂等（flush + 关闭内核 writer，不关闭 `out`）；已 `finish` 后再 `write` 抛 `ExcelException`；writer 会话非线程安全。
-- **模板导出**：`Excel.template(templateIn, out, type[, sheetName])` / `ExcelWriteKit.fillTemplate(...)`；模板流全量字节读入内存后交 EasyExcel 解析并构建工作簿（`.xls` 模板、非 Excel / 空 / 损坏 / 截断内容在创建会话时统一抛 `ExcelException` 并保留最内层 cause；模板读取失败保留 cause），两步均在向 `out` 写字节前完成；创建会话不写 `out`，不关闭 `templateIn` / `out`。`sheetName` 为空填充模板第 0 个 Sheet，非空要求模板存在同名 Sheet。`fill` 仅模板会话可用（writer 会话调用或模板会话调 `write` 抛 `ExcelException`）；`rows` 为 null 或含 null 元素抛 `ExcelException`；空列表合法且不短路；字段值为 null 留空；占位符 `{.字段名}` 按字段名原样严格相等匹配（`@ExcelColumn.value` / `index` 不参与）；固定 `forceNewRow=true` 下推列表下方固定区域；多批 `fill` 按序追加、不重写模板静态区；`finish()` / `close()` 幂等；已结束或填充失败终止后再 `fill` 抛 `ExcelException`，失败后 `finish()` 不再写出数据；模板会话非线程安全。
+- **模板导出**：`Excel.template(templateIn, out, type[, sheetName])` / `ExcelWriteUtil.fillTemplate(...)`；模板流全量字节读入内存后交 EasyExcel 解析并构建工作簿（`.xls` 模板、非 Excel / 空 / 损坏 / 截断内容在创建会话时统一抛 `ExcelException` 并保留最内层 cause；模板读取失败保留 cause），两步均在向 `out` 写字节前完成；创建会话不写 `out`，不关闭 `templateIn` / `out`。`sheetName` 为空填充模板第 0 个 Sheet，非空要求模板存在同名 Sheet。`fill` 仅模板会话可用（writer 会话调用或模板会话调 `write` 抛 `ExcelException`）；`rows` 为 null 或含 null 元素抛 `ExcelException`；空列表合法且不短路；字段值为 null 留空；占位符 `{.字段名}` 按字段名原样严格相等匹配（`@ExcelColumn.value` / `index` 不参与）；固定 `forceNewRow=true` 下推列表下方固定区域；多批 `fill` 按序追加、不重写模板静态区；`finish()` / `close()` 幂等；已结束或填充失败终止后再 `fill` 抛 `ExcelException`，失败后 `finish()` 不再写出数据；模板会话非线程安全。
 - **模板内存边界**：模板整体字节读入内存并构建工作簿，固定 `forceNewRow=true` 使工作簿驻留内存；内存与模板及产出规模相关，**不承诺 `O(batchSize)`**；大文件无模板导出仍用 `Excel.writer`。
-- **一次性门面**：`ExcelReadKit.readAll` 一次性全量读，**内存 `O(行数)`，仅小文件**，大文件用 `Excel.read`，无数据行返回非 null 空 `List`；`ExcelWriteKit.write` 是 writer 会话语法糖，`rows` 为 null / 空时写表头后结束；`ExcelWriteKit.fillTemplate` 是模板会话语法糖（先校验全部入参含 `rows` 元素，再创建会话 → `fill` → `finish`）。三者随取随用、无 Plugin 装配期。
+- **一次性静态入口**：`ExcelReadUtil.readAll` 一次性全量读，**内存 `O(行数)`，仅小文件**，大文件用 `Excel.read`，无数据行返回非 null 空 `List`；`ExcelWriteUtil.write` 是 writer 会话语法糖，`rows` 为 null / 空时写表头后结束；`ExcelWriteUtil.fillTemplate` 是模板会话语法糖（先校验全部入参含 `rows` 元素，再创建会话 → `fill` → `finish`）。三者只提供 `public static` 方法、结果仅由入参决定，无运行期装配、无 Plugin 装配期。
 - **注解映射**：默认全部当前类声明字段参与（不含父类，跳过 `static` / `transient`）；`@ExcelIgnore` 优先排除；`@ExcelColumn.value` 指定表头名（缺省用字段名原样匹配，严格相等）；`index >= 0` 按列位置定位、优先于表头名；重复 index / 重复表头 → `ExcelException`。模板占位符名恒为字段名原样。
 - **内置类型**：`String`、八种基本类型及包装、`BigDecimal` / `BigInteger`、`java.util.Date`、`LocalDate` / `LocalDateTime` / `LocalTime`、`char` / `Character`；其它类型读时转换错误、写与模板填充时报错；`char` / `Character` 与 `LocalTime` 写出统一经 `RowMapper#toCellValue` 转为字符串；无自定义转换器 SPI。
 - **异常**：参数 / IO / 解析转换三段统一收敛 `ExcelException`（`extends RuntimeException`，公共方法不声明 `throws` 子句），消息带定位信息并保留 cause；业务方只 `catch`、不 `new`。EasyExcel 缺失时首次调用抛可读 `ExcelException`，禁止裸 `NoClassDefFoundError`。
@@ -113,5 +114,5 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 ## 文档同步要求
 
 - 涉及公共行为的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 可选依赖警告），并更新 `docs/testing.md`。
-- 术语统一：流式门面 `Excel` / 一次性读门面 `ExcelReadKit` / 一次性写与模板一次填充门面 `ExcelWriteKit` / 异常 `ExcelException` / 注解 `ExcelColumn`、`ExcelIgnore` / 适配层 `internal.easyexcel` / 批大小 `batchSize` / 流所有权 / 三段错误。
+- 术语统一：流式门面 `Excel` / 一次性读工具类 `ExcelReadUtil` / 一次性写与模板一次填充工具类 `ExcelWriteUtil` / 异常 `ExcelException` / 注解 `ExcelColumn`、`ExcelIgnore` / 适配层 `internal.easyexcel` / 批大小 `batchSize` / 流所有权 / 三段错误。
 - 跨模块：与 `aifei-oss` 仅经 `InputStream` / `OutputStream` 组合（导入源 / 导出落盘），不产生代码依赖。

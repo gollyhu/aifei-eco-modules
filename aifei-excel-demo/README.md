@@ -38,7 +38,7 @@ stop-demo.bat         :: 按 18150 找监听进程并结束，Windows
 | `/excel/demo/page` | 演示页视图，由 Enjoy 渲染 `webapp/view/excel/index.html` | 返回模板名 `/excel/index.html` |
 | `/excel/demo/state` | 依赖状态快照 | `data = { easyExcelAvailable, version(3.3.2) }` |
 | `/excel/demo/parse` | 上传解析：`Excel.read` 按行 SAX 解析、满 `batchSize` 回调 | POST multipart 字段名 `file`；`batchSize`（缺省 1000）；`data = { fileName, rows, batches, headers, sample(前 10 行) }` |
-| `/excel/demo/export-once` | 一次性导出：`ExcelWriteKit.write` 写 12 行示例 | 下载二进制 `aifei-excel-once.xlsx` |
+| `/excel/demo/export-once` | 一次性导出：`ExcelWriteUtil.write` 写 12 行示例 | 下载二进制 `aifei-excel-once.xlsx` |
 | `/excel/demo/export-stream` | 流式导出：`Excel.writer` 会话分批 `write`（批 5000）后 `finish` | `rows`（缺省 50000，上限 500000）；下载二进制 `aifei-excel-stream.xlsx` |
 
 快速验证（页面未就绪时可直接 curl；先用第二条命令把导出结果保存为当前目录的 `once.xlsx`，再作为上传样例）：

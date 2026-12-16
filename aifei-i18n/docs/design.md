@@ -179,7 +179,7 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 | `internal.LocaleContext` | **★ ThreadLocal 持有**：`set` / `get` / `clear`；普通 `ThreadLocal<String>` |
 | `internal.I18nHolder` | **★ 运行期引擎持有**：`install` / `engine()`（未装配 → `I18nException`）/ `clear()` |
 | `internal.SourceRegistry` | **★ 稳定名注册与重名判定**：`build(config, sources)` 按 `i18n.sources` 顺序解析、重名 / 未注册 / 依赖缺失 → `I18nException`；`orderedSources()` |
-| `internal.FallbackChain` | **★ 回退链**：`getOrNull(...)` 两轮（生效 locale 逐来源 → 默认 locale 逐来源）+ 未命中 DEBUG + 故障 WARN + 未命中返回 `null`；`get(...)` 委托并兜底 key 原文 |
+| `internal.FallbackChain` | **★ 回退链**：`getOrNull(...)` 两轮（生效 locale 逐来源 → 默认 locale 逐来源）+ 未命中 DEBUG + 故障 WARN + 未命中返回 `null`；命中判定以 `null` 为准，不提供「未命中返回 key 原文」的第二个入口 |
 | `internal.CacheLayer` | **★ 缓存键拼装 + TTL 判定 + 全清**：`get(key, locale, loader)` / `clearAll()`；TTL≤0 直接回源；空串命中与未命中哨兵区分 |
 | `internal.MessageInterpolator` | **★ 纯 `{n}` 位置替换**：`format(pattern, args)` 单趟扫描自实现，只替换严格 `{十进制数字}`；缺参 / 非严格形态 / 未闭合一律原样保留、绝不抛；`args` 为 `null` 或长度 0 → 原文返回 |
 | `internal.BundleExporter` | **★ 整包导出**：`export(locale, sources)` 按序合并可列举来源（先命中先返回）+ `TreeMap` 稳定排序 + 原文 value + 不可列举 / 故障跳过 WARN + 装配四字段；`locale` 必填 |
@@ -189,7 +189,7 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 | `defaultSource.PropertiesSource` | classpath 多文件语言包按 locale 精确拼资源名 + 按需载入 + 内存缓存（`name=properties`）：`i18n.properties` 承载默认语言文案，`i18n_<locale>.properties`（`-` 换 `_`）为各语种、同名 key 覆盖；资源缺失 → 空映射不 WARN，IOException → WARN；`refresh()` 无操作 |
 | `defaultSource.DbSource` / `KvSource` | `db`：只读查询，参数化 SQL，不执行 DDL，按 key 懒缓存，可列举。`kv`：经 `CacheKit`（`aifei-cache`，optional）取值，按 key 懒缓存，不可列举（`list()` 返回 `null`） |
 | `aifei.I18nPlugin` | 装配入口：解析配置、建注册表、装门面、失败回滚、幂等 |
-| `enjoy.directive.*` | 三条模板指令 + 页面级状态（§9）；**★ 页面级语言 / 方向状态与优先级链**：`DirectivePageState` / `DirectiveSupport#effectivePageLang` |
+| `enjoy.directive.*` | 三条模板指令 + 页面级状态（§9）；**★ 页面级语言 / 方向状态与优先级链**：`DirectivePageState` / `DirectiveArgs#effectivePageLang`（包私有实参处理帮手） |
 
 跨类型的唯一定义点：**异常消息措辞** = §7.2 逐字表（各抛出点按表实现，不各写措辞）；**日志获取** = `Log.get(本类.class)`（禁 static / `System.err`），落点为 `FallbackChain` / `BundleExporter` / `LocaleMeta` / `I18nEngine` / `PropertiesSource` 五个 WARN 点；**空白 locale = 未提供**（取文案与格式化同一口径）= `LocaleResolver#resolve`，入口层不得各自判空白。
 
@@ -311,10 +311,10 @@ String tag = b.locale().toLanguageTag();                             // "zh-CN"�
 ### 9.1 结构与选型
 
 ```text
-enjoy/directive/（非承诺实现，public 供注册，不计入公共面 9 类型）
+enjoy/directive/（非承诺实现，不计入公共面 9 类型；指令类与注册器 public 供注册，`DirectiveArgs` 包私有）
 ├─ I18nDirective / LangDirective / DirDirective   #i18n(...) / #lang(...) / #dir(...)
 ├─ DirectivePageState   页面级 lang / dirOverride 的 ThreadLocal 唯一持有点 + clear()
-├─ DirectiveSupport     effectivePageLang() / 具名参数抽取 / 位置参数切分 / 校验
+├─ DirectiveArgs        effectivePageLang() / 具名参数抽取 / 位置参数切分 / 校验（包私有）
 └─ DirectiveRegistrar   register(engine)：一处注册三条指令
 ```
 
@@ -345,7 +345,7 @@ enjoy/directive/（非承诺实现，public 供注册，不计入公共面 9 类
 
 分两期，实现在 `I18nDirective`。**解析期**（`setExprList`）只做结构化、不求值 —— 抽出 `locale=` / `default=` 两个具名赋值节点（同名重复 → IAE），其余按书写顺序保留为位置参数（剔除已识别节点）。**渲染期**（`exec`）按序求值后单一分发 —— 具名节点取 `getRight().eval(scope)`（`locale=` 走 `normalizeLangOptional`，`default=` 走 `String.valueOf`）；位置参数首个为 `key`（空 → IAE `key 不能为空`）、其后为 `args`；生效语言 = `locale=` 非空取之，否则 `effectivePageLang()`；最终调 `I18nKit.messageOrDefault(Locale.forLanguageTag(effLang), key, defaultVal, args)`。
 
-`effectivePageLang()`：页面级 `#lang('xxx')` 存在即返回，否则 `LocaleResolver.resolve(null)`（四级优先级唯一定义点）。`DirectiveSupport` 保留两个校验方法：`normalizeLang(Object)`（严格，`#lang` / `#dir` 用）与 `normalizeLangOptional(Object)`（空白 → `null`，`#i18n` 的 `locale=` 用），二者都只转字符串后委派 `LocaleNormalizer`。未识别的具名参数（如 `foo=1`）按位置参数处理（会随位置参数统一求值，存在写入 scope 的副作用，属已知局限）。
+`effectivePageLang()`：页面级 `#lang('xxx')` 存在即返回，否则 `LocaleResolver.resolve(null)`（四级优先级唯一定义点）。`DirectiveArgs`（包私有）保留两个校验方法：`normalizeLang(Object)`（严格，`#lang` / `#dir` 用）与 `normalizeLangOptional(Object)`（空白 → `null`，`#i18n` 的 `locale=` 用），二者都只转字符串后委派 `LocaleNormalizer`。未识别的具名参数（如 `foo=1`）按位置参数处理（会随位置参数统一求值，存在写入 scope 的副作用，属已知局限）。
 
 ### 9.4 页面级状态与清理责任
 

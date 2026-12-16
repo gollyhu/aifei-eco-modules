@@ -59,60 +59,30 @@ public class JdkHttpClient implements HttpClient {
 
     @Override
     public byte[] download(String url) {
-        HttpURLConnection connection = null;
-        try {
-            connection = open(url);
-            int statusCode = connection.getResponseCode();
-            boolean ok = statusCode >= 200 && statusCode < 300;
-            byte[] bytes = readBytes(ok ? connection.getInputStream() : connection.getErrorStream());
-            if (!ok) {
-                throw new WxApiException("微信接口下载失败，HTTP 状态码 " + statusCode + " url=" + url);
-            }
-            return bytes;
-        } catch (WxApiException e) {
-            throw e;
-        } catch (IOException e) {
-            throw new WxApiException("微信接口下载失败: " + url, e);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
+        return exchange("GET", url, null, null, true);
     }
 
     @Override
     public byte[] postDownload(String url, String jsonBody) {
         byte[] body = jsonBody == null ? new byte[0] : jsonBody.getBytes(StandardCharsets.UTF_8);
-        HttpURLConnection connection = null;
-        try {
-            connection = open(url);
-            connection.setRequestMethod("POST");
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            connection.setFixedLengthStreamingMode(body.length);
-            try (OutputStream os = connection.getOutputStream()) {
-                os.write(body);
-            }
-
-            int statusCode = connection.getResponseCode();
-            boolean ok = statusCode >= 200 && statusCode < 300;
-            byte[] bytes = readBytes(ok ? connection.getInputStream() : connection.getErrorStream());
-            if (!ok) {
-                throw new WxApiException("微信接口下载失败，HTTP 状态码 " + statusCode + " url=" + url);
-            }
-            return bytes;
-        } catch (WxApiException e) {
-            throw e;
-        } catch (IOException e) {
-            throw new WxApiException("微信接口下载失败: " + url, e);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
+        return exchange("POST", url, body, "application/json; charset=utf-8", true);
     }
 
     private String request(String method, String url, byte[] body, String contentType) {
+        return new String(exchange(method, url, body, contentType, false), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 发送一次 HTTP 请求并读取完整响应体；非 2xx 与 IO 失败统一抛 {@link WxApiException}。
+     *
+     * @param method      请求方法
+     * @param url         请求地址
+     * @param body        请求体；为 {@code null} 时不写请求体
+     * @param contentType 请求体类型；仅 {@code body} 非 {@code null} 时写入
+     * @param download    {@code true} 使用「下载失败」措辞且不回显响应体，{@code false} 使用「请求失败 / 状态码异常」措辞并回显响应体
+     * @return 响应体字节
+     */
+    private byte[] exchange(String method, String url, byte[] body, String contentType, boolean download) {
         HttpURLConnection connection = null;
         try {
             connection = open(url);
@@ -128,21 +98,28 @@ public class JdkHttpClient implements HttpClient {
 
             int statusCode = connection.getResponseCode();
             boolean ok = statusCode >= 200 && statusCode < 300;
-            String response = new String(readBytes(ok ? connection.getInputStream() : connection.getErrorStream()),
-                    StandardCharsets.UTF_8);
+            byte[] bytes = readBytes(ok ? connection.getInputStream() : connection.getErrorStream());
             if (!ok) {
-                throw new WxApiException("微信接口 HTTP 状态码异常：" + statusCode + " url=" + url + " body=" + response);
+                throw new WxApiException(failureMessage(download, statusCode, url, bytes));
             }
-            return response;
+            return bytes;
         } catch (WxApiException e) {
             throw e;
         } catch (IOException e) {
-            throw new WxApiException("微信接口请求失败: " + url, e);
+            throw new WxApiException((download ? "微信接口下载失败: " : "微信接口请求失败: ") + url, e);
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
         }
+    }
+
+    private static String failureMessage(boolean download, int statusCode, String url, byte[] bytes) {
+        if (download) {
+            return "微信接口下载失败，HTTP 状态码 " + statusCode + " url=" + url;
+        }
+        return "微信接口 HTTP 状态码异常：" + statusCode + " url=" + url + " body="
+                + new String(bytes, StandardCharsets.UTF_8);
     }
 
     private HttpURLConnection open(String url) throws IOException {

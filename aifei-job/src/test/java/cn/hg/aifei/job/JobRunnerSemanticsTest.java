@@ -13,11 +13,9 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.job.internal.JobEvents;
-import cn.hg.aifei.job.internal.JobHolder;
-import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobState;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.local.QuartzCronSupport;
 import cn.hg.aifei.job.support.EventProbe;
@@ -76,11 +74,6 @@ public class JobRunnerSemanticsTest {
     private JobScheduler scheduler;
 
     /**
-     * 状态记账；与生产同一实例被 {@link JobHolder} 安装，故 {@code JobKit} 可观测。
-     */
-    private JobState state;
-
-    /**
      * 事件探针。
      */
     private EventProbe probe;
@@ -111,7 +104,6 @@ public class JobRunnerSemanticsTest {
             }
         });
         probe = new EventProbe();
-        state = new JobState();
     }
 
     /**
@@ -125,7 +117,7 @@ public class JobRunnerSemanticsTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobHolder.clear();
+        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("任务体异常不得外抛，实际收到：" + uncaught, uncaught.isEmpty());
     }
@@ -257,7 +249,7 @@ public class JobRunnerSemanticsTest {
     }
 
     /**
-     * 手工装配调度内核并启动；同时把注册表与状态记录安装到 {@link JobHolder}，使 {@code JobKit} 可观测。
+     * 手工装配调度内核并启动；同时把运行期任务表安装到 {@link JobStore}，使 {@code JobKit} 可观测。
      *
      * @param poolSize 执行层线程数
      * @param poolQueue 执行层队列容量
@@ -265,9 +257,9 @@ public class JobRunnerSemanticsTest {
      * @param tasks 任务定义
      */
     private void start(int poolSize, int poolQueue, long shutdownTimeoutMillis, JobTask... tasks) {
-        JobRegistry registry = TestJobs.registry(tasks);
-        JobHolder.install(registry, state);
-        scheduler = new JobScheduler(TestJobs.config(poolSize, poolQueue, shutdownTimeoutMillis), registry, state,
+        JobStore store = TestJobs.store(tasks);
+        JobStore.install(store);
+        scheduler = new JobScheduler(TestJobs.config(poolSize, poolQueue, shutdownTimeoutMillis), store,
                 new JobEvents(probe), new JobSchedule(new QuartzCronSupport()));
         scheduler.start();
     }

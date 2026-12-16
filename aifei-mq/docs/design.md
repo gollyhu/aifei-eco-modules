@@ -2,7 +2,7 @@
 
 本文是 `aifei-mq` 的设计事实来源：模块定位、公共 API 契约、装配链路与 provider 扩展点以本文为准。面向使用者（安装 / 用法 / 配置）的说明见 `README.md`；面向开发代理的约束见模块 `AGENTS.md`；测试策略见 `docs/testing.md`。
 
-`aifei-mq` 是 aifei 生态的库模块（可被应用依赖的 SDK），不是应用工程：没有 `AppConfig` / `Launcher` / `service/` 包 / `webapp/` / HTTP 路由 / HIO / 表结构 / Db+Row / Generator，只有「公共 API + 内部实现 + 一个装配用 `MqPlugin`」。工程结构为单模块 `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT`（`packaging=jar`），内含 7 个后端；主源码 31 个 / 测试文件 23 个。`mqtt` / `mqtt5` / `kafka` 的运行期语义未经真机 broker 验证。
+`aifei-mq` 是 aifei 生态的库模块（可被应用依赖的 SDK），不是应用工程：没有 `AppConfig` / `Launcher` / `service/` 包 / `webapp/` / HTTP 路由 / HIO / 表结构 / Db+Row / Generator，只有「公共 API + 内部实现 + 一个装配用 `MqPlugin`」。工程结构为单模块 `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT`（`packaging=jar`），内含 7 个后端；主源码 32 个 / 测试文件 23 个。`mqtt` / `mqtt5` / `kafka` 的运行期语义未经真机 broker 验证。
 
 ---
 
@@ -220,7 +220,7 @@ public final class ConsumerKit {
 | 类型 | 形态 | 职责 |
 | --- | --- | --- |
 | `MqValidator` | final + 静态方法 | **参数校验唯一定义点**：`requireTopic` / `requirePayload` / `requireText` / `requireMessage` / `requireMessageId` / `requireListener` / `requireProducer` / `requireConsumer`（违规抛 `IllegalArgumentException`） |
-| `MqConfig` | final 值对象 | **配置域与键常量唯一定义点**：`ROOT_PREFIX="mq"`、`TYPE_KEY="mq.type"`、`NAMES_KEY="mq.names"`、`DEFAULT_TYPE="memory"`、`MAIN_INSTANCE_NAME="__MAIN__"`；`parseInstanceNames(Properties, String)`（解析并校验 `mq.names`：空项 / 重名 / 保留名 / `__MAIN__` 即 `IllegalArgumentException`）；`requireInstanceName(String)`（实例名合法性唯一定义点）；`parse(Properties, Set, String instanceName)`（按实例名派生**实例前缀**——主实例 `mq`、命名实例 `mq.<name>`——读 `<实例前缀>.type`，缺省 `memory`，未注册类型抛 `MqException`）；`instanceName()` / `type()` / `prefix()`（实例前缀）/ `get(relativeKey)`（读 `<实例前缀>.<type>.<relativeKey>`） |
+| `MqConfig` | final 值对象 | **配置域与键常量唯一定义点**：`ROOT_PREFIX="mq"`、`TYPE_KEY="mq.type"`、`NAMES_KEY="mq.names"`、`DEFAULT_TYPE="memory"`、`MAIN_INSTANCE_NAME="__MAIN__"`；`parseInstanceNames(Properties, String)`（解析并校验 `mq.names`：空项 / 重名 / 保留名 / `__MAIN__` 即 `IllegalArgumentException`）；`requireInstanceName(String)`（实例名合法性唯一定义点）；`parse(Properties, Set, String instanceName)`（按实例名派生**实例前缀**——主实例 `mq`、命名实例 `mq.<name>`——读 `<实例前缀>.type`，缺省 `memory`，未注册类型抛 `MqException`）；`instanceName()` / `type()` / `prefix()`（实例前缀）/ `get(relativeKey)`（读 `<实例前缀>.<type>.<relativeKey>`）；类型化读取 `textValue` / `stringValue` / `booleanValue` / `intValue` / `longValue` / `parseLong` 与取值校验 `requireNonNegative` / `requirePositive`（异常消息以 `type` 为前缀，形如 `<type> config value ...`） |
 | `MqHolder` | final + 静态方法 | **运行期实例注册表唯一定义点（多实例）**：`register(String instanceName, Producer, Consumer)` / `producer(String instanceName)` / `consumer(String instanceName)` / `clear()`（清空全部实例）；**取用期先生命周期后参数**——未启动 / 已停止（尚未登记过任何实例、或已 `clear()`）抛 `IllegalStateException`，实例名为空 / 非法 / 未注册抛 `IllegalArgumentException` |
 | `MessageBus` | interface（`extends AutoCloseable`） | **总线契约（4 方法）**：`publish(Message)` / `subscribe(String, MessageListener)` / `unsubscribe(String, MessageListener)` / `close()`；**不再产出视图**，视图由装配层统一创建 |
 | `BusProducer` | final（包级） | **生产视图唯一定义点**：实现公共 `Producer` 的 3 个 `send` 重载——经 `MqValidator` 校验后委托 `bus.publish`；`send(topic, String)` 在此做 UTF-8 编码 |
@@ -235,9 +235,9 @@ public final class ConsumerKit {
 | 类型 | 形态 | 职责 |
 | --- | --- | --- |
 | `MemoryMqProvider` | implements `MqProvider`；`public` 无参构造（`ServiceLoader` 要求） | 后端 provider：`TYPE` 引用 `MqConfig.DEFAULT_TYPE`；`type()`；`createBus(config)` → `new MemoryMessageBus(config)`；无实例字段 |
-| `MemoryMessageBus` | implements `MessageBus` | 进程内发布-订阅总线：持有 `ConcurrentHashMap<String, CopyOnWriteArrayList<MessageListener>>`（订阅登记）、`AtomicLong`（messageId 序号）、`volatile boolean closed`；`@Override publish(Message)` / `subscribe(topic, listener)` / `unsubscribe(topic, listener)`；`close()` 幂等 |
+| `MemoryMessageBus` | implements `MessageBus` | 进程内发布-订阅总线：订阅登记、按实例身份取消、顺序派发、监听器异常隔离与关闭状态校验委托 `internal.LocalSubscriptions`；另有 `AtomicLong`（messageId 序号）；`@Override publish(Message)` / `subscribe(topic, listener)` / `unsubscribe(topic, listener)`；`close()` 幂等 |
 
-**投递实现要点**：`publish` 先判 `closed`，再分配 `messageId`，再**按订阅登记顺序**逐个同步回调；单个监听器抛出的 `RuntimeException` **就地隔离捕获**（不中断其余订阅者、不上抛），返回 `SendResult`。`subscribe` 判 `closed` 后追加登记。
+**投递实现要点**：`publish` 先做关闭校验，再分配 `messageId`，再**按订阅登记顺序**逐个同步回调；单个监听器抛出的 `RuntimeException` **就地隔离捕获**（不中断其余订阅者、不上抛），返回 `SendResult`。`subscribe` 校验未关闭后追加登记。
 
 **取消登记实现要点**：`unsubscribe` 先判 `closed`（已关闭抛 `IllegalStateException`），再从该主题的 `CopyOnWriteArrayList` 中**按实例身份**移除该 listener——即迭代列表、以 `==` 比对引用、移除**首个引用相等**的元素（等价 `list.removeIf(e -> e == listener)`）；目标主题未登记或列表内无该实例时**静默返回**（幂等 no-op、不抛）。要点与理由：
 
@@ -252,7 +252,7 @@ public final class ConsumerKit {
 | 类型 | 形态 | 职责 |
 | --- | --- | --- |
 | `RocketMqProvider` | implements `MqProvider`；`public` 无参构造（`ServiceLoader` 要求） | 后端 provider：`TYPE = "rocketmq"`（后端标识字面量唯一定义点）；`type()`；`createBus(config)` → `new RocketMqMessageBus(config)`；**无实例字段** |
-| `RocketMqMessageBus` | implements `MessageBus` | RocketMQ 总线：构造内读配置并启动 `DefaultMQProducer`、创建 `DefaultMQPushConsumer`；持有本地订阅登记 `ConcurrentHashMap<String, List<MessageListener>>` 与 `volatile boolean closed`；`@Override publish(Message)` / `subscribe(topic, listener)` / `unsubscribe(topic, listener)`；`close()` 幂等 |
+| `RocketMqMessageBus` | implements `MessageBus` | RocketMQ 总线：构造内读配置并启动 `DefaultMQProducer`、创建 `DefaultMQPushConsumer`；本地订阅登记与关闭状态委托 `internal.LocalSubscriptions`；`@Override publish(Message)` / `subscribe(topic, listener)` / `unsubscribe(topic, listener)`；`close()` 幂等 |
 
 **配置键**（经 `MqConfig.get(relativeKey)` 读取；键名字面量集中在本实现包，**不得**手写 `"mq.rocketmq."` 前缀——命名实例下实际前缀为 `mq.<name>.rocketmq.`，仍由 `MqConfig.get(relativeKey)` 统一拼装）：
 
@@ -299,7 +299,7 @@ public final class ConsumerKit {
 | # | 约定 |
 | --- | --- |
 | 1 | `XxxProvider implements MqProvider`（`public` 无参构造）：`TYPE` 常量（该后端标识字面量唯一定义点）、`type()`、`createBus(config)` → `new XxxMessageBus(config)`；**无实例字段**（provider 无状态，A10） |
-| 2 | `XxxMessageBus implements internal.MessageBus`：**该后端专有配置键名常量集中于此**（键名常量唯一定义点），键值一律经 `MqConfig.get(relativeKey)` 读取，**不得手写** `"mq.mqtt."` / `"mq.kafka."` 之类前缀（命名实例下实际前缀为 `mq.<name>.<type>.`，§5.5）；持有本地订阅登记（`ConcurrentHashMap<String, List<MessageListener>>`，值对象 `CopyOnWriteArrayList`）、`volatile boolean closed`，以及该后端必要的客户端对象；`@Override publish(Message)` / `subscribe(topic, listener)` / `unsubscribe(topic, listener)`；`close()` 幂等。**不再编写 `XxxProducer` / `XxxConsumer`**——视图由核心的 `BusProducer` / `BusConsumer` 统一承担 |
+| 2 | `XxxMessageBus implements internal.MessageBus`：**该后端专有配置键名常量集中于此**（键名常量唯一定义点），键值一律经 `MqConfig.get(relativeKey)` 读取，**不得手写** `"mq.mqtt."` / `"mq.kafka."` 之类前缀（命名实例下实际前缀为 `mq.<name>.<type>.`，§5.5）；本地订阅登记、按实例身份取消、顺序派发与异常隔离、关闭状态校验委托 `internal.LocalSubscriptions`，并持有该后端必要的客户端对象；`@Override publish(Message)` / `subscribe(topic, listener)` / `unsubscribe(topic, listener)`；`close()` 幂等（协议资源清理由本类承担，关闭状态跃迁与登记清理委托 `LocalSubscriptions`）。**不再编写 `XxxProducer` / `XxxConsumer`**——视图由核心的 `BusProducer` / `BusConsumer` 统一承担 |
 | 3 | **发现声明**：在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.internal.MqProvider` 追加一行 provider 全限定类名；经 `ServiceLoader` 发现；**不回头改** `MqPlugin` 与装配逻辑 |
 | 4 | **配置键名风格**：一律 kebab-case（与既有 `namesrv-addr` / `producer-group` 一致）；键名相对 `<实例前缀>.<type>.`；面向使用者的键表见 `README.md`，本文只列「必填 + 改变可观测行为」的键。**唯一例外**：`rabbitmq` 的 SSL 参数用 `ssl.*` 点号分层（`ssl.enabled` / `ssl.algorithm` / `ssl.trust-store[-type|-password]` / `ssl.key-store[-type|-password]`），对齐 TLS 配置惯例 |
 | 5 | **公共面零扩张**：不新增公共类型、不改 `Producer.send`（仍恰好 3 个重载）、不改 `Consumer` 签名；新能力一律经「provider + 配置域 + §5.6 (B)/(C)」表达 |
@@ -308,7 +308,7 @@ public final class ConsumerKit {
 
 ### 4.6 `mqtt`（MQTT v3.1.1，实验性 · 不发布，`cn.hg.aifei.mq.mqtt`）
 
-恒为两类：`MqttProvider`（`TYPE = "mqtt"`）＋ `MqttMessageBus`（4 方法总线，持单一 MQTT 客户端、本地订阅登记、本地 `messageId` 序号、`volatile closed`）。**配置键**以 `MqttMessageBus` 键名常量为准（§11.1），取值经 `MqConfig.get(relativeKey)`；必填 `broker-url`（缺失即启动期失败、不留半装配），改变可观测行为的键为 `client-id` / `clean-session` / `qos` / `retain` / `auto-reconnect` / `reconnect-delay-max-millis`，其余（`keep-alive-seconds` / `connection-timeout-seconds`）透传客户端默认值。
+恒为两类：`MqttProvider`（`TYPE = "mqtt"`）＋ `MqttMessageBus`（4 方法总线，持单一 MQTT 客户端、本地 `messageId` 序号；本地订阅登记与关闭状态委托 `LocalSubscriptions`）。**配置键**以 `MqttMessageBus` 键名常量为准（§11.1），取值经 `MqConfig` 类型化读取；必填 `broker-url`（缺失即启动期失败、不留半装配），改变可观测行为的键为 `client-id` / `clean-session` / `qos` / `retain` / `auto-reconnect` / `reconnect-delay-max-millis`，其余（`keep-alive-seconds` / `connection-timeout-seconds`）透传客户端默认值。
 
 - **生产与消费共用一个客户端（一条连接）**：3.1.1 是「一个 `client-id` 一条连接」，故无「producer 先启、consumer 延迟」的分段——总线构造内即建连并 **fail-fast**（broker 不可达 → `MqException` → `MqPlugin.start()` 失败并回滚，§4.4），**与 RocketMQ 的懒连接相反**（§5.6 B12）。
 - **投递 / 消费映射**：`publish` 以配置 `qos` / `retain` 发布原始字节（无序列化层）；`messageId` 由**适配器本地生成**（格式见 §5.6 (B)）；回调在**客户端回调线程**、按本地登记顺序派发，监听器异常就地隔离（A4）；同一过滤器只向客户端登记一次（去重），派发仍按本地登记顺序。
@@ -757,12 +757,12 @@ ConsumerKit.subscribe("order-events", message -> dispatch(decode(message.payload
 
 > **类图唯一来源**：`docs/diagrams/class.mermaid`（1.0.0 目标态）；本文不再内嵌副本，避免两处双写漂移，类与关系要点见 §6.1。
 >
-> 结构：单模块 `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT`；契约层承载公共面 8 类型 + `internal` 8 类型 + `MqPlugin`；每个后端实现包只有 2 个类——`XxxProvider`（`type()` + `createBus`）与 `XxxMessageBus`（4 方法总线），`Producer` / `Consumer` 视图统一由 `BusProducer` / `BusConsumer` 提供；后端经 `ServiceLoader` 从单一 `META-INF/services` 发现并按 `type()` 建索引。
+> 结构：单模块 `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT`；契约层承载公共面 8 类型 + `internal` 9 类型 + `MqPlugin`；每个后端实现包只有 2 个类——`XxxProvider`（`type()` + `createBus`）与 `XxxMessageBus`（4 方法总线），`Producer` / `Consumer` 视图统一由 `BusProducer` / `BusConsumer` 提供；后端经 `ServiceLoader` 从单一 `META-INF/services` 发现并按 `type()` 建索引。
 
 ### 6.1 类图事实要点（摘要）
 
 - **根包（公共 8 类型）**：`Message`（`of` 唯一工厂，`topic` + `payload` 值语义）、`Producer`（3 个 `send`）、`Consumer`（`subscribe` / `unsubscribe`）、`MessageListener`（`@FunctionalInterface`）、`SendResult`（`of`，`topic` + `messageId`）、`MqException`、`ProducerKit` / `ConsumerKit`（静态门面，经 `MqHolder` 按实例名取）。
-- **`internal`**：`MqValidator`（校验唯一定义点）、`MqConfig`（键常量 + `parse` / `parseInstanceNames`）、`MqHolder`（多实例运行期注册表）、`MessageBus`（4 方法总线）、`BusProducer` / `BusConsumer`（视图唯一定义点）、`MqProvider`（`type()` + `createBus`）、`MqProviderRegistry`（`ServiceLoader` 发现 + 按 `type` 索引）。
+- **`internal`**：`MqValidator`（校验唯一定义点）、`MqConfig`（键常量 + `parse` / `parseInstanceNames` + 类型化配置读取与取值校验）、`MqHolder`（多实例运行期注册表）、`MessageBus`（4 方法总线）、`LocalSubscriptions`（本地订阅登记 / 按实例身份取消 / 顺序派发与监听器异常隔离 / 关闭校验的唯一实现）、`BusProducer` / `BusConsumer`（视图唯一定义点）、`MqProvider`（`type()` + `createBus`）、`MqProviderRegistry`（`ServiceLoader` 发现 + 按 `type` 索引）。
 - **`aifei`**：`MqPlugin implements cn.aifei.plugin.Plugin`——唯一引用框架类型的类；`start()` 经 `AopKit` 挂主实例、`stop()` 关闭全部实例。
 - **各实现包**：恒为 `XxxProvider implements MqProvider` ＋ `XxxMessageBus implements MessageBus` 两个类；7 个 provider 统一在单一 `META-INF/services/cn.hg.aifei.mq.internal.MqProvider` 声明；依赖方向恒为「实现包 → `internal` 契约」，契约层不 import 任何后端实现或第三方客户端类型。
 
@@ -842,7 +842,7 @@ sequenceDiagram
 
 ## 8. 模块结构
 
-> 以下结构为当前态（排除 `target/`）：单模块 1 个（`packaging=jar`）；主源码 31 个（公共面 8 + `internal` 8 + `aifei` 1 + 7 个实现包各 2）、测试文件 23 个。
+> 以下结构为当前态（排除 `target/`）：单模块 1 个（`packaging=jar`）；主源码 32 个（公共面 8 + `internal` 9 + `aifei` 1 + 7 个实现包各 2）、测试文件 23 个。
 >
 > **公共面收敛**：每个后端实现包**只有** 一个 `XxxProvider` + **一条** `XxxMessageBus`，**不含任何生产者 / 消费者视图类**（视图由 `BusProducer` / `BusConsumer` 统一承担，§5.2）。新增后端 = **新增实现包 + services 一行声明**。
 
@@ -860,7 +860,7 @@ aifei-mq/                                  io.github.gollyhu:aifei-mq:1.0.0-SNAP
         └── class.mermaid                  # 类图（源文件，与 §6 内嵌副本一致）
 ```
 
-### 8.2 主源码与测试（主源 31 / 测试 23）
+### 8.2 主源码与测试（主源 32 / 测试 23）
 
 ```text
 src/main/java/cn/hg/aifei/mq/
@@ -868,6 +868,7 @@ src/main/java/cn/hg/aifei/mq/
   SendResult / MqException / ProducerKit / ConsumerKit   公共 8 类型（§3）
   internal/  MqValidator · MqConfig · MqHolder           校验 / 配置 / 实例注册表唯一定义点
              MessageBus · BusProducer · BusConsumer      4 方法总线 + 生产 / 消费视图
+             LocalSubscriptions                          本地订阅登记 / 派发 / 关闭校验唯一实现
              MqProvider · MqProviderRegistry             扩展点契约 + ServiceLoader 发现
   aifei/MqPlugin.java                                    唯一 import 框架类型的类
   memory/ rocketmq/ rabbitmq/ mqtt/ mqtt5/ kafka/ redisstream/
@@ -969,6 +970,8 @@ services 声明统一在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.in
 | --- | --- |
 | 参数校验（topic / payload / text / message / messageId / listener / producer / consumer） | `internal.MqValidator` |
 | 配置域与键常量、`mq.type` 解析与校验、`mq.names` 解析与实例名校验、`<实例前缀>.<type>.<relative>` 键拼装 | `internal.MqConfig` |
+| 后端共用的配置取值读取（text / string / boolean / int / long）与取值校验（非负 / 正数） | `internal.MqConfig` |
+| 本地订阅登记表、按实例身份取消、顺序派发与监听器异常隔离、关闭状态校验与清理 | `internal.LocalSubscriptions` |
 | `String` → `byte[]` 编码（UTF-8） | `internal.BusProducer`（原 `internal.TextCodec` 已并入） |
 | 后端扩展点契约 | `internal.MqProvider` |
 | provider 发现（`ServiceLoader` + 按 `type` 索引） | `internal.MqProviderRegistry` |
@@ -976,15 +979,15 @@ services 声明统一在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.in
 | 生产视图的 3 个 `send` 重载（校验 → UTF-8 编码 → 委托总线） | `internal.BusProducer` |
 | 消费视图的 `subscribe` / `unsubscribe`（校验 → 委托总线） | `internal.BusConsumer` |
 | 运行期实例注册表（多实例，按实例名登记 / 取用） | `internal.MqHolder` |
-| 内存订阅登记、投递、`close()` | `memory.MemoryMessageBus` |
+| 内存 `publish` 装配（序号 → 派发 → `SendResult`）与 `close()` | `memory.MemoryMessageBus` |
 | 内存 `messageId` 生成 | `memory.MemoryMessageBus` |
 | 后端标识字面量 `"memory"` | `internal.MqConfig.DEFAULT_TYPE`（`MemoryMqProvider.TYPE` 引用之） |
 | 后端标识字面量 `"rocketmq"` | `rocketmq.RocketMqProvider.TYPE` |
-| RocketMQ 订阅登记、投递（同步 `send`）、`close()`、建连 | `rocketmq.RocketMqMessageBus` |
+| RocketMQ 投递（同步 `send`）、建连与 `close()` 资源清理 | `rocketmq.RocketMqMessageBus` |
 | RocketMQ 后端专有配置键名（`namesrv-addr` / `producer-group` / `consumer-group`） | `rocketmq.RocketMqMessageBus`（键名常量集中于此；前缀经 `MqConfig.get(relativeKey)` 拼装，不手写 `"mq.rocketmq."`） |
 | 后端标识字面量 `"mqtt"` / `"mqtt5"` / `"rabbitmq"` / `"kafka"` / `"redisstream"` | 各自 provider 的 `TYPE`（`mqtt.MqttProvider` / `mqtt5.Mqtt5Provider` / `rabbitmq.RabbitMqProvider` / `kafka.KafkaProvider` / `redisstream.RedisStreamProvider`） |
 | 各新后端专有配置键名（§4.6–§4.10 各节；**一后端一处**） | 各后端**各自**的 `XxxMessageBus`——`mqtt.MqttMessageBus`（`broker-url` / `client-id` / `clean-session` / `qos` / `retain` / `username` / `password` / `keep-alive-seconds` / `connection-timeout-seconds` / `auto-reconnect` / `reconnect-delay-max-millis`）、`mqtt5.Mqtt5MessageBus`（`clean-start` / `session-expiry-interval-seconds` 等，见 §4.7）、`rabbitmq.RabbitMqMessageBus`（`host` / `port` / `virtual-host` / `exchange` / `exchange-type` / `durable` / `prefetch` / `publisher-confirms` / `ssl.*` 等，见 §4.8）、`kafka.KafkaMessageBus`（`bootstrap-servers` / `group-id` / `auto-offset-reset` / `acks` / `security-protocol` / `sasl-*` / 退避等，见 §4.9）、`redisstream.RedisStreamMessageBus`（`host` / `port` / `database` / `group` / `consumer-name` / `start-mode` / `claim-enabled` / `claim-idle-millis` / `count` / `block-ms` / `maxlen` / `timeout-millis` 等，见 §4.10）。键名常量集中于此；前缀经 `MqConfig.get(relativeKey)` 拼装，**不得手写** `"mq.mqtt."` / `"mq.kafka."` 等字面量 |
-| 各新后端的订阅登记、投递、建连时机、`close()`（**一后端一处**） | 各后端**各自**的 `XxxMessageBus`——`mqtt.MqttMessageBus`（构造内建连 + 投递 + `close()`）/ `mqtt5.Mqtt5MessageBus`（同构）/ `rabbitmq.RabbitMqMessageBus`（构造内建连；首次 `subscribe` 声明队列并投递）/ `kafka.KafkaMessageBus`（构造内建 producer；首次 `subscribe` 起拉取循环）/ `redisstream.RedisStreamMessageBus`（连接池；首次 `subscribe` 建组并起拉取循环）。视图由核心 `internal.BusProducer` / `internal.BusConsumer` 统一承担，各后端**不再编写视图类**，不得复制登记 / 建连 / 投递逻辑 |
+| 各新后端的协议对接、投递（拉取 / 回调适配）、建连时机、`close()` 资源清理（**一后端一处**） | 各后端**各自**的 `XxxMessageBus`——`mqtt.MqttMessageBus`（构造内建连 + 回调适配 + `close()`）/ `mqtt5.Mqtt5MessageBus`（同构）/ `rabbitmq.RabbitMqMessageBus`（构造内建连；首次 `subscribe` 声明队列并投递）/ `kafka.KafkaMessageBus`（构造内建 producer；首次 `subscribe` 起拉取循环）/ `redisstream.RedisStreamMessageBus`（连接池；首次 `subscribe` 建组并起拉取循环）。本地订阅登记与派发统一复用 `internal.LocalSubscriptions`；视图由核心 `internal.BusProducer` / `internal.BusConsumer` 统一承担，各后端**不再编写视图类**，不得复制登记 / 建连 / 投递逻辑 |
 | 本地 `messageId` 生成（`<type>:<token>:<seq>`） | **文档级**唯一事实来源 = §5.6 (B)「本地 `messageId` 格式」段；**实现级**生成点**各后端一处**：`mqtt.MqttMessageBus` / `mqtt5.Mqtt5MessageBus` / `rabbitmq.RabbitMqMessageBus`（**仅** broker 不回消息标识的后端才有本地生成点；Kafka / Redis Streams 取 broker 标识，**无**本地生成点） |
 
 ### 11.2 通用约定
@@ -997,7 +1000,7 @@ services 声明统一在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.in
 - **第三方隔离**：第三方类型只允许出现在**实现包**内；契约层（根包 / `internal` / `aifei`）**零第三方类型、零第三方运行依赖**；客户端以 `optional` 声明（§9.1）。
 - **服务方法契约**：`send` / `subscribe` / `unsubscribe` 失败时的异常分类见 §5.4；参数非法 `IllegalArgumentException`、状态非法 `IllegalStateException`、运行时故障 `MqException`。
 - **配置解析时机**：一律在 `MqPlugin.start()` 内完成；构造函数只保留 `Prop` 引用，不解析、不校验、不建总线。
-- **配置读取唯一口径**：后端专有键一律经 `MqConfig.get(relativeKey)`（内部拼 `prefix + "." + relativeKey`），**不得手写** `"mq.memory."` 等字面量。
+- **配置读取唯一口径**：后端专有键一律经 `MqConfig` 读取（`get` 与类型化 `textValue` / `stringValue` / `booleanValue` / `intValue` / `longValue`），**不得手写** `"mq.memory."` 等字面量，也不得在后端复制配置读取与取值校验。
 - **凭据硬纪律**：`username` / `password`（Kafka 另含 `security-protocol` / `sasl-mechanism` / `sasl-jaas-config`；RabbitMQ 另含 `virtual-host`；Redis Streams 另含 `database`）**只进配置域** `mq.<type>.*`，**不进公共 API**——既不进任何方法签名，也不进 `Message` / `SendResult`；**异常消息只出现键名、绝不出现取值**（`MqException` / `IllegalArgumentException` 的消息串**不得**拼接凭据内容）。
 - **provider 必须无状态**：不得声明实例字段保存解析结果；配置在 `createBus(config)` 内经参数现读现用；provider 必须 `public`、具备**无参构造**（`ServiceLoader` 要求）。
 - **命名一致**：术语一律用「主题 topic / 消息 Message / 生产者 Producer / 消费者 Consumer / 监听器 MessageListener / 总线 MessageBus / 后端 provider / 后端标识 type」，不得另起叫法。

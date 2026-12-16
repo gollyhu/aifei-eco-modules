@@ -132,7 +132,7 @@ public final class OssKit {
 | 键 | 必填 | 说明 |
 | --- | --- | --- |
 | `oss.default-platform` | 多平台时必填 | 默认平台；单平台缺省取该平台 |
-| `oss.<name>.type` | 是 | 平台类型（合法值见 `OssStorageFactory.supportedTypes()`，共 20 项） |
+| `oss.<name>.type` | 是 | 平台类型（合法值见 `internal.OssStorageFactory` 内固化的平台类型映射表，共 20 项） |
 | `oss.<name>.<key>` | 否 | 平台配置项（kebab-case → camelCase 字段），如 `access-key` / `secret-key` / `end-point` / `bucket-name` / `base-path` / `domain` |
 
 - 平台列表由 `oss.<name>.type` 推导；配置键名与解析唯一定义点：`aifei.OssConfigLoader`。

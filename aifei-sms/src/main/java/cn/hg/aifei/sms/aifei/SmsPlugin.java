@@ -10,6 +10,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.sms.SmsClient;
+import cn.hg.aifei.sms.internal.DefaultSmsClientProxy;
 import cn.hg.aifei.sms.internal.SmsChannelConfig;
 import cn.hg.aifei.sms.internal.SmsClients;
 import cn.hg.aifei.sms.internal.SmsErrors;
@@ -22,8 +23,9 @@ import java.util.Map;
  * 短信能力装配入口（对齐 {@code OssPlugin} 等范式）：构造期只持有 {@link Prop} 引用，
  * 解析、校验与装配全部在 {@link #start()}；依赖缺失与配置非法均启动即失败，失败即回滚。
  *
- * <p>装配完成后把默认通道客户端注册为可 {@code @Inject} 的单例；框架未提供注销单例的公开 API，
- * 故 {@link #stop()} 清空本模块注册表与共享状态，已持有单例经状态校验同样调用失败。</p>
+ * <p>装配完成后把默认通道的动态委托代理注册为可 {@code @Inject} 的单例：代理每次调用现取当前默认
+ * 通道客户端，故停止后重新装配（配置变更）即时生效；框架未提供注销单例的公开 API，故 {@link #stop()}
+ * 清空本模块注册表与共享状态，已持有单例经状态校验同样调用失败。</p>
  */
 public final class SmsPlugin implements Plugin {
 
@@ -59,9 +61,14 @@ public final class SmsPlugin implements Plugin {
             SmsClients.registerDefault(defaultChannel);
             SmsClients.setStarted(true);
             if (!singletonRegistered) {
-                // 框架无注销单例的公开 API 且 addSingletonObject 不幂等：生命周期内只注册一次
-                AopKit.get().addSingletonObject(SmsClient.class, SmsClients.defaultClient());
-                singletonRegistered = true;
+                // 框架无注销单例的公开 API 且 addSingletonObject 不幂等：生命周期内只注册一次（代理不缓存客户端）。
+                // 标志为类级静态、方法锁为实例锁，故用类级双检避免多插件实例并发装配时重复注册。
+                synchronized (SmsPlugin.class) {
+                    if (!singletonRegistered) {
+                        AopKit.get().addSingletonObject(SmsClient.class, new DefaultSmsClientProxy());
+                        singletonRegistered = true;
+                    }
+                }
             }
             started = true;
         } catch (RuntimeException | Error e) {

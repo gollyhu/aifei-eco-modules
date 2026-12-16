@@ -45,6 +45,7 @@ classDiagram
         -String instanceName / type / prefix
         +static parse(Properties, Set~String~ registeredTypes, String instanceName) / parseInstanceNames(Properties, String key) MqConfig
         +type() / prefix() / get(String relativeKey) String
+        +textValue / stringValue / booleanValue / intValue / longValue / parseLong / requireNonNegative / requirePositive
     }
     class MqHolder {
         +static register(String instanceName, Producer, Consumer) / producer(String) / consumer(String) / clear() ...
@@ -63,6 +64,13 @@ classDiagram
     class BusConsumer {
         -MessageBus bus
         +subscribe(topic, listener) / unsubscribe(topic, listener) void
+    }
+    class LocalSubscriptions {
+        -Map~String,List~ subscriptions
+        -boolean closed
+        +subscribe(topic, listener) / unsubscribe(topic, listener) void
+        +dispatch(topic, message) / dispatch(key, topic, payload) void
+        +isClosed() boolean / requireOpen() void / close() boolean
     }
     class MqProvider {
         <<interface>>
@@ -89,7 +97,7 @@ classDiagram
         +createBus(MqConfig config) MessageBus
     }
     class MemoryMessageBus {
-        -Map~String,List~ subscriptions
+        -LocalSubscriptions subscriptions
         +publish / subscribe / unsubscribe / close
     }
     %% ─── aifei-mq-rocketmq（稳定后端；type = "rocketmq"）异步生产 + 拉取消费 ───
@@ -98,7 +106,7 @@ classDiagram
         +createBus(MqConfig config) MessageBus
     }
     class RocketMqMessageBus {
-        -Map~String,List~ subscriptions
+        -LocalSubscriptions subscriptions
         +publish / subscribe / unsubscribe / close
     }
 
@@ -148,3 +156,6 @@ classDiagram
     RedisStreamProvider ..|> MqProvider
     RedisStreamMessageBus ..|> MessageBus
     RedisStreamProvider ..> RedisStreamMessageBus : createBus
+    %% ─── 关系：各总线（7 个后端）的本地订阅登记 / 派发 / 关闭校验均委托 LocalSubscriptions ───
+    MemoryMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
+    RocketMqMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭

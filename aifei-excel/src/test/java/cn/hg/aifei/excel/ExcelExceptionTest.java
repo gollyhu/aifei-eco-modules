@@ -97,13 +97,13 @@ public class ExcelExceptionTest {
         List<List<Object>> sheet = new ArrayList<List<Object>>();
         sheet.add(SampleFactory.cells("Maybe"));
         sheet.add(SampleFactory.cells("V"));
-        List<NegativeIndexRow> rows = ExcelReadKit.readAll(
+        List<NegativeIndexRow> rows = ExcelReadUtil.readAll(
                 new ByteArrayInputStream(SampleFactory.xlsx(sheet)), NegativeIndexRow.class);
         assertEquals(1, rows.size());
         assertEquals("V", rows.get(0).value);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelWriteKit.write(out, NegativeIndexRow.class, java.util.Collections.singletonList(new NegativeIndexRow()));
+        ExcelWriteUtil.write(out, NegativeIndexRow.class, java.util.Collections.singletonList(new NegativeIndexRow()));
         assertTrue(out.size() > 0);
     }
 
@@ -121,8 +121,8 @@ public class ExcelExceptionTest {
             }
         };
         try {
-            Class<?> readKit = Class.forName("cn.hg.aifei.excel.ExcelReadKit", true, isolated);
-            Method readAll = readKit.getMethod("readAll", InputStream.class, Class.class);
+            Class<?> readUtil = Class.forName("cn.hg.aifei.excel.ExcelReadUtil", true, isolated);
+            Method readAll = readUtil.getMethod("readAll", InputStream.class, Class.class);
             InvocationTargetException ite = assertThrows(InvocationTargetException.class,
                     () -> readAll.invoke(null, new ByteArrayInputStream(new byte[0]), UserRow.class));
             assertMissingDependency(ite.getCause());
@@ -143,15 +143,15 @@ public class ExcelExceptionTest {
             assertMissingDependency(templateIte.getCause());
             assertEquals("模板入口依赖缺失时不得写出字节", 0, templateOut.size());
 
-            Class<?> writeKit = Class.forName("cn.hg.aifei.excel.ExcelWriteKit", true, isolated);
-            Method write = writeKit.getMethod("write", OutputStream.class, Class.class, List.class);
+            Class<?> writeUtil = Class.forName("cn.hg.aifei.excel.ExcelWriteUtil", true, isolated);
+            Method write = writeUtil.getMethod("write", OutputStream.class, Class.class, List.class);
             ByteArrayOutputStream writeOut = new ByteArrayOutputStream();
             InvocationTargetException writeIte = assertThrows(InvocationTargetException.class,
                     () -> write.invoke(null, writeOut, UserRow.class, new ArrayList<UserRow>()));
             assertMissingDependency(writeIte.getCause());
             assertEquals("一次写入口依赖缺失时不得写出字节", 0, writeOut.size());
 
-            Method fillTemplate = writeKit.getMethod("fillTemplate", InputStream.class, OutputStream.class,
+            Method fillTemplate = writeUtil.getMethod("fillTemplate", InputStream.class, OutputStream.class,
                     Class.class, List.class);
             ByteArrayOutputStream fillOut = new ByteArrayOutputStream();
             InvocationTargetException fillIte = assertThrows(InvocationTargetException.class,
@@ -178,7 +178,7 @@ public class ExcelExceptionTest {
                 throw ioFailure;
             }
         };
-        ExcelException ioEx = assertThrows(ExcelException.class, () -> ExcelReadKit.readAll(broken, UserRow.class));
+        ExcelException ioEx = assertThrows(ExcelException.class, () -> ExcelReadUtil.readAll(broken, UserRow.class));
         assertEquals("excel: io error during read, cause: read boom", ioEx.getMessage());
         assertSame("IO 失败须保留原始 cause", ioFailure, ioEx.getCause());
 
@@ -186,7 +186,7 @@ public class ExcelExceptionTest {
         sheet.add(SampleFactory.cells("name", "Age", "score"));
         sheet.add(SampleFactory.cells("Alice", "not-a-number", "1.0"));
         ExcelException convertEx = assertThrows(ExcelException.class,
-                () -> ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
+                () -> ExcelReadUtil.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
         assertTrue(convertEx.getMessage(), convertEx.getMessage().startsWith("excel: convert failed at row 1, column 1"));
         assertNotNull("转换失败须保留 cause", convertEx.getCause());
     }
@@ -236,7 +236,7 @@ public class ExcelExceptionTest {
 
         ByteArrayOutputStream fillTemplateOut = new ByteArrayOutputStream();
         ExcelException fillTemplateNullRow = assertThrows(ExcelException.class,
-                () -> ExcelWriteKit.fillTemplate(new ByteArrayInputStream(template), fillTemplateOut, OrderRow.class,
+                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), fillTemplateOut, OrderRow.class,
                         Arrays.asList((OrderRow) null)));
         assertEquals("excel: fillTemplate argument rows must not contain null element at index 0",
                 fillTemplateNullRow.getMessage());

@@ -9,28 +9,24 @@ package cn.hg.aifei.mq.memory;
 import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.SendResult;
+import cn.hg.aifei.mq.internal.LocalSubscriptions;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 进程内发布-订阅总线：同步投递、单主题保序，是「监听器异常就地隔离」等共同底线的参考实现。
+ * 进程内发布-订阅总线：同步投递、单主题保序；订阅登记、按实例身份取消、顺序派发、监听器异常隔离与
+ * 关闭状态校验均委托 {@link LocalSubscriptions}。
  *
- * <p>投递在调用线程内按登记顺序回调；取消按<b>实例身份</b>移除；关闭幂等，关闭后发送、订阅与取消均非法。
- * 各后端在共同底线之上允许差异。</p>
+ * <p>投递在调用线程内按登记顺序回调；关闭幂等，关闭后发送、订阅与取消均非法。各后端在共同底线之上
+ * 允许差异。</p>
  */
 public class MemoryMessageBus implements MessageBus {
 
-    private final Map<String, List<MessageListener>> subscriptions = new ConcurrentHashMap<>();
+    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 消息序号：messageId 即其自增后的十进制字符串（进程内单调递增）。 */
     private final AtomicLong messageSeq = new AtomicLong();
-
-    private volatile boolean closed;
 
     /**
      * 创建总线；内存后端无额外配置，配置仅作非空校验。
@@ -47,8 +43,7 @@ public class MemoryMessageBus implements MessageBus {
     /** {@inheritDoc} */
     @Override
     public void close() {
-        closed = true;
-        subscriptions.clear();
+        subscriptions.close();
     }
 
     /**
@@ -60,20 +55,9 @@ public class MemoryMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         String messageId = Long.toString(messageSeq.incrementAndGet());
-        List<MessageListener> listeners = subscriptions.get(message.topic());
-        if (listeners != null) {
-            for (MessageListener listener : listeners) {
-                try {
-                    listener.onMessage(message);
-                } catch (RuntimeException e) {
-                    // 监听器异常就地隔离：不中断其余订阅者、不上抛给生产者
-                }
-            }
-        }
+        subscriptions.dispatch(message.topic(), message);
         return SendResult.of(message.topic(), messageId);
     }
 
@@ -86,10 +70,7 @@ public class MemoryMessageBus implements MessageBus {
      */
     @Override
     public void subscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        subscriptions.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(listener);
+        subscriptions.subscribe(topic, listener);
     }
 
     /**
@@ -101,13 +82,6 @@ public class MemoryMessageBus implements MessageBus {
      */
     @Override
     public void unsubscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        List<MessageListener> listeners = subscriptions.get(topic);
-        if (listeners == null) {
-            return;
-        }
-        listeners.removeIf(e -> e == listener);
+        subscriptions.unsubscribe(topic, listener);
     }
 }

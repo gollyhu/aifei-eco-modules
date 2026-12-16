@@ -11,7 +11,7 @@
 - 存储与编解码：Caffeine（本地）、Jedis（Redis）；Redis 的 value 序列化固定用 Fury。
 - 依赖注入：aifei；主缓存与主计数器可通过 `@Inject` 注入。
 - **物理 key**：缓存为三段式 `namespace:cacheName:key`，计数为 `namespace:COUNTER:counterName:key`；**不做转义、不做编码**。命名空间与名字（`cacheName` / `counterName`）不得含 `:`，否则该段会被解析成分级；`key` 不受此限。
-- **契约基线与变更纪律**：`internal.CacheValidator` 的校验方法已内联为本项目源码，其规则与异常消息属**冻结契约**（见「异常模型」）；其余契约语义在本项目内定义，可自主演进。计数**以源码为准**：13 个（2 个布尔判定 + 11 个 `require*`，含命名空间校验与 1.1.0 新增的期望值校验）。**不依赖 `cn.aifei:aifei-cache` 构件**，唯一保留的 aifei 依赖是框架核心 `cn.aifei:aifei`。
+- **契约基线与变更纪律**：`internal.CacheValidator` 的校验方法已内联为本项目源码，其规则与异常消息属**冻结契约**（见「异常模型」）；其余契约语义在本项目内定义，可自主演进。计数**以源码为准**：12 个（2 个布尔判定 + 10 个 `require*`，含命名空间校验与 1.1.0 新增的期望值校验）。**不依赖 `cn.aifei:aifei-cache` 构件**，唯一保留的 aifei 依赖是框架核心 `cn.aifei:aifei`。
 
 设计原则六条：
 
@@ -192,6 +192,7 @@ public interface Counter {
 - `register` 的校验顺序固定：实例名（不能为空白，且须符合已注册名规则）→ `cache` 不能为 `null` → 实现类必须实现 `internal.CounterFactory`（否则被拒）→ 同名重复注册抛 `IllegalStateException` → 排他校验 → 派生出的 `Counter` 不能为 `null`。
 - **排他判据**：两个实例冲突 ⟺ 唯一名相同（且均非空）并且 `namespace` 相同。唯一名由能力接口 `internal.UniqueNameAware` 声明（**不经 `Cache` 接口暴露**）：jedis 返回 `host:port/database`，进程内后端不实现该接口（不参与排他）。冲突抛 `IllegalArgumentException`，消息含 `duplicate key space` 与两个实例名。
 - 排他校验的唯一落脚点是 `register`：它是所有实例进入系统的唯一写入口，无论实例来自自动装配还是手写代码。
+- **注册表启动后只读**：`register` / `clear` 在锁内整体替换一份不可变快照，`getCache` / `getCounter` 无锁读取该快照（一次快照读取 + 一次映射查找），热路径不取锁、不重复校验实例名。实例名校验只在注册期执行；取用未命中时回补一次校验，使非法实例名的异常消息与注册期逐字一致。
 
 ### 工具门面 `CacheKit` / `CounterKit`
 
@@ -293,7 +294,7 @@ public interface Counter {
 
 ### 后端扩展点
 
-- `internal.CacheProvider` 只有两个方法：`type()` 与 `buildCache(instanceName, prefix, prop)`；`internal.CacheProviderRegistry` 内置 `jedis` / `caffeine` 两个后端，持有 `type → 可复用的无状态 provider`。
+- `internal.CacheProvider` 只有两个方法：`type()` 与 `buildCache(instanceName, prefix, prop)`；`internal.CacheProviderRegistry` 内置 `jedis` / `caffeine` 两个后端，持有 `type → 可复用的无状态 provider`，不提供运行期注册通道。
 - 新增后端 = 新增 provider 实现 + 在注册表静态初始化里注册一行；不得回头修改 `CachePlugin` 的装配逻辑或 `CacheManager`。
 - **provider 必须无状态**：不得声明实例字段保存解析结果；配置在 `buildCache` 内经 `buildConfig(cfg, prefix, prop)` 现读现用，否则同一后端的多实例会互相串配置。
 - provider 在 `buildConfig(cfg, prefix, prop)` 内读取本后端专有字段，键名由本后端的键分段拼装（jedis 走 `RedisConfig.jedisKey(prefix, ".port")`，caffeine 走 `prefix + ".caffeine.maxSize"`），取值校验交配置类 setter；实例名、类型、前缀与通用字段（`namespace` / `ttlMillis` / `cacheNull`）由 `AbstractCacheProvider#initConfig` 统一写入。配置键必须由 `prefix` 拼装，不得硬编码 `cache` 字面前缀。
@@ -343,7 +344,7 @@ public interface Counter {
 - 底层缓存、连接、序列化或标准库运行时异常按原始类型传播。
 - 条件操作（`removeIfEquals` / `expireIfEquals`）：`false` 只表达确定的「未发生」（不存在、已过期、值不匹配），**绝不表达存储故障**；存储故障必须抛运行时异常。不支持条件操作的后端抛 `UnsupportedOperationException`，且它**永远后于**参数校验 —— 参数非法时抛 `IllegalArgumentException`。
 - 参数校验顺序：带 `loader` 的 `get` 为 `loader` → `cacheName` → `key` → TTL；两个 CAS 方法为 `cacheName` → `key` → `expectedValue` → `ttl` → 能力检查；均不得改变。
-- `internal.CacheValidator` 的 13 个校验方法（2 个布尔判定 `isValid*` / `isInvalid*` + 11 个 `require*` 校验并抛异常）是参数合法性的唯一定义点，其**判定规则与异常消息文本属冻结契约**，不得变更：命名空间与名字非空白**且不含 `:`**，key 非空白，`expectedValue` 不得为 `null`（`expectedValue can not be null`）；其中 `requireValue` 当前无调用方，仅为保留的冻结入口 —— 写入 `null` 由 `cacheNull` 规则处理，不经它拒绝；确有变更需求时，必须先更新测试中的消息断言。其余异常消息由本项目自定义。
+- `internal.CacheValidator` 的 12 个校验方法（2 个布尔判定 `isValid*` / `isInvalid*` + 10 个 `require*` 校验并抛异常）是参数合法性的唯一定义点，其**判定规则与异常消息文本属冻结契约**，不得变更：命名空间与名字非空白**且不含 `:`**，key 非空白，`expectedValue` 不得为 `null`（`expectedValue can not be null`）；确有变更需求时，必须先更新测试中的消息断言。其余异常消息由本项目自定义。
 
 ## 演进约束
 

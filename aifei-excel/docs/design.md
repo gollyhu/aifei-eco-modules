@@ -5,7 +5,7 @@
 - 坐标：`io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.excel`
 - 技术基线：Java 8（`source` / `target` = `1.8`，语法与 API 双约束；主 JAR 全部 class major = 52）
 - 唯一第三方依赖：`com.alibaba:easyexcel:3.3.2`（`optional`）；模块不依赖 `aifei`，源码零 `cn.aifei.*` 引用
-- 根包公共类型：精确 **6 个**（`Excel` / `ExcelReadKit` / `ExcelWriteKit` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`）
+- 根包公共类型：精确 **6 个**（`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`）
 - 格式口径：格式识别与处理交唯一内核 EasyExcel 3.3.2。读入 `.xls` / `.xlsx` 由内核按文件内容自动识别；模板格式交内核处理（当前 3.3.2 可填充 `.xlsx` 模板，`.xls` 模板交内核处理并在创建会话时失败，统一抛 `ExcelException` 并保留最内层 cause）；公共写 API 无格式选择参数，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始）；损坏 / 非法内容统一 `ExcelException` 并保留 cause。模块不自行判定格式、不前置拦截、不输出格式拒绝消息。
 
 ---
@@ -19,8 +19,8 @@
 | # | 目标 | 落点 |
 | --- | --- | --- |
 | 1 | 注解表头映射：表头名 / 列序 / 字段排除 | `ExcelColumn` / `ExcelIgnore` + `internal.easyexcel.RowMapper`（唯一映射定义点） |
-| 2 | 一次性便捷读：小文件全量读成 `List` | `ExcelReadKit`（§2.2） |
-| 3 | 一次性便捷写与模板一次填充：列表一次写、模板一次填充导出 | `ExcelWriteKit`（§2.3） |
+| 2 | 一次性便捷读：小文件全量读成 `List` | `ExcelReadUtil`（§2.2） |
+| 3 | 一次性便捷写与模板一次填充：列表一次写、模板一次填充导出 | `ExcelWriteUtil`（§2.3） |
 | 4 | 流式读写与模板会话：分批读回调、同流多次追加写、多批 `fill` 模板会话 | `Excel`（§2.1）+ `internal.easyexcel` 适配层 |
 | 5 | 统一异常：参数 / IO / 解析转换三段收敛并保留 cause | `ExcelException` + `internal.easyexcel.ExcelErrors`（唯一构造点） |
 | 6 | 格式交内核：`.xls` / `.xlsx` 自动识别；写侧无格式参数、默认产出由内核决定；模板格式交内核处理 | `ExcelReaderAdapter`（关闭抑制包装）+ `ExcelTemplateAdapter`（模板字节读取与会话） |
@@ -29,7 +29,7 @@
 
 | # | 纪律 |
 | --- | --- |
-| 1 | 根包 `cn.hg.aifei.excel` 精确 **6 个公共类型**：`Excel` / `ExcelReadKit` / `ExcelWriteKit` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`。不得增删、不得改名；变更须先改本文 §2 并过设计决策 |
+| 1 | 根包 `cn.hg.aifei.excel` 精确 **6 个公共类型**：`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`。不得增删、不得改名；变更须先改本文 §2 并过设计决策 |
 | 2 | 公共签名零第三方类型、零框架类型：只出现 JDK 类型（`InputStream` / `OutputStream` / `Class` / `List` / `Consumer` / 基本类型 / `String`）+ 本模块类型；不出现 `com.alibaba.*` / `org.apache.poi.*` / `cn.aifei.*`；无文件格式选择参数 |
 | 3 | 唯一第三方依赖 `com.alibaba:easyexcel:3.3.2` 为 `optional`（不向下游传递）；`junit:junit:4.13.2` 为 `test`；模块无 `cn.aifei` 依赖 |
 | 4 | 无 provider / 无 SPI / 无 `META-INF/services`；不设自定义转换器 SPI，仅用 EasyExcel 内置常用类型转换器 |
@@ -108,12 +108,12 @@ public final class Excel implements AutoCloseable {
 - 线程安全：静态 `read` 无共享状态，可并发；writer 会话与模板会话均非线程安全，须单线程使用；不同会话互不干扰。
 - 流所有权：一律不关闭调用方传入的 `InputStream` / `OutputStream`（含模板流）。
 
-### 2.2 `ExcelReadKit`（一次性全量读门面：`public final` + 私有构造 + 全 `static`）
+### 2.2 `ExcelReadUtil`（一次性全量读无状态工具类：`public final` + 私有构造 + 全 `static`）
 
 ```java
-public final class ExcelReadKit {
+public final class ExcelReadUtil {
 
-    private ExcelReadKit() {
+    private ExcelReadUtil() {
     }
 
     public static <T> List<T> readAll(InputStream in, Class<T> type);
@@ -125,15 +125,15 @@ public final class ExcelReadKit {
 | `readAll(in,type)` | 一次性全量读：返回全部数据行；无数据行返回空 `List`（非 null）；内存 `O(行数)`，仅定位小文件（javadoc 与 README 必须注明「大文件请用 `Excel.read` 分批」）；`.xls` / `.xlsx` 由内核按文件内容自动识别；不关闭 `in` | 参数校验顺序 `in` → `type`（场景 1，method=`readAll`，参数名 `in` / `type`）→ 依赖缺失（场景 12）→ `RowMapper.build`（场景 9）→ `ExcelReaderAdapter.readAll`（IO / 解析转换失败场景 6/7，保留 cause） |
 
 - **实现**：复用 `ExcelDeps.requireEasyExcel()`、`RowMapper.build(type)`、`ExcelReaderAdapter.readAll(in, mapper)`；不新设读逻辑。
-- **命名依据**：`Kit` 后缀用于「操作有生命周期会话的门面」（此处操作 reader 会话），全静态、无装配期、随取随用；`ExcelReadKit` 只收敛一次性读入口，与写入口职责分离。
+- **命名依据**：无状态工具类——只提供 `public static` 方法，结果仅由入参决定，不依赖运行期装配（容器 / 注册表 / 连接 / 配置），去掉入参即产不出结果，无 Plugin 装配期，按 `Util` 后缀命名；`ExcelReadUtil` 只收敛一次性读入口，与写入口职责分离。
 - **错误消息参数**：`ExcelErrors.argument("readAll", ...)` 的方法名参数保持 `readAll`，消息口径与 §5 逐字一致。
 
-### 2.3 `ExcelWriteKit`（一次性写与模板一次填充门面：`public final` + 私有构造 + 全 `static`）
+### 2.3 `ExcelWriteUtil`（一次性写与模板一次填充无状态工具类：`public final` + 私有构造 + 全 `static`）
 
 ```java
-public final class ExcelWriteKit {
+public final class ExcelWriteUtil {
 
-    private ExcelWriteKit() {
+    private ExcelWriteUtil() {
     }
 
     public static <T> void write(OutputStream out, Class<T> type, List<T> rows);
@@ -149,7 +149,7 @@ public final class ExcelWriteKit {
 | `fillTemplate(templateIn,out,type,rows)` / `fillTemplate(templateIn,out,type,sheetName,rows)` | 模板一次填充导出：等价于「`Excel.template(templateIn,out,type[,sheetName])` → `fill(rows)` → `finish()`」的语法糖；`sheetName` 口径同 `Excel.template`（空用模板第 0 个 Sheet，非空要求同名 Sheet 存在）；`rows` 为空列表合法（可读回 0 数据行、保留模板静态内容）；字段值为 null 留空；严格按字段名原样匹配占位符；不关闭 `templateIn` / `out`；模板格式交内核处理（当前 `.xlsx` 可填充；`.xls` 模板交内核失败统一场景 16，保留最内层 cause）；创建会话失败前不向 `out` 写字节 | 参数校验顺序 `templateIn` → `out` → `type` → `rows` 非 null（场景 1，method=`fillTemplate`）→ `rows` 无 null 元素（场景 21，method=`fillTemplate`）→ 创建会话（依赖缺失场景 12 / 重复 index 场景 9 / 模板读取场景 22 / 模板解析构建场景 16 / Sheet 不存在场景 17）→ `fill`（类型不支持场景 10 / 转换场景 7 / 运行时场景 6）→ `finish`（场景 13）；全部异常由 `ExcelErrors` 构造 |
 
 - **实现**：`write` 与 `fillTemplate` 均为对 `Excel` 会话的纯语法糖；`write(out,type,rows)` 委托 `write(out,type,null,rows)`；`fillTemplate(templateIn,out,type,rows)` 委托五参重载，五参重载先完成全部入参（含 `rows` 元素）校验再创建会话。
-- **命名依据**：与 `ExcelReadKit` 对称，`Kit` 后缀表示操作有生命周期写 / 模板会话的无装配期门面；写入口与模板入口同属「一次性输出」，读入口独立成类。
+- **命名依据**：与 `ExcelReadUtil` 对称，同为无状态工具类（只提供 `public static` 方法、结果仅由入参决定、不依赖运行期装配、无 Plugin 装配期），按 `Util` 后缀命名；写入口与模板入口同属「一次性输出」，读入口独立成类。
 - **错误消息参数**：方法名参数保持 `write` / `fillTemplate`，消息口径与 §5 逐字一致。
 
 ### 2.4 `ExcelException`（唯一模块异常）
@@ -196,15 +196,15 @@ public @interface ExcelIgnore {
 
 「根包公共类型」= `src/main/java/cn/hg/aifei/excel/` 目录直接子级 `.java` 文件（不含子包），精确 6 个：
 
-`Excel.java` / `ExcelReadKit.java` / `ExcelWriteKit.java` / `ExcelException.java` / `ExcelColumn.java` / `ExcelIgnore.java`
+`Excel.java` / `ExcelReadUtil.java` / `ExcelWriteUtil.java` / `ExcelException.java` / `ExcelColumn.java` / `ExcelIgnore.java`
 
 `internal/easyexcel/` 子包不计数（非承诺 API），其类型不得出现在公共签名中。`ExcelException` 的 `public` 构造器不增加顶层类型计数。
 
 | 类型 | 形态 | 命名依据 |
 | --- | --- | --- |
 | `Excel` | `public final` + 私有构造 + 静态工厂 + 实例会话方法 | 流式会话对象（名词）；`writer` / `template` 区分写会话与模板会话，`write` / `fill` 按会话类型互斥 |
-| `ExcelReadKit` | `public final` + 私有构造 + 全 `static` | 一次性读门面（操作 reader 会话，无装配期、随取随用） |
-| `ExcelWriteKit` | `public final` + 私有构造 + 全 `static` | 一次性写 / 模板填充导出（操作 writer / 模板会话，无装配期、随取随用） |
+| `ExcelReadUtil` | `public final` + 私有构造 + 全 `static` | 无状态工具类（`Util` 后缀）：结果仅由入参决定，不依赖运行期装配；一次性读入口 |
+| `ExcelWriteUtil` | `public final` + 私有构造 + 全 `static` | 无状态工具类（`Util` 后缀）：结果仅由入参决定，不依赖运行期装配；一次性写与模板填充导出入口 |
 | `ExcelException` | `public final extends RuntimeException` | 模块唯一异常；唯一构造点在 `internal.easyexcel.ExcelErrors` |
 | `ExcelColumn` / `ExcelIgnore` | `@interface` | 注解类型，不适用 Util/Kit 判定 |
 
@@ -278,7 +278,7 @@ public @interface ExcelIgnore {
 ### 4.1 包结构与依赖方向
 
 ```text
-cn.hg.aifei.excel                     根包：6 公共类型（Excel / ExcelReadKit / ExcelWriteKit / ExcelException / 2 注解）
+cn.hg.aifei.excel                     根包：6 公共类型（Excel / ExcelReadUtil / ExcelWriteUtil / ExcelException / 2 注解）
 cn.hg.aifei.excel.internal.easyexcel  适配层（非承诺 API）：唯一允许 import com.alibaba.* / org.apache.poi.* 的包
 
 依赖方向：
@@ -288,15 +288,15 @@ cn.hg.aifei.excel.internal.easyexcel  适配层（非承诺 API）：唯一允�
         任何源码 import io.undertow.* / java.sql.* / org.slf4j.*
 ```
 
-- 无 `aifei` 接入包、无 Plugin、无配置键、无其它内部子包；根包门面通过静态调用或会话实例转入适配层，适配层类型不出现在公共签名。
+- 无 `aifei` 接入包、无 Plugin、无配置键、无其它内部子包；根包类型通过静态调用或会话实例转入适配层，适配层类型不出现在公共签名。
 
 ### 4.2 类型职责（★ 为该规则的唯一定义点）
 
 | 类型 | 包 | 职责 |
 | --- | --- | --- |
 | `Excel` | 根 | 流式门面：静态 `read` / `writer` / `template` + 实例 `write` / `fill` / `finish` / `close`；★ 默认批大小 `1000`、会话类型互斥与参数校验顺序入口 |
-| `ExcelReadKit` | 根 | 一次性全量读门面：`readAll`（入参校验 + 依赖探测 + `RowMapper.build` + `ExcelReaderAdapter.readAll`）；★ 「仅小文件」内存边界声明点 |
-| `ExcelWriteKit` | 根 | 一次性写与模板一次填充门面：`write` ×2、`fillTemplate` ×2；★ 校验全部入参（含 `rows` 元素）后委托 `Excel` 会话的语法糖；模板非流式内存边界声明点 |
+| `ExcelReadUtil` | 根 | 一次性全量读工具类：`readAll`（入参校验 + 依赖探测 + `RowMapper.build` + `ExcelReaderAdapter.readAll`）；★ 「仅小文件」内存边界声明点 |
+| `ExcelWriteUtil` | 根 | 一次性写与模板一次填充工具类：`write` ×2、`fillTemplate` ×2；★ 校验全部入参（含 `rows` 元素）后委托 `Excel` 会话的语法糖；模板非流式内存边界声明点 |
 | `ExcelException` | 根 | 模块唯一异常类型 |
 | `ExcelColumn` / `ExcelIgnore` | 根 | 注解定义；属性默认值（`""` / `-1`）唯一定义点 |
 | `ExcelTemplateAdapter` | internal | ★ 模板会话实现：★ 模板字节读取 `readTemplateBytes(InputStream)`（全量读入，IO / 运行时失败场景 22，不关闭模板流）；`withTemplate` 装配（不指定 `excelType`、`autoCloseStream(false)`）；Sheet 定位（场景 17）；`fill` 转换与内核填充（固定 `forceNewRow(true)`）；多批追加；`finish` 幂等与失败终止；模板解析 / 构建失败场景 16（保留最内层 cause） |
@@ -312,8 +312,8 @@ cn.hg.aifei.excel.internal.easyexcel  适配层（非承诺 API）：唯一允�
 classDiagram
     direction LR
     class Excel
-    class ExcelReadKit
-    class ExcelWriteKit
+    class ExcelReadUtil
+    class ExcelWriteUtil
     class ExcelException
     class ExcelColumn
     class ExcelIgnore
@@ -328,9 +328,9 @@ classDiagram
     Excel ..> ExcelReaderAdapter
     Excel ..> ExcelWriterAdapter
     Excel ..> ExcelTemplateAdapter
-    ExcelReadKit ..> ExcelReaderAdapter
-    ExcelReadKit ..> RowMapper
-    ExcelWriteKit ..> Excel
+    ExcelReadUtil ..> ExcelReaderAdapter
+    ExcelReadUtil ..> RowMapper
+    ExcelWriteUtil ..> Excel
     ExcelReaderAdapter ..> BatchReadListener
     ExcelReaderAdapter ..> RowMapper
     ExcelWriterAdapter ..> RowMapper
@@ -344,7 +344,7 @@ classDiagram
 ### 4.3 流式读与内存边界
 
 ```text
-Excel.read(in, type, [batchSize,] consumer) / ExcelReadKit.readAll(in, type)
+Excel.read(in, type, [batchSize,] consumer) / ExcelReadUtil.readAll(in, type)
   -> 参数校验（场景 1/2）-> ExcelDeps.requireEasyExcel()（场景 12）-> RowMapper.build(type)（场景 9）
   -> ExcelReaderAdapter.stream(in, mapper, batchSize, consumer) 或 readAll(in, mapper)
       -> new NonClosingInputStream(in)                       // close() 空操作
@@ -363,7 +363,7 @@ Excel.read(in, type, [batchSize,] consumer) / ExcelReadKit.readAll(in, type)
 Excel.writer(out, type[, sheetName]) -> 创建会话（不写 out；headerWritten=false；不指定 excelType）
 session.write(rows)：首次写表头（若尚未写）-> 逐行按 RowMapper 列序追加；可多次调用
 session.finish() / close()：writer.finish()（补写表头 + flush + 关闭内核 writer）-> closed=true；不关闭 out
-ExcelWriteKit.write(out, type[, sheetName], rows)：上述三步的语法糖
+ExcelWriteUtil.write(out, type[, sheetName], rows)：上述三步的语法糖
 ```
 
 - 同一会话只持有一个底层 writer，多次 `write` 按调用顺序追加同一 Sheet，不重复写表头。
@@ -373,7 +373,7 @@ ExcelWriteKit.write(out, type[, sheetName], rows)：上述三步的语法糖
 ### 4.5 模板导出实现与语义
 
 ```text
-Excel.template(templateIn, out, type[, sheetName]) / ExcelWriteKit.fillTemplate(...)
+Excel.template(templateIn, out, type[, sheetName]) / ExcelWriteUtil.fillTemplate(...)
   -> 参数校验（入参含 rows 元素先于创建会话）
   -> ExcelDeps.requireEasyExcel()（场景 12）-> RowMapper.build(type)（场景 9）
   -> ExcelTemplateAdapter.readTemplateBytes(templateIn)   // 全量字节；IO / 运行时失败场景 22；不关闭 templateIn
@@ -399,7 +399,7 @@ session.finish() / close() -> writer.finish()（写出并关闭内核 writer，�
 - **`LocalTime`**：经 `RowMapper#toCellValue` 转为 ISO 字符串，常规写与模板填充共用，读侧 `LocalTime.parse` 还原。
 - **失败状态**：`fill` 任一步失败 → 会话终止（后续 `fill` 场景 18，`finish()` 不再写出数据）；`finish()` 失败 → 场景 13 且会话标记结束。
 - **内存边界**：模板整体字节读入内存并构建工作簿，`forceNewRow=true` 使工作簿驻留内存；内存与模板及产出规模相关，不承诺 `O(batchSize)`。
-- 静态入口（`ExcelReadKit` / `ExcelWriteKit` / `Excel.read`）每次调用构建独立对象，无共享可变状态，可并发；会话对象非线程安全。
+- 静态入口（`ExcelReadUtil` / `ExcelWriteUtil` / `Excel.read`）每次调用构建独立对象，无共享可变状态，可并发；会话对象非线程安全。
 
 ---
 
@@ -409,7 +409,7 @@ session.finish() / close() -> writer.finish()（写出并关闭内核 writer，�
 
 | # | 段 | 场景 | 行为 | 消息（逐字） |
 | --- | --- | --- | --- | --- |
-| 1 | 参 | `Excel.read` / `writer` / `template` / `fill` 与 `ExcelReadKit.readAll`、`ExcelWriteKit.write` / `fillTemplate` 的必填入参为 null | 拒绝 | `excel: {method} argument {name} must not be null`（`method` 取公共方法名 `read` / `writer` / `template` / `fill` / `readAll` / `write` / `fillTemplate`；参数名 `in` / `type` / `batchConsumer` / `out` / `templateIn` / `rows`） |
+| 1 | 参 | `Excel.read` / `writer` / `template` / `fill` 与 `ExcelReadUtil.readAll`、`ExcelWriteUtil.write` / `fillTemplate` 的必填入参为 null | 拒绝 | `excel: {method} argument {name} must not be null`（`method` 取公共方法名 `read` / `writer` / `template` / `fill` / `readAll` / `write` / `fillTemplate`；参数名 `in` / `type` / `batchConsumer` / `out` / `templateIn` / `rows`） |
 | 2 | 参 | `batchSize <= 0` | 拒绝 | `excel: batchSize must be positive, but was: {n}` |
 | 3 | 参 | writer 会话已 `finish()` 后再 `write` | 拒绝 | `excel: writer session already finished, create a new writer` |
 | 4 | 参 | `@ExcelColumn.index` 为负数 | 视为未指定（按 `value` / 字段名处理），非错误 | 无 |
@@ -449,7 +449,7 @@ private static final String ROOT_PACKAGE    = "cn/hg/aifei/excel/";
 private static final String ADAPTER_PACKAGE = "cn/hg/aifei/excel/internal/easyexcel/";
 private static final int    EXPECTED_ROOT_TYPES = 6;
 private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<>(Arrays.asList(
-        "Excel.java", "ExcelReadKit.java", "ExcelWriteKit.java", "ExcelException.java",
+        "Excel.java", "ExcelReadUtil.java", "ExcelWriteUtil.java", "ExcelException.java",
         "ExcelColumn.java", "ExcelIgnore.java"));
 ```
 
@@ -466,13 +466,13 @@ private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<>(A
 | ⑨ | `noServiceProvider` | 零 `ServiceLoader` / `META-INF/services` / `converterClass` |
 | ⑩ | `classForNameOnlyInDeps` | `Class.forName` 只允许在 `internal/easyexcel/ExcelDeps.java` |
 | ⑪ | `annotationShapeExact` | `ExcelColumn` 仅 `value` / `index` 两属性；`ExcelIgnore` 无属性 |
-| ⑫ | `batchSizeDefaultOnlyInExcel` | 字面量 `1000` 只允许出现在根包 `Excel.java`（其它源码含新增门面不得出现） |
+| ⑫ | `batchSizeDefaultOnlyInExcel` | 字面量 `1000` 只允许出现在根包 `Excel.java`（其它源码含新增类型不得出现） |
 | ⑬ | `errorMessagesOnlyInErrors` | 消息前缀 `excel: ` 只允许在 `internal/easyexcel/ExcelErrors.java` |
 | ⑭ | `testSourcesOfflineOnly` | 测试源码 URL 字面量 host 只能是 `127.0.0.1` / `localhost` |
 
 - 门禁不得放宽或绕过；除 ⑤⑥ 随公共面同步为 6 类型外，其余 12 例逐字保留。
-- 门禁外构建期断言：主 JAR 全部 class major = 52（`javap -verbose` 抽查 `Excel` / `ExcelReadKit` / `ExcelWriteKit` / `BatchReadListener` / `ExcelReaderAdapter` / `ExcelTemplateAdapter` 等）；`mvn dependency:tree` 仅允许 §7 清单。
-- 公共契约由 `PublicApiContractTest` 校验：根包顶层 class 精确 6 个；`Excel` 10 个公共方法 + 2 个私有构造（`(OutputStream, Class, String)`、`(InputStream, OutputStream, Class, String)`）；`ExcelReadKit` 1 个公共方法 + 1 个私有无参构造；`ExcelWriteKit` 4 个公共方法 + 1 个私有无参构造；`ExcelException` 仅 2 个公共构造；6 个公共类型均 `public final`（注解除外）；公共签名只含 JDK + 本模块类型、无 checked `throws`、无格式选择参数（无 `excelType` / `format` 参数名或类型）；注解形状；class major 52 清单（`Excel` / `ExcelReadKit` / `ExcelWriteKit` / `ExcelException` / `ExcelColumn` / `ExcelIgnore` / `BatchReadListener` / `RowMapper` / `ExcelWriterAdapter` / `ExcelTemplateAdapter` / `ExcelReaderAdapter` / `ExcelErrors`）；pom 依赖口径；无 `META-INF/services`。
+- 门禁外构建期断言：主 JAR 全部 class major = 52（`javap -verbose` 抽查 `Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `BatchReadListener` / `ExcelReaderAdapter` / `ExcelTemplateAdapter` 等）；`mvn dependency:tree` 仅允许 §7 清单。
+- 公共契约由 `PublicApiContractTest` 校验：根包顶层 class 精确 6 个；`Excel` 10 个公共方法 + 2 个私有构造（`(OutputStream, Class, String)`、`(InputStream, OutputStream, Class, String)`）；`ExcelReadUtil` 1 个公共方法 + 1 个私有无参构造；`ExcelWriteUtil` 4 个公共方法 + 1 个私有无参构造；`ExcelException` 仅 2 个公共构造；6 个公共类型均 `public final`（注解除外）；公共签名只含 JDK + 本模块类型、无 checked `throws`、无格式选择参数（无 `excelType` / `format` 参数名或类型）；注解形状；class major 52 清单（`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore` / `BatchReadListener` / `RowMapper` / `ExcelWriterAdapter` / `ExcelTemplateAdapter` / `ExcelReaderAdapter` / `ExcelErrors`）；pom 依赖口径；无 `META-INF/services`。
 
 ---
 
@@ -510,7 +510,7 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 | javadoc | 简体中文；6 个公共类型的每个公共方法写全 `@param` / `@return` / `@throws ExcelException`；注解属性写用途与缺省语义；只写最终事实，不写设计过程与内部编号 |
 | 异常消息 | 唯一定义点 `ExcelErrors`，逐字对齐 §5；`excel: ` 前缀；其它类不得自拼消息（门禁 ⑬） |
 | 异常方法名参数 | `readAll` / `write` / `fillTemplate` 沿用原方法名进入消息（`ExcelErrors.argument("readAll"/"write"/"fillTemplate", ...)`、`nullRow("fillTemplate", i)`） |
-| 参数校验顺序 | `ExcelReadKit.readAll`：`in` → `type`；`ExcelWriteKit.write`：`out` → `type`；`ExcelWriteKit.fillTemplate`：`templateIn` → `out` → `type` → `rows` 非 null → `rows` 无 null 元素；`Excel.fill`：会话类型 → 已结束 → `rows` 非 null → 无 null 元素；`Excel.template`：`templateIn` → `out` → `type` → 依赖探测 → 映射 → 模板读取 → 解析 → Sheet |
+| 参数校验顺序 | `ExcelReadUtil.readAll`：`in` → `type`；`ExcelWriteUtil.write`：`out` → `type`；`ExcelWriteUtil.fillTemplate`：`templateIn` → `out` → `type` → `rows` 非 null → `rows` 无 null 元素；`Excel.fill`：会话类型 → 已结束 → `rows` 非 null → 无 null 元素；`Excel.template`：`templateIn` → `out` → `type` → 依赖探测 → 映射 → 模板读取 → 解析 → Sheet |
 | 格式职责 | 格式识别与处理唯一归属内核；模块源码不编写格式魔数 / ZIP 结构判定，不输出格式拒绝消息；模板字节读取唯一定义点 `ExcelTemplateAdapter.readTemplateBytes`；读路径流保护唯一定义点 `ExcelReaderAdapter.NonClosingInputStream` |
 | 写入 / 模板会话 | 两个适配层均不指定 `excelType`（仅 `autoCloseStream(false)`）；默认产出由内核决定（当前 `.xlsx`，`PK` 起始）；`forceNewRow(true)` 固定；空列表不得短路 |
 | 模板映射 | 唯一定义点 `RowMapper#templateValues`（key = 字段名，value 经 `toCellValue`）；占位符按字段名原样严格相等；`@ExcelColumn.value` / `index` 不参与模板映射；`LocalTime` / `char` 字符串化只在 `RowMapper#toCellValue` 一处 |
@@ -531,13 +531,13 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 | 层 | 测试类 | 覆盖要点 |
 | --- | --- | --- |
 | 架构门禁 | `ArchitectureBoundaryTest`（14 例） | §6 全部断言；⑤⑥ 按 6 个公共类型同步，其余 12 例不放宽 |
-| 公共契约 | `PublicApiContractTest` | 根包顶层 class 精确 6 个；`Excel` 10 方法 / 2 私有构造；`ExcelReadKit` 1 方法 / 私有无参构造；`ExcelWriteKit` 4 方法 / 私有无参构造；`ExcelException` 2 公共构造；无 checked `throws` / 无格式参数；6 类型零第三方 / 框架类型；注解形状；class major 52 清单；pom 依赖口径；无 `META-INF/services` |
-| 一次性读 | `ExcelReadKitTest` | `readAll` 空文件返回空 `List`；小文件全量读回；`.xls` / `.xlsx` 自动识别；不关闭 `in`；null 参数（`in` / `type`）逐字消息；依赖缺失隔离类加载（场景 12） |
-| 一次性写 / 模板一次填充 | `ExcelWriteKitTest` | `write` 两个重载读回一致、`sheetName` 生效、`rows` 为 null / 空写表头不抛异常、`out` 不关闭、null 参数（`out` / `type`）逐字消息；`fillTemplate` 两个重载一次填充闭环、空列表合法、null 参数与 null 元素（场景 1 / 21）、模板流与 `out` 不关闭 |
-| 注解映射 | `AnnotationMappingTest` | 默认字段名 / `value` 表头 / `index` 优先 / `@ExcelIgnore` 优先 / 重复 index（场景 9）/ 重复表头（场景 8）/ 无字段（场景 11）/ 不支持类型（场景 10）/ 表头严格相等 / 负 index 非错误（场景 4）/ 真实 `.xls` 样本读回（经 `ExcelReadKit.readAll` 与 `ExcelWriteKit.write`） |
-| 流式读 | `ExcelReadTest` | 分批回调次数与批大小、默认 `1000`、末批兜底、回调异常（场景 5）、IO 失败与 `IOException` 还原（场景 6）、转换失败（场景 7）、读后 `in` 未关闭、真实 `.xls` 经 `ExcelReadKit.readAll` 与 `Excel.read` 两参 / 四参读回、非 mark 流 `.xls` / `.xlsx`、空内容与截断 `.xls` 场景 6、内存边界（10 万行回调计数） |
+| 公共契约 | `PublicApiContractTest` | 根包顶层 class 精确 6 个；`Excel` 10 方法 / 2 私有构造；`ExcelReadUtil` 1 方法 / 私有无参构造；`ExcelWriteUtil` 4 方法 / 私有无参构造；`ExcelException` 2 公共构造；无 checked `throws` / 无格式参数；6 类型零第三方 / 框架类型；注解形状；class major 52 清单；pom 依赖口径；无 `META-INF/services` |
+| 一次性读 | `ExcelReadUtilTest` | `readAll` 空文件返回空 `List`；小文件全量读回；`.xls` / `.xlsx` 自动识别；不关闭 `in`；null 参数（`in` / `type`）逐字消息；依赖缺失隔离类加载（场景 12） |
+| 一次性写 / 模板一次填充 | `ExcelWriteUtilTest` | `write` 两个重载读回一致、`sheetName` 生效、`rows` 为 null / 空写表头不抛异常、`out` 不关闭、null 参数（`out` / `type`）逐字消息；`fillTemplate` 两个重载一次填充闭环、空列表合法、null 参数与 null 元素（场景 1 / 21）、模板流与 `out` 不关闭 |
+| 注解映射 | `AnnotationMappingTest` | 默认字段名 / `value` 表头 / `index` 优先 / `@ExcelIgnore` 优先 / 重复 index（场景 9）/ 重复表头（场景 8）/ 无字段（场景 11）/ 不支持类型（场景 10）/ 表头严格相等 / 负 index 非错误（场景 4）/ 真实 `.xls` 样本读回（经 `ExcelReadUtil.readAll` 与 `ExcelWriteUtil.write`） |
+| 流式读 | `ExcelReadTest` | 分批回调次数与批大小、默认 `1000`、末批兜底、回调异常（场景 5）、IO 失败与 `IOException` 还原（场景 6）、转换失败（场景 7）、读后 `in` 未关闭、真实 `.xls` 经 `ExcelReadUtil.readAll` 与 `Excel.read` 两参 / 四参读回、非 mark 流 `.xls` / `.xlsx`、空内容与截断 `.xls` 场景 6、内存边界（10 万行回调计数） |
 | 流式写 | `ExcelWriteTest` | 多次追加按序、表头时机、`finish()` / `close()` 幂等、`finish()` 后 `write` 场景 3、不关闭 `out`、默认产出 `PK` 起始且可读回、`LocalTime` 往返、flush 失败场景 13 |
-| 异常 | `ExcelExceptionTest` | 两构造器语义、三段分类、场景 1–13、16–22 逐字消息与 cause 政策、隔离类加载依赖缺失（覆盖 `ExcelReadKit.readAll`、`ExcelWriteKit.write`、`ExcelWriteKit.fillTemplate`、`Excel.template`，场景 12） |
+| 异常 | `ExcelExceptionTest` | 两构造器语义、三段分类、场景 1–13、16–22 逐字消息与 cause 政策、隔离类加载依赖缺失（覆盖 `ExcelReadUtil.readAll`、`ExcelWriteUtil.write`、`ExcelWriteUtil.fillTemplate`、`Excel.template`，场景 12） |
 | 模板导出（成功） | `TemplateExportTest` | `.xlsx` 模板填充闭环与读回、同会话多批追加、空列表合法、占位符按字段名原样匹配与 null 留空、`fillTemplate` 语法糖、指定 Sheet、建会话 `out` 0 字节、`finish` / `close` 幂等、结束后 `fill` 场景 18、页脚下推（`forceNewRow=true`）、`LocalTime` 往返、未填充直接 `finish` 原样输出、成功 / 失败路径流不关闭 |
 | 模板导出（异常） | `TemplateExceptionTest` | 入参 null / null 元素（场景 1 / 21）、不支持类型与重复 index（场景 10 / 9）、真实 `.xls` 模板 / 非 Excel 字节 / 空模板 / 截断模板场景 16 逐字消息与最内层 cause、Sheet 不存在场景 17、会话混用场景 19 / 20、模板读取失败场景 22、依赖缺失场景 12、填充与 finish 期 IO 场景 6 / 13、失败后会话终止与流未关闭 |
 
@@ -545,32 +545,32 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 
 | GWT | 承载用例 |
 | --- | --- |
-| GWT-01 | `ExcelReadKitTest`：`readAll` 12 行 `.xlsx` 读回、`in` 未关闭 |
-| GWT-02 | `ExcelReadKitTest`：0 数据行返回非 null 空 `List` |
-| GWT-03 | `ExcelWriteKitTest`：`write(out, OrderRow.class, rows)` 读回一致、`PK` 起始、`out` 未关闭 |
-| GWT-04 | `ExcelWriteKitTest`：`write(..., "订单", rows)` Sheet 名生效 |
-| GWT-05 | `ExcelWriteKitTest`：`rows` 为 null / 空列表不抛异常、仅表头 |
-| GWT-06 | `ExcelReadKitTest` / `ExcelWriteKitTest`：null 入参逐字消息；门禁 ⑬ |
-| GWT-07 | `TemplateExportTest`：`ExcelWriteKit.fillTemplate` 四参闭环 |
+| GWT-01 | `ExcelReadUtilTest`：`readAll` 12 行 `.xlsx` 读回、`in` 未关闭 |
+| GWT-02 | `ExcelReadUtilTest`：0 数据行返回非 null 空 `List` |
+| GWT-03 | `ExcelWriteUtilTest`：`write(out, OrderRow.class, rows)` 读回一致、`PK` 起始、`out` 未关闭 |
+| GWT-04 | `ExcelWriteUtilTest`：`write(..., "订单", rows)` Sheet 名生效 |
+| GWT-05 | `ExcelWriteUtilTest`：`rows` 为 null / 空列表不抛异常、仅表头 |
+| GWT-06 | `ExcelReadUtilTest` / `ExcelWriteUtilTest`：null 入参逐字消息；门禁 ⑬ |
+| GWT-07 | `TemplateExportTest`：`ExcelWriteUtil.fillTemplate` 四参闭环 |
 | GWT-08 | `TemplateExportTest` / `TemplateExceptionTest`：`Excel.template` 会话建后 `out` 0 字节、多批 `fill` 顺序、幂等 `finish` / `close`、结束后 `fill` 场景 18 |
-| GWT-09 | `TemplateExportTest` / `TemplateExceptionTest`：`ExcelWriteKit.fillTemplate` 指定存在 / 不存在 Sheet（场景 17） |
+| GWT-09 | `TemplateExportTest` / `TemplateExceptionTest`：`ExcelWriteUtil.fillTemplate` 指定存在 / 不存在 Sheet（场景 17） |
 | GWT-10 | `TemplateExceptionTest`：`fillTemplate` / `fill` 的 null 入参与 null 元素逐字消息；门禁 ⑬ |
 | GWT-11 | `TemplateExportTest`：空列表经 `fillTemplate` 与 `Excel.template` + `fill` 合法、可读回 0 行 |
 | GWT-12 | `TemplateExportTest`：占位符按字段名原样匹配、排除字段不出现、null 留空 |
-| GWT-13 | `TemplateExportTest` / `TemplateExceptionTest`：真实 `.xls` 模板经 `Excel.template` 与 `ExcelWriteKit.fillTemplate` 均场景 16、最内层 cause、`out` 0 字节、两流未关闭 |
+| GWT-13 | `TemplateExportTest` / `TemplateExceptionTest`：真实 `.xls` 模板经 `Excel.template` 与 `ExcelWriteUtil.fillTemplate` 均场景 16、最内层 cause、`out` 0 字节、两流未关闭 |
 | GWT-14 | `TemplateExceptionTest`：非 Excel 字节、空模板、截断 `.xlsx` 场景 16；`out` 0 字节 |
-| GWT-15 | `ExcelReadTest` / `AnnotationMappingTest`：真实 `.xls` 与 `.xlsx` 经 `ExcelReadKit.readAll`、`Excel.read` 两参与四参读回一致 |
+| GWT-15 | `ExcelReadTest` / `AnnotationMappingTest`：真实 `.xls` 与 `.xlsx` 经 `ExcelReadUtil.readAll`、`Excel.read` 两参与四参读回一致 |
 | GWT-16 | `ExcelReadTest` / `ExcelWriteTest` / `TemplateExportTest` / `TemplateExceptionTest`：成功与失败路径流均未关闭 |
 | GWT-17 | `ExcelWriteTest`：建会话 `out` 0 字节、两次 `write` 后读回、表头一次、`finish` 后再 `write` 场景 3、未写直接 `finish` 仅表头 |
 | GWT-18 | `TemplateExceptionTest`：writer 会话 `fill` 场景 19、模板会话 `write` 场景 20 |
-| GWT-19 | `ExcelExceptionTest` / `TemplateExceptionTest`：隔离类加载覆盖 `ExcelReadKit.readAll`、`ExcelWriteKit.write`、`ExcelWriteKit.fillTemplate`、`Excel.read`、`Excel.template`，场景 12 消息逐字、非 `NoClassDefFoundError`、`out` 0 字节、流未关闭 |
-| GWT-20 | `AnnotationMappingTest`：经 `ExcelReadKit.readAll` / `ExcelWriteKit.write` 验证字段参与、注解优先级与表头匹配 |
+| GWT-19 | `ExcelExceptionTest` / `TemplateExceptionTest`：隔离类加载覆盖 `ExcelReadUtil.readAll`、`ExcelWriteUtil.write`、`ExcelWriteUtil.fillTemplate`、`Excel.read`、`Excel.template`，场景 12 消息逐字、非 `NoClassDefFoundError`、`out` 0 字节、流未关闭 |
+| GWT-20 | `AnnotationMappingTest`：经 `ExcelReadUtil.readAll` / `ExcelWriteUtil.write` 验证字段参与、注解优先级与表头匹配 |
 | GWT-21 | `AnnotationMappingTest` / `TemplateExceptionTest`：重复 index / 重复表头 / 不支持类型 / 转换失败逐字消息、内置类型往返（`LocalTime` / `char` 字符串化） |
 | GWT-22 | `ExcelExceptionTest` / `ExcelReadTest` / `ExcelWriteTest` / `TemplateExceptionTest`：IO、回调、flush、模板读取失败场景 5 / 6 / 13 / 22 保留 cause |
 | GWT-23 | `PublicApiContractTest` / 源码断言：`ExcelException` 为 `RuntimeException` 子类、仅两个公共构造、公共方法无 checked `throws` |
-| GWT-24 | 门禁 ⑤⑥⑪、`PublicApiContractTest`、源码扫描：根包 6 类型、`ExcelReadKit` 1 个静态方法、`ExcelWriteKit` 4 个静态方法、均 `public final` + 私有构造、6 类型零第三方 / 框架字面量 |
+| GWT-24 | 门禁 ⑤⑥⑪、`PublicApiContractTest`、源码扫描：根包 6 类型、`ExcelReadUtil` 1 个静态方法、`ExcelWriteUtil` 4 个静态方法、均 `public final` + 私有构造、6 类型零第三方 / 框架字面量 |
 | GWT-25 | `ArchitectureBoundaryTest`（14 例）、`PublicApiContractTest`、`javap`、`dependency:tree` |
-| GWT-26 | demo 编译与页面检查、文本扫描：`ExcelDemoService` 等调用 `ExcelWriteKit.write`；demo 与模块、根 README 统一使用 `ExcelReadKit` / `ExcelWriteKit` |
+| GWT-26 | demo 编译与页面检查、文本扫描：`ExcelDemoService` 等调用 `ExcelWriteUtil.write`；demo 与模块、根 README 统一使用 `ExcelReadUtil` / `ExcelWriteUtil` |
 | GWT-27 | 文档内容检查：`README.md`、`AGENTS.md`、`CHANGELOG.md`、`docs/prd.md`、`docs/design.md`、`docs/testing.md`、根 `README.md` 的 `aifei-excel` 段落、demo `README.md` 与页面 / 配置注释均为基线精简版、术语一致 |
 | GWT-28 | `mvn clean verify` 0 failure / 0 error / 0 skipped；测试计数、测试类表与 GWT 覆盖台账与 `docs/testing.md` 一致；主 JAR class major 52；依赖树仅允许清单 |
 
@@ -585,10 +585,10 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 | `/excel/demo/page` | GET | 演示页视图 | `view/excel/index.html` |
 | `/excel/demo/state` | GET | `{ easyExcelAvailable, version: "3.3.2" }` | demo 自身探测 |
 | `/excel/demo/parse` | POST | multipart 上传 `.xls` / `.xlsx`（内核自动识别）+ `batchSize`（缺省 1000）；损坏 / 无法解析时信封 `code != 0` 且 `msg` 为可读异常消息 | `Excel.read` 分批回调统计 |
-| `/excel/demo/export-once` | GET | 一次性导出 xlsx（12 行示例） | `ExcelWriteKit.write` |
+| `/excel/demo/export-once` | GET | 一次性导出 xlsx（12 行示例） | `ExcelWriteUtil.write` |
 | `/excel/demo/export-stream` | GET | 流式导出 xlsx（`rows` 缺省 50000，分批 `write` 后 `finish`） | `Excel.writer` 会话 |
 
-- 页面展示：上传解析结果（文件名 / 总行数 / 批次数 / 表头 / 样例）、一次性导出与流式导出下载、依赖状态；文案使用 `Excel` / `ExcelReadKit` / `ExcelWriteKit` 术语；上传接受 `.xls` / `.xlsx`。demo 不得为展示要求库模块新增公共 API。
+- 页面展示：上传解析结果（文件名 / 总行数 / 批次数 / 表头 / 样例）、一次性导出与流式导出下载、依赖状态；文案使用 `Excel` / `ExcelReadUtil` / `ExcelWriteUtil` 术语；上传接受 `.xls` / `.xlsx`。demo 不得为展示要求库模块新增公共 API。
 - 模板导出演示不在本期范围。
 
 ---
@@ -597,13 +597,13 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 
 | # | 判定 | 验证通道 |
 | --- | --- | --- |
-| 1 | 根包公共类型精确 6 个：`Excel` / `ExcelReadKit` / `ExcelWriteKit` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`；无其它公共类型或兼容别名 | 门禁 ⑤⑥ + `PublicApiContractTest` |
-| 2 | 公共签名与 §2 逐字一致：`Excel` 10 方法 / 2 私有构造、`ExcelReadKit` 1 方法、`ExcelWriteKit` 4 方法、均 `public final` + 私有构造；零第三方 / 框架类型、无 checked `throws`、无格式参数 | `PublicApiContractTest` + 门禁 ⑥ |
+| 1 | 根包公共类型精确 6 个：`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`；无其它公共类型或兼容别名 | 门禁 ⑤⑥ + `PublicApiContractTest` |
+| 2 | 公共签名与 §2 逐字一致：`Excel` 10 方法 / 2 私有构造、`ExcelReadUtil` 1 方法、`ExcelWriteUtil` 4 方法、均 `public final` + 私有构造；零第三方 / 框架类型、无 checked `throws`、无格式参数 | `PublicApiContractTest` + 门禁 ⑥ |
 | 3 | 注解：`@ExcelColumn` 仅 `value`（默认 `""`）/ `index`（默认 `-1`）；`@ExcelIgnore` 无属性；无 SPI / provider | 门禁 ⑨⑪ + 契约测试 |
-| 4 | 行为语义：流式读分批与 `O(batchSize)`、0 数据行不回调、读后不关流；`readAll` 空结果空 `List`、仅小文件；writer 同会话多次追加、表头时机、`finish` 幂等；模板会话多批 `fill`、空列表合法、占位符按字段名原样匹配、`forceNewRow=true` 页脚下推、非流式内存边界；会话类型互斥；`LocalTime` / `char` 字符串化 | `ExcelReadKitTest` / `ExcelWriteKitTest` / `ExcelReadTest` / `ExcelWriteTest` / `TemplateExportTest` / `AnnotationMappingTest` |
+| 4 | 行为语义：流式读分批与 `O(batchSize)`、0 数据行不回调、读后不关流；`readAll` 空结果空 `List`、仅小文件；writer 同会话多次追加、表头时机、`finish` 幂等；模板会话多批 `fill`、空列表合法、占位符按字段名原样匹配、`forceNewRow=true` 页脚下推、非流式内存边界；会话类型互斥；`LocalTime` / `char` 字符串化 | `ExcelReadUtilTest` / `ExcelWriteUtilTest` / `ExcelReadTest` / `ExcelWriteTest` / `TemplateExportTest` / `AnnotationMappingTest` |
 | 5 | 格式：读入 `.xls` / `.xlsx` 由内核按内容自动识别；`.xls` 模板交内核处理并在创建会话时场景 16（保留最内层 cause）；写侧无格式参数、默认产出 `.xlsx`（`PK` 起始）；模块无自造格式拒绝消息 | `ExcelReadTest` / `TemplateExportTest` / `TemplateExceptionTest` |
 | 6 | 异常：场景 1–13、16–22 逐字消息、cause 政策、唯一构造点 `ExcelErrors`、方法名参数沿用 `readAll` / `write` / `fillTemplate`；依赖缺失可读失败；失败不降级、不静默跳过、失败前不写字节 | `ExcelExceptionTest` / `TemplateExceptionTest` / 门禁 ⑬ |
 | 7 | 流所有权：所有成功与失败路径不关闭调用方流（含模板流） | `ExcelReadTest` / `ExcelWriteTest` / `TemplateExportTest` / `TemplateExceptionTest` |
 | 8 | 构建与门禁：`ArchitectureBoundaryTest` 14 例全绿且其余 12 例未放宽；主 JAR 全部 class major 52；依赖树仅 `easyexcel:3.3.2`（`optional`）及传递项 + `junit:4.13.2`（`test`）；Java 8 语法与 API | 构建日志 / `javap` / `dependency:tree` |
 | 9 | 全量验证：`aifei-excel/` 内 `mvn clean verify` 为 `Failures: 0 / Errors: 0 / Skipped: 0`；测试类表、计数与 GWT 覆盖与 `docs/testing.md` 一致 | 构建日志 + `docs/testing.md` |
-| 10 | 文档与 demo：模块文档、根 README `aifei-excel` 段落、demo README / 页面 / 配置注释均为基线精简版，术语统一为 `ExcelReadKit` / `ExcelWriteKit`，不含历史增量章节与过程记录、口径互不矛盾；demo 编译通过、页面 200、端点真实读写可用、调用 `ExcelWriteKit.write` | 文件内容扫描 / demo 构建与访问 |
+| 10 | 文档与 demo：模块文档、根 README `aifei-excel` 段落、demo README / 页面 / 配置注释均为基线精简版，术语统一为 `ExcelReadUtil` / `ExcelWriteUtil`，不含历史增量章节与过程记录、口径互不矛盾；demo 编译通过、页面 200、端点真实读写可用、调用 `ExcelWriteUtil.write` | 文件内容扫描 / demo 构建与访问 |

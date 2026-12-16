@@ -58,39 +58,6 @@ public final class OssStorageFactory {
     }
 
     /**
-     * 返回全部受支持的平台类型。
-     *
-     * <p>即 {@code oss.<name>.type} 的合法取值全集，与 {@link FileStorageProperties} 的平台族字段一一对应。</p>
-     *
-     * @return 只读的有序类型集合
-     */
-    public static Set<String> supportedTypes() {
-        return SUPPORTED_TYPES;
-    }
-
-    /**
-     * 返回平台类型在 {@link FileStorageProperties} 中对应的平台族字段名。
-     *
-     * @param type 平台类型
-     * @return 平台族字段名（camelCase）
-     * @throws OssException 平台类型未知
-     */
-    public static String platformFieldOf(String type) {
-        return familyOf(type).field;
-    }
-
-    /**
-     * 返回平台类型对应的平台配置类。
-     *
-     * @param type 平台类型
-     * @return 平台配置类
-     * @throws OssException 平台类型未知
-     */
-    public static Class<?> configTypeOf(String type) {
-        return familyOf(type).configType;
-    }
-
-    /**
      * 按配置构建已装配的文件存储服务。
      *
      * @param defaultPlatform 默认平台标识；必须显式给定，非空白
@@ -98,7 +65,7 @@ public final class OssStorageFactory {
      * @return 已装配的文件存储服务
      * @throws OssException 默认平台空白、配置为空元素、平台类型未知、配置项无法映射，或构建失败
      */
-    public static FileStorageService build(String defaultPlatform, List<OssConfig> configs) {
+    private static FileStorageService build(String defaultPlatform, List<OssConfig> configs) {
         if (configs == null) {
             throw new OssException("oss configs can not be null");
         }
@@ -149,15 +116,9 @@ public final class OssStorageFactory {
      * @throws OssException 平台配置为空元素、平台类型未知、配置项无法映射，或构建失败
      */
     public static Map<String, OssClient> buildClients(String defaultPlatform, List<OssConfig> configs) {
-        if (configs == null) {
-            throw new OssException("oss configs can not be null");
-        }
         FileStorageService service = build(defaultPlatform, configs);
         Map<String, OssClient> clients = new LinkedHashMap<>();
         for (OssConfig config : configs) {
-            if (config == null) {
-                throw new OssException("oss config can not be null");
-            }
             clients.put(config.platform(), new XfsOssClient(config.platform(), basePathOf(config), service));
         }
         return clients;

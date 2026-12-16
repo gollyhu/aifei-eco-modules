@@ -29,7 +29,7 @@ import org.junit.Test;
 /**
  * 连接状态机的合法迁移表与非法迁移处理。
  *
- * <p>状态迁移由 {@code internal.AbstractWebSocketClient} 驱动，本测试经公共 API（{@link WebSocketUtil}）在
+ * <p>状态迁移由 {@code internal.jdk.JdkWebSocketClient} 驱动，本测试经公共 API（{@link WebSocketUtil}）在
  * 本地回环上驱动真实迁移，不依赖内部类型。</p>
  */
 public class ConnectionStateTest {

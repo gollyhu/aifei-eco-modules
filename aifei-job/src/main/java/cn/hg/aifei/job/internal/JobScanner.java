@@ -23,7 +23,7 @@ import java.util.List;
  * <p>只扫被扫到类<b>自身声明</b>的方法（{@code getDeclaredMethods()}）：继承而来的注解方法不注册，
  * 避免子类与父类各自注册而导致任务名判重误报。编译器生成的桥方法 / 合成方法直接跳过。</p>
  *
- * <p>本类<b>不做任务名判重</b>：同一方法被多个扫描包重复扫到时，判重在 {@link JobRegistry} 构造期完成，
+ * <p>本类<b>不做任务名判重</b>：同一方法被多个扫描包重复扫到时，判重在 {@link JobStore} 构造期完成，
  * 那里是判重的唯一定义点，重复即启动失败，不静默去重。</p>
  *
  * <p>失败一律经 {@link JobErrors} 抛启动期异常，消息携带任务名（即方法全名）、表达式原文或属性取值。</p>
@@ -138,7 +138,11 @@ public final class JobScanner {
         if (method.isSynthetic() || method.isBridge()) {
             return null;
         }
-        List<String> annotations = triggerAnnotations(method);
+        // 三个触发注解各只读一次，识别、多注解报错与建触发方式共用同一批取值
+        Cron cronAnnotation = method.getAnnotation(Cron.class);
+        FixedRate rateAnnotation = method.getAnnotation(FixedRate.class);
+        FixedDelay delayAnnotation = method.getAnnotation(FixedDelay.class);
+        List<String> annotations = triggerNames(cronAnnotation, rateAnnotation, delayAnnotation);
         if (annotations.isEmpty()) {
             return null;
         }
@@ -147,7 +151,7 @@ public final class JobScanner {
             throw JobErrors.multipleTriggers(taskName, annotations);
         }
         validateSignature(method, taskName);
-        JobTrigger trigger = buildTrigger(method, taskName);
+        JobTrigger trigger = buildTrigger(cronAnnotation, rateAnnotation, delayAnnotation, taskName);
         Object instance = JobInstances.requireSingle(container, method.getDeclaringClass(), taskName);
         return new JobTask(taskName, instance, method, trigger);
     }
@@ -155,18 +159,21 @@ public final class JobScanner {
     /**
      * 收集方法上的触发注解简单名。
      *
-     * @param method 候选方法
+     * @param cronAnnotation {@link Cron} 注解，未标注时为 {@code null}
+     * @param rateAnnotation {@link FixedRate} 注解，未标注时为 {@code null}
+     * @param delayAnnotation {@link FixedDelay} 注解，未标注时为 {@code null}
      * @return 注解简单名列表，无触发注解时为空列表
      */
-    private static List<String> triggerAnnotations(Method method) {
+    private static List<String> triggerNames(Cron cronAnnotation, FixedRate rateAnnotation,
+            FixedDelay delayAnnotation) {
         List<String> names = new ArrayList<>(3);
-        if (method.isAnnotationPresent(Cron.class)) {
+        if (cronAnnotation != null) {
             names.add(NAME_CRON);
         }
-        if (method.isAnnotationPresent(FixedRate.class)) {
+        if (rateAnnotation != null) {
             names.add(NAME_FIXED_RATE);
         }
-        if (method.isAnnotationPresent(FixedDelay.class)) {
+        if (delayAnnotation != null) {
             names.add(NAME_FIXED_DELAY);
         }
         return names;
@@ -213,22 +220,22 @@ public final class JobScanner {
      * 按注解建立触发方式并校验：属性越界由 {@link JobTrigger} 的工厂方法负责，cron 表达式另经
      * {@link CronCalculator#validate(String, String)} 校验（表达式解析属 cron 计算契约，不在本类）。
      *
-     * @param method 已通过签名校验的方法
+     * @param cronAnnotation {@link Cron} 注解，未标注时为 {@code null}
+     * @param rateAnnotation {@link FixedRate} 注解，未标注时为 {@code null}
+     * @param delayAnnotation {@link FixedDelay} 注解，未标注时为 {@code null}；三者至多一个非 {@code null}
      * @param taskName 任务名（类全名#方法名），用于错误消息定位
      * @return 触发方式值对象
      */
-    private JobTrigger buildTrigger(Method method, String taskName) {
-        Cron cronAnnotation = method.getAnnotation(Cron.class);
+    private JobTrigger buildTrigger(Cron cronAnnotation, FixedRate rateAnnotation, FixedDelay delayAnnotation,
+            String taskName) {
         if (cronAnnotation != null) {
             JobTrigger trigger = JobTrigger.cron(cronAnnotation.value(), taskName);
             cron.validate(trigger.cron(), taskName);
             return trigger;
         }
-        FixedRate fixedRate = method.getAnnotation(FixedRate.class);
-        if (fixedRate != null) {
-            return JobTrigger.fixedRate(fixedRate.period(), fixedRate.initialDelay(), taskName);
+        if (rateAnnotation != null) {
+            return JobTrigger.fixedRate(rateAnnotation.period(), rateAnnotation.initialDelay(), taskName);
         }
-        FixedDelay fixedDelay = method.getAnnotation(FixedDelay.class);
-        return JobTrigger.fixedDelay(fixedDelay.delay(), fixedDelay.initialDelay(), taskName);
+        return JobTrigger.fixedDelay(delayAnnotation.delay(), delayAnnotation.initialDelay(), taskName);
     }
 }

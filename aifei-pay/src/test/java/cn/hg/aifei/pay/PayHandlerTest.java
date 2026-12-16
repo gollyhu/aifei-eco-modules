@@ -26,7 +26,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * 回调闭环：PayHandler 与 PayNotifyUtil 共用验签核心，按渠道写响应并分发监听器。
+ * 回调闭环：PayHandler 与 PayNotifyKit 共用验签核心，按渠道写响应并分发监听器。
  */
 public class PayHandlerTest {
 
@@ -91,9 +91,9 @@ public class PayHandlerTest {
     }
 
     @Test
-    public void shouldShareVerifyCoreWithPayNotifyUtil() {
+    public void shouldShareVerifyCoreWithPayNotifyKit() {
         Map<String, String> params = signedParams();
-        PayNotify direct = PayNotifyUtil.verifyAndParse(ALIPAY, null, PayNotifyRequest.of(params));
+        PayNotify direct = PayNotifyKit.verifyAndParse(ALIPAY, null, PayNotifyRequest.of(params));
 
         FakeIo io = new FakeIo("/pay/notify/" + ALIPAY, true);
         PayHandler handler = new PayHandler(io, Collections.<PayNotifyListener>singletonList(received::add));

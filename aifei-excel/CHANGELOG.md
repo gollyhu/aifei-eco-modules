@@ -9,8 +9,8 @@
 ### 新增
 
 - `Excel`（流式门面）：静态 `read` 分批回调（默认 `batchSize=1000`，内存 `O(batchSize)`，0 数据行不回调空批）、`writer` 会话同实例多次 `write` 追加、`template` 模板填充会话多次 `fill` 追加、`finish()` / `close()` 幂等收尾；不关闭调用方传入的 `in` / `out`（含模板输入流）。
-- `ExcelReadKit`（一次性全量读门面）：`readAll(in, type)` 返回全部数据行，无数据行返回非 null 空 `List`；内存 `O(行数)`，仅定位小文件；`.xls` / `.xlsx` 由内核自动识别。
-- `ExcelWriteKit`（一次性写与模板一次填充门面）：`write(out, type, rows)` / `write(out, type, sheetName, rows)` 列表一次写；`fillTemplate(templateIn, out, type, rows)` / `fillTemplate(templateIn, out, type, sheetName, rows)` 模板一次填充导出；随取随用、无 Plugin 装配期。
+- `ExcelReadUtil`（无状态工具类，一次性全量读）：`readAll(in, type)` 返回全部数据行，无数据行返回非 null 空 `List`；内存 `O(行数)`，仅定位小文件；`.xls` / `.xlsx` 由内核自动识别。
+- `ExcelWriteUtil`（无状态工具类，一次性写与模板一次填充）：`write(out, type, rows)` / `write(out, type, sheetName, rows)` 列表一次写；`fillTemplate(templateIn, out, type, rows)` / `fillTemplate(templateIn, out, type, sheetName, rows)` 模板一次填充导出；只提供 `public static` 方法、结果仅由入参决定，无 Plugin 装配期。
 - 模板导出：基于调用方模板与行模型列表，按列表占位符 `{.字段名}` 逐行填充；占位符按字段名原样严格匹配（`@ExcelColumn.value` / `index` 不改变占位符名）；同会话多批追加、空列表合法且保留模板静态内容、字段值 `null` 留空、`rows` 为 `null` 或含 `null` 元素抛 `ExcelException`；固定 `forceNewRow=true` 下推列表下方固定区域；模板填充为对象模型、非流式，不承诺 `O(batchSize)`。
 - `ExcelException`（唯一模块异常）：参数 / IO / 解析转换三段失败统一收敛，消息带定位信息并保留底层 cause；业务方只 `catch`、不 `new`。
 - `@ExcelColumn`（表头名 `value` / 列序 `index` 两属性）与 `@ExcelIgnore`（字段排除）：默认全部当前类字段参与，表头名严格相等匹配；`index >= 0` 优先按列位置定位。
@@ -27,7 +27,7 @@
 - 读入支持 `.xls` / `.xlsx`，由内核按文件内容自动识别；写与模板导出无格式选择参数，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始）；模板格式交 EasyExcel 处理（当前 `.xlsx` 模板可填充，`.xls` 模板交内核处理并在创建会话时统一抛 `ExcelException`，不承诺填充）。
 - 依赖口径：模块 pom 仅 `com.alibaba:easyexcel:3.3.2`（`optional`，阻断传递，消费方须显式引入）与 `junit:junit:4.13.2`（`test`）；不声明 `cn.aifei` 依赖，零日志绑定、零 DB、零 Web 面。
 - 内核缺失行为：未引入 `com.alibaba:easyexcel:3.3.2` 时，首次调用任一读写或模板导出入口抛可读 `ExcelException`（提示补齐依赖），不泄漏裸 `NoClassDefFoundError`；模板入口失败前不向 `out` 写字节。
-- 门面形态：`Excel` 为有生命周期的流式会话对象（writer 会话与模板会话按类型互斥），`ExcelReadKit` / `ExcelWriteKit` 为无装配期的一次性门面。
+- 类型形态与命名：`Excel` 为有生命周期的流式会话对象（writer 会话与模板会话按类型互斥）；`ExcelReadUtil` / `ExcelWriteUtil` 为无状态工具类（`Util` 后缀：只提供 `public static` 方法、结果仅由入参决定、不依赖运行期装配，无装配期）。
 
 ### 已知问题
 

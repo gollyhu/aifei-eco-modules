@@ -11,7 +11,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.pay.PayException;
-import cn.hg.aifei.pay.PayNotifyUtil;
+import cn.hg.aifei.pay.PayNotifyKit;
 import cn.hg.aifei.pay.support.PayTestEnv;
 import cn.hg.aifei.pay.support.PayTestProps;
 import java.util.LinkedHashMap;
@@ -134,7 +134,7 @@ public class PayDepsTest {
         Thread.currentThread().setContextClassLoader(hiding("com.alipay."));
 
         PayException e = assertThrows(PayException.class,
-                () -> PayNotifyUtil.verify(APP, params));
+                () -> PayNotifyKit.verify(APP, params));
 
         assertTrue("消息应是依赖缺失提示：" + e.getMessage(), e.getMessage().contains("缺少支付宝依赖"));
     }

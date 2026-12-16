@@ -17,26 +17,26 @@
 
 ## 2. 用例构成与结果
 
-实测口径来自 `mvn clean verify` 的 surefire 报告（`EXIT=0`、`BUILD SUCCESS`），全量 **268** 例（门禁 34 + 功能 234；其中 `GeoIpIntegrationTest` 2 例默认 skipped，实跑 266 例）。
+实测口径来自 `mvn clean verify` 的 surefire 报告（`EXIT=0`、`BUILD SUCCESS`），全量 **269** 例（门禁 34 + 功能 235；其中 `GeoIpIntegrationTest` 2 例默认 skipped，实跑 267 例）。
 
 | 分组 | 测试类 | 用例数 |
 | --- | --- | --- |
 | 架构门禁 | `ArchitectureBoundaryTest` | 34 |
 | ipdb | `IpSearcherTest` 15 / `IpRegionTest` 8 / `IpKitTest` 3 / `PublicApiContractIpTest` 9 / `GeoIpSwitchTest` 13 / `GeoIpDualSourceTest` 17 / `GeoIpIntegrationTest` 2（默认 skipped） | 67 |
 | captcha | `CaptchaKitTest` 10 / `CaptchaStoreTest` 7 / `PublicApiContractCaptchaTest` 8 | 25 |
-| qr | `QrKitTest` 11 / `PublicApiContractQrTest` 8 | 19 |
-| mask | `MaskUtilTest` 12 / `MaskKitTest` 8 / `PublicApiContractMaskTest` 7 | 27 |
-| kdf | `HkdfTest` 6 / `Pbkdf2Test` 6 / `HmacTest` 10 / `KdfKitTest` 20 / `PublicApiContractKdfTest` 9 | 51 |
+| qr | `QrUtilTest` 11 / `PublicApiContractQrTest` 8 | 19 |
+| mask | `MaskUtilTest` 4 / `MaskKitTest` 17 / `PublicApiContractMaskTest` 7 | 28 |
+| kdf | `HkdfTest` 6 / `Pbkdf2Test` 6 / `HmacTest` 10 / `KdfUtilTest` 20 / `PublicApiContractKdfTest` 9 | 51 |
 | crypto | `CryptoTest` 10 / `PublicApiContractCryptoTest` 4 | 14 |
 | random | `RandomUtilTest` 4 / `PublicApiContractRandomTest` 4 | 8 |
 | xml | `XmlUtilTest` 8 / `PublicApiContractXmlTest` 4 | 12 |
 | codec | `CodecUtilTest` 4 / `PublicApiContractCodecTest` 4 | 8 |
 | 合规 | `SourceReuseComplianceTest` 3 | 3 |
-| **合计** | 门禁 34 + 功能 234（含集成 2 例默认 skipped） | **268** |
+| **合计** | 门禁 34 + 功能 235（含集成 2 例默认 skipped） | **269** |
 
-**结果：`Tests run: 268, Failures: 0, Errors: 0, Skipped: 2`。** `target/aifei-tools-1.0.0.jar` 产出，主 JAR class major 52（门禁⑨ + 各 `PublicApiContract*Test.mainClasses_majorVersionIsJava8` 双重断言）。
+**结果：`Tests run: 269, Failures: 0, Errors: 0, Skipped: 2`。** `target/aifei-tools-1.0.0.jar` 产出，主 JAR class major 52（门禁⑨ + 各 `PublicApiContract*Test.mainClasses_majorVersionIsJava8` 双重断言）。
 
-> 数字口径：用例总数 **268（门禁 34 + 功能 234）**，其中 kdf 子包 51 例、ipdb 双源 32 例（2 例默认 skipped）。数字以磁盘源码 `@Test` 与 surefire 报告为准；除集成用例的显式开关外无任何跳过。
+> 数字口径：用例总数 **269（门禁 34 + 功能 235）**，其中 kdf 子包 51 例、ipdb 双源 32 例（2 例默认 skipped）。数字以磁盘源码 `@Test` 与 surefire 报告为准；除集成用例的显式开关外无任何跳过。
 
 ## 3. 用例清单（按子包）
 
@@ -63,7 +63,7 @@
 | ⑮ | `qrPublicSurfaceExact` | `qr/` 精确 4 且集合相等 |
 | ⑯ | `zxingOnlyInQrInternal` | `import com.google.zxing.` 仅 `qr/internal/` |
 | ⑰ | `maskPublicSurfaceExact` | `mask/` 精确 3 且集合相等 |
-| ⑱ | `kdfPublicSurfaceExact` | `kdf/` 精确 4 且集合相等 = {KdfKit,KdfSpec,KdfHash,KdfException} |
+| ⑱ | `kdfPublicSurfaceExact` | `kdf/` 精确 4 且集合相等 = {KdfUtil,KdfSpec,KdfHash,KdfException} |
 | ⑲ | `cryptoOnlyInKdfInternal` | `import javax.crypto.` 仅 `kdf/internal/`；`import java.security.` 仅 `kdf/internal/` 与 `captcha/internal/`（既有 SecureRandom 保留） |
 | ⑳ | `kdfPrefixOnlyInErrors` | `kdf: ` 前缀仅 `KdfErrors.java` |
 | ⑳′ | `publicSignaturesNoThirdPartyKdf` | kdf 公共层零 JDK 加密类型 / 零第三方字面量 |
@@ -91,30 +91,30 @@
 
 对应 §9「闭环 / 四档 EC 与 options / 中文 UTF-8 / 流不关闭 / 缺失异常 / 公共面」验收要点：
 
-- **`QrKitTest`（11）**：ASCII 与中文 UTF-8 encode→decode 往返；空串 `""` 出图并还原为空串；四档纠错 L/M/Q/H 全部往返；`size` / `margin` 生效（150 vs 400 像素，字节不同且均可还原）；`decode(InputStream)` 不关闭调用方流；`encode(null)`、`decode(null)`、`decode(空 byte[])`、`decode((InputStream)null)` 抛措辞精确的可读 `QrException`；`QrOptions.of(...,null)` 与 `encode(...,null)` 抛可读异常；非法图片 decode 抛 `QrException` 且保留 cause；隐藏 `com.google.zxing.` 后首次调用抛带坐标的 `QrException`。
-- **`PublicApiContractQrTest`（8）**：`QrKit` / `QrOptions` / `QrErrorCorrection` / `QrException` 类型 final、逐字签名、`defaults()` = 300/4/M、枚举常量 L/M/Q/H 精确、异常仅两公共构造、公共方法无 `throws`、零第三方类型、class major 52。
+- **`QrUtilTest`（11）**：ASCII 与中文 UTF-8 encode→decode 往返；空串 `""` 出图并还原为空串；四档纠错 L/M/Q/H 全部往返；`size` / `margin` 生效（150 vs 400 像素，字节不同且均可还原）；`decode(InputStream)` 不关闭调用方流；`encode(null)`、`decode(null)`、`decode(空 byte[])`、`decode((InputStream)null)` 抛措辞精确的可读 `QrException`；`QrOptions.of(...,null)` 与 `encode(...,null)` 抛可读异常；非法图片 decode 抛 `QrException` 且保留 cause；隐藏 `com.google.zxing.` 后首次调用抛带坐标的 `QrException`。
+- **`PublicApiContractQrTest`（8）**：`QrUtil` / `QrOptions` / `QrErrorCorrection` / `QrException` 类型 final、逐字签名、`defaults()` = 300/4/M、枚举常量 L/M/Q/H 精确、异常仅两公共构造、公共方法无 `throws`、零第三方类型、class major 52。
 
 **权威口径（§8-C2）**：空串 `""` 是合法内容、encode→decode 正常往返；实现用私有区哨兵 U+E000 达成——**「文本恰好是单个 U+E000 字符的往返」属已知边界，设计未覆盖、不列入验收，QA 不对此落断言**（测试清单无该用例，符合定档）。null / 空输入抛可读 `QrException`；decode 失败抛异常保留 cause、不返回 null（§8-C1/C3）。
 
-### 3.5 mask（27 例）
+### 3.5 mask（28 例）
 
 对应 §9「通用 mask / 9 默认规则 / 三态 / replace 跟随 / 公共面」验收要点：
 
-- **`MaskUtilTest`（12）**：通用 mask 保留左/右位与自定义掩码字符（保留合计超长度时原样）；9 规则统一口径（value null→null、空串→空串）；负数保留位抛 `mask: keepLeft and keepRight must not be negative`；9 默认规则全部示例值（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）；`maskFixedPhone` 无 `-` 退化为前 4 后 4；`maskPassword` 恒定 6 星不随长度变化；`maskAddress` 短值全打码；`maskIp` IPv4 与 IPv6 压缩式；IPv6 压缩式与展开式等价且 7 个 `*`；畸形文本健壮退化不抛异常；§8-D14 权威向量逐字断言（三写法逐字断言为 `2001:*:*:*:*:*:*:*`）。
-- **`MaskKitTest`（8）**：`register` 已存在抛、`replace` 不存在抛、`use` 未注册抛、name/fn 为 null 抛；默认规则初始在册、不可删；`replace` 后 `MaskUtil.maskXxx` 跟随新规则（`maskXxx(x) ≡ use("xxx").apply(x)` 冻结契约）。
-- **`PublicApiContractMaskTest`（7）**：`MaskUtil` / `MaskKit` / `MaskException` 类型 final、逐字签名（含 9 个默认方法与通用 mask 重载）、异常仅两公共构造、公共方法无 `throws`、零第三方类型、class major 52。
+- **`MaskUtilTest`（4）**：通用 mask 保留左/右位与自定义掩码字符（保留合计超长度时原样）；通用口径 value null→null、空串→空串（含自定义掩码字符重载）；负数保留位抛 `mask: keepLeft and keepRight must not be negative`。
+- **`MaskKitTest`（17）**：`register` 已存在抛、`replace` 不存在抛、`use` 未注册抛、name/fn 为 null 抛；默认规则初始在册、不可删；九条具名默认脱敏统一口径（value null→null、空串→空串）；9 默认规则全部示例值（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）；`maskFixedPhone` 无 `-` 退化为前 4 后 4；`maskPassword` 恒定 6 星不随长度变化；`maskAddress` 短值全打码；`maskIp` IPv4 与 IPv6 压缩式；IPv6 压缩式与展开式等价且 7 个 `*`；畸形文本健壮退化不抛异常；§8-D14 权威向量逐字断言（三写法逐字断言为 `2001:*:*:*:*:*:*:*`）；`replace` 后 `MaskKit.maskXxx` 跟随新规则（`maskXxx(x) ≡ use("xxx").apply(x)` 冻结契约）。
+- **`PublicApiContractMaskTest`（7）**：`MaskUtil` / `MaskKit` / `MaskException` 类型 final、逐字签名（`MaskUtil` 两个通用 mask 重载；`MaskKit` register/replace/use + 9 个具名脱敏方法）、异常仅两公共构造、公共方法无 `throws`、零第三方类型、class major 52。
 
 **权威口径（§8-D14，实测向量，QA 固定断言）**：`maskIp` 保留首段、其余每段一个 `*`；IPv4 `192.168.2.1` → `192.*.*.*`；IPv6 压缩式 `2001:db8:85a3::8a2e:370:7334` 与逐段补全式 `2001:0db8:85a3:0000:0000:8a2e:0370:7334` 与展开式 `2001:db8:85a3:0:0:8a2e:370:7334` **三者结果一致**，均 → `2001:*:*:*:*:*:*:*`（**7 个 `*`**，`::` 先展开为完整 8 段再打码）；畸形输入（`::` / `:::` / `:a::b` / 超 9 段 / 非法字符 / `garbage` / `a.b.c`）健壮不抛异常，无分隔符特征者退化为保留首字符 + 其余等长 `*`。文本内容非法一律不抛异常，`MaskException` 仅用于规则注册与负数保留位（§8-D13）。
 
 ### 3.6 kdf（51 例）
 
-对应 §9「HKDF/PBKDF2/HMAC 三算法对标 RFC 测试向量 + 门面分派 + 参数非法 + 公共面」验收要点：
+对应 §9「HKDF/PBKDF2/HMAC 三算法对标 RFC 测试向量 + 三算法分派 + 参数非法 + 公共面」验收要点：
 
 - **`HkdfTest`（6）**：RFC 5869 附录 A 测试向量——SHA-256 档照抄 Case 1（IKM=0x0b*22, salt=0..12, info=0xf0..0xf9, L=42）与 Case 2（salt/info 空）的 OKM 逐字比对；SHA-512 档输入同 Case 1/2、OKM 为按 RFC 5869 算法用 HmacSHA512 独立计算的参考值（RFC 5869 附录 A 无 SHA-512 向量，F9-b 硬编码常量）；HKDF keyLen 超 RFC5869 上限（255×HashLen=8160）抛 `kdf: keyLen 8161 exceeds RFC5869 maximum 8160 for SHA256`；keyLen 恰为 HashLen 倍数边界。
 - **`Pbkdf2Test`（6）**：RFC 7914 §B.1 两组 SHA-256 官方向量（passwd/salt/1/64、Password/NaCl/80000/64）逐字比对；SHA-512 档输入同第一组、OKM 为按 RFC 8018 §5.2 用 HmacSHA512 独立计算的参考值；任意 keyLen 输出（跨块 50、整块 64、SHA-512 100）；不同迭代次数输出必然不同；null ikm 抛 `kdf: input key material must not be null`。
 - **`HmacTest`（10）**：RFC 4231 标准向量验证 JDK `Mac` 实现正确（TC2/TC3/TC6 三组，间接证明 HmacEngine 依赖的 Mac 正确）；HmacEngine 输出 = `HMAC(ikm, ikm)` 与 JDK Mac 独立计算逐字一致（SHA-256/SHA-512 两档，F9-b 硬编码常量）；HMAC 原始输出 HashLen 字节、spec.keyLen 不影响输出长度。
-- **`KdfKitTest`（20）**：三算法门面分派（HKDF/PBKDF2/HMAC 各档 keyLen 正确，含 HMAC 三参重载 data=message 路径、keyLen 截断与扩展）；参数非法路径全覆盖——null spec / null ikm / HKDF keyLen≤0 / PBKDF2 salt null / iterations≤0 / keyLen≤0 / HMAC keyLen≤0 / 三工厂 hash null（断言 `kdf: hash must not be null`）；HKDF 任意 keyLen 输出（1/100/500）。
-- **`PublicApiContractKdfTest`（9）**：`KdfKit` / `KdfSpec` / `KdfHash` / `KdfException` 类型 final、逐字签名（KdfSpec 三静态工厂 + 6 getter、KdfHash SHA256/SHA512 常量）、异常仅两公共构造、公共方法无 `throws`、签名零第三方类型、KdfSpec 不可变（salt/info 防御性拷贝、getter 返回副本）、class major 52。
+- **`KdfUtilTest`（20）**：三算法分派（HKDF/PBKDF2/HMAC 各档 keyLen 正确，含 HMAC 三参重载 data=message 路径、keyLen 截断与扩展）；参数非法路径全覆盖——null spec / null ikm / HKDF keyLen≤0 / PBKDF2 salt null / iterations≤0 / keyLen≤0 / HMAC keyLen≤0 / 三工厂 hash null（断言 `kdf: hash must not be null`）；HKDF 任意 keyLen 输出（1/100/500）。
+- **`PublicApiContractKdfTest`（9）**：`KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException` 类型 final、逐字签名（KdfSpec 三静态工厂 + 6 getter、KdfHash SHA256/SHA512 常量）、异常仅两公共构造、公共方法无 `throws`、签名零第三方类型、KdfSpec 不可变（salt/info 防御性拷贝、getter 返回副本）、class major 52。
 
 **权威口径（design §7）**：当前 JDK（实测 JDK 19 SunJCE）`PBKDF2WithHmacSHA256` / `PBKDF2WithHmacSHA512` / `HmacSHA256` / `HmacSHA512` **四算法名全部可用**。但 SunJCE 的 `SecretKeyFactory.generateSecret(PBEKeySpec).getEncoded()` 返回的 key 长度由 PBE cipher 约束决定（默认 8 字节），不等于 `PBEKeySpec` 请求的 keyLen，无法满足"任意 keyLen 输出"契约；故 `Pbkdf2Engine` 改用手动 HMAC PRF 循环实现 RFC 8018 §5.2（纯 JDK、零第三方，实现手法见 design §7）。
 
@@ -124,12 +124,12 @@
 
 ```bash
 cd aifei-tools
-mvn clean verify                                  # 全部 268 例（集成 2 例默认 skipped），0 failure / 0 error
+mvn clean verify                                  # 全部 269 例（集成 2 例默认 skipped），0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest           # 仅门禁 34 例
 mvn test -Dtest=IpSearcherTest                     # 仅 ip 会话功能 15 例
 mvn test -Dtest="GeoIpSwitchTest,GeoIpDualSourceTest"  # ipdb 双源桩用例 30 例（默认跑）
 mvn test -Dtest="cn.hg.aifei.tools.qr.*"           # 仅 qr 子包
-mvn test -Dtest="HkdfTest,Pbkdf2Test,HmacTest,KdfKitTest,PublicApiContractKdfTest"  # 仅 kdf 子包 51 例
+mvn test -Dtest="HkdfTest,Pbkdf2Test,HmacTest,KdfUtilTest,PublicApiContractKdfTest"  # 仅 kdf 子包 51 例
 mvn dependency:tree                               # 依赖口径核对（kdf 无新增第三方）
 ```
 
@@ -145,15 +145,15 @@ mvn dependency:tree                               # 依赖口径核对（kdf 无
 | 三模式一致、双库命中、境内中文境外英文、`"0"`/保留段语义、未命中全空 | `IpSearcherTest` / `IpRegionTest` / `IpKitTest` | PASS |
 | 非法参数 / xdb 不可读 / 依赖缺失 / 关闭后查询 → 可读 `IpException` | `IpSearcherTest.dependencyMissing_readableException` 等 | PASS |
 | 并发无串扰、`close()` 幂等 | `IpSearcherTest.concurrent_noCrosstalk` / `close_idempotent` | PASS |
-| 二维码闭环、四档 EC、中文 UTF-8、流不关闭、空串往返、依赖缺失 | `QrKitTest` | PASS |
-| 通用 mask、9 默认规则、座机/密码/地址/IP 新规则、IPv6 7 星与畸形健壮 | `MaskUtilTest` | PASS |
-| 三态异常、默认规则在册不可删、replace 跟随 | `MaskKitTest` | PASS |
+| 二维码闭环、四档 EC、中文 UTF-8、流不关闭、空串往返、依赖缺失 | `QrUtilTest` | PASS |
+| 通用 mask 打码与 null/空串口径 | `MaskUtilTest` | PASS |
+| 9 条具名默认脱敏（座机/密码/地址/IP 新规则、IPv6 7 星与畸形健壮）、三态异常、默认规则在册不可删、replace 跟随 | `MaskKitTest` | PASS |
 | 公共面形态 / 签名逐字一致 / 零第三方 / class major 52 | 五 `PublicApiContract*Test` | PASS |
 | 根包零类型 + 各子包精确 N、依赖边界、Java8、离线 | `ArchitectureBoundaryTest`（34） | PASS |
-| kdf HKDF/PBKDF2/HMAC 对标 RFC 测试向量逐字比对、三算法门面分派、参数非法、任意 keyLen | `HkdfTest` / `Pbkdf2Test` / `HmacTest` / `KdfKitTest` | PASS |
+| kdf HKDF/PBKDF2/HMAC 对标 RFC 测试向量逐字比对、三算法分派、参数非法、任意 keyLen | `HkdfTest` / `Pbkdf2Test` / `HmacTest` / `KdfUtilTest` | PASS |
 | ipdb 双源：开关默认关闭 / fail-fast / 快照语义 / 五段映射 / CN 与非 CN 路由 / 回退四类 / 资源释放（P0-01～P0-12 映射见 §6.4） | `GeoIpSwitchTest` / `GeoIpDualSourceTest` / `GeoIpIntegrationTest`（默认 skipped） | PASS |
 
-> 全部 268 例 0 failure / 0 error（集成 2 例默认 skipped，见 §6）；门禁断言不得放宽；冻结契约的判定规则与异常消息变更须先更新断言（根 `AGENTS.md`）。
+> 全部 269 例 0 failure / 0 error（集成 2 例默认 skipped，见 §6）；门禁断言不得放宽；冻结契约的判定规则与异常消息变更须先更新断言（根 `AGENTS.md`）。
 
 ## 3.7 crypto（14 例）
 
@@ -216,14 +216,14 @@ mvn dependency:tree                               # 依赖口径核对（kdf 无
 | 公共层零字面量（+4） | `publicSignaturesNoThirdPartyCrypto` / `...Random` / `...Xml` / `...Codec` | 公共层零 `javax.crypto.`/`java.security.`/第三方 / 框架字面量 + 各子包协议串禁用（§11.7） |
 | import 边界（修改 1，不新增方法） | `cryptoOnlyInKdfInternal` | 放宽为允许 `kdf/internal` / `captcha/internal` / `crypto/internal` / `random/internal` 使用 `javax.crypto.`/`java.security.`；既有断言文本与集合不改 |
 
-**例数口径**：门禁 **34** + 功能 234 = **268 例**（其中 GeoLite2 集成 2 例默认 skipped），0 failure / 0 error。`rootPackageEmpty`（①）断言根包精确 0，不创建 `package-info.java`。
+**例数口径**：门禁 **34** + 功能 235 = **269 例**（其中 GeoLite2 集成 2 例默认 skipped），0 failure / 0 error。`rootPackageEmpty`（①）断言根包精确 0，不创建 `package-info.java`。
 
 ## 4.1 新增子包运行方法（补充）
 
 在 `aifei-tools/` 模块目录执行（门禁依赖相对路径 `src/main/java`）：
 
 ```bash
-mvn clean verify                                              # 全量（期望 268 例，集成 2 例 skipped，0 failure / 0 error）
+mvn clean verify                                              # 全量（期望 269 例，集成 2 例 skipped，0 failure / 0 error）
 mvn test -Dtest=ArchitectureBoundaryTest                       # 门禁 34 例
 mvn test -Dtest="CryptoTest,PublicApiContractCryptoTest"        # crypto
 mvn test -Dtest="RandomUtilTest,PublicApiContractRandomTest"    # random
@@ -300,7 +300,7 @@ javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findst
 
 ```bash
 cd aifei-tools
-mvn clean verify                                   # 全量 268 例；集成 2 例 skipped
+mvn clean verify                                   # 全量 269 例；集成 2 例 skipped
 mvn test -Dtest=ArchitectureBoundaryTest            # 门禁 34 例（含 ㉞ geoipOnlyInIpInternal）
 mvn test -Dtest="GeoIpSwitchTest,GeoIpDualSourceTest"   # 双源桩用例 30 例（默认跑）
 

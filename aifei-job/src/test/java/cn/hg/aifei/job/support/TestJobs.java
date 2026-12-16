@@ -11,7 +11,7 @@ import cn.hg.aifei.job.FixedDelay;
 import cn.hg.aifei.job.FixedRate;
 import cn.hg.aifei.job.internal.JobConfig;
 import cn.hg.aifei.job.internal.JobNames;
-import cn.hg.aifei.job.internal.JobRegistry;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import java.lang.reflect.Method;
@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@link #slow(long)} 的定时阻塞用于「任务耗时超过 period」。两者都是<b>任务体自身的耗时</b>，不是用例的等待，
  * 因此用例侧无需任何 {@code Thread.sleep}，也不需要断言「第 N 次触发在 X 毫秒内」。</p>
  *
- * <p>装配辅助（{@link #config(int, int, long)} / {@link #registry(JobTask...)} / 三个任务工厂）放在本类，是为了让 7 个
+ * <p>装配辅助（{@link #config(int, int, long)} / {@link #store(JobTask...)} / 三个任务工厂）放在本类，是为了让 7 个
  * 语义用例共用同一份配置解析与任务名口径，避免各写一遍 {@code Properties} 拼装与反射取方法。</p>
  */
 public final class TestJobs {
@@ -87,10 +87,10 @@ public final class TestJobs {
 
     /**
      * @param tasks 任务定义
-     * @return 注册表
+     * @return 运行期任务表
      */
-    public static JobRegistry registry(JobTask... tasks) {
-        return new JobRegistry(Arrays.asList(tasks));
+    public static JobStore store(JobTask... tasks) {
+        return new JobStore(Arrays.asList(tasks));
     }
 
     /**

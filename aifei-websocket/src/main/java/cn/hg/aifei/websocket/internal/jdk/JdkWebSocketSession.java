@@ -12,20 +12,26 @@ import cn.hg.aifei.websocket.MessageCodec;
 import cn.hg.aifei.websocket.WebSocketConnectionException;
 import cn.hg.aifei.websocket.WebSocketSession;
 import cn.hg.aifei.websocket.internal.MessageCodecs;
-import cn.hg.aifei.websocket.internal.SessionIds;
 import cn.hg.aifei.websocket.internal.WebSocketValidator;
+import java.net.Socket;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 服务端侧会话的内建 JDK 实现：包装一条 {@link JdkWebSocketConnection}，把收发与关闭翻译为本模块契约。
+ * 服务端侧会话的内建 JDK 实现：为一条已完成握手的连接创建 {@link JdkWebSocketConnection}，把收发与关闭翻译为本模块契约。
  *
- * <p>会话标识在构造时由 {@code internal.SessionIds} 生成，连接存续期间稳定；状态取自连接对象，与客户端同源。
+ * <p>会话标识在构造时由进程内静态原子计数生成，连接存续期间稳定；状态取自连接对象，与客户端同源。
  * {@code send*} 仅在 {@code OPEN} 时成功，否则抛 {@link IllegalStateException}；关闭码经
  * {@code internal.WebSocketValidator#requireCloseCode(int)} 校验；业务对象的编码统一经
- * {@code internal.MessageCodecs}。本类方法可从任意线程调用，也允许在服务端回调内调用（回声写法安全）。
+ * {@code internal.MessageCodecs}。本类方法可从任意线程调用，也允许在服务端回调内调用（回声写法安全）。</p>
  *
  * <p>本类属内部实现，不是公共 API。</p>
  */
 public final class JdkWebSocketSession implements WebSocketSession {
+
+    /**
+     * 进程内会话标识序列：同一 JVM 内多个服务端实例共享，标识不会跨实例冲突。
+     */
+    private static final AtomicLong ID_SEQUENCE = new AtomicLong();
 
     private final JdkWebSocketConnection connection;
 
@@ -34,21 +40,31 @@ public final class JdkWebSocketSession implements WebSocketSession {
      */
     private final MessageCodec codec;
 
-    private final String id = SessionIds.next();
+    private final String id = Long.toString(ID_SEQUENCE.incrementAndGet());
 
     /**
-     * 包装一条连接为本模块会话。
+     * 包装一条已完成握手的连接为本模块会话；建连读循环由 {@link #beginReading()} 启动。
      *
-     * @param connection 连接对象；须为非 {@code null}
+     * @param socket 已完成握手的套接字；须为非 {@code null}
+     * @param heartbeatSeconds 心跳周期（秒）；{@code 0} 表示禁用
      * @param codec 服务端配置的编解码器；可为 {@code null}
-     * @throws IllegalArgumentException {@code connection} 为 {@code null}
+     * @param server 所属服务端，用于把会话事件回报给服务端；须为非 {@code null}
+     * @throws IllegalArgumentException {@code socket} 或 {@code server} 为 {@code null}
+     * @throws WebSocketConnectionException 取套接字流失败
      */
-    public JdkWebSocketSession(JdkWebSocketConnection connection, MessageCodec codec) {
-        if (connection == null) {
-            throw new IllegalArgumentException("connection can not be null");
+    public JdkWebSocketSession(Socket socket, int heartbeatSeconds, MessageCodec codec, JdkWebSocketServer server) {
+        if (server == null) {
+            throw new IllegalArgumentException("server can not be null");
         }
-        this.connection = connection;
+        this.connection = new JdkWebSocketConnection(socket, heartbeatSeconds, server, this);
         this.codec = codec;
+    }
+
+    /**
+     * 启动心跳与读循环；仅服务端在登记会话后调用。
+     */
+    void beginReading() {
+        connection.beginReading();
     }
 
     @Override

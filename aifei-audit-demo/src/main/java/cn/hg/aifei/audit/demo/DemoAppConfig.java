@@ -68,9 +68,9 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     public void config(Settings<In, Out> settings) {
         prop = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
         settings.setLogFactory(new Log4jLogFactory());
-        settings.setServer(new UndertowServer(), new SaTokenUndertowDispatcher<In, Out>(new IoDispatcher()))
-                .addHandler(new TraceHandler<In, Out>())
-                .addHandler(new IoHandler(prop.getBoolean("printAction", false), "view"));
+        settings.setServer(new UndertowServer(), new SaTokenUndertowDispatcher<In, Out>(new IoDispatcher()));
+        settings.addHandler(new TraceHandler<In, Out>());
+        settings.addHandler(new IoHandler(prop.getBoolean("printAction", false), "view"));
 
         // 读模型与落点解耦：三个落点都写同一份 feed，页面统一可见
         EventFeed.get();

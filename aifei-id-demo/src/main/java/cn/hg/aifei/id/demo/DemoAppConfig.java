@@ -80,8 +80,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
         // aifei 内核默认 NoLogFactory 每次取日志即抛，必须给一个真实实现；此处零日志绑定
         settings.setLogFactory(new ConsoleLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler("view"));
     }
 
     /**

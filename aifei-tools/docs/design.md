@@ -12,11 +12,11 @@
 | --- | --- | --- |
 | `cn.hg.aifei.tools.ipdb` | `IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode`（N=5） | `IpDeps` / `IpErrors` / `IpSession` / `RegionParser`；`GeoIpReader` / `MmdbReader` / `GeoIpMapper` / `GeoIpState`（含嵌套 `ReaderFactory`） |
 | `cn.hg.aifei.tools.captcha` | `Captcha` / `CaptchaKit` / `CaptchaType` / `CaptchaException`（N=4） | `CaptchaStore` / `LruCaptchaStore` / `ClusterCaptchaStore` / `CaptchaDeps` / `CaptchaErrors` / `TokenGenerator` / `ImageGenerator` |
-| `cn.hg.aifei.tools.qr` | `QrKit` / `QrOptions` / `QrErrorCorrection` / `QrException`（N=4） | `QrDeps` / `QrErrors` / `ImageCodec` |
+| `cn.hg.aifei.tools.qr` | `QrUtil` / `QrOptions` / `QrErrorCorrection` / `QrException`（N=4） | `QrDeps` / `QrErrors` / `ImageCodec` |
 | `cn.hg.aifei.tools.mask` | `MaskUtil` / `MaskKit` / `MaskException`（N=3） | `MaskRegistry` / `MaskErrors` / `DefaultMasks` |
-| `cn.hg.aifei.tools.kdf` | `KdfKit` / `KdfSpec` / `KdfHash` / `KdfException`（N=4） | `KdfErrors` / `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine` |
+| `cn.hg.aifei.tools.kdf` | `KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException`（N=4） | `KdfErrors` / `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine` |
 
-五子包共 **20 个公共类型**（ipdb 5 + captcha 4 + qr 4 + mask 3 + kdf 4）。kdf 子包形态对齐 `qr`（门面 + 值对象 + 枚举 + 异常，4 类型）；internal 放三个算法实现 + `KdfErrors` 消息唯一定义点（前缀 `kdf: `）。kdf 是**纯 JDK 零第三方**工具：HKDF（RFC 5869 extract+expand，`javax.crypto.Mac`）、PBKDF2（RFC 8018，`javax.crypto.SecretKeyFactory` + `PBEKeySpec`）、HMAC（`javax.crypto.Mac`，作派生原语 `HMAC(secret,challenge)→key`）；哈希档位 SHA-256 + SHA-512（`KdfHash` 枚举，`java.security.MessageDigest`）。`javax.crypto.*` / `java.security.*` import 仅允许出现在 `kdf/internal/`（门禁⑱边界断言）。
+五子包共 **20 个公共类型**（ipdb 5 + captcha 4 + qr 4 + mask 3 + kdf 4）。kdf 子包形态对齐 `qr`（无状态工具 + 值对象 + 枚举 + 异常，4 类型）；internal 放三个算法实现 + `KdfErrors` 消息唯一定义点（前缀 `kdf: `）。kdf 是**纯 JDK 零第三方**工具：HKDF（RFC 5869 extract+expand，`javax.crypto.Mac`）、PBKDF2（RFC 8018，`javax.crypto.SecretKeyFactory` + `PBEKeySpec`）、HMAC（`javax.crypto.Mac`，作派生原语 `HMAC(secret,challenge)→key`）；哈希档位 SHA-256 + SHA-512（`KdfHash` 枚举，`java.security.MessageDigest`）。`javax.crypto.*` / `java.security.*` import 仅允许出现在 `kdf/internal/`（门禁⑱边界断言）。
 
 无 Plugin、无配置键、无 SPI、无 `aifei` 接入包、零 `cn.aifei.*` 引用、零日志绑定、无 DB／Web 面。
 
@@ -34,9 +34,9 @@
 - **ip**：调用方显式传 v4/v6 xdb 路径 + 模式 → `IpSearcher` 会话内部 `IpSession` 用 `ConfigBuilder` 构建双 Config → `Ip2Region.create(v4Cfg,v6Cfg)` → `search(ip)` 内核自动路由 → 原始 region 字符串 → `RegionParser`（唯一定义点）解析五段、`"0"`/`"Reserved"` 归空串 → `IpRegion`。
 - **ip（双源）**：开关关闭（默认）→ 与上述单源链路逐字一致（无 mmdb 访问、无 MaxMind 类加载）。`IpKit.enableGeoIp(mmdbPath)` 打开全局开关（`GeoIpState` 以 `volatile` 持路径）→ `IpSearcher.open(...)` 在建会话时**快照**一次全局设置 → `IpDeps.requireGeoIp()` → `GeoIpState.ReaderFactory` 创建会话独占的 `GeoIpReader`（`MmdbReader` 内 `Reader(File, MEMORY_MAPPED)`）→ `search(ip)`：先 `GeoIpReader.lookup(ip)` 取记录 `Map` → `GeoIpMapper`（唯一定义点）映射五段（`names.en` → `names["zh-CN"]` → `""`，`isp` 恒 `""`）→ `isoCode == "CN"` 才二次走 ip2region 并以其五段返回，非 CN（含空串）直返 GeoLite2 五段；无记录 / 读取 IO 异常回退单源 ip2region；`close()` 同时释放两个资源、各恰好 1 次。
 - **captcha**：`CaptchaKit.generate(type)` → `TokenGenerator`（SecureRandom token + 字符/算式题及答案）→ `ImageGenerator`（Graphics2D PNG）→ 存答案进 `CaptchaStore`（默认 LRU / 可切集群）→ 返回 `Captcha`；`verify(token,input)` → 取答案比对（一次性消费，成功即删、失败计数超限失效）→ boolean。
-- **qr**：`QrKit.encode(text[, options])` → `QrDeps.requireZxing()`（缺失→可读 `QrException`）→ `QrOptions.defaults()`/`of(...)`（size=300/margin=4/EC=M，UTF-8 内部固定）→ ZXing `MultiFormatWriter` 出 `BitMatrix` → `ImageCodec.toPng(BitMatrix)`（`Graphics2D`/`ImageIO`）→ `byte[]` PNG；`decode(byte[]|InputStream)` → `ImageCodec` 还原 `BitMatrix` → ZXing `MultiFormatReader` → 文本（InputStream 变体**不关闭调用方流**）。
-- **mask**：`DefaultMasks` 初始化时把 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 九个默认规则注册进 `MaskRegistry`（唯一 `ConcurrentHashMap`）→ 业务 `MaskKit.register/replace/use` 操作注册表 → `MaskUtil.maskXxx(x)` 转发 `use("xxx").apply(x)`（`replace` 后默认规则自动跟随）；通用 `mask(value,keepLeft,keepRight[,maskChar])` 直接按保留位数打码。
-- **kdf**：`KdfKit.derive(spec, ikm[, data])` 按 `KdfSpec` 的 algorithm 维分派到 internal 引擎——HKDF 走 `HkdfEngine`（extract: `HMAC(salt, IKM)` 得 PRK；expand: `HMAC(PRK, info||counter)` 按 RFC 5869 循环生成长度，`javax.crypto.Mac.getInstance("HmacSHA256"/"HmacSHA512")`）、PBKDF2 走 `Pbkdf2Engine`（**手动 HMAC PRF 循环 RFC 8018 §5.2**：`Mac.getInstance("Hmac"+hash)` + `SecretKeySpec(password, ...)`，`DK = T_1‖…‖T_l`，`T_i = F(P, S, c, i) = U_1‖…‖U_c`，`U_1 = HMAC(P, S‖INT_32_BE(i))`、`U_j = HMAC(P, U_{j-1})`；纯 JDK 零第三方，输出满足任意 keyLen；**不使用 `SecretKeyFactory` 路线**——SunJCE 的 `PBKDF2SecretKey.getEncoded()` 返回 key 长度受 PBE cipher 约束，无法满足"任意 keyLen 输出"契约）、HMAC 走 `HmacEngine`（`Mac.getInstance("HmacSHA256"/"HmacSHA512")`，`HMAC(secret, data)→key`，作最小派生原语；secret=ikm、data=第三入参，对齐 RFC 2104 `HMAC(K, text)` 两入参形态）；`KdfHash` 决定 `Mac`/`MessageDigest` 的算法名后缀；`KdfErrors` 是全部 `kdf: ` 消息与 `KdfException` 构造的唯一定义点；算法名非法/参数非法（salt 长度、iterations ≤0、keyLen ≤0、info null 等）抛可读 `KdfException`。
+- **qr**：`QrUtil.encode(text[, options])` → `QrDeps.requireZxing()`（缺失→可读 `QrException`）→ `QrOptions.defaults()`/`of(...)`（size=300/margin=4/EC=M，UTF-8 内部固定）→ ZXing `MultiFormatWriter` 出 `BitMatrix` → `ImageCodec.toPng(BitMatrix)`（`Graphics2D`/`ImageIO`）→ `byte[]` PNG；`decode(byte[]|InputStream)` → `ImageCodec` 还原 `BitMatrix` → ZXing `MultiFormatReader` → 文本（InputStream 变体**不关闭调用方流**）。
+- **mask**：`DefaultMasks` 初始化时把 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 九个默认规则注册进 `MaskRegistry`（唯一 `ConcurrentHashMap`）→ 业务 `MaskKit.register/replace/use` 操作注册表 → `MaskKit.maskXxx(x)` 转发 `use("xxx").apply(x)`（`replace` 后默认规则自动跟随）；`MaskUtil.mask(value,keepLeft,keepRight[,maskChar])` 无状态，直接按保留位数打码。
+- **kdf**：`KdfUtil.derive(spec, ikm[, data])` 按 `KdfSpec` 的 algorithm 维分派到 internal 引擎——HKDF 走 `HkdfEngine`（extract: `HMAC(salt, IKM)` 得 PRK；expand: `HMAC(PRK, info||counter)` 按 RFC 5869 循环生成长度，`javax.crypto.Mac.getInstance("HmacSHA256"/"HmacSHA512")`）、PBKDF2 走 `Pbkdf2Engine`（**手动 HMAC PRF 循环 RFC 8018 §5.2**：`Mac.getInstance("Hmac"+hash)` + `SecretKeySpec(password, ...)`，`DK = T_1‖…‖T_l`，`T_i = F(P, S, c, i) = U_1‖…‖U_c`，`U_1 = HMAC(P, S‖INT_32_BE(i))`、`U_j = HMAC(P, U_{j-1})`；纯 JDK 零第三方，输出满足任意 keyLen；**不使用 `SecretKeyFactory` 路线**——SunJCE 的 `PBKDF2SecretKey.getEncoded()` 返回 key 长度受 PBE cipher 约束，无法满足"任意 keyLen 输出"契约）、HMAC 走 `HmacEngine`（`Mac.getInstance("HmacSHA256"/"HmacSHA512")`，`HMAC(secret, data)→key`，作最小派生原语；secret=ikm、data=第三入参，对齐 RFC 2104 `HMAC(K, text)` 两入参形态）；`KdfHash` 决定 `Mac`/`MessageDigest` 的算法名后缀；`KdfErrors` 是全部 `kdf: ` 消息与 `KdfException` 构造的唯一定义点；算法名非法/参数非法（salt 长度、iterations ≤0、keyLen ≤0、info null 等）抛可读 `KdfException`。
 
 ## 2. 目录结构
 
@@ -80,7 +80,7 @@ aifei-tools/
     │           ├── TokenGenerator.java SecureRandom token+题目/答案
     │           └── ImageGenerator.java Graphics2D PNG
     │   ├── qr/
-    │   │   ├── QrKit.java 全静态门面（encode/decode）
+    │   │   ├── QrUtil.java 无状态工具（encode/decode，结果仅由入参决定）
     │   │   ├── QrOptions.java 值对象 defaults()/of() + 3 getter
     │   │   ├── QrErrorCorrection.java 枚举 L/M/Q/H
     │   │   ├── QrException.java 统一异常
@@ -89,15 +89,15 @@ aifei-tools/
     │   │       ├── QrErrors.java 异常唯一构造点+消息（前缀 qr: ）
     │   │       └── ImageCodec.java BitMatrix↔BufferedImage/PNG（Graphics2D/ImageIO）
     │   └── mask/
-    │       ├── MaskUtil.java 无状态工具（通用 mask + 9 默认规则转发）
-    │       ├── MaskKit.java 注册表门面 register/replace/use（全 static）
+    │       ├── MaskUtil.java 无状态工具（通用 mask，结果仅由入参决定）
+    │       ├── MaskKit.java 注册表门面 register/replace/use + 九条具名默认脱敏（全 static，读注册表）
     │       ├── MaskException.java 统一异常
     │       └── internal/
     │           ├── MaskRegistry.java ConcurrentHashMap 唯一持有者
     │           ├── MaskErrors.java 异常唯一构造点+消息（前缀 mask: ）
     │           └── DefaultMasks.java 9 默认规则初始注册唯一定义点
     │   └── kdf/
-    │       ├── KdfKit.java 全静态门面 derive(spec,ikm) 两参 + derive(spec,ikm,data) 三参（无状态，对齐 QrKit）
+    │       ├── KdfUtil.java 无状态工具 derive(spec,ikm) 两参 + derive(spec,ikm,data) 三参（结果仅由入参决定）
     │       ├── KdfSpec.java 派生参数值对象（algorithm+hash+salt+iterations+info+keyLen）
     │       ├── KdfHash.java 枚举 SHA256/SHA512
     │       ├── KdfException.java 统一异常
@@ -118,17 +118,17 @@ aifei-tools/
         │   ├── CaptchaStoreTest.java LRU 淘汰/集群存储(mock)
         │   └── PublicApiContractCaptchaTest.java 公共面形态与签名
         ├── qr/
-        │   ├── QrKitTest.java 生成/识别闭环/options 默认值/流不关闭/依赖缺失
+        │   ├── QrUtilTest.java 生成/识别闭环/options 默认值/流不关闭/依赖缺失
         │   └── PublicApiContractQrTest.java 公共面形态与签名
         ├── mask/
-        │   ├── MaskUtilTest.java 通用 mask + 9 默认规则 + replace 跟随
-        │   ├── MaskKitTest.java register/replace/use 三态 + 默认规则在册不可删
+        │   ├── MaskUtilTest.java 通用 mask 打码与 null/空串口径
+        │   ├── MaskKitTest.java register/replace/use 三态 + 默认规则在册不可删 + 九条具名脱敏与 replace 跟随
         │   └── PublicApiContractMaskTest.java 公共面形态与签名
         ├── kdf/
         │   ├── HkdfTest.java HKDF RFC5869 附录A向量（SHA256/SHA512，逐字比对字节）
         │   ├── Pbkdf2Test.java PBKDF2 RFC8018/RFC6070向量（HmacSHA256/HmacSHA512）
         │   ├── HmacTest.java HMAC RFC4231测试向量
-        │   ├── KdfKitTest.java 三算法门面分派+参数非法+keyLen任意长度
+        │   ├── KdfUtilTest.java 三算法分派+参数非法+keyLen任意长度
         │   └── PublicApiContractKdfTest.java 公共面形态与签名
         └── support/
             └── IpSampleData.java 内嵌 base64 最小 v4/v6 xdb 样本常量（不提交二进制）
@@ -201,8 +201,8 @@ public final class CaptchaException extends RuntimeException {
 ### 3.3 qr 子包（N=4）
 
 ```java
-public final class QrKit {                                        // 全静态门面（无状态，对齐 IpKit/CaptchaKit）
-    private QrKit();
+public final class QrUtil {                                        // 无状态工具（全 static，结果仅由入参决定）
+    private QrUtil();
     public static byte[] encode(String text);                     // 默认 QrOptions.defaults()，返回 PNG 字节
     public static byte[] encode(String text, QrOptions options);
     public static String decode(byte[] imageBytes);
@@ -226,11 +226,17 @@ public final class QrException extends RuntimeException {
 ### 3.4 mask 子包（N=3）
 
 ```java
-public final class MaskUtil {                                     // 无状态工具（全 static）
+public final class MaskUtil {                                     // 无状态工具（全 static，结果仅由入参决定）
     private MaskUtil();
     public static String mask(String value, int keepLeft, int keepRight);
     public static String mask(String value, int keepLeft, int keepRight, char maskChar);
-    public static String maskPhone(String value);                 // ≡ MaskKit.use("phone").apply(value)
+}
+public final class MaskKit {                                      // 注册表门面（全 static；具名脱敏读注册表，故属有状态门面）
+    private MaskKit();
+    public static void register(String name, UnaryOperator<String> fn);  // 已存在→MaskException
+    public static void replace(String name, UnaryOperator<String> fn);   // 不存在→MaskException
+    public static UnaryOperator<String> use(String name);                // 未注册→MaskException
+    public static String maskPhone(String value);                 // ≡ use("phone").apply(value)
     public static String maskIdCard(String value);                // ≡ use("idCard")
     public static String maskBankCard(String value);              // ≡ use("bankCard")
     public static String maskEmail(String value);                 // ≡ use("email")
@@ -240,33 +246,27 @@ public final class MaskUtil {                                     // 无状态�
     public static String maskAddress(String value);               // ≡ use("address")；保留前 6 字符、其余等长 *，长度 ≤6 全打码（浙江省杭州市金城坊街2号→浙江省杭州市******）
     public static String maskIp(String value);                    // ≡ use("ip")；保留首段、其余每段一个 *；IPv4 按 . 分段，IPv6 按 : 分段且 :: 先展开为完整 8 段再打码；等价写法结果一致（压缩式 2001:db8:85a3::8a2e:370:7334 与展开式 2001:db8:85a3:0:0:8a2e:370:7334 均→2001:*:*:*:*:*:*:*，7 个 *）；展开对畸形输入健壮、不抛异常（按宽松退化规则处理）；192.168.2.1→192.*.*.*
 }
-public final class MaskKit {                                      // 注册表门面（全 static）
-    private MaskKit();
-    public static void register(String name, UnaryOperator<String> fn);  // 已存在→MaskException
-    public static void replace(String name, UnaryOperator<String> fn);   // 不存在→MaskException
-    public static UnaryOperator<String> use(String name);                // 未注册→MaskException
-}
 public final class MaskException extends RuntimeException {
     public MaskException(String message);
     public MaskException(String message, Throwable cause);
 }
 ```
-`UnaryOperator` 为 `java.util.function.UnaryOperator`（JDK 类型）；九个默认规则 `maskXxx` 均转发注册表，故 `replace` 后自动跟随（冻结契约）。
+`UnaryOperator` 为 `java.util.function.UnaryOperator`（JDK 类型）；九条具名默认脱敏 `MaskKit.maskXxx` 均转发注册表，故 `replace` 后自动跟随（冻结契约）；`MaskUtil.mask(...)` 通用打码只由入参决定。
 
 ### 3.5 kdf 子包（N=4）
 
 > 算法名以 `String` 常量表达（`KdfSpec` 内校验合法值集合 {`"HKDF"`, `"PBKDF2"`, `"HMAC"`}），档位以 `KdfHash` 枚举表达——这是**参数组合形态**（algorithm + hash 两维），不采用 `HKDF_SHA256` 笛卡尔枚举。理由：① 三算法入参集合异构（HKDF 需 salt+info、PBKDF2 需 salt+iterations、HMAC 仅需 secret），单枚举常量无法承载差异；② 扩档位只加 `KdfHash` 一行，不爆笛卡尔积；③ 与需求文档默认假设一致。algorithm 合法值集合在 `KdfSpec` 内以常量校验，`KdfErrors` 抛出非法值。
 
 ```java
-public final class KdfKit {                                        // 全静态门面（无状态，对齐 QrKit 命名例外）
-    private KdfKit();
+public final class KdfUtil {                                        // 无状态工具（全 static，结果仅由入参决定）
+    private KdfUtil();
     public static byte[] derive(KdfSpec spec, byte[] ikm);         // 两参重载：data 传 null；HKDF/PBKDF2 忽略 data、HMAC 视 data 为空字节（HMAC(ikm, "")）
     public static byte[] derive(KdfSpec spec, byte[] ikm, byte[] data);  // 三参重载：按 spec.algorithm 分派；ikm = 输入密钥材料（HKDF 的 IKM / PBKDF2 的 password / HMAC 的 secret=K）；data = HMAC 的 message=text（对齐 RFC 2104 HMAC(K,text) 两入参），HKDF 传 null 忽略、PBKDF2 传 null 忽略、HMAC 传 null 视为空字节；返回 keyLen 字节密钥
 }
 public final class KdfSpec {                                       // 派生参数值对象（algorithm + hash + salt + iterations + info + keyLen）
     public static KdfSpec hkdf(KdfHash hash, byte[] salt, byte[] info, int keyLen);              // HKDF：salt 可空（RFC5869 默认全0 HashLen 字节）、info 可空（作空字节）、keyLen > 0 且 ≤ 255×HashLen
     public static KdfSpec pbkdf2(KdfHash hash, byte[] salt, int iterations, int keyLen);          // PBKDF2：salt 不可空、iterations > 0、keyLen > 0
-    public static KdfSpec hmac(KdfHash hash, int keyLen);                                         // HMAC 派生原语：HMAC(secret=ikm, data)→key；secret 经 KdfKit.derive 入参 ikm 传入、data 经第三入参传入（spec 不持运行期 secret/data，只持 hash+keyLen）
+    public static KdfSpec hmac(KdfHash hash, int keyLen);                                         // HMAC 派生原语：HMAC(secret=ikm, data)→key；secret 经 KdfUtil.derive 入参 ikm 传入、data 经第三入参传入（spec 不持运行期 secret/data，只持 hash+keyLen）
     public String getAlgorithm();                                  // "HKDF"/"PBKDF2"/"HMAC"
     public KdfHash getHash();                                      // SHA256/SHA512
     public byte[] getSalt();                                       // HKDF 可空；PBKDF2 非空；HMAC 返回 null
@@ -281,13 +281,13 @@ public final class KdfException extends RuntimeException {
 }
 ```
 
-> **HMAC 派生原语签名**：`KdfKit.derive` 提供**两参与三参两个重载**。三参重载 `(spec, ikm, data)` 的 `data` 是 HMAC 的 message（RFC 2104 `HMAC(K, text)` 的 text），供层B `KDF(sn, challenge)` 传入 `ikm=sn`（secret）、`data=challenge`（message）。两参重载 `(spec, ikm)` 是便捷形式，等价于 `data=null`——HMAC 视为空字节 `HMAC(ikm, "")`，HKDF/PBKDF2 忽略 data。**不采用方案②（spec 持 challenge）**：challenge 是运行期握手数据、每次握手都变，值对象不应持有运行期数据；**不采用方案③（ikm=sn‖challenge）**：拼接是 hack、边界歧义、与 RFC 2104 两入参定义不符。HMAC 的 keyLen 语义：原始输出 = HashLen（SHA-256=32/SHA-512=64），keyLen≤HashLen 截取前 keyLen 字节、keyLen>HashLen 按 RFC 5869 expand 风格循环扩展（HMAC 作 PRF），与 §9"任意 keyLen 输出"一致。
+> **HMAC 派生原语签名**：`KdfUtil.derive` 提供**两参与三参两个重载**。三参重载 `(spec, ikm, data)` 的 `data` 是 HMAC 的 message（RFC 2104 `HMAC(K, text)` 的 text），供层B `KDF(sn, challenge)` 传入 `ikm=sn`（secret）、`data=challenge`（message）。两参重载 `(spec, ikm)` 是便捷形式，等价于 `data=null`——HMAC 视为空字节 `HMAC(ikm, "")`，HKDF/PBKDF2 忽略 data。**不采用方案②（spec 持 challenge）**：challenge 是运行期握手数据、每次握手都变，值对象不应持有运行期数据；**不采用方案③（ikm=sn‖challenge）**：拼接是 hack、边界歧义、与 RFC 2104 两入参定义不符。HMAC 的 keyLen 语义：原始输出 = HashLen（SHA-256=32/SHA-512=64），keyLen≤HashLen 截取前 keyLen 字节、keyLen>HashLen 按 RFC 5869 expand 风格循环扩展（HMAC 作 PRF），与 §9"任意 keyLen 输出"一致。
 
-kdf 公共面精确 **N=4**，类型为 `KdfKit` / `KdfSpec` / `KdfHash` / `KdfException`（门面 + 值对象 + 枚举 + 异常，对齐 `qr` 子包 4 类型范式）。不单设 `KdfAlgorithm` 枚举——algorithm 用 `String` + `KdfSpec` 内校验，避免与 `KdfHash` 形成笛卡尔耦合。
+kdf 公共面精确 **N=4**，类型为 `KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException`（无状态工具 + 值对象 + 枚举 + 异常，对齐 `qr` 子包 4 类型范式）。不单设 `KdfAlgorithm` 枚举——algorithm 用 `String` + `KdfSpec` 内校验，避免与 `KdfHash` 形成笛卡尔耦合。
 
 **参数组合**（algorithm + hash 两维），不采用 `HKDF_SHA256` 笛卡尔枚举。算法名以 `String` 表达、档位以 `KdfHash` 枚举表达。理由见本节前文。
 
-`KdfKit.derive` 是唯一公共入口（两参与三参两个重载），按 `spec.getAlgorithm()` 分派到 `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine`（internal，非承诺）。三引擎均用 `javax.crypto.Mac`（HKDF/HMAC 直接用、PBKDF2 手动 PRF 循环用），PBKDF2 不使用 `SecretKeyFactory` 路线。`javax.crypto.*` / `java.security.*` import 仅允许 `kdf/internal/`（`java.security.` 放宽至 captcha/internal，门禁⑲）。`KdfSpec` 三个静态工厂 `hkdf` / `pbkdf2` / `hmac` 是构造唯一入口（私有构造器，值对象不可变；getIterations 在非 PBKDF2 算法返回 0、getInfo 在非 HKDF 算法返回 null、getSalt 在 HMAC 返回 null，便于调用方无差别读）。`KdfErrors` 是 `KdfException` 构造与全部 `kdf: ` 消息的唯一定义点（门禁⑳扩充覆盖 `kdf: ` 前缀，归入门禁⑪）。
+`KdfUtil.derive` 是唯一公共入口（两参与三参两个重载），按 `spec.getAlgorithm()` 分派到 `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine`（internal，非承诺）。三引擎均用 `javax.crypto.Mac`（HKDF/HMAC 直接用、PBKDF2 手动 PRF 循环用），PBKDF2 不使用 `SecretKeyFactory` 路线。`javax.crypto.*` / `java.security.*` import 仅允许 `kdf/internal/`（`java.security.` 放宽至 captcha/internal，门禁⑲）。`KdfSpec` 三个静态工厂 `hkdf` / `pbkdf2` / `hmac` 是构造唯一入口（私有构造器，值对象不可变；getIterations 在非 PBKDF2 算法返回 0、getInfo 在非 HKDF 算法返回 null、getSalt 在 HMAC 返回 null，便于调用方无差别读）。`KdfErrors` 是 `KdfException` 构造与全部 `kdf: ` 消息的唯一定义点（门禁⑳扩充覆盖 `kdf: ` 前缀，归入门禁⑪）。
 
 ## 4. 调用流程（Mermaid）
 
@@ -356,7 +356,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant Biz as 业务代码
-    participant K as QrKit
+    participant K as QrUtil
     participant O as QrOptions
     participant D as QrDeps(internal)
     participant I as ImageCodec(internal)
@@ -403,17 +403,17 @@ sequenceDiagram
     else 覆盖（含默认规则）
         Kit->>R: put(name, fn)
     end
-    Biz->>U: maskPhone(x) 等 / mask(value,l,r[,c])
-    U->>Kit: use("phone") 等
+    Biz->>Kit: maskPhone(x) 等九条具名脱敏
     Kit->>R: get(name)
     alt 未注册
-        Kit--xU: MaskException(未注册)
+        Kit--xBiz: MaskException(未注册)
     else 命中
         R-->>Kit: UnaryOperator<String>
-        Kit-->>U: fn
+        Kit->>Kit: fn.apply(x)（replace 后跟随新 fn）
     end
-    U->>U: fn.apply(x)（replace 后跟随新 fn）
-    U-->>Biz: 脱敏结果
+    Kit-->>Biz: 脱敏结果
+    Biz->>U: mask(value, l, r[, c])
+    U-->>Biz: 按保留位数打码（结果仅由入参决定）
 ```
 
 ### 4.5 kdf 密钥派生（三算法分派）
@@ -422,7 +422,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant Biz as 业务代码
-    participant Kit as KdfKit
+    participant Kit as KdfUtil
     participant Spec as KdfSpec
     participant Err as KdfErrors(internal)
     participant H as HkdfEngine(internal)
@@ -494,10 +494,10 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | ⑫ | `regionParsingOnlyInParser` | region 分隔符 `\|` 及 `"0"`/`"Reserved"` 归空串的唯一实现只在 `RegionParser.java` |
 | ⑬ | `noServiceProvider` | 禁 `ServiceLoader`/`META-INF/services`（无 SPI） |
 | ⑭ | `testSourcesOfflineOnly` | 测试源 URL host 仅 `127.0.0.1`/`localhost`；`IpSampleData` 的 base64 常量允许 |
-| ⑮ | `qrPublicSurfaceExact` | `qr/` 直接子 `.java` 精确 4 且集合 = {QrKit,QrOptions,QrErrorCorrection,QrException} |
+| ⑮ | `qrPublicSurfaceExact` | `qr/` 直接子 `.java` 精确 4 且集合 = {QrUtil,QrOptions,QrErrorCorrection,QrException} |
 | ⑯ | `zxingOnlyInQrInternal` | `import com.google.zxing.` 仅允许 `qr/internal/` 下文件 |
 | ⑰ | `maskPublicSurfaceExact` | `mask/` 直接子 `.java` 精确 3 且集合 = {MaskUtil,MaskKit,MaskException} |
-| ⑱ | `kdfPublicSurfaceExact` | `kdf/` 直接子 `.java` 精确 4 且集合 = {KdfKit,KdfSpec,KdfHash,KdfException}（集合相等，防同名替换；口径对齐门禁②③⑮⑰） |
+| ⑱ | `kdfPublicSurfaceExact` | `kdf/` 直接子 `.java` 精确 4 且集合 = {KdfUtil,KdfSpec,KdfHash,KdfException}（集合相等，防同名替换；口径对齐门禁②③⑮⑰） |
 | ⑲ | `cryptoOnlyInKdfInternal` | `import javax.crypto.` 仅允许 `kdf/internal/` 下文件；`import java.security.` 仅允许 `kdf/internal/` 与 `captcha/internal/`（captcha 既有 `SecureRandom` 合法用法，1.0.0 既有代码不破坏）。JDK 加密 API 边界；kdf 是纯 JDK 工具、无第三方内核，故无 `org.lionsoul.` 等第三方边界断言，但有 JDK 加密包边界。门禁⑳′仍守护 kdf 公共层零 `java.security.`/`javax.crypto.` |
 | ⑳ | `kdfPrefixOnlyInErrors` | `kdf: ` 消息前缀仅允许 `KdfErrors.java`（测试断言与公共 javadoc 除外）——扩充门禁⑪覆盖 `kdf: ` 前缀，原 `ip: `/`captcha: `/`qr: `/`mask: ` 四组断言逐字保留，只收不放 |
 | ⑳′ | `publicSignaturesNoThirdPartyKdf` | `kdf/` 公共层（非 internal）源码不得出现 `javax.crypto.`/`java.security.`/`org.lionsoul.`/`com.google.zxing.`/`cn.aifei.`/`cn.hg.aifei.cache.` 字面量——kdf 公共签名零 JDK 加密类型、零第三方，扩充门禁⑧扫描覆盖 kdf 公共层，原四子包断言不变 |
@@ -511,9 +511,9 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 ## 7. 跨文件约定 + 异常语义 + 测试样本
 
 ### 7.1 命名与唯一定义点
-- 后缀：`IpSearcher`/`Captcha` 会话对象与值对象用名词（命名例外，对齐 `Excel`/`HttpClient`）；`IpKit`/`CaptchaKit` = 有状态门面（操作有生命周期的会话/存储，全 static，无 Plugin 装配期——对齐 `TraceKit` 命名例外）；`QrKit` = 全静态门面（无状态，对齐 `IpKit`）；`QrOptions` 值对象；`MaskUtil` 无状态工具（全 static）；`MaskKit` 注册表门面（全 static，操作 `ConcurrentHashMap`）；`XxxException`/`XxxType`/`XxxMode`/`XxxRegion` 按 Java 习惯；internal 用 `Deps/Errors/Session/Parser/Store/Generator/Registry/Codec/Masks`。kdf：`KdfKit` = 全静态门面（无状态，KDF 是纯函数，对齐 `QrKit` 全静态门面命名例外）；`KdfSpec` = 派生参数值对象（algorithm + hash + salt + iterations + info + keyLen）；`KdfHash` = 枚举；internal 用 `Errors/Engine`（`HkdfEngine`/`Pbkdf2Engine`/`HmacEngine`）。
-- 唯一定义点：依赖探测=`*Deps`；异常构造与消息=`*Errors`；region 五段解析=`RegionParser`；Config 构建与 close 幂等=`IpSession`；token 随机与题目生成=`TokenGenerator`；ZXing 依赖探测=`QrDeps`；`BitMatrix`↔PNG 编解码=`ImageCodec`；mask 注册表（唯一 `ConcurrentHashMap`）=`MaskRegistry`；9 默认规则初始注册=`DefaultMasks`。kdf：`KdfException` 构造与全部 `kdf: ` 消息=`KdfErrors`；HKDF extract+expand=`HkdfEngine`；PBKDF2=`Pbkdf2Engine`；HMAC 派生原语=`HmacEngine`（三引擎均非公共 API、对外不可见；`KdfKit.derive` 按 `KdfSpec.getAlgorithm()` 分派）。
-- 冻结契约落实点：默认规则名 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 初始在册、不可删（唯一在 `DefaultMasks`）；`maskPhone(x)≡use("phone").apply(x)` 及 `replace` 后跟随（其余 8 条同构），落实在 `DefaultMasks` + `MaskUtil` 转发；`register`/`replace`/`use` 全拼写。
+- 后缀：`IpSearcher`/`Captcha` 会话对象与值对象用名词（命名例外，对齐 `Excel`/`HttpClient`）；`IpKit`/`CaptchaKit` = 有状态门面（操作有生命周期的会话/存储，全 static，无 Plugin 装配期——对齐 `TraceKit` 命名例外）；`QrUtil` = 无状态工具（全 static，结果仅由入参决定）；`QrOptions` 值对象；`MaskUtil` 无状态工具（全 static，通用按位打码只由入参决定）；`MaskKit` = 有状态门面（全 static，操作 `ConcurrentHashMap` 注册表，九条具名默认脱敏读注册表故属之）；`XxxException`/`XxxType`/`XxxMode`/`XxxRegion` 按 Java 习惯；internal 用 `Deps/Errors/Session/Parser/Store/Generator/Registry/Codec/Masks`。kdf：`KdfUtil` = 无状态工具（全 static，KDF 是纯函数、结果仅由入参决定，与 `QrUtil` 同类）；`KdfSpec` = 派生参数值对象（algorithm + hash + salt + iterations + info + keyLen）；`KdfHash` = 枚举；internal 用 `Errors/Engine`（`HkdfEngine`/`Pbkdf2Engine`/`HmacEngine`）。
+- 唯一定义点：依赖探测=`*Deps`；异常构造与消息=`*Errors`；region 五段解析=`RegionParser`；Config 构建与 close 幂等=`IpSession`；token 随机与题目生成=`TokenGenerator`；ZXing 依赖探测=`QrDeps`；`BitMatrix`↔PNG 编解码=`ImageCodec`；mask 注册表（唯一 `ConcurrentHashMap`）=`MaskRegistry`；9 默认规则初始注册=`DefaultMasks`。kdf：`KdfException` 构造与全部 `kdf: ` 消息=`KdfErrors`；HKDF extract+expand=`HkdfEngine`；PBKDF2=`Pbkdf2Engine`；HMAC 派生原语=`HmacEngine`（三引擎均非公共 API、对外不可见；`KdfUtil.derive` 按 `KdfSpec.getAlgorithm()` 分派）。
+- 冻结契约落实点：默认规则名 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 初始在册、不可删（唯一在 `DefaultMasks`）；`MaskKit.maskPhone(x)≡use("phone").apply(x)` 及 `replace` 后跟随（其余 8 条同构），落实在 `DefaultMasks` + `MaskKit` 转发；`register`/`replace`/`use` 全拼写。
 - **唯一定义点**：读取器抽象=`GeoIpReader`；reader 创建（唯一工厂）=`GeoIpState.ReaderFactory`，其默认实现 `MmdbReader` 是**全模块唯一 import `com.maxmind.` 的文件**；GeoLite2 记录 → 五段映射（`names.en` → `names["zh-CN"]` → `""`、`subdivisions[0]` 作 province、`isp` 恒 `""`）=`GeoIpMapper`；全局开关状态（唯一 `volatile` 路径字段 + 幂等 enable/disable）=`GeoIpState`；GeoLite2 依赖探测=`IpDeps.requireGeoIp()`；mmdb 路径与缺失依赖的消息=`IpErrors`。IP 文本 → `InetAddress` 的解析**不自建第二份**：复用内核 `org.lionsoul.ip2region.xdb.Util.parseIP` + `InetAddress.getByAddress`（`MmdbReader` 内唯一调用点）。
 - 新增 internal 命名后缀登记（§13 定档）：`GeoIpReader`（名词，接口）/ `MmdbReader`（名词，实现）/ `GeoIpMapper`（映射器）/ `GeoIpState.ReaderFactory`（工厂）/ `GeoIpState`（状态持有者）；不使用 `XxxHelper` / `XxxSupport` / `XxxTool`。
 - 每类规则只一处；公共 javadoc 简体中文、写全标签；文件头统一版权块；CRLF + UTF-8。
@@ -565,8 +565,8 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | replace 同名不存在 | `mask: rule "{name}" is not registered` |
 | use 未注册 | `mask: rule "{name}" is not registered` |
 | name/fn 为 null | `mask: rule name must not be null` / `mask: mask function must not be null` |
-| value 为 null（通用 `mask` + 9 默认规则统一口径） | 返回 `null`（不抛异常） |
-| value 为空串 `""`（通用 `mask` + 9 默认规则统一口径） | 返回空串 `""` |
+| value 为 null（`MaskUtil.mask` 与 `MaskKit` 九条具名脱敏统一口径） | 返回 `null`（不抛异常） |
+| value 为空串 `""`（`MaskUtil.mask` 与 `MaskKit` 九条具名脱敏统一口径） | 返回空串 `""` |
 | `keepLeft` / `keepRight` 为负数 | 抛可读 `MaskException`：`mask: keepLeft and keepRight must not be negative` |
 | `maskIp` 文本分段 | 按分隔符特征打码：含 `.` 按 `.` 分段；含 `:` 视为 IPv6，`::` 先展开为完整 8 段再分段（保留首段，其余每段一个 `*`）；**等价写法结果一致**——压缩式 `2001:db8:85a3::8a2e:370:7334` 与展开式 `2001:db8:85a3:0:0:8a2e:370:7334` 均 → `2001:*:*:*:*:*:*:*`（7 个 `*`）；**展开对畸形输入健壮、不抛异常**（多 `::`、段数越界、非法字符等按宽松退化规则处理）；两者皆无则退化为"保留首字符 + 其余等长 `*`"。内容文本非法一律不抛异常，`MaskException` 仅用于规则注册与 `keepLeft`/`keepRight` 非法 |
 
@@ -614,20 +614,20 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | 并发无串扰 | §7.3；T08 |
 | close 幂等 + 关闭后可读异常 | §3.1/§7.2/§7.3 |
 | 测试不提交 xdb 二进制、样本策略 | §7.4；T08 `support/IpSampleData.java` |
-| qr 生成→识别闭环（encode 文本→decode 还原一致） | §3.3/§4.3；T14/T17 `QrKitTest`；decode 保留与失败语义见 §7.2 |
+| qr 生成→识别闭环（encode 文本→decode 还原一致） | §3.3/§4.3；T14/T17 `QrUtilTest`；decode 保留与失败语义见 §7.2 |
 | QrOptions 默认值 size=300/margin=4/EC=M、UTF-8 内部固定 | §3.3；T14/T17 `PublicApiContractQrTest` |
 | decode(InputStream) 不关闭调用方流 | §3.3/§4.3；T14/T17 |
-| qr null/空输入语义：null 与空 byte[] 抛可读 QrException、空串 "" 合法且可 encode→decode 往返（空串往返哨兵实现与 U+E000 已知限制见 §7.2，该边界不列入验收） | §7.2；T14/T17 `QrKitTest` |
+| qr null/空输入语义：null 与空 byte[] 抛可读 QrException、空串 "" 合法且可 encode→decode 往返（空串往返哨兵实现与 U+E000 已知限制见 §7.2，该边界不列入验收） | §7.2；T14/T17 `QrUtilTest` |
 | ZXing 缺失首次调用抛可读 QrException、不裸抛、不引 javase | §6.1/§7.2；T13/T17；§6.1 ZXing 内核 Java 基线为 class major 52 |
 | qr 公共面精确 4、zxing 仅 internal | §6.2 门禁⑮⑯；T10/T14 |
-| mask 通用 mask + 9 默认规则（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip） | §3.4/§4.4；T15/T16/T18 |
-| 新增 maskFixedPhone：座机保留区号(含 -)+后 4 位、中间等长 *，无 - 退化为前 4 后 4 | §3.4/§4.4；T15/T16/T18 `MaskUtilTest`；0571-88886666→0571-****6666 |
-| 新增 maskPassword：恒定 ******，不保留原长度、不泄露位数 | §3.4/§4.4；T15/T16/T18 `MaskUtilTest`；abc123→****** |
-| 新增 maskAddress：保留前 6 字符、其余等长 *，长度 ≤6 全打码 | §3.4/§4.4；T15/T16/T18 `MaskUtilTest`；浙江省杭州市金城坊街2号→浙江省杭州市****** |
-| 新增 maskIp：保留首段、其余每段一个 *，IPv4 按 . / IPv6 按 : 分段（`::` 先展开为完整 8 段、等价写法结果一致、畸形输入健壮不抛异常，见 §7.2） | §3.4/§4.4/§7.2；T15/T16/T18 `MaskUtilTest`；192.168.2.1→192.*.*.*；2001:db8:85a3::8a2e:370:7334→2001:*:*:*:*:*:*:*（7 个 `*`）；等价式 2001:db8:85a3:0:0:8a2e:370:7334 结果相同；畸形输入不抛异常 |
-| mask null/空串统一口径（null→null、空串→空串）与 keepLeft/keepRight 负数抛 MaskException | §7.2；T16/T18 `MaskUtilTest` |
-| maskIp 文本按分隔符特征打码（IPv6 `::` 展开后分段）、无分隔符退化为保留首字符+等长*且不抛异常 | §7.2；T16/T18 `MaskUtilTest` |
-| 默认规则初始在册不可删、maskPhone≡use("phone").apply、replace 后跟随 | §3.4/§7.1；T15/T16；`MaskKitTest` |
+| mask 通用 mask（`MaskUtil`，纯入参决定）+ 9 默认规则（`MaskKit` 九条具名方法，读注册表；phone/idCard/bankCard/email/name/fixedPhone/password/address/ip） | §3.4/§4.4；T15/T16/T18 `MaskUtilTest`/`MaskKitTest` |
+| 新增 maskFixedPhone：座机保留区号(含 -)+后 4 位、中间等长 *，无 - 退化为前 4 后 4 | §3.4/§4.4；T15/T16/T18 `MaskKitTest`；0571-88886666→0571-****6666 |
+| 新增 maskPassword：恒定 ******，不保留原长度、不泄露位数 | §3.4/§4.4；T15/T16/T18 `MaskKitTest`；abc123→****** |
+| 新增 maskAddress：保留前 6 字符、其余等长 *，长度 ≤6 全打码 | §3.4/§4.4；T15/T16/T18 `MaskKitTest`；浙江省杭州市金城坊街2号→浙江省杭州市****** |
+| 新增 maskIp：保留首段、其余每段一个 *，IPv4 按 . / IPv6 按 : 分段（`::` 先展开为完整 8 段、等价写法结果一致、畸形输入健壮不抛异常，见 §7.2） | §3.4/§4.4/§7.2；T15/T16/T18 `MaskKitTest`；192.168.2.1→192.*.*.*；2001:db8:85a3::8a2e:370:7334→2001:*:*:*:*:*:*:*（7 个 `*`）；等价式 2001:db8:85a3:0:0:8a2e:370:7334 结果相同；畸形输入不抛异常 |
+| mask null/空串统一口径（null→null、空串→空串）与 keepLeft/keepRight 负数抛 MaskException | §7.2；T16/T18 `MaskUtilTest`/`MaskKitTest` |
+| maskIp 文本按分隔符特征打码（IPv6 `::` 展开后分段）、无分隔符退化为保留首字符+等长*且不抛异常 | §7.2；T16/T18 `MaskKitTest` |
+| 默认规则初始在册不可删、`MaskKit.maskPhone`≡`use("phone").apply`、replace 后跟随 | §3.4/§7.1；T15/T16；`MaskKitTest` |
 | register 已存在抛 / replace 不存在抛 / use 未注册抛 | §3.4/§7.2；T16/T18 |
 | mask 公共面精确 3 | §6.2 门禁⑰；T10/T16 |
 | 四工具无 Plugin/配置键、公共签名零第三方/框架类型、零日志绑定、根包仍零类型 | §1.1/§3.3/§3.4；T10/T13–T18 |
@@ -635,10 +635,10 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 | **kdf HKDF 对标 RFC5869 附录A测试向量（SHA256/SHA512 两档，逐字比对输出字节）** | §1.3/§3.5；T20/T22 `HkdfTest` |
 | **kdf PBKDF2 对标 RFC7914 §B.1 测试向量（PBKDF2-HMAC-SHA256 官方向量；不使用 RFC6070——那是 PBKDF1 不适用 PBKDF2）** | §1.3/§3.5；T20/T22 `Pbkdf2Test` |
 | **kdf HMAC 对标 RFC4231测试向量 + 三参重载 derive(spec,ikm,data) 的 data=message 路径（层B KDF(sn,challenge) 用 ikm=sn、data=challenge）** | §1.3/§3.5；T20/T22 `HmacTest` |
-| **kdf 三算法门面分派 + 参数非法（algorithm 非法/keyLen≤0/iterations≤0/salt null 等）抛可读 KdfException + 任意 keyLen 输出（PBKDF2 手动 PRF 循环，非 SecretKeyFactory 路线）** | §3.5/§7.2；T21/T22 `KdfKitTest` |
+| **kdf 三算法分派 + 参数非法（algorithm 非法/keyLen≤0/iterations≤0/salt null 等）抛可读 KdfException + 任意 keyLen 输出（PBKDF2 手动 PRF 循环，非 SecretKeyFactory 路线）** | §3.5/§7.2；T21/T22 `KdfUtilTest` |
 | **kdf 纯 JDK 零第三方（dependency:tree 不新增、import 仅 java.*/javax.crypto.*/java.security.* 限 kdf/internal）** | §1.1/§6.1/§6.2 门禁⑲；T10/T20 |
 | **kdf 门禁纯追加（原17例不变 + 追加4例 ⑱⑲⑳⑳′，公共面精确4 + 集合相等 + javax.crypto/java.security边界 + kdf: 前缀唯一定义点 + 公共签名零第三方扩充）** | §6.2 门禁⑱⑲⑳⑳′；T10 |
-| **kdf 公共面精确 4（KdfKit/KdfSpec/KdfHash/KdfException）** | §6.2 门禁⑱；T10/T21 |
+| **kdf 公共面精确 4（KdfUtil/KdfSpec/KdfHash/KdfException）** | §6.2 门禁⑱；T10/T21 |
 | **kdf 公共签名零第三方/框架类型（含零 JDK 加密类型，javax.crypto/java.security 仅 kdf/internal）** | §3.5/§6.2 门禁⑲⑳′；T10/T21 |
 | **文档四同步：design.md（本文 kdf 章节）+ README.md + AGENTS.md + docs/testing.md；CHANGELOG.md 首次建立记录版本 1.0.0** | §10.5/§10.7；T11 文档四件套补充 kdf + CHANGELOG 建立 |
 
@@ -1005,22 +1005,22 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 理由（四条，均为硬约束）：
 
 1. **门禁与计数破坏**：§11.1 / §11.6 定义九子包、28 公共类型；`ArchitectureBoundaryTest#cryptoPublicSurfaceExact` 断言 `crypto` 直接子级**精确 2**（`CryptoUtil.java` / `CryptoException.java`），`kdfPublicSurfaceExact` 断言 `kdf` **精确 4**。并入后 crypto 变 6、子包数变 8，必须改门禁期望集合——直接违反「门禁不得放宽 / 既有断言逐字不改」与 §10「纯追加纪律」。
-2. **语义不同族**：`crypto` 是无状态消息摘要 / MAC / 常量时间比较（入参 `String`，出参 `String` / `boolean`）；`kdf` 是 HKDF / PBKDF2 / HMAC 密钥派生，带 `KdfSpec` / `KdfHash` / `KdfKit` 公共协作模型与 `byte[]` 出参，属「带 Spec/Hash 协作类型的门面」语义。§12.7 的命名约定明确区分二者。
+2. **语义不同族**：`crypto` 是无状态消息摘要 / MAC / 常量时间比较（入参 `String`，出参 `String` / `boolean`）；`kdf` 是 HKDF / PBKDF2 / HMAC 密钥派生，入参含 `KdfSpec` / `KdfHash` 协作值对象、出参 `byte[]`，两者虽同为无状态工具（`CryptoUtil` / `KdfUtil`），但原语族与出参形态不同（`String` / `boolean` 对 `byte[]` + `KdfSpec` / `KdfHash` 协作值对象），不因后缀相同而合并。
 3. **公共 API 破坏**：移动包名会破坏既有 `cn.hg.aifei.tools.kdf.*` 公共 API（§3.5 逐字签名冻结），造成下游源码与二进制双重不兼容；硬约束是「公共 API 零变化」。
 4. **门禁与构建配置绑定**：`cryptoOnlyInKdfInternal`（原⑲）的 import 白名单与 `aifei-tools/pom.xml` 的 javadoc `excludePackageNames` 排除清单均绑定 `kdf.internal`；移动需同步改多处断言与排除清单，代价与风险都超出当前范围。
 
 约束：`kdf` 四个公共类型、`kdf/internal` 全部实现与 §3.5 签名原样保留；`crypto` 公共面精确 2 不变；跨子包零引用（§11.6）继续成立。
 
-### 12.7 咨询结论二：`XxxUtil` 与 `XxxKit` 均合规，且已是仓库既定惯例，不改名
+### 12.7 命名约定：`XxxUtil` 与 `XxxKit` 按「结果是否只由入参决定」二选一
 
-两种后缀均合规，按职责二选一；既有公共类型不改名，新增四子包用 `Util`。 该约定自本章起作为 aifei-tools 及本仓各库模块的**后续扩展命名约定**：
+两种后缀均合规，按职责二选一；该约定自本章起作为 aifei-tools 及本仓各库模块的**命名约定**：
 
-| 后缀 | 定义 | 仓库既有示例 | 判定要点 |
+| 后缀 | 定义 | 本模块示例 | 判定要点 |
 | --- | --- | --- | --- |
-| `XxxUtil` | **无状态静态函数集合**：公共静态方法、无实例字段、私有构造；失败抛本子包统一异常 | `CryptoUtil` / `RandomUtil` / `XmlUtil` / `CodecUtil` / `MaskUtil` | 四个通用原语子包命中此类，用 `Util` 正确 |
-| `XxxKit` | **带 `Options` / `Spec` / `Hash` 等协作类型，或实例风格 / 有状态门面 API** 的门面 | `KdfKit`（`KdfSpec` / `KdfHash`）、`QrKit`（`QrOptions` / `QrErrorCorrection`）、`HttpKit` / `SmsKit`（有状态门面） | 存在协作类型或装配生命周期时用 `Kit`，不用 `Util` |
+| `XxxUtil` | **无状态静态函数集合**：公共静态方法、无实例字段、私有构造，**结果仅由入参决定**（不读注册表 / 容器 / 连接 / 配置），任何时刻调用都成立 | `CryptoUtil` / `RandomUtil` / `XmlUtil` / `CodecUtil` / `QrUtil` / `KdfUtil` / `MaskUtil`（通用按位打码） | 去掉入参就产不出结果的纯函数集合，用 `Util` |
+| `XxxKit` | **有状态门面**：面向有生命周期或运行期装配的对象（会话 / 注册表 / 存储），取用前需已装配，未装配即失败 | `IpKit` / `CaptchaKit` / `MaskKit`（读 `ConcurrentHashMap` 注册表，含九条具名默认脱敏） | 需要先从注册表 / 容器取到实例才能干活的，用 `Kit` |
 
-约束：不新增 `XxxHelper` / `XxxSupport` / `XxxTool` 等第三类后缀；不把 `Util` 改名为 `Kit` 或反之（会破坏公共 API 冻结）；`internal` 下的 `Errors` / `Engine` / `Parser` 命名沿用 §11.9；任何新增公共类型必须先在设计文档登记职责与后缀归属再实现。
+约束：不新增 `XxxHelper` / `XxxSupport` / `XxxTool` 等第三类后缀；`QrUtil` / `KdfUtil` / `MaskUtil` 的无状态方法不得引入注册表或装配依赖，`MaskKit` 的具名脱敏方法不得移出为无状态工具方法；`internal` 下的 `Errors` / `Engine` / `Parser` 命名沿用 §11.9；任何新增公共类型必须先在设计文档登记职责与后缀归属再实现。
 
 ### 12.8 跨文件约定（供实现与测试共同遵守）
 

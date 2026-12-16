@@ -107,9 +107,9 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         String configured = p.get(SELF_BASE_URL_KEY, "");
         selfBaseUrl = StrUtil.isBlank(configured) ? deriveSelfBaseUrl() : trimTrailingSlash(configured);
         settings.setLogFactory(new Log4jLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new EchoHandler())
-                .addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new EchoHandler());
+        settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
     }
 
     /**

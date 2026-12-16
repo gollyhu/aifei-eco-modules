@@ -116,7 +116,7 @@ public class ReceiptTest {
         options.put("secret-key", "sk");
         options.put("signature", "sig");
         SmsClients.register("aliyun", SmsKit.use("aliyun"),
-                new cn.hg.aifei.sms.internal.SmsChannelConfig("aliyun", "alibaba", options));
+                new cn.hg.aifei.sms.internal.SmsChannelConfig("aliyun", "alibaba", "sms.aliyun.type", options));
         io.params = signedParams();
         io.body = "raw";
         handler.handle("/sms/callback/aliyun", null, null);

@@ -43,6 +43,17 @@
 - 许可：读取器 `Apache-2.0`、数据 `CC BY-SA 4.0`（遵循 GeoLite2 EULA），**只用免费 GeoLite2、无任何商业授权要求**；署名见 `THIRD_PARTY_NOTICES.md`
 - 文档：同步 `README.md`（用法 / 依赖 / 数据与许可口径 / 异常说明）、`AGENTS.md`（依赖表 / 门禁㉞ / 唯一定义点 / 契约红线）、`THIRD_PARTY_NOTICES.md`（读取器与数据两块署名）、`docs/design.md` §13（含实现期参数命名补漏）
 
+### 公共面命名对齐（类型后缀语义，2026-12-01）
+
+按「无状态函数集合用 `XxxUtil`、面向有生命周期或运行期装配对象的有状态门面用 `XxxKit`」统一公共类型后缀，公共类型总数与每子包类型集合不变（`qr` 4 / `mask` 3 / `kdf` 4，九子包共 28）：
+
+- `qr`：`QrKit` → **`QrUtil`**（`encode(String)` / `encode(String, QrOptions)` / `decode(byte[])` / `decode(InputStream)`）——全部 `public static`、结果仅由入参（含 `QrOptions`）决定，无注册表 / 装配依赖，属无状态工具
+- `kdf`：`KdfKit` → **`KdfUtil`**（`derive(KdfSpec, byte[])` / `derive(KdfSpec, byte[], byte[])`）——KDF 是纯函数，结果仅由入参（含 `KdfSpec`）决定，属无状态工具
+- `mask`：九条具名默认脱敏 `maskPhone` / `maskIdCard` / `maskBankCard` / `maskEmail` / `maskName` / `maskFixedPhone` / `maskPassword` / `maskAddress` / `maskIp` 由 `MaskUtil` 移入 **`MaskKit`**——这些方法读规则注册表、随 `replace` 跟随新实现，结果不由入参单独决定，属有状态门面方法
+- `mask`：**`MaskUtil`** 只保留通用按位打码 `mask(String, int, int)` / `mask(String, int, int, char)`——纯入参决定，属无状态工具
+- 行为契约不变：九条具名方法仍等价于 `MaskKit.use("规则名").apply(value)`，`replace` 后自动跟随；空值 / 空串口径、异常类型与消息（`mask: ` 由 `MaskErrors` 唯一定义）、`qr: ` / `kdf: ` 消息与守卫逻辑均逐字不变
+- 调用方与文档同步：`aifei-tools-demo` 的 `QrDemoService` / `KdfDemoService` / `MaskDemoService`，测试类 `QrUtilTest` / `KdfUtilTest` / `MaskUtilTest` / `MaskKitTest` 与 `PublicApiContractQrTest` / `PublicApiContractKdfTest` / `PublicApiContractMaskTest` / `ArchitectureBoundaryTest` 的公共面期望集合，以及 `README.md` / `AGENTS.md` / `docs/design.md` / `docs/prd.md` / `docs/testing.md`
+
 ## [1.0.0] - 2026-11-24
 
 ### 概述

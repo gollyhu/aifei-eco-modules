@@ -485,7 +485,7 @@ sequenceDiagram
     alt 校验失败
         S-->>H: Out.fail(10001, 可读中文)
     else 正常
-        S->>K: MaskUtil.maskPhone(value)
+        S->>K: MaskKit.maskPhone(value)
         K-->>S: "138****8000"
         S-->>H: Out.ok().data({rule,input,output})
     end

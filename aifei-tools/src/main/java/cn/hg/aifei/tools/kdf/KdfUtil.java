@@ -11,7 +11,7 @@ import cn.hg.aifei.tools.kdf.internal.KdfErrors;
 import cn.hg.aifei.tools.kdf.internal.Pbkdf2Engine;
 
 /**
- * KDF 全静态门面：按 {@link KdfSpec} 的 algorithm 维分派到 internal 引擎。
+ * KDF 无状态工具：按 {@link KdfSpec} 的 algorithm 维分派到 internal 引擎，结果仅由入参决定。
  *
  * <p>HKDF 走 {@link HkdfEngine}（RFC 5869 extract+expand）、
  * PBKDF2 走 {@link Pbkdf2Engine}（RFC 8018 §5.2 手动 PRF 循环）、
@@ -24,9 +24,9 @@ import cn.hg.aifei.tools.kdf.internal.Pbkdf2Engine;
  * HKDF/PBKDF2 忽略 data，层B {@code KDF(sn, challenge)} 传入 {@code ikm=sn}（secret）、
  * {@code data=challenge}（message）。</p>
  */
-public final class KdfKit {
+public final class KdfUtil {
 
-    private KdfKit() {
+    private KdfUtil() {
     }
 
     /**

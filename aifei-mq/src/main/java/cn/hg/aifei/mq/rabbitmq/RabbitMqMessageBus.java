@@ -10,6 +10,7 @@ import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
+import cn.hg.aifei.mq.internal.LocalSubscriptions;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import com.rabbitmq.client.Channel;
@@ -24,11 +25,7 @@ import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.net.ssl.KeyManager;
@@ -159,7 +156,7 @@ public class RabbitMqMessageBus implements MessageBus {
     /** Java 8 的 {@code KeyStore} 默认类型是 JKS，现代服务端证书多为 PKCS12。 */
     private static final String DEFAULT_SSL_STORE_TYPE = "PKCS12";
 
-    private final Map<String, List<MessageListener>> subscriptions = new ConcurrentHashMap<>();
+    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已声明并按队列登记投递的队列；由 {@link #consumerLock} 保护。 */
     private final Set<String> consumedQueues = new HashSet<>();
@@ -195,8 +192,6 @@ public class RabbitMqMessageBus implements MessageBus {
     /** 消费通道是否已创建。 */
     private boolean consumerStarted;
 
-    private volatile boolean closed;
-
     /**
      * 读取配置并<b>立即</b>建立连接与发布通道：配置错误与 broker 不可达都在构造期失败；消费通道延迟到首次订阅。
      *
@@ -208,34 +203,34 @@ public class RabbitMqMessageBus implements MessageBus {
         if (config == null) {
             throw new IllegalArgumentException("config can not be null");
         }
-        String host = textValue(config, KEY_HOST);
+        String host = config.textValue(KEY_HOST);
         if (host == null) {
             throw new MqException("rabbitmq host is required: "
                     + config.prefix() + "." + config.type() + "." + KEY_HOST);
         }
-        int port = intValue(config, KEY_PORT, DEFAULT_PORT);
+        int port = config.intValue(KEY_PORT, DEFAULT_PORT);
         if (port < MIN_PORT || port > MAX_PORT) {
             throw new IllegalArgumentException("rabbitmq config value must be within " + MIN_PORT + "-" + MAX_PORT
                     + ": " + KEY_PORT + "=" + port);
         }
-        String virtualHost = stringValue(config, KEY_VIRTUAL_HOST, DEFAULT_VIRTUAL_HOST);
-        String username = textValue(config, KEY_USERNAME);
+        String virtualHost = config.stringValue(KEY_VIRTUAL_HOST, DEFAULT_VIRTUAL_HOST);
+        String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
-        String configuredExchange = textValue(config, KEY_EXCHANGE);
-        String configuredExchangeType = stringValue(config, KEY_EXCHANGE_TYPE, DEFAULT_EXCHANGE_TYPE);
-        boolean durableValue = booleanValue(config, KEY_DURABLE, DEFAULT_DURABLE);
-        int prefetchValue = intValue(config, KEY_PREFETCH, DEFAULT_PREFETCH);
-        boolean publisherConfirmsValue = booleanValue(config, KEY_PUBLISHER_CONFIRMS, DEFAULT_PUBLISHER_CONFIRMS);
-        int connectionTimeoutMillis = intValue(config, KEY_CONNECTION_TIMEOUT_MILLIS,
+        String configuredExchange = config.textValue(KEY_EXCHANGE);
+        String configuredExchangeType = config.stringValue(KEY_EXCHANGE_TYPE, DEFAULT_EXCHANGE_TYPE);
+        boolean durableValue = config.booleanValue(KEY_DURABLE, DEFAULT_DURABLE);
+        int prefetchValue = config.intValue(KEY_PREFETCH, DEFAULT_PREFETCH);
+        boolean publisherConfirmsValue = config.booleanValue(KEY_PUBLISHER_CONFIRMS, DEFAULT_PUBLISHER_CONFIRMS);
+        int connectionTimeoutMillis = config.intValue(KEY_CONNECTION_TIMEOUT_MILLIS,
                 DEFAULT_CONNECTION_TIMEOUT_MILLIS);
-        boolean autoReconnect = booleanValue(config, KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
-        int networkRecoveryIntervalMillis = intValue(config, KEY_NETWORK_RECOVERY_INTERVAL_MILLIS,
+        boolean autoReconnect = config.booleanValue(KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
+        int networkRecoveryIntervalMillis = config.intValue(KEY_NETWORK_RECOVERY_INTERVAL_MILLIS,
                 DEFAULT_NETWORK_RECOVERY_INTERVAL_MILLIS);
-        boolean topologyRecovery = booleanValue(config, KEY_TOPOLOGY_RECOVERY, DEFAULT_TOPOLOGY_RECOVERY);
-        boolean sslEnabled = booleanValue(config, KEY_SSL_ENABLED, DEFAULT_SSL_ENABLED);
-        requireNonNegative(KEY_PREFETCH, prefetchValue);
-        requireNonNegative(KEY_CONNECTION_TIMEOUT_MILLIS, connectionTimeoutMillis);
-        requireNonNegative(KEY_NETWORK_RECOVERY_INTERVAL_MILLIS, networkRecoveryIntervalMillis);
+        boolean topologyRecovery = config.booleanValue(KEY_TOPOLOGY_RECOVERY, DEFAULT_TOPOLOGY_RECOVERY);
+        boolean sslEnabled = config.booleanValue(KEY_SSL_ENABLED, DEFAULT_SSL_ENABLED);
+        config.requireNonNegative(KEY_PREFETCH, prefetchValue);
+        config.requireNonNegative(KEY_CONNECTION_TIMEOUT_MILLIS, connectionTimeoutMillis);
+        config.requireNonNegative(KEY_NETWORK_RECOVERY_INTERVAL_MILLIS, networkRecoveryIntervalMillis);
 
         ConnectionFactory factory = new ConnectionFactory();
         factory.setHost(host);
@@ -287,10 +282,9 @@ public class RabbitMqMessageBus implements MessageBus {
     /** {@inheritDoc} */
     @Override
     public void close() {
-        if (closed) {
+        if (!subscriptions.close()) {
             return;
         }
-        closed = true;
         synchronized (consumerLock) {
             if (consumeChannel != null) {
                 closeQuietly(consumeChannel);
@@ -301,7 +295,6 @@ public class RabbitMqMessageBus implements MessageBus {
         }
         closeQuietly(publishChannel);
         closeQuietly(connection);
-        subscriptions.clear();
     }
 
     /**
@@ -315,9 +308,7 @@ public class RabbitMqMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         try {
             long seq = publisherConfirms ? publishChannel.getNextPublishSeqNo() : messageSeq.incrementAndGet();
             publishChannel.basicPublish(exchange, message.topic(), null, message.payload());
@@ -348,17 +339,11 @@ public class RabbitMqMessageBus implements MessageBus {
      */
     @Override
     public void subscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         synchronized (consumerLock) {
-            if (closed) {
-                throw new IllegalStateException("message bus has been closed");
-            }
+            subscriptions.requireOpen();
             Channel channel = consumeChannel();
-            List<MessageListener> listeners = subscriptions.computeIfAbsent(topic,
-                    key -> new CopyOnWriteArrayList<>());
-            listeners.add(listener);
+            subscriptions.subscribe(topic, listener);
             if (consumedQueues.add(topic)) {
                 try {
                     channel.queueDeclare(topic, durable, false, false, null);
@@ -368,7 +353,7 @@ public class RabbitMqMessageBus implements MessageBus {
                     }
                 } catch (IOException e) {
                     consumedQueues.remove(topic);
-                    listeners.removeIf(current -> current == listener);
+                    subscriptions.unsubscribe(topic, listener);
                     throw new MqException("failed to declare rabbitmq queue: " + topic, e);
                 }
                 try {
@@ -377,7 +362,7 @@ public class RabbitMqMessageBus implements MessageBus {
                     });
                 } catch (IOException e) {
                     consumedQueues.remove(topic);
-                    listeners.removeIf(current -> current == listener);
+                    subscriptions.unsubscribe(topic, listener);
                     throw new MqException("failed to consume rabbitmq queue: " + topic, e);
                 }
             }
@@ -394,14 +379,7 @@ public class RabbitMqMessageBus implements MessageBus {
      */
     @Override
     public void unsubscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        List<MessageListener> listeners = subscriptions.get(topic);
-        if (listeners == null) {
-            return;
-        }
-        listeners.removeIf(e -> e == listener);
+        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -441,92 +419,6 @@ public class RabbitMqMessageBus implements MessageBus {
     }
 
     /**
-     * 读取配置值并去除首尾空白；未配置或只含空白时返回 {@code null}。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @return 去空白后的配置值，或 {@code null}
-     */
-    private static String textValue(MqConfig config, String key) {
-        String value = config.get(key);
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /**
-     * 读取字符串配置：未配置或只含空白时取默认值。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @param defaultValue 默认值
-     * @return 配置值或默认值
-     */
-    private static String stringValue(MqConfig config, String key, String defaultValue) {
-        String value = textValue(config, key);
-        return (value == null) ? defaultValue : value;
-    }
-
-    /**
-     * 读取布尔配置：未配置时取默认值，取值必须是 {@code true} / {@code false}（忽略大小写）。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @param defaultValue 默认值
-     * @return 配置值或默认值
-     * @throws IllegalArgumentException 取值不是布尔字面量
-     */
-    private static boolean booleanValue(MqConfig config, String key, boolean defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        if ("true".equalsIgnoreCase(value)) {
-            return true;
-        }
-        if ("false".equalsIgnoreCase(value)) {
-            return false;
-        }
-        throw new IllegalArgumentException("rabbitmq config value must be true or false: " + key);
-    }
-
-    /**
-     * 读取整型配置：未配置时取默认值。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @param defaultValue 默认值
-     * @return 配置值或默认值
-     * @throws IllegalArgumentException 取值不是整型字面量
-     */
-    private static int intValue(MqConfig config, String key, int defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("rabbitmq config value must be an integer: " + key + "=" + value, e);
-        }
-    }
-
-    /**
-     * 校验整型配置非负。
-     *
-     * @param key 相对键名，仅用于异常消息（不拼接凭据取值）
-     * @param value 配置值
-     * @throws IllegalArgumentException 取值为负
-     */
-    private static void requireNonNegative(String key, int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("rabbitmq config value must not be negative: " + key + "=" + value);
-        }
-    }
-
-    /**
      * 构建 SSL 上下文：信任库未配置时用 JVM 默认信任库，证书库未配置时不提交客户端证书。
      *
      * @param config 配置对象
@@ -536,7 +428,7 @@ public class RabbitMqMessageBus implements MessageBus {
      * @throws MqException 算法非法，或信任库 / 证书库加载失败
      */
     private static SSLContext sslContext(MqConfig config, String host, int port) {
-        String algorithm = stringValue(config, KEY_SSL_ALGORITHM, DEFAULT_SSL_ALGORITHM);
+        String algorithm = config.stringValue(KEY_SSL_ALGORITHM, DEFAULT_SSL_ALGORITHM);
         try {
             SSLContext context = SSLContext.getInstance(algorithm);
             context.init(keyManagers(config), trustManagers(config), null);
@@ -593,12 +485,12 @@ public class RabbitMqMessageBus implements MessageBus {
      * @throws MqException 路径不可读，或库格式 / 口令不符
      */
     private static KeyStore loadKeyStore(MqConfig config, String pathKey, String typeKey, String passwordKey) {
-        String path = textValue(config, pathKey);
+        String path = config.textValue(pathKey);
         if (path == null) {
             return null;
         }
         try (InputStream in = Files.newInputStream(Paths.get(path))) {
-            KeyStore store = KeyStore.getInstance(stringValue(config, typeKey, DEFAULT_SSL_STORE_TYPE));
+            KeyStore store = KeyStore.getInstance(config.stringValue(typeKey, DEFAULT_SSL_STORE_TYPE));
             store.load(in, passwordChars(config, passwordKey));
             return store;
         } catch (IOException | GeneralSecurityException e) {
@@ -641,17 +533,7 @@ public class RabbitMqMessageBus implements MessageBus {
          */
         @Override
         public void handle(String consumerTag, Delivery delivery) {
-            List<MessageListener> listeners = subscriptions.get(queue);
-            if (listeners != null && !listeners.isEmpty()) {
-                Message message = Message.of(delivery.getEnvelope().getRoutingKey(), delivery.getBody());
-                for (MessageListener listener : listeners) {
-                    try {
-                        listener.onMessage(message);
-                    } catch (RuntimeException e) {
-                        // 监听器异常就地隔离：不中断其余订阅者、不上抛给生产者，也不触发 broker 重投
-                    }
-                }
-            }
+            subscriptions.dispatch(queue, delivery.getEnvelope().getRoutingKey(), delivery.getBody());
             acknowledge(delivery);
         }
 

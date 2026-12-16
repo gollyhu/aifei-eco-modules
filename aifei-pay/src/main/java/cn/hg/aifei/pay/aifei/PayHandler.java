@@ -7,7 +7,7 @@
 package cn.hg.aifei.pay.aifei;
 
 import cn.hg.aifei.pay.PayException;
-import cn.hg.aifei.pay.PayNotifyUtil;
+import cn.hg.aifei.pay.PayNotifyKit;
 import cn.hg.aifei.pay.model.PayNotifyRequest;
 import cn.hg.aifei.pay.spi.PayNotify;
 import cn.hg.aifei.pay.spi.PayNotifyListener;
@@ -40,7 +40,7 @@ public final class PayHandler {
         PayNotifyRequest request = request(io);
         String merchantId = io.param("merchantId");
         try {
-            PayNotify notify = PayNotifyUtil.verifyAndParse(channel, merchantId, request);
+            PayNotify notify = PayNotifyKit.verifyAndParse(channel, merchantId, request);
             for (PayNotifyListener listener : listeners) {
                 listener.onNotify(notify);
             }

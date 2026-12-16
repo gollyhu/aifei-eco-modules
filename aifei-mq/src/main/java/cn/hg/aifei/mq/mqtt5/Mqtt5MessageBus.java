@@ -10,14 +10,12 @@ import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
+import cn.hg.aifei.mq.internal.LocalSubscriptions;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import org.eclipse.paho.mqttv5.client.IMqttMessageListener;
 import org.eclipse.paho.mqttv5.client.MqttClient;
@@ -110,7 +108,7 @@ public class Mqtt5MessageBus implements MessageBus {
      */
     private static final String GENERATED_CLIENT_ID_PREFIX = "aifei-mq-";
 
-    private final Map<String, List<MessageListener>> subscriptions = new ConcurrentHashMap<>();
+    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已向客户端登记订阅的过滤器：同一过滤器只登记一次，避免重复派发。 */
     private final Set<String> registeredFilters = ConcurrentHashMap.newKeySet();
@@ -127,8 +125,6 @@ public class Mqtt5MessageBus implements MessageBus {
     /** 本地 messageId 前缀，形如 {@code mqtt5:<生效 client-id>:}。 */
     private final String messageIdPrefix;
 
-    private volatile boolean closed;
-
     /**
      * 读取配置、创建唯一客户端并<b>立即建连</b>：配置错误与 broker 不可达都在构造期失败，不留半装配。
      *
@@ -140,35 +136,35 @@ public class Mqtt5MessageBus implements MessageBus {
         if (config == null) {
             throw new IllegalArgumentException("config can not be null");
         }
-        String brokerUrl = textValue(config, KEY_BROKER_URL);
+        String brokerUrl = config.textValue(KEY_BROKER_URL);
         if (brokerUrl == null) {
             throw new MqException("mqtt5 broker url is required: "
                     + config.prefix() + "." + config.type() + "." + KEY_BROKER_URL);
         }
-        String clientId = textValue(config, KEY_CLIENT_ID);
-        boolean cleanStart = booleanValue(config, KEY_CLEAN_START, DEFAULT_CLEAN_START);
-        int sessionExpiryIntervalSeconds = intValue(config, KEY_SESSION_EXPIRY_INTERVAL_SECONDS,
+        String clientId = config.textValue(KEY_CLIENT_ID);
+        boolean cleanStart = config.booleanValue(KEY_CLEAN_START, DEFAULT_CLEAN_START);
+        int sessionExpiryIntervalSeconds = config.intValue(KEY_SESSION_EXPIRY_INTERVAL_SECONDS,
                 DEFAULT_SESSION_EXPIRY_INTERVAL_SECONDS);
-        int qosValue = intValue(config, KEY_QOS, DEFAULT_QOS);
+        int qosValue = config.intValue(KEY_QOS, DEFAULT_QOS);
         if (qosValue < MIN_QOS || qosValue > MAX_QOS) {
             throw new IllegalArgumentException("mqtt5 config value must be " + MIN_QOS + ", 1 or " + MAX_QOS
                     + ": " + KEY_QOS + "=" + qosValue);
         }
-        boolean retainValue = booleanValue(config, KEY_RETAIN, DEFAULT_RETAIN);
-        String username = textValue(config, KEY_USERNAME);
+        boolean retainValue = config.booleanValue(KEY_RETAIN, DEFAULT_RETAIN);
+        String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
-        int keepAliveSeconds = intValue(config, KEY_KEEP_ALIVE_SECONDS, DEFAULT_KEEP_ALIVE_SECONDS);
-        int connectionTimeoutSeconds = intValue(config, KEY_CONNECTION_TIMEOUT_SECONDS,
+        int keepAliveSeconds = config.intValue(KEY_KEEP_ALIVE_SECONDS, DEFAULT_KEEP_ALIVE_SECONDS);
+        int connectionTimeoutSeconds = config.intValue(KEY_CONNECTION_TIMEOUT_SECONDS,
                 DEFAULT_CONNECTION_TIMEOUT_SECONDS);
-        boolean autoReconnect = booleanValue(config, KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
-        int reconnectDelayMillis = intValue(config, KEY_RECONNECT_DELAY_MILLIS, DEFAULT_RECONNECT_DELAY_MILLIS);
-        int reconnectDelayMaxMillis = intValue(config, KEY_RECONNECT_DELAY_MAX_MILLIS,
+        boolean autoReconnect = config.booleanValue(KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
+        int reconnectDelayMillis = config.intValue(KEY_RECONNECT_DELAY_MILLIS, DEFAULT_RECONNECT_DELAY_MILLIS);
+        int reconnectDelayMaxMillis = config.intValue(KEY_RECONNECT_DELAY_MAX_MILLIS,
                 DEFAULT_RECONNECT_DELAY_MAX_MILLIS);
-        requireNonNegative(KEY_SESSION_EXPIRY_INTERVAL_SECONDS, sessionExpiryIntervalSeconds);
-        requireNonNegative(KEY_KEEP_ALIVE_SECONDS, keepAliveSeconds);
-        requireNonNegative(KEY_CONNECTION_TIMEOUT_SECONDS, connectionTimeoutSeconds);
-        requireNonNegative(KEY_RECONNECT_DELAY_MILLIS, reconnectDelayMillis);
-        requireNonNegative(KEY_RECONNECT_DELAY_MAX_MILLIS, reconnectDelayMaxMillis);
+        config.requireNonNegative(KEY_SESSION_EXPIRY_INTERVAL_SECONDS, sessionExpiryIntervalSeconds);
+        config.requireNonNegative(KEY_KEEP_ALIVE_SECONDS, keepAliveSeconds);
+        config.requireNonNegative(KEY_CONNECTION_TIMEOUT_SECONDS, connectionTimeoutSeconds);
+        config.requireNonNegative(KEY_RECONNECT_DELAY_MILLIS, reconnectDelayMillis);
+        config.requireNonNegative(KEY_RECONNECT_DELAY_MAX_MILLIS, reconnectDelayMaxMillis);
 
         MqttConnectionOptions options = new MqttConnectionOptions();
         options.setCleanStart(cleanStart);
@@ -203,10 +199,9 @@ public class Mqtt5MessageBus implements MessageBus {
     /** {@inheritDoc} */
     @Override
     public void close() {
-        if (closed) {
+        if (!subscriptions.close()) {
             return;
         }
-        closed = true;
         try {
             if (client.isConnected()) {
                 client.disconnect();
@@ -219,7 +214,6 @@ public class Mqtt5MessageBus implements MessageBus {
         } catch (MqttException e) {
             // 同上：关闭失败不改变「已关闭」这一对外可见状态
         }
-        subscriptions.clear();
         registeredFilters.clear();
     }
 
@@ -233,9 +227,7 @@ public class Mqtt5MessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         try {
             client.publish(message.topic(), message.payload(), qos, retain);
             String messageId = messageIdPrefix + messageSeq.incrementAndGet();
@@ -259,10 +251,7 @@ public class Mqtt5MessageBus implements MessageBus {
      */
     @Override
     public void subscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        subscriptions.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(listener);
+        subscriptions.subscribe(topic, listener);
         if (registeredFilters.add(topic)) {
             try {
                 client.subscribe(new MqttSubscription[] {new MqttSubscription(topic, qos)},
@@ -284,14 +273,7 @@ public class Mqtt5MessageBus implements MessageBus {
      */
     @Override
     public void unsubscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        List<MessageListener> listeners = subscriptions.get(topic);
-        if (listeners == null) {
-            return;
-        }
-        listeners.removeIf(e -> e == listener);
+        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -301,79 +283,6 @@ public class Mqtt5MessageBus implements MessageBus {
      */
     private static String generateClientId() {
         return GENERATED_CLIENT_ID_PREFIX + System.nanoTime();
-    }
-
-    /**
-     * 读取配置值并去除首尾空白；未配置或只含空白时返回 {@code null}。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @return 去空白后的配置值，或 {@code null}
-     */
-    private static String textValue(MqConfig config, String key) {
-        String value = config.get(key);
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /**
-     * 读取布尔配置：未配置时取默认值，取值必须是 {@code true} / {@code false}（忽略大小写）。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @param defaultValue 默认值
-     * @return 配置值或默认值
-     * @throws IllegalArgumentException 取值不是布尔字面量
-     */
-    private static boolean booleanValue(MqConfig config, String key, boolean defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        if ("true".equalsIgnoreCase(value)) {
-            return true;
-        }
-        if ("false".equalsIgnoreCase(value)) {
-            return false;
-        }
-        throw new IllegalArgumentException("mqtt5 config value must be true or false: " + key);
-    }
-
-    /**
-     * 读取整型配置：未配置时取默认值。
-     *
-     * @param config 配置对象
-     * @param key 相对键名
-     * @param defaultValue 默认值
-     * @return 配置值或默认值
-     * @throws IllegalArgumentException 取值不是整型字面量
-     */
-    private static int intValue(MqConfig config, String key, int defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("mqtt5 config value must be an integer: " + key + "=" + value, e);
-        }
-    }
-
-    /**
-     * 校验整型配置非负。
-     *
-     * @param key 相对键名，仅用于异常消息（不拼接凭据取值）
-     * @param value 配置值
-     * @throws IllegalArgumentException 取值为负
-     */
-    private static void requireNonNegative(String key, int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("mqtt5 config value must not be negative: " + key + "=" + value);
-        }
     }
 
     /**
@@ -399,18 +308,7 @@ public class Mqtt5MessageBus implements MessageBus {
          */
         @Override
         public void messageArrived(String topic, MqttMessage message) {
-            List<MessageListener> listeners = subscriptions.get(topicFilter);
-            if (listeners == null) {
-                return;
-            }
-            Message received = Message.of(topic, message.getPayload());
-            for (MessageListener listener : listeners) {
-                try {
-                    listener.onMessage(received);
-                } catch (RuntimeException e) {
-                    // 监听器异常就地隔离：不中断其余订阅者、不上抛给生产者
-                }
-            }
+            subscriptions.dispatch(topicFilter, topic, message.getPayload());
         }
     }
 }

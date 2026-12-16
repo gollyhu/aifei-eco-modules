@@ -58,9 +58,9 @@ cn.hg.aifei.email.internal        适配层（非承诺）：注册表 / 错误�
 | --- | --- | --- | --- |
 | 1 | 异常消息措辞（`email: ` 前缀，16 条逐字） | `internal/MailErrors.java` | ⑨ |
 | 2 | 依赖探测（全模块唯一 `Class.forName`） | `internal/smtp/MailDeps.java` | ⑧ |
-| 3 | 配置键名解析（`email.` 前缀、扩展实例名单键 `email.channelNames`、kebab 键全集） | `aifei/EmailConfigLoader.java` | ⑬ |
+| 3 | 配置键名解析（`email.` 前缀、扩展实例名单键 `email.channelNames`、校验规则） | `aifei/EmailConfigLoader.java` | ⑬ |
 | 4 | Provider 发现（`ServiceLoader` + 同 type 去重） | `internal/MailProviderRegistry.java` | — |
-| 5 | 客户端构建（配置项 → 内核配置 → 内核客户端 → 模块发送实现、mock 注入点） | `internal/smtp/SmtpClientFactory.java` | — |
+| 5 | 客户端构建（配置项 → 内核配置 → 内核客户端 → 模块发送实现、mock 注入点）+ kebab 配置键名与默认值常量（`EmailConfigLoader` 复用，不重写第二份） | `internal/smtp/SmtpClientFactory.java` | — |
 | 6 | 附件映射与临时文件清理（`byte[]` → 临时文件 → 显示名映射；`finally` 按本次清单清理） | `internal/smtp/SmtpMappers.java` + `MappedMessage` | — |
 
 配套硬性约定：

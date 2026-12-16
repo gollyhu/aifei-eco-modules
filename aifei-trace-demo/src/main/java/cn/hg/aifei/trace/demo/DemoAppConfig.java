@@ -65,15 +65,15 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         settings.setLogFactory(new TraceLogFactory(new ConsoleLogFactory()));
 
         // 端口由 -Dundertow.port 决定（start-demo.bat 传入 18130）
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                // ① TraceHandler 必须第一个 addHandler：extractor 演示从请求头提取，缺失/空白回退生成
-                .addHandler(new TraceHandler<In, Out>(new TraceIdExtractor<In>() {
-                    @Override
-                    public String extract(In in) {
-                        return in.getHeader(TRACE_HEADER);
-                    }
-                }))
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        // ① TraceHandler 必须第一个 addHandler：extractor 演示从请求头提取，缺失/空白回退生成
+        settings.addHandler(new TraceHandler<In, Out>(new TraceIdExtractor<In>() {
+            @Override
+            public String extract(In in) {
+                return in.getHeader(TRACE_HEADER);
+            }
+        }));
+        settings.addHandler(new IoHandler("view"));
     }
 
     /**

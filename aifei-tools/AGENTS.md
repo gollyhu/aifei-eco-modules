@@ -45,9 +45,9 @@ pom 只允许下列六项，属性 `<ip2region.version>3.3.7</ip2region.version>
 | --- | --- |
 | `ipdb` | `IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode`（5） |
 | `captcha` | `Captcha` / `CaptchaKit` / `CaptchaType` / `CaptchaException`（4） |
-| `qr` | `QrKit` / `QrOptions` / `QrErrorCorrection` / `QrException`（4） |
+| `qr` | `QrUtil` / `QrOptions` / `QrErrorCorrection` / `QrException`（4） |
 | `mask` | `MaskUtil` / `MaskKit` / `MaskException`（3） |
-| `kdf` | `KdfKit` / `KdfSpec` / `KdfHash` / `KdfException`（4） |
+| `kdf` | `KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException`（4） |
 | `crypto` | `CryptoUtil` / `CryptoException`（2） |
 | `random` | `RandomUtil` / `RandomException`（2） |
 | `xml` | `XmlUtil` / `XmlException`（2） |
@@ -95,10 +95,10 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | ⑫ | `regionParsingOnlyInParser` | region 分隔符 `\|` 及 `"0"`/`"Reserved"` 归空串的唯一实现只在 `RegionParser.java` |
 | ⑬ | `noServiceProvider` | 禁 `ServiceLoader`/`META-INF/services`（无 SPI） |
 | ⑭ | `testSourcesOfflineOnly` | 测试源 URL host 仅 `127.0.0.1`/`localhost`；`IpSampleData` 的 base64 常量允许 |
-| ⑮ | `qrPublicSurfaceExact` | `qr/` 直接子 `.java` 精确 4 且集合 = {QrKit,QrOptions,QrErrorCorrection,QrException} |
+| ⑮ | `qrPublicSurfaceExact` | `qr/` 直接子 `.java` 精确 4 且集合 = {QrUtil,QrOptions,QrErrorCorrection,QrException} |
 | ⑯ | `zxingOnlyInQrInternal` | `import com.google.zxing.` 仅允许 `qr/internal/` 下文件 |
 | ⑰ | `maskPublicSurfaceExact` | `mask/` 直接子 `.java` 精确 3 且集合 = {MaskUtil,MaskKit,MaskException} |
-| ⑱ | `kdfPublicSurfaceExact` | `kdf/` 直接子 `.java` 精确 4 且集合 = {KdfKit,KdfSpec,KdfHash,KdfException}（口径对齐门禁②③⑮⑰） |
+| ⑱ | `kdfPublicSurfaceExact` | `kdf/` 直接子 `.java` 精确 4 且集合 = {KdfUtil,KdfSpec,KdfHash,KdfException}（口径对齐门禁②③⑮⑰） |
 | ⑲ | `cryptoOnlyInKdfInternal` | `import javax.crypto.` / `import java.security.` 允许 `kdf/internal/`、`captcha/internal/`（既有）、`crypto/internal/`、`random/internal/`，其余位置一律禁止（设计 §11.7 定档放宽；方法名与断言文本不变） |
 | ⑳ | `kdfPrefixOnlyInErrors` | `kdf: ` 消息前缀仅允许 `KdfErrors.java`（测试断言与公共 javadoc 除外）——扩充门禁⑪覆盖 `kdf: ` 前缀 |
 | ⑳′ | `publicSignaturesNoThirdPartyKdf` | `kdf/` 公共层（非 internal）源码不得出现 `javax.crypto.`/`java.security.`/`org.lionsoul.`/`com.google.zxing.`/`cn.aifei.`/`cn.hg.aifei.cache.` 字面量——kdf 公共签名零 JDK 加密类型、零第三方 |
@@ -116,7 +116,7 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | ㉜ | `publicSignaturesNoThirdPartyCodec` | `codec/` 公共层零 JDK 加密 / 第三方 / 框架字面量，并禁来源配置键与传输头 |
 | ㉞ | `geoipOnlyInIpInternal` | `import com.maxmind.` 仅允许 `ipdb/internal/` 下文件（判定口径对齐④⑯，按包级允许范围、不写死单文件名） |
 
-门禁**不得删除、放宽或绕过**，也不得为兼容错误用法而调整；新增例外必须先改 `docs/design.md` 再改断言并登记。构建期断言（门禁外）：主 JAR 全 class major=52（`javap` 抽查 `IpSearcher`/`IpKit`/`IpSession`/`MmdbReader`/`GeoIpState`/`GeoIpMapper`/`CaptchaKit`/`QrKit`/`QrDeps`/`MaskKit`/`KdfKit`/`CryptoUtil`/`RandomUtil`/`XmlUtil`/`CodecUtil`）；`mvn dependency:tree` 仅出现上述依赖清单（含 zxing 且无 javese/jcommander/jai-imageio，maxmind-db 下无子节点、不出现 httpclient/httpcore/commons-codec/commons-logging/jackson）。
+门禁**不得删除、放宽或绕过**，也不得为兼容错误用法而调整；新增例外必须先改 `docs/design.md` 再改断言并登记。构建期断言（门禁外）：主 JAR 全 class major=52（`javap` 抽查 `IpSearcher`/`IpKit`/`IpSession`/`MmdbReader`/`GeoIpState`/`GeoIpMapper`/`CaptchaKit`/`QrUtil`/`QrDeps`/`MaskKit`/`KdfUtil`/`CryptoUtil`/`RandomUtil`/`XmlUtil`/`CodecUtil`）；`mvn dependency:tree` 仅出现上述依赖清单（含 zxing 且无 javese/jcommander/jai-imageio，maxmind-db 下无子节点、不出现 httpclient/httpcore/commons-codec/commons-logging/jackson）。
 
 ## 唯一定义点清单（实现类不得复制）
 
@@ -155,7 +155,7 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | `CodecException` 构造与全部 `codec: ` 消息 | `codec.internal.CodecErrors` |
 | gzip 解压 | `codec.internal.GzipEngine` |
 
-- **命名后缀**：`XxxUtil` 无状态工具（全 static、结果只由入参决定）；`XxxKit` 有状态门面（操作有生命周期的会话/注册表，全 static）；会话对象/值对象用名词（`IpSearcher`/`Captcha`/`IpRegion`/`QrOptions` 等命名例外，已登记 design §7.1）；`internal` 用 `Deps/Errors/Session/Parser/Store/Generator/Registry/Codec/Masks`。
+- **命名后缀**：`XxxUtil` 无状态工具（全 static、结果只由入参决定；如 `QrUtil` / `KdfUtil` / 通用按位打码的 `MaskUtil`）；`XxxKit` 有状态门面（操作有生命周期的会话/注册表，全 static；如读注册表的 `MaskKit`，含九条具名默认脱敏方法）；会话对象/值对象用名词（`IpSearcher`/`Captcha`/`IpRegion`/`QrOptions` 等命名例外，已登记 design §7.1）；`internal` 用 `Deps/Errors/Session/Parser/Store/Generator/Registry/Codec/Masks`。
 - **消息前缀唯一定义点**：`ip: ` 仅在 `IpErrors`、`captcha: ` 仅在 `CaptchaErrors`、`qr: ` 仅在 `QrErrors`、`mask: ` 仅在 `MaskErrors`、`kdf: ` 仅在 `KdfErrors`、`crypto: ` 仅在 `CryptoErrors`、`random: ` 仅在 `RandomErrors`、`xml: ` 仅在 `XmlErrors`、`codec: ` 仅在 `CodecErrors`（门禁⑪及新增四例 + 测试断言与公共 javadoc 除外）。
 
 ## 已定档行为契约红线（QA 与后续改动的依据）
@@ -166,8 +166,8 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 - **`IpRegion.of(...)`**：只把 null 归一为空串（`x == null ? "" : x` 五段同构），**空白串属合法内容、原样保留**（不 trim、不归一）。
 - **captcha**：`verify` 一次性消费（成功即删、失败计数、超限失效，业务失败返回 `false` 不抛异常）；默认 TTL=120s / capacity=10000 / maxFailures=5；默认进程内 LRU，切集群走 optional aifei-cache；token = `SecureRandom` 32 字节 Base64 URL 无填充，不可从图片反推。
 - **qr**：`encode`/`decode` 均保留；`encode(null)`/`decode(null)`/`decode(空 byte[])` 抛 `QrException`；空串 `""` 合法且可往返（实现用私有区单字符 `\uE000` 哨兵）；**单个 U+E000 字符往返被误归一为空串属已知限制、不列入验收**；decode 失败抛 `QrException` 保留 cause、不返回 null；`decode(InputStream)` 不关闭调用方流；`QrOptions` 冻结为 size/margin/EC 三项 + `defaults()`/`of()`（默认 300/4/M、UTF-8 内部固定）；不加流式输出。
-- **mask**：通用 `mask` + 9 默认规则（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip）初始在册不可删，`maskXxx(x)≡use("xxx").apply(x)`、`replace` 后跟随；value 为 null 返回 null、空串返回空串；`keepLeft`/`keepRight` 负数抛 `MaskException`；`maskIp` 按分隔符特征打码——含 `.` 按 `.` 分段，含 `:` 视为 IPv6 且 `::` 先展开为完整 8 段再打码（首段 + 其余每段一个 `*`，示例 IPv6 为 7 个 `*`），等价写法结果一致、畸形输入健壮不抛异常，无分隔符退化为保留首字符 + 等长 `*`；内容文本非法一律不抛 `MaskException`，`MaskException` 仅用于规则注册与负数 keep。
-- **kdf**：`KdfKit.derive(spec, ikm)` 按 `spec.getAlgorithm()` 分派到 `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine`；algorithm 合法值集合 {HKDF, PBKDF2, HMAC} 在 `KdfSpec` 工厂内校验、非法抛 `KdfException`；`KdfSpec` 三静态工厂是构造唯一入口、值对象不可变（私有构造器、salt/info 防御性拷贝）；HKDF salt 可空（默认全 0 HashLen 字节）、info 可空；PBKDF2 salt 不可空、iterations > 0；HMAC 无 salt/iterations（getSalt 返回 null、getIterations 返回 0）；HMAC 派生原语为 `HMAC(ikm, ikm)`（自 HMAC，输出 HashLen 字节，spec.keyLen 仅校验合法性、不影响输出长度）；`javax.crypto.*` / `java.security.*` import 仅 `kdf/internal/`（captcha/internal 既有 `SecureRandom` 保留，门禁⑲偏离已记录）；公共签名零 JDK 加密类型、零第三方（门禁⑳′）；PBKDF2 实现偏离原设计 `SecretKeyFactory` 手法，改用手动 HMAC PRF 循环（见 design §7）。
+- **mask**：通用 `mask`（`MaskUtil`，纯入参决定）+ 9 默认规则（phone/idCard/bankCard/email/name/fixedPhone/password/address/ip，初始在册不可删）；九条具名方法 `MaskKit.maskPhone` 等读注册表，`maskXxx(x)≡use("xxx").apply(x)`、`replace` 后跟随；value 为 null 返回 null、空串返回空串；`keepLeft`/`keepRight` 负数抛 `MaskException`；`maskIp` 按分隔符特征打码——含 `.` 按 `.` 分段，含 `:` 视为 IPv6 且 `::` 先展开为完整 8 段再打码（首段 + 其余每段一个 `*`，示例 IPv6 为 7 个 `*`），等价写法结果一致、畸形输入健壮不抛异常，无分隔符退化为保留首字符 + 等长 `*`；内容文本非法一律不抛 `MaskException`，`MaskException` 仅用于规则注册与负数 keep。
+- **kdf**：`KdfUtil.derive(spec, ikm)` 按 `spec.getAlgorithm()` 分派到 `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine`；algorithm 合法值集合 {HKDF, PBKDF2, HMAC} 在 `KdfSpec` 工厂内校验、非法抛 `KdfException`；`KdfSpec` 三静态工厂是构造唯一入口、值对象不可变（私有构造器、salt/info 防御性拷贝）；HKDF salt 可空（默认全 0 HashLen 字节）、info 可空；PBKDF2 salt 不可空、iterations > 0；HMAC 无 salt/iterations（getSalt 返回 null、getIterations 返回 0）；HMAC 派生原语为 `HMAC(ikm, ikm)`（自 HMAC，输出 HashLen 字节，spec.keyLen 仅校验合法性、不影响输出长度）；`javax.crypto.*` / `java.security.*` import 仅 `kdf/internal/`（captcha/internal 既有 `SecureRandom` 保留，门禁⑲偏离已记录）；公共签名零 JDK 加密类型、零第三方（门禁⑳′）；PBKDF2 实现偏离原设计 `SecretKeyFactory` 手法，改用手动 HMAC PRF 循环（见 design §7）。
 - **crypto**：文本编码固定 UTF-8；SHA-1 输出 40 位小写十六进制或标准 Base64；HMAC 遵循 RFC 2104 参数顺序（key 在前、data 在后）并输出标准 Base64；`expected` / `actual` 任一为 null 时常量时间比较返回 false 不抛异常；算法不可用保留底层 cause。
 - **random**：`randomString(length)` 字符集固定 62 个 ASCII 字母数字，`length >= 0`、0 返回空串、负数抛 `RandomException`；`token()` 为 32 字节安全随机源转无填充 Base64URL（43 字符）；唯一共享状态为 JDK 线程安全的 `SecureRandom`；不与 captcha 互引。
 - **xml**：`parse` 返回 JDK 保序映射、只取根节点直接子元素、同名取首、非元素节点跳过；六项 XXE 硬化在 `XmlParser` 单点定义，文档类型声明命中即抛异常不展开；`escape` 只做五实体单次替换；不硬编码协议根节点与字段名。
@@ -195,7 +195,7 @@ mvn clean verify                                  # 必须 0 failure / 0 error�
 mvn test -Dtest=ArchitectureBoundaryTest           # 仅跑架构门禁（34 例）
 mvn dependency:tree                                # 断言：ip2region/aifei-cache/zxing/maxmind-db 均 optional + junit(test)，maxmind-db 下无子节点，无 javese/jcommander/jai-imageio/httpclient/commons-logging/jackson
 javap -verbose target/classes/cn/hg/aifei/tools/ipdb/IpSearcher.class | findstr "major version"   # 期望 52
-javap -verbose target/classes/cn/hg/aifei/tools/kdf/KdfKit.class | findstr "major version"        # 期望 52
+javap -verbose target/classes/cn/hg/aifei/tools/kdf/KdfUtil.class | findstr "major version"        # 期望 52
 javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findstr "major version" # 期望 52
 ```
 

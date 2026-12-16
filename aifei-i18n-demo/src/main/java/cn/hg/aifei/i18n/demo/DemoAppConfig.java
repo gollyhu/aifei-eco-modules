@@ -38,9 +38,9 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         settings.setLogFactory(new ConsoleLogFactory());
         // Db 来源在 I18nPlugin.start() 即被实例化，DbKit 必须在此之前就绪
         I18nDbSeed.init();
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new I18nHandler<In, Out>(in -> in.getHeader("Accept-Language")))
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new I18nHandler<In, Out>(in -> in.getHeader("Accept-Language")));
+        settings.addHandler(new IoHandler("view"));
     }
 
     @Override

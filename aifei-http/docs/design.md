@@ -2,7 +2,7 @@
 
 本文是 `aifei-http` 的**设计事实来源（契约）**：公共 API 逐字签名、内部结构、配置键、重试与拦截语义、架构门禁与 AC 映射以本文为准。面向使用者的用法见 `README.md`；面向开发代理的约束见模块 `AGENTS.md`；测试策略与用例清单见 `docs/testing.md`。
 
-> **坐标**：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.http`；**Java 8**（语法与 API 双约束，主 JAR class major = 52）；**零第三方**（compile / runtime 为零；另有同仓一手可选依赖 `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`，`optional`）。
+> **坐标**：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.http`；**Java 8**（语法与 API 双约束，主 JAR class major = 52）；**零第三方**（compile / runtime / optional 均为零）。
 >
 
 ---
@@ -17,7 +17,7 @@
 
 | # | 目标 | 落点 |
 | --- | --- | --- |
-| 1 | 统一超时 | connect / read 两段全局默认 + 逐请求覆盖（`internal.HttpTimeouts`） |
+| 1 | 统一超时 | connect / read 两段全局默认 + 逐请求覆盖（`internal.JdkHttpTransport`） |
 | 2 | 统一重试 | 默认 0 次、必须显式开启、仅 GET / HEAD 有入口（`internal.HttpRetry`） |
 | 3 | 统一拦截 | 应用侧有序拦截器链，进入正序 / 收尾逆序（`internal.DefaultHttpClient`） |
 | 4 | 统一编解码 | charset 与 Content-Type 解析、`String` ↔ `byte[]`（`internal.HttpCodec`） |
@@ -30,7 +30,7 @@
 | --- | --- |
 | 1 | **根包公共 API 精确 6 个类型**：`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`。**不得增删、不得改名**；嵌套类型（`HttpInterceptor.HttpAttempt`）不单独计数 |
 | 2 | **零第三方类型**、**零框架类型**出现在公共面：`cn.aifei.*` 只允许出现在 `aifei` 接入包（`cn.aifei.log.*` 另允许出现在 `internal` 的记录点） |
-| 3 | **零第三方依赖**：pom 为 `cn.aifei:aifei`（`provided`）+ `junit`（`test`）+ 同仓一手可选模块 `io.github.gollyhu:aifei-tools`（`optional`，gzip 解压委托）；**无 `compile` 第三方** |
+| 3 | **零第三方依赖**：pom 为 `cn.aifei:aifei`（`provided`）+ `junit`（`test`）；**无 `compile` 第三方、无 `optional` 依赖** |
 | 4 | 公共面签名只用 `String` / `byte[]` / `Map` / `List` / 基本类型 / 本模块类型；**不出现** `java.net.URL` / `HttpURLConnection` / `java.util.function.*` |
 | 5 | 每类规则只有一个定义点（§6.4），实现类不得复制 |
 | 6 | Java 8 语法与 API 双约束；主 JAR class major = 52 |
@@ -316,16 +316,16 @@ public final class HttpKit {
 | `HttpConfig` | `public final` 值对象 + 静态工厂 | **★ 配置域与键常量、默认值、解析与校验唯一定义点**：7 个键常量（§7）、7 个默认值常量、`parse(Properties)`（非法值 → `HttpException`，消息含键名与原值）、7 个只读访问器 |
 | `HttpResource` | `public final` + 静态方法 | **★ 资源名拼装唯一定义点**：`of(String explicitResource, String method, String rawUrl)`——`explicitResource` 非 `null` 则**原样返回**（trim 后），否则解析 URL 得 `host`（含非默认端口）+ `path`（空则 `/`），返回 `METHOD + " " + authority + path` |
 | `HttpRetry` | `public final` + 静态方法 | **★ 重试决策唯一定义点**：`IDEMPOTENT_METHODS`（不可变 `{"GET","HEAD"}`）、`requireIdempotent(String method)`（非幂等 → `IllegalArgumentException`）、`maxAttempts(String method, int requestRetryTimes, int configRetryTimes)`（非幂等恒 `1`；否则 `1 + 生效重试次数`，逐请求优先）、`shouldRetryOnFailure(HttpException e)`（**仅** `e instanceof HttpIoException`）、`shouldRetryOnStatus(int statusCode)`（`500 <= s <= 599`） |
-| `HttpTimeouts` | `public final` 值对象 | **★ 超时装配唯一定义点**：`resolve(int requestConnectMillis, int requestReadMillis, HttpConfig config)`——逐请求值 `> 0` 优先，否则取全局默认；产出 `connectMillis()` / `readMillis()` |
+| `HttpHeaders` | `public final` + 静态方法 | **★ 头名匹配唯一定义点**：`contains(Map, String)`、`firstEntry(Map, String)`（返回表中原始列表）、`values(Map, String)`（同名多键合并为不可变列表；`name == null` 返回空列表）、`remove(Map, String)`；一律大小写不敏感匹配，不改写键的大小写 |
 | `HttpCodec` | `public final` + 静态方法 | **★ 编解码唯一定义点**：`charsetOf(String contentType)`（解析 `charset=`，大小写不敏感、去引号，缺省 `UTF-8`；不可识别 → `HttpException`）、`encode(String text, String contentType)`、`decode(byte[] bytes, String contentType)` |
-| `HttpGzip` | `public final` + 静态方法 | **★ gzip 唯一定义点**：`acceptEncoding(HttpConfig config)`（`http.gzip=true` 才返回 `true`）、`decode(byte[] raw)`（委托 `cn.hg.aifei.tools.codec.CodecUtil.gunzip`，以全限定名调用、不写 import；失败 → `HttpException`） |
+| `HttpGzip` | `public final` + 静态方法 | **★ gzip 唯一定义点**：`acceptEncoding(HttpConfig config)`（`http.gzip=true` 才返回 `true`）、`decode(byte[] raw)`（纯 JDK `GZIPInputStream` 解压；`null` / 空数组原样返回；失败 → `HttpException("gzip 解压失败", IOException)`）；解压结果不设独立上限，上限判定归 `JdkHttpTransport#requireWithinLimit` |
 | `HttpHolder` | `public final` + 静态方法 | **★ 运行期实例持有唯一定义点**：`install(HttpClient)` / `client()`（未装配或已停止 → `HttpException`）/ `clear()` |
 | `HttpIoException` | `public final` extends `HttpException` | **★ 网络层失败标记唯一定义点**（`JdkHttpTransport` 唯一构造点）：仅用于 `HttpRetry.shouldRetryOnFailure` 判别「可重试的网络失败」，**不进入公共面签名** |
 | `HttpTransport` | interface（**包级可见**，`internal` 内） | **传输契约，仅供单测注入**：`HttpResponse execute(HttpRequest request, int attempt)`。见 §6.2 |
-| `JdkHttpTransport` | `public final implements HttpTransport` | **★ 传输细节唯一定义点**（全模块唯一 `java.net.HttpURLConnection` / `java.net.URL` 出现点）：建连、应用超时、写头 / 体、读状态码、**★ 响应体上限判定（`requireWithinLimit`，读流与解压后共用一个判定方法）**、收集响应头、`setInstanceFollowRedirects(false)`、keep-alive 策略、`HttpIoException` 构造 |
+| `JdkHttpTransport` | `public final implements HttpTransport` | **★ 传输细节唯一定义点**（全模块唯一 `java.net.HttpURLConnection` / `java.net.URL` 出现点）：建连、**★ 超时合并（`connectTimeoutMillis` / `readTimeoutMillis`：逐请求值 `> 0` 优先，否则取全局默认，两段相互独立）**、写头 / 体、读状态码、**★ 响应体上限判定（`requireWithinLimit`，读流与解压后共用一个判定方法）**、收集响应头、`setInstanceFollowRedirects(false)`、keep-alive 策略、`HttpIoException` 构造 |
 | `DefaultHttpClient` | `public final implements HttpClient` | **★ 执行编排唯一定义点**：资源名冻结一次 → 重试决策 → 逐次尝试（`before` 正序 / 发送 / `after` 逆序）→ 度量写回（总耗时 + 总尝试次数）→ 重试或收尾；**★ 拦截器链顺序唯一定义点**；**唯一日志记录点**（将重试时 `Log.get(...).warn(...)`）。私有静态嵌套类 `AttemptView implements HttpInterceptor.HttpAttempt` 提供只读视图（不单独计文件） |
 
-依赖方向：`aifei.HttpPlugin` → `internal.*` → 根包（`HttpRequest` / `HttpResponse` / `HttpException` / `HttpInterceptor` / `HttpClient`）；`internal` **不**依赖 `aifei`；根包**不**依赖 `aifei`，只依赖 `internal` 中**非传输**的规则类（`HttpCodec` / `HttpRetry`）。
+依赖方向：`aifei.HttpPlugin` → `internal.*` → 根包（`HttpRequest` / `HttpResponse` / `HttpException` / `HttpInterceptor` / `HttpClient`）；`internal` **不**依赖 `aifei`；根包**不**依赖 `aifei`，只依赖 `internal` 中**非传输**的规则类（`HttpCodec` / `HttpHeaders` / `HttpRetry`）。
 
 ### 6.2 传输接口「不作扩展点」的机械化保证
 
@@ -370,7 +370,8 @@ public class HttpPlugin implements Plugin {
 | 资源名拼装（默认推导 + 显式覆盖优先级） | `internal.HttpResource` |
 | 幂等白名单、重试次数换算、重试触发条件（网络失败 / 5xx） | `internal.HttpRetry` |
 | 「网络层失败」标记 | `internal.HttpIoException`（构造点 `JdkHttpTransport`） |
-| connect / read 超时的逐请求与全局合并 | `internal.HttpTimeouts` |
+| connect / read 超时的逐请求与全局合并 | `JdkHttpTransport#connectTimeoutMillis` / `#readTimeoutMillis` |
+| 头名大小写不敏感的查找与移除 | `internal.HttpHeaders` |
 | charset 解析、`String` ↔ `byte[]` | `internal.HttpCodec` |
 | `Accept-Encoding` 决策、gzip 解压 | `internal.HttpGzip` |
 | 响应体上限判定 | `JdkHttpTransport#requireWithinLimit` |
@@ -539,13 +540,12 @@ classDiagram
         +shouldRetryOnStatus(int)$ boolean
     }
 
-    class HttpTimeouts {
+    class HttpHeaders {
         <<internal, final>>
-        -int connectMillis
-        -int readMillis
-        +resolve(int, int, HttpConfig)$ HttpTimeouts
-        +connectMillis() int
-        +readMillis() int
+        +contains(Map, String)$ boolean
+        +firstEntry(Map, String)$ List~String~
+        +values(Map, String)$ List~String~
+        +remove(Map, String)$ void
     }
 
     class HttpCodec {
@@ -583,6 +583,8 @@ classDiagram
         +JdkHttpTransport(HttpConfig)
         +execute(HttpRequest, int) HttpResponse
         -requireWithinLimit(int) void
+        +connectTimeoutMillis(int, HttpConfig)$ int
+        +readTimeoutMillis(int, HttpConfig)$ int
     }
 
     class DefaultHttpClient {
@@ -619,12 +621,13 @@ classDiagram
     DefaultHttpClient ..> HttpRetry : 重试决策
     DefaultHttpClient ..> HttpInterceptor : 正序 before / 逆序 after
     JdkHttpTransport ..> HttpConfig : 默认头
-    JdkHttpTransport ..> HttpTimeouts : 超时装配
     JdkHttpTransport ..> HttpGzip : gzip 决策与解压
     JdkHttpTransport ..> HttpCodec : 请求文本体编码
     JdkHttpTransport ..> HttpIoException : 网络层失败
     HttpResponse ..> HttpCodec : bodyAsString 解码
     HttpRequest ..> HttpCodec : body() 编码
+    HttpRequest ..> HttpHeaders : 头名匹配
+    HttpResponse ..> HttpHeaders : 头名匹配
     HttpRequest ..> HttpRetry : retry() 幂等判定
     HttpPlugin ..> HttpConfig : parse
     HttpPlugin ..> DefaultHttpClient : 新建
@@ -649,7 +652,6 @@ sequenceDiagram
     participant T as JdkHttpTransport
     participant Codec as HttpCodec
     participant Gz as HttpGzip
-    participant To as HttpTimeouts
 
     Biz->>Kit: get("http://api.example.com/v1/orders").query("x", 1)
     Kit->>Holder: client()
@@ -665,8 +667,7 @@ sequenceDiagram
     Client->>IB: before(attempt 视图)
     IB->>Client: ok
     Client->>T: execute(request, 1)
-    T->>To: resolve(request.connectTimeout(), request.readTimeout(), config)
-    To-->>T: 5000 / 10000
+    T->>T: 合并超时：逐请求 > 0 优先，否则取全局默认 → 5000 / 10000
     T->>Codec: encode(textBody, header("Content-Type"))
     Codec-->>T: byte[]（charset 缺省 UTF-8）
     T->>T: new URL / openConnection / setInstanceFollowRedirects(false)<br/>setConnectTimeout / setReadTimeout / 写头 / 写体
@@ -787,9 +788,9 @@ sequenceDiagram
 | `AC-R-04` | 未开启重试时端点计数 == 1 | `HttpRetry#maxAttempts`（`requestRetry=-1` + `config=0` → 1）+ `DefaultHttpClient#exec` | `JdkHttpTransportTest`（回环计数器） |
 | `AC-R-05` | GET + `retry(2)`：前 2 次 503、第 3 次 200 → 计数 3、`attempts == 3` | `HttpRetry.IDEMPOTENT_METHODS` / `maxAttempts` / `shouldRetryOnStatus` + `DefaultHttpClient` 重试循环 | `DefaultHttpClientTest`（伪 transport）+ `JdkHttpTransportTest` |
 | `AC-R-06` | POST 无法开启重试（拒绝并抛出），端点计数 == 1 | `HttpRequest#retry` → `HttpRetry#requireIdempotent`（`IllegalArgumentException`）；`maxAttempts` 对非幂等恒 1 | `HttpRetryTest` + `HttpRequestTest`（拒绝路径）+ 集成计数 |
-| `AC-R-07` | 连接未监听端口 → `HttpException`，cause 为 `ConnectException`，总耗时受限 | `JdkHttpTransport`（`HttpIoException` 包装 `IOException`）+ `HttpTimeouts#resolve` | `JdkHttpTransportTest`（耗时 + 异常链） |
+| `AC-R-07` | 连接未监听端口 → `HttpException`，cause 为 `ConnectException`，总耗时受限 | `JdkHttpTransport`（`HttpIoException` 包装 `IOException`）+ `JdkHttpTransport#connectTimeoutMillis` | `JdkHttpTransportTest`（耗时 + 异常链） |
 | `AC-R-08` | read 超时 → `HttpException`，耗时 ≥ readTimeout | `JdkHttpTransport#setReadTimeout` + 读流 `catch IOException` | `JdkHttpTransportTest` |
-| `AC-R-09` | 全局 read 5000 + 逐请求 100 → 按 100 触发 | `HttpTimeouts#resolve`（逐请求 `> 0` 优先） | `HttpTimeoutsTest` + `JdkHttpTransportTest` |
+| `AC-R-09` | 全局 read 5000 + 逐请求 100 → 按 100 触发 | `JdkHttpTransport#readTimeoutMillis`（逐请求 `> 0` 优先） | `JdkHttpTransportTimeoutsTest` + `JdkHttpTransportTest` |
 | `AC-R-10` | 进入 `A→B→C`，收尾 `C→B→A`，各恰好一次 | `DefaultHttpClient#exec`（正序 `before` 循环 + 逆序 `afterReverse`） | `DefaultHttpClientTest`（记录列表断言） |
 | `AC-R-11` | B 抛异常 → C 未进入、端点计数 0、异常原样 | `DefaultHttpClient`（`entered` 计数 + `catch RuntimeException → 逆序 after → rethrow`） | `DefaultHttpClientTest` + `JdkHttpTransportTest`（计数 0） |
 | `AC-R-12` | 默认资源名 == `GET api.example.com/v1/orders` | `HttpResource#of`（去 query、method 大写、默认端口省略） | `HttpResourceTest`（固定字面量期望，不用实现推导） |
@@ -855,11 +856,10 @@ private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Array
 
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
-| `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT` | **`optional`** | 同仓一手可选模块：`HttpGzip#decode` 委托 `cn.hg.aifei.tools.codec.CodecUtil.gunzip` 完成 gzip 解压（全限定名调用、不写 import，以保持门禁① import 白名单逐字不变）；缺失时抛 `HttpException` 可读错误，**不向下游传递**，消费方使用 gzip 能力时须显式声明 |
 | `cn.aifei:aifei:1.1.2` | **`provided`** | 框架内核：`cn.aifei.plugin.Plugin` / `cn.aifei.aop.AopKit` / `cn.aifei.util.Prop`（**仅 `aifei` 接入包**）+ `cn.aifei.log.Log`（`internal` / `aifei` 的记录点）。**不向下游传递**，消费方必须自带（README 声明） |
 | `junit:junit:4.13.2` | `test` | 单元测试与架构门禁 |
 
-- **零第三方 compile**：本模块无任何第三方实现依赖（传输实现是 JDK 自带 `HttpURLConnection`），**不引入日志绑定**（无 `slf4j` / `logback` / `log4j`）。gzip 解压委托同仓一手可选模块 `io.github.gollyhu:aifei-tools`（`optional`，非第三方），缺失时给可读错误、不向下游传递。
+- **零第三方 compile、零 optional**：本模块无任何第三方实现依赖（传输实现是 JDK 自带 `HttpURLConnection`，gzip 解压是 JDK 自带 `GZIPInputStream`），**不引入日志绑定**（无 `slf4j` / `logback` / `log4j`），也无 `optional` 可选依赖。
 - **零 DB**：全模块禁 `import java.sql.`，不依赖 `aifei-db`。
 - **构建插件**：`maven-compiler-plugin`（`source`/`target` = `1.8`，`encoding` = `UTF-8`，`showWarnings` 按仓库既有口径）、`maven-surefire-plugin`（与 `aifei-mq` / `aifei-websocket` 版本一致）。
 - **验证命令**（模块根目录，见 `AGENTS.md`）：
@@ -881,5 +881,5 @@ mvn clean verify
 
 ---
 
-> **一句话总览**：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` 单模块 —— 根包 **6 个公共类型**（`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`）+ `internal` 11 个非承诺类型（配置 / 资源名 / 重试 / 超时 / 编解码 / gzip / 实例持有 / 网络失败标记 / 包级传输契约 / 纯 JDK 传输 / 执行编排）+ `aifei.HttpPlugin` 单一装配入口。零第三方、无 provider、无短路、默认不重试；超时、重试、拦截、编解码、资源名各有唯一定义点。
+> **一句话总览**：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` 单模块 —— 根包 **6 个公共类型**（`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`）+ `internal` 11 个非承诺类型（配置 / 资源名 / 重试 / 编解码 / gzip / 头名匹配 / 实例持有 / 网络失败标记 / 包级传输契约 / 纯 JDK 传输 / 执行编排）+ `aifei.HttpPlugin` 单一装配入口。零第三方、无 provider、无短路、默认不重试；超时、重试、拦截、编解码、资源名各有唯一定义点。
 

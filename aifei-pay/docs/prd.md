@@ -60,7 +60,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 - **IJPay 全支付方式覆盖目标**：公共面、配置、注册表、门禁与测试覆盖 IJPay 提供的所有支付方式；支付宝与微信支付本期完整迁移，其余渠道（QQ / 京东 / 银联 / PayPal / Stripe / 富友 / XPay 等）按适配器逐项补齐。
 - **支付宝能力迁移**：下单（扫码 / H5 / PC）、查单、退款、回调验签（普通公钥 / 公钥证书 / 同步 GET / 异步 POST）迁入支付宝版本适配器；**`type=alipay3` 表示 `IJPay-AliPay-V3`，`type=alipay2` 表示 `IJPay-AliPay` V2**，二者共用公共 API，但配置域与验签核心按版本隔离。
 - **微信支付能力**：以 `wxpay` 通道纳入本模块，由 `IJPay-WxPay` 内核支撑；用户自行选择本模块或 `aifei-weixin`，两者并存、互不依赖。
-- **回调双模型**：`PayNotifyUtil.verify` / `verifyAndParse` 为无状态验签入口；`PayHandler` + `spi.PayNotifyListener` 为可选入站闭环；两者共用同一验签核心，不出现两套验签实现。
+- **回调双模型**：`PayNotifyKit.verify` / `verifyAndParse` 为验签门面（依赖插件装配，未装配 / 已停止即失败）；`PayHandler` + `spi.PayNotifyListener` 为可选入站闭环；两者共用同一验签核心，不出现两套验签实现。
 - **依赖与隔离**：IJPay 各渠道构件及其 SDK 传递依赖为 `optional`；公共签名零第三方 / 零框架类型；缺失依赖给可读异常，配置非法启动即失败。
 - **契约验收**：多通道注册 / 默认通道 / 未知通道 / 凭据轮换 / 幂等边界 / 环境切换均有可机械验证的验收标准（§9NoneNone）。
 
@@ -79,7 +79,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 
 - 作为**业务后端开发者**，我希望用一组稳定的 `PayClient` 方法完成多渠道下单 / 查单 / 退款，以便不直接接触 IJPay 与各渠道 SDK 的类型和样板。
 - 作为**业务后端开发者**，我希望通过 `PayKit.use(name)` 切换支付通道，以便新增渠道不改业务代码。
-- 作为**业务后端开发者**，我希望已有 Handler 只调 `PayNotifyUtil.verify` 即可验签，也可选注册 `PayHandler` + `PayNotifyListener` 走完整回调闭环。
+- 作为**业务后端开发者**，我希望已有 Handler 只调 `PayNotifyKit.verify` 即可验签，也可选注册 `PayHandler` + `PayNotifyListener` 走完整回调闭环。
 - 作为**接入方架构师**，我希望 IJPay 各渠道构件以 `optional` 方式依赖、公共 API 不含第三方类型，以便保留仓库的依赖纪律与升级自由。
 - 作为**运维 / 安全负责人**，我希望各通道凭据可配置化并在轮换期支持新旧并存，以便凭据更新不需改代码、不停机。
 - 作为**业务开发者**，我希望本模块的 `wxpay` 通道与 `aifei-weixin` 二选一使用，两者不互相干扰。
@@ -98,7 +98,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 | `R-02` | **下单** | 通过 `PayClient` 的统一下单动作完成各通道支持的下单形态（支付宝扫码 / H5 / PC、微信 JSAPI / Native 等，具体方法由 `design.md` 定稿）；返回公共值对象（不含第三方类型），含拉起或跳转载荷。 |
 | `R-03` | **查单** | 按商户订单号查询交易状态；返回本模块公共值对象，含交易状态、金额、渠道交易号等必要字段；不存在语义由通道适配器收敛为唯一口径。 |
 | `R-04` | **退款** | 按商户订单号 + 商户退款单号 + 金额发起退款；退款单号作为幂等键透传；返回退款结果公共值对象。 |
-| `R-05` | **回调验签** | `PayNotifyUtil.verify` / `verifyAndParse` 对已提供报文做验签，结果明确（通过 / 失败），失败不静默；验签是**纯函数**，同一入参多次调用结果一致，不修改入参。 |
+| `R-05` | **回调验签** | `PayNotifyKit.verify` / `verifyAndParse` 对已提供报文做验签，结果明确（通过 / 失败），失败不静默；验签不改入参，已装配前提下同一入参多次调用结果一致。 |
 | `R-06` | **凭据轮换** | 各通道配置支持多组验签凭据并存（支付宝公钥 / 证书、微信平台证书等），按通道规则选取；过期 / 未配置凭据验签失败。 |
 | `R-07` | **幂等职责边界** | 模块**不做**通知去重与已处理缓存；须从回调结果透出 `out_trade_no` 等幂等键供业务前置校验；同一报文重复调用验签结果稳定、模块内部不产生副作用。 |
 | `R-08` | **环境切换** | 通过配置切换沙箱与生产（网关 / 凭据）；切换不改业务代码；两套环境互不串用。 |
@@ -161,7 +161,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 
 ### 7.3 公共面隔离（零第三方 / 零框架类型）
 
-- 根包公共面由 `design.md` 定稿，至少包含：`PayClient`（通道客户端接口）/ `PayKit`（有状态门面：`defaultClient()` / `use(name)` / `channels()`）/ `PayNotifyUtil`（无状态验签工具）/ `PayException`（统一异常）。**删除全部 `AliPay*` 类型，不设兼容层**；新增公共类型须先过设计决策并回写本节。
+- 根包公共面由 `design.md` 定稿，至少包含：`PayClient`（通道客户端接口）/ `PayKit`（有状态门面：`defaultClient()` / `use(name)` / `channels()`）/ `PayNotifyKit`（有状态验签门面：依赖插件装配，未装配 / 已停止即失败）/ `PayException`（统一异常）。**删除全部 `AliPay*` 类型，不设兼容层**；新增公共类型须先过设计决策并回写本节。
 - `spi` 包提供 `PayNotifyListener` 与 `PayNotify`；`aifei` 包提供 `PayHandler` / `PayIo`（非承诺 API，不计入根包公共面）。
 - **IJPay 与各渠道 SDK 的类型不得出现在任何公共签名中**；由 `internal` 适配层转换为本模块自有值对象。与 `aifei-weixin` 的 `JSONObject` 返回口径不互相沿用，本模块公共返回始终为自有值对象。
 
@@ -172,7 +172,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 | 渠道 | 微信支付 V3（`cn.aifei.weixin.pay`） | IJPay 全支付通道，含 `wxpay` 与 `alipay2` / `alipay3` 等 |
 | 实现形态 | 纯 JDK 实现（签名 / 加解密 / HTTP 自研） | 依赖 IJPay 内核与渠道 SDK（不开 second implementation） |
 | 动作语义 | `PayApi`：`jsapi` / `query` / `close` / `refund` | `PayClient`：下单 / 查单 / 退款 / 通道标识；动作语义同构但类型独立 |
-| 回调模型 | `PayNotifyUtil`：`verify` / `decryptResource` / `verifyAndDecrypt` | `PayNotifyUtil.verify` / `verifyAndParse` 与 `PayHandler` + `PayNotifyListener` 共存 |
+| 回调模型 | `PayNotifyUtil`：`verify` / `decryptResource` / `verifyAndDecrypt` | `PayNotifyKit.verify` / `verifyAndParse` 与 `PayHandler` + `PayNotifyListener` 共存 |
 | 回调幂等 | 明确**不做**幂等，业务按 `out_trade_no` + 状态前置校验 | 同左（R-07） |
 | 公共返回类型 | `JSONObject`（fastjson2，既有事实） | 自有值对象（§7.3） |
 
@@ -197,7 +197,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | --- | --- |
 | 报文来源 | 各渠道回调报文以 `PayNotifyRequest` 统一表达（参数 Map、原始 body、header）；不依赖 Servlet 类型 |
 | 签名方式 | 按渠道支持方式验签（支付宝普通公钥 / 公钥证书、微信平台证书等）；算法差异由渠道 adapter 收敛 |
-| `PayNotifyUtil` | 无状态入口：`verify(...)` 返回布尔；`verifyAndParse(...)` 返回 `PayNotify`，失败抛 `PayException`；不读 HTTP、不写响应、不调监听器 |
+| `PayNotifyKit` | 有状态验签门面：`verify(...)` 返回布尔；`verifyAndParse(...)` 返回 `PayNotify`，失败抛 `PayException`；不读 HTTP、不写响应、不调监听器；未装配 / 已停止即失败 |
 | `PayHandler` + `PayNotifyListener` | 可选入站闭环：读报文 → 调同一验签核心 → 解析 → 同步分发监听器 → 按渠道写响应；验签失败不分发 |
 | 单一实现点 | 两种模型共用同一 `internal` 验签核心，严禁两套验签实现漂移 |
 | 结果语义 | 验签通过 / 失败明确；失败不静默；同一报文重复验签结果稳定、模块内部无副作用（R-07） |
@@ -218,7 +218,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | --- | --- |
 | 模块职责 | **不做**通知去重、不做「已处理通知」缓存、不做订单状态机 |
 | 透出能力 | 从回调报文解析并透出 `out_trade_no`、交易号、退款单号等供业务幂等键使用（公共值对象字段） |
-| 重复语义 | 同一报文重复调用验签结果一致、模块内部无副作用；业务侧按幂等键前置校验（对齐 `PayNotifyUtil` 既有契约） |
+| 重复语义 | 同一报文重复调用验签结果一致、模块内部无副作用；业务侧按幂等键前置校验（对齐 `PayNotifyKit` 既有契约） |
 | 告知义务 | `README.md` 显式声明「模块不做幂等、业务必须自行按幂等键去重」 |
 
 ### 8.4 沙箱 / 生产切换（R-08）
@@ -244,7 +244,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | `AC-07` | R-02 参数校验 | Given 空单号 / 金额 ≤ 0 / 缺回调地址，When 调用，Then 抛 `IllegalArgumentException` 或 `PayException`（口径设计定档，唯一） | 单测 |
 | `AC-08` | R-03 查单 | Given 存在订单，When 查单，Then 返回公共值对象含状态 / 金额 / 渠道交易号；不存在口径由适配器收敛并固定 | 单测 |
 | `AC-09` | R-04 退款 | Given 订单号 + 退款单号 + 合法金额，When 退款，Then 返回退款值对象；同一退款单号重复提交，断言幂等键原样透传、模块不去重 | 单测 |
-| `AC-10` | R-05 验签固定向量 | Given 支付宝普通公钥签名报文，When `PayNotifyUtil.verify`，Then true；篡改后 false 且不静默 | 单测（固定向量） |
+| `AC-10` | R-05 验签固定向量 | Given 支付宝普通公钥签名报文，When `PayNotifyKit.verify`，Then true；篡改后 false 且不静默 | 单测（固定向量） |
 | `AC-11` | R-05 凭据轮换 | Given 同一通道新旧两组凭据，When 分别验签，Then 两者均通过；仅配置新凭据时旧报文失败 | 单测 |
 | `AC-12` | R-05 报文入参 | Given 参数 Map / urlencoded body / header+body 三类 `PayNotifyRequest`，When 验签，Then 各渠道按唯一解析路径通过 | 单测（固定向量） |
 | `AC-13` | R-05 证书模式 | Given 支付宝公钥证书与匹配序列号，When 验签，Then true；序列号不匹配则 false | 单测 |
@@ -258,7 +258,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | `AC-21` | §7.1 依赖内核 | Given 依赖树与源码，Then IJPay 以 Maven 构件引入、无源码复制 / fork；README / design 含 Apache-2.0 署名 | 人工审查 + 门禁 |
 | `AC-22` | 构建 | Given 模块目录，When `mvn clean verify`，Then 0 failure / 0 error | 构建 |
 | `AC-23` | R-13 多通道聚合 | Given 配置 `alipay3` 与 `wxpay` 两个通道，When `PayKit.use("alipay3")` / `use("wxpay")` / `defaultClient()`，Then 返回对应且互不相同的实例；未知通道抛 `PayException` | 单测 + 装配测试 |
-| `AC-24` | R-15 双模型共用核心 | Given 同一合法回调向量，When 分别经 `PayNotifyUtil.verifyAndParse` 与 `PayHandler` 处理，Then 验签结果一致且源码仅有一个验签核心实现点 | 单测 + 源码扫描 |
+| `AC-24` | R-15 双模型共用核心 | Given 同一合法回调向量，When 分别经 `PayNotifyKit.verifyAndParse` 与 `PayHandler` 处理，Then 验签结果一致且源码仅有一个验签核心实现点 | 单测 + 源码扫描 |
 | `AC-25` | R-15 Handler 闭环 | Given 合法报文与已注册 `PayNotifyListener`，When 请求进入 `PayHandler`，Then 监听器收到一次 `PayNotify` 且响应体为渠道成功应答；Given 篡改报文，Then 监听器零调用且响应为渠道失败应答 | Handler 单测（伪 `PayIo`） |
 | `AC-26` | R-14 微信通道 | Given 配置 `wxpay` 通道，When 装配与调用，Then 使用 `IJPay-WxPay` 适配器；模块源码零 `cn.aifei.weixin` import；与 `aifei-weixin` 可并存 | 门禁 `G-03` + 单测 |
 | `AC-27` | R-13 白名单 | Given `pay.<name>.type` 为未登记值，When `start()`，Then 启动失败并列出合法类型；已登记但未实装的渠道明确提示「结构支持、适配器未落地」 | 单测 |
@@ -293,7 +293,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 
 | 编号 | 断言 |
 | --- | --- |
-| `G-01` | 公共类型集合精确等于 `design.md` 定稿名单：根包含 `PayClient` / `PayKit` / `PayNotifyUtil` / `PayException` 等，且**不存在任何 `AliPay*` 公共类型**；`spi` 含 `PayNotify` / `PayNotifyListener` |
+| `G-01` | 公共类型集合精确等于 `design.md` 定稿名单：根包含 `PayClient` / `PayKit` / `PayNotifyKit` / `PayException` 等，且**不存在任何 `AliPay*` 公共类型**；`spi` 含 `PayNotify` / `PayNotifyListener` |
 | `G-02` | 公共 API 签名零第三方 / 零框架类型：根包与 `spi` 不 import `com.ijpay.*` / 渠道 SDK / `com.alibaba.fastjson*` / `cn.aifei.*` |
 | `G-03` | `src/main/java` 无 `import java.sql.`；`com.ijpay.*` 只允许在 `internal` 适配层；未在 `PayTypes` 白名单登记的渠道包零命中；允许 `com.ijpay.wxpay.*` 出现在 `internal` 适配层，零 `cn.aifei.weixin` import |
 | `G-04` | `cn.aifei.*` 仅出现在 `aifei` 接入包；IJPay / 渠道 SDK 类型仅出现在 `internal` 适配层 |
@@ -309,7 +309,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | 1 | 下单入口 | 业务 Service | 商户单号 / 金额 / 标题 / 回调地址 → 拉起参数 / 跳转 URL 值对象 | 模块公共 API（`PayClient`） |
 | 2 | 查单入口 | 业务 Service | 商户订单号 → 交易状态值对象 | 模块公共 API |
 | 3 | 退款入口 | 业务 Service | 订单号 + 退款单号 + 金额 → 退款结果值对象 | 模块公共 API |
-| 4 | 回调验签入口 | 消费方 Handler / Just Service | `PayNotifyRequest` → 验签结果与 `PayNotify` 幂等键值对象 | 模块公共 API（`PayNotifyUtil`） |
+| 4 | 回调验签入口 | 消费方 Handler / Just Service | `PayNotifyRequest` → 验签结果与 `PayNotify` 幂等键值对象 | 模块公共 API（`PayNotifyKit`） |
 | 5 | 回调闭环入口 | 应用 `AppConfig` | 注册 `PayHandler` 与 `PayNotifyListener` → 验签通过自动分发 | 模块接入构件 + `spi` |
 | 6 | 装配入口 | 应用 `AppConfig` | 装载多通道配置、校验、`@Inject PayClient`、默认通道 | 模块接入构件（`PayPlugin`） |
 | 7 | 命名通道入口 | 业务 Service | `PayKit.use(name)` / `PayKit.channels()` | 模块公共 API（`PayKit`） |

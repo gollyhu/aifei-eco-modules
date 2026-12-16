@@ -36,9 +36,9 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         List<SmsReceiptListener> listeners = new ArrayList<SmsReceiptListener>();
         listeners.add(new ReceiptRecorder());
         // 回执 Handler 必须注册在渲染首页的 IoHandler 之前（对齐 WeixinHandler）
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new SmsHandler<In, Out>(new SmsIoImpl(), listeners))
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new SmsHandler<In, Out>(new SmsIoImpl(), listeners));
+        settings.addHandler(new IoHandler("view"));
     }
 
     @Override

@@ -18,7 +18,7 @@ import cn.aifei.aop.AopFactory;
 import cn.aifei.aop.AopKit;
 import cn.aifei.log.LogFactory;
 import cn.aifei.util.Prop;
-import cn.hg.aifei.pay.PayNotifyUtil;
+import cn.hg.aifei.pay.PayNotifyKit;
 import cn.hg.aifei.pay.aifei.PayPlugin;
 import cn.hg.aifei.pay.internal.PayChannelConfigLoader;
 import cn.hg.aifei.pay.internal.PayChannelRegistry;
@@ -208,7 +208,7 @@ public class PayChannelsTest {
         params.put("appid", "app");
         params.put("sign", WxPayKit.createSign(params, "partner", SignType.MD5));
 
-        boolean viaFacade = PayNotifyUtil.verify("channel", "merchant-001", PayNotifyRequest.of(params));
+        boolean viaFacade = PayNotifyKit.verify("channel", "merchant-001", PayNotifyRequest.of(params));
         boolean viaCore = ChannelAdapters.createVerifier(config).verify("merchant-001", params);
         assertTrue("公共入口应验签通过", viaFacade);
         assertTrue("共用核心应验签通过", viaCore);
@@ -216,7 +216,7 @@ public class PayChannelsTest {
 
         params.put("sign", "tampered");
         assertFalse("篡改后公共入口应拒绝",
-                PayNotifyUtil.verify("channel", "merchant-001", PayNotifyRequest.of(params)));
+                PayNotifyKit.verify("channel", "merchant-001", PayNotifyRequest.of(params)));
     }
 
     private static ChannelConfig config(String type) {

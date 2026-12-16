@@ -21,6 +21,7 @@ public final class MockSmsBlend implements SmsBlend {
     private final String supplier;
     private final SmsResponse response;
     private final RuntimeException failure;
+    private int sendCount;
 
     /**
      * @param configId 通道标识
@@ -44,6 +45,13 @@ public final class MockSmsBlend implements SmsBlend {
         this.supplier = supplier;
         this.response = null;
         this.failure = failure;
+    }
+
+    /**
+     * @return 已调用发送次数（用于断言重装配后新实例接手、旧实例不再被使用）
+     */
+    public int sendCount() {
+        return sendCount;
     }
 
     @Override
@@ -125,6 +133,7 @@ public final class MockSmsBlend implements SmsBlend {
     }
 
     private SmsResponse result() {
+        sendCount++;
         if (failure != null) {
             throw failure;
         }

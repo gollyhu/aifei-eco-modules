@@ -29,8 +29,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     public void config(Settings<In, Out> settings) {
         PropKit.use("app-config.txt");
         settings.setLogFactory(new ConsoleLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler("view"));
     }
 
     @Override

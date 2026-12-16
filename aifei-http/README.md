@@ -4,7 +4,7 @@ aifei 生态的**出站 HTTP 统一客户端**（库模块 / SDK）：业务只�
 
 - 坐标：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT`
 - 包名：`cn.hg.aifei.http`；Java 8（class major 52）
-- **零第三方**：传输实现只用 JDK `HttpURLConnection`；不引 okhttp / jackson / slf4j / commons-*
+- **零第三方**：传输实现只用 JDK `HttpURLConnection`，gzip 解压只用 JDK `GZIPInputStream`；不引 okhttp / jackson / slf4j / commons-*
 
 ## 依赖声明
 

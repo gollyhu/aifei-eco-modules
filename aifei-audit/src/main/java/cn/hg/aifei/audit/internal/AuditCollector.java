@@ -9,13 +9,14 @@ package cn.hg.aifei.audit.internal;
 import cn.hg.aifei.audit.Audit;
 import cn.hg.aifei.audit.AuditEvent;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * 采集编排唯一入口（非承诺 API）：注解路径与手动埋点共用同一事件构造、同一落点、同一隔离策略。
  *
  * <p>注解路径只认 {@link AuditInvocation} 端口（框架调用现场由接入层适配），入参与返回值只能在
- * {@code proceed()} 之后读取，故采集全部落在 {@code finally}；业务异常先记录再原样上抛。</p>
+ * {@code proceed()} 之后读取，故采集落在 {@code proceed()} 返回之后或业务异常捕获处；业务异常先记录再原样上抛。
+ * 采集本身（事件构造）异常由 {@link SafeInvoker#capture} 吞并，落点交付按 {@link SafeInvoker#deliver} 的
+ * fail-fast / 业务异常优先口径处理。</p>
  */
 public final class AuditCollector {
 
@@ -29,33 +30,22 @@ public final class AuditCollector {
      * @throws Exception 业务方法原样抛出的异常（或 fail-fast 下的落点异常）
      */
     public static void intercept(AuditInvocation inv) throws Exception {
-        final Audit spec = AuditAnnotations.of(inv.method());
-        final AuditRuntime rt = AuditHolder.snapshot();
+        Audit spec = AuditAnnotations.of(inv.method());
+        AuditRuntime rt = AuditHolder.snapshot();
         if (spec == null || rt == null || rt.sink() == null) {
             inv.proceed();
             return;
         }
 
-        final long startNanos = Clock.startNanos();
-        final long occurredAt = Clock.epochMillis();
-        final Throwable[] failure = new Throwable[1];
+        long startNanos = Clock.startNanos();
+        long occurredAt = Clock.epochMillis();
         try {
             inv.proceed();
-        } catch (Throwable t) {
-            failure[0] = t;
-            throw t;
-        } finally {
-            final AuditInvocation invocation = inv;
-            AuditEvent event = SafeInvoker.capture(new Supplier<AuditEvent>() {
-                @Override
-                public AuditEvent get() {
-                    return build(rt, spec, invocation, occurredAt, startNanos, failure[0]);
-                }
-            });
-            if (event != null) {
-                SafeInvoker.deliver(rt, event, failure[0] != null);
-            }
+        } catch (Throwable businessFailure) {
+            record(rt, spec, inv, occurredAt, startNanos, businessFailure);
+            throw businessFailure;
         }
+        record(rt, spec, inv, occurredAt, startNanos, null);
     }
 
     /**
@@ -74,33 +64,32 @@ public final class AuditCollector {
     public static void manual(String action, AuditEvent.ActionType actionType, String desc,
                               String target, AuditEvent.Result result, String errorCode,
                               String errorMessage, Map<String, String> extensions) {
-        final AuditRuntime rt = AuditHolder.snapshot();
+        AuditRuntime rt = AuditHolder.snapshot();
         if (rt == null) {
             throw AuditErrors.notStarted();
         }
         if (rt.sink() == null) {
             return;
         }
-        final String actionCode = action;
-        final AuditEvent.ActionType type = actionType;
-        final String description = desc;
-        final String targetId = target;
-        final AuditEvent.Result finalResult = result;
-        final String code = errorCode;
-        final String message = errorMessage;
-        final Map<String, String> extra = extensions;
-        AuditEvent event = SafeInvoker.capture(new Supplier<AuditEvent>() {
-            @Override
-            public AuditEvent get() {
-                return EventFactory.builder(rt)
-                        .action(actionCode, type, description).target(targetId)
-                        .extensions(extra).result(finalResult)
-                        .error(code, message)
-                        .build();
-            }
-        });
+        AuditEvent event = SafeInvoker.capture(() -> EventFactory.builder(rt)
+                .action(action, actionType, desc).target(target)
+                .extensions(extensions).result(result)
+                .error(errorCode, errorMessage)
+                .build());
         if (event != null) {
             SafeInvoker.deliver(rt, event, false);
+        }
+    }
+
+    /**
+     * 注解路径的「采集 + 交付」单点：先构造事件（构造异常吞并、本次不产事件），再交付落点。
+     */
+    private static void record(AuditRuntime rt, Audit spec, AuditInvocation inv, long occurredAt,
+                               long startNanos, Throwable businessFailure) {
+        AuditEvent event = SafeInvoker.capture(
+                () -> build(rt, spec, inv, occurredAt, startNanos, businessFailure));
+        if (event != null) {
+            SafeInvoker.deliver(rt, event, businessFailure != null);
         }
     }
 

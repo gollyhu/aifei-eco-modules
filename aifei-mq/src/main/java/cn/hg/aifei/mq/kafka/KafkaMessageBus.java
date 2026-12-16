@@ -10,6 +10,7 @@ import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
+import cn.hg.aifei.mq.internal.LocalSubscriptions;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.time.Duration;
@@ -21,8 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import org.apache.kafka.clients.CommonClientConfigs;
@@ -113,7 +112,7 @@ public class KafkaMessageBus implements MessageBus {
     /** 关闭客户端与等待拉取线程退出的超时（毫秒）。 */
     private static final long CLOSE_TIMEOUT_MILLIS = 5000L;
 
-    private final Map<String, List<MessageListener>> subscriptions = new ConcurrentHashMap<>();
+    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已向消费者登记订阅的主题；由 {@link #consumerLock} 保护。 */
     private final Set<String> subscribedTopics = new LinkedHashSet<>();
@@ -141,8 +140,6 @@ public class KafkaMessageBus implements MessageBus {
     /** 新增主题时置位并唤醒拉取循环：KafkaConsumer 非线程安全，重新订阅只能在循环线程内执行。 */
     private volatile boolean reSubscribe;
 
-    private volatile boolean closed;
-
     /**
      * 读取配置并创建生产者客户端与消费者配置：只对<b>配置</b>错误立即失败，<b>不</b>校验 broker 连通性。
      *
@@ -154,28 +151,28 @@ public class KafkaMessageBus implements MessageBus {
         if (config == null) {
             throw new IllegalArgumentException("config can not be null");
         }
-        String bootstrapServers = textValue(config, KEY_BOOTSTRAP_SERVERS);
+        String bootstrapServers = config.textValue(KEY_BOOTSTRAP_SERVERS);
         if (bootstrapServers == null) {
             throw new MqException("kafka bootstrap servers are required: "
                     + config.prefix() + "." + config.type() + "." + KEY_BOOTSTRAP_SERVERS);
         }
-        String groupId = stringValue(config, KEY_GROUP_ID, DEFAULT_GROUP_ID);
-        String autoOffsetReset = stringValue(config, KEY_AUTO_OFFSET_RESET, DEFAULT_AUTO_OFFSET_RESET);
-        String acks = stringValue(config, KEY_ACKS, DEFAULT_ACKS);
-        String clientId = stringValue(config, KEY_CLIENT_ID, generatedClientId());
-        String securityProtocol = textValue(config, KEY_SECURITY_PROTOCOL);
-        String saslMechanism = textValue(config, KEY_SASL_MECHANISM);
-        String username = textValue(config, KEY_USERNAME);
+        String groupId = config.stringValue(KEY_GROUP_ID, DEFAULT_GROUP_ID);
+        String autoOffsetReset = config.stringValue(KEY_AUTO_OFFSET_RESET, DEFAULT_AUTO_OFFSET_RESET);
+        String acks = config.stringValue(KEY_ACKS, DEFAULT_ACKS);
+        String clientId = config.stringValue(KEY_CLIENT_ID, generatedClientId());
+        String securityProtocol = config.textValue(KEY_SECURITY_PROTOCOL);
+        String saslMechanism = config.textValue(KEY_SASL_MECHANISM);
+        String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
-        String saslJaasConfig = textValue(config, KEY_SASL_JAAS_CONFIG);
-        int requestTimeoutMs = intValue(config, KEY_REQUEST_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS);
-        int reconnectBackoffMs = intValue(config, KEY_RECONNECT_BACKOFF_MS, DEFAULT_RECONNECT_BACKOFF_MS);
-        int retryBackoffMs = intValue(config, KEY_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS);
-        int pollTimeoutMsValue = intValue(config, KEY_POLL_TIMEOUT_MS, DEFAULT_POLL_TIMEOUT_MS);
-        requireNonNegative(KEY_REQUEST_TIMEOUT_MS, requestTimeoutMs);
-        requireNonNegative(KEY_RECONNECT_BACKOFF_MS, reconnectBackoffMs);
-        requireNonNegative(KEY_RETRY_BACKOFF_MS, retryBackoffMs);
-        requireNonNegative(KEY_POLL_TIMEOUT_MS, pollTimeoutMsValue);
+        String saslJaasConfig = config.textValue(KEY_SASL_JAAS_CONFIG);
+        int requestTimeoutMs = config.intValue(KEY_REQUEST_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS);
+        int reconnectBackoffMs = config.intValue(KEY_RECONNECT_BACKOFF_MS, DEFAULT_RECONNECT_BACKOFF_MS);
+        int retryBackoffMs = config.intValue(KEY_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS);
+        int pollTimeoutMsValue = config.intValue(KEY_POLL_TIMEOUT_MS, DEFAULT_POLL_TIMEOUT_MS);
+        config.requireNonNegative(KEY_REQUEST_TIMEOUT_MS, requestTimeoutMs);
+        config.requireNonNegative(KEY_RECONNECT_BACKOFF_MS, reconnectBackoffMs);
+        config.requireNonNegative(KEY_RETRY_BACKOFF_MS, retryBackoffMs);
+        config.requireNonNegative(KEY_POLL_TIMEOUT_MS, pollTimeoutMsValue);
 
         String jaasConfig = resolveJaasConfig(saslJaasConfig, saslMechanism, username, password);
 
@@ -216,10 +213,9 @@ public class KafkaMessageBus implements MessageBus {
     /** {@inheritDoc} */
     @Override
     public void close() {
-        if (closed) {
+        if (!subscriptions.close()) {
             return;
         }
-        closed = true;
         org.apache.kafka.clients.consumer.KafkaConsumer<byte[], byte[]> client = consumerClient;
         if (client != null) {
             if (consumerStarted) {
@@ -244,7 +240,6 @@ public class KafkaMessageBus implements MessageBus {
         } catch (RuntimeException e) {
             // 同上
         }
-        subscriptions.clear();
     }
 
     /**
@@ -257,9 +252,7 @@ public class KafkaMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         ProducerRecord<byte[], byte[]> record = new ProducerRecord<>(message.topic(), null, message.payload());
         try {
             Future<RecordMetadata> future = producerClient.send(record);
@@ -293,14 +286,10 @@ public class KafkaMessageBus implements MessageBus {
      */
     @Override
     public void subscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         synchronized (consumerLock) {
-            if (closed) {
-                throw new IllegalStateException("message bus has been closed");
-            }
-            subscriptions.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(listener);
+            subscriptions.requireOpen();
+            subscriptions.subscribe(topic, listener);
             boolean newTopic = subscribedTopics.add(topic);
             if (newTopic) {
                 topicSnapshot = new ArrayList<>(subscribedTopics);
@@ -336,14 +325,7 @@ public class KafkaMessageBus implements MessageBus {
      */
     @Override
     public void unsubscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        List<MessageListener> listeners = subscriptions.get(topic);
-        if (listeners == null) {
-            return;
-        }
-        listeners.removeIf(e -> e == listener);
+        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -351,7 +333,7 @@ public class KafkaMessageBus implements MessageBus {
      * 是重新订阅还是退出。
      */
     private void pollLoop() {
-        while (!closed) {
+        while (!subscriptions.isClosed()) {
             try {
                 if (reSubscribe) {
                     reSubscribe = false;
@@ -371,27 +353,12 @@ public class KafkaMessageBus implements MessageBus {
     }
 
     /**
-     * 派发一条拉取到的记录：按本地登记顺序回调主题的监听器，监听器异常就地隔离。
+     * 派发一条拉取到的记录：按本地登记顺序回调主题的监听器，监听器异常就地隔离；无载荷记录静默丢弃。
      *
      * @param record 拉取到的记录
      */
     private void dispatch(ConsumerRecord<byte[], byte[]> record) {
-        byte[] payload = record.value();
-        if (payload == null) {
-            return;
-        }
-        List<MessageListener> listeners = subscriptions.get(record.topic());
-        if (listeners == null || listeners.isEmpty()) {
-            return;
-        }
-        Message message = Message.of(record.topic(), payload);
-        for (MessageListener listener : listeners) {
-            try {
-                listener.onMessage(message);
-            } catch (RuntimeException e) {
-                // 监听器异常就地隔离：不中断其余订阅者、不上抛给生产者
-            }
-        }
+        subscriptions.dispatch(record.topic(), record.topic(), record.value());
     }
 
     /**
@@ -449,42 +416,6 @@ public class KafkaMessageBus implements MessageBus {
         }
         if (jaasConfig != null) {
             props.put(SaslConfigs.SASL_JAAS_CONFIG, jaasConfig);
-        }
-    }
-
-    /** 读取配置值并去除首尾空白；未配置或只含空白时返回 {@code null}。 */
-    private static String textValue(MqConfig config, String key) {
-        String value = config.get(key);
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /** 读取字符串配置：未配置或只含空白时取默认值。 */
-    private static String stringValue(MqConfig config, String key, String defaultValue) {
-        String value = textValue(config, key);
-        return (value == null) ? defaultValue : value;
-    }
-
-    /** 读取整型配置：未配置取默认值，取值非整型字面量时抛 {@link IllegalArgumentException}。 */
-    private static int intValue(MqConfig config, String key, int defaultValue) {
-        String value = textValue(config, key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("kafka config value must be an integer: " + key + "=" + value, e);
-        }
-    }
-
-    /** 校验整型配置非负；异常消息只含键名，不拼接凭据取值。 */
-    private static void requireNonNegative(String key, int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("kafka config value must not be negative: " + key + "=" + value);
         }
     }
 }

@@ -428,7 +428,7 @@ public enum ActionType {
 
 #### 3.4.4 采集侧落点（两条路径同源）
 
-| 字段 | 注解路径（`AuditCollector#build`，`finally` 内） | 手动埋点（`AuditCollector#manual`，内联构造） |
+| 字段 | 注解路径（`AuditCollector#build`，`proceed()` 返回后 / 业务异常捕获处） | 手动埋点（`AuditCollector#manual`，内联构造） |
 | --- | --- | --- |
 | `actionType` | `spec.type()`（注解缺省即 `OTHER`） | 入参（不带 `type` 的重载恒 `OTHER`） |
 | `inSummary` | `(config.argsEnabled() \|\| spec.args()) ? Truncator.summary(inv.args(), spec.mask(), config.maxLength()) : null` | 恒 `null`（手动埋点不带入参） |
@@ -808,7 +808,7 @@ public void intercept(final Invocation inv) throws Exception {
 }
 ```
 
-`AuditCollector#intercept` 的关键结构（只认 `AuditInvocation` 端口，零 `cn.aifei.*`）：先 `AuditAnnotations.of(inv.method())` 取注解、`AuditHolder.snapshot()` 取快照；`spec == null || rt == null || rt.sink() == null` 时直接 `inv.proceed()` 返回（零采集路径）；否则采样 `start = Clock.startNanos()` 与 `occurredAt = Clock.epochMillis()`，`try { inv.proceed(); } catch (Throwable t) { businessFailed = true; throw t; } finally { deliver(rt, spec, inv, occurredAt, start, businessFailed); }`——`catch` 仅观察、必须 rethrow（`AC-03` `assertSame`），采集在 `finally`（`args` 与 `returnValue` 此时均已就绪）。
+`AuditCollector#intercept` 的关键结构（只认 `AuditInvocation` 端口，零 `cn.aifei.*`）：先 `AuditAnnotations.of(inv.method())` 取注解、`AuditHolder.snapshot()` 取快照；`spec == null || rt == null || rt.sink() == null` 时直接 `inv.proceed()` 返回（零采集路径）；否则采样 `start = Clock.startNanos()` 与 `occurredAt = Clock.epochMillis()`，`try { inv.proceed(); } catch (Throwable businessFailure) { record(rt, spec, inv, occurredAt, start, businessFailure); throw businessFailure; }`，正常返回后同样调用 `record(..., null)`——`catch` 仅观察、记录后必须 rethrow（`AC-03` `assertSame`），采集点因此在 `proceed()` 返回之后（`args` 与 `returnValue` 此时均已就绪）。
 
 `build(...)` 在链上只填本路径独有的字段，来源类字段全部由 `builder(rt)` 预填：
 
@@ -1011,9 +1011,9 @@ sequenceDiagram
 public void config(Settings settings) {
     p = PropKit.use("app-config.txt");
     settings.setLogFactory(new Log4jLogFactory());
-    settings.setServer(new UndertowServer(), new SaTokenUndertowDispatcher<In, Out>(new IoDispatcher()))
-            .addHandler(new TraceHandler<In, Out>()) // trace 在 Handler 链首（demo 内部顺序）
-            .addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
+    settings.setServer(new UndertowServer(), new SaTokenUndertowDispatcher<In, Out>(new IoDispatcher()));
+    settings.addHandler(new TraceHandler<In, Out>()); // trace 在 Handler 链首（demo 内部顺序）
+    settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
 }
 
 public void config(Routes routes) {

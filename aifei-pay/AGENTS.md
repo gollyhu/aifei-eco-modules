@@ -24,9 +24,9 @@
 
 ### V2.0 多渠道纪律
 
-- 公共交易面只有 `PayClient` / `PayKit` / `PayNotifyUtil` / `PayException`；`spi` 只有 `PayNotify` / `PayNotifyListener`。不得新增 `AliPay*` 兼容类型。
+- 公共交易面只有 `PayClient` / `PayKit` / `PayNotifyKit` / `PayException`；`spi` 只有 `PayNotify` / `PayNotifyListener`。不得新增 `AliPay*` 兼容类型。
 - 通道由 `pay.<name>.type` 与 `PayTypes` 白名单定义；未登记 type 启动失败；已登记未实装通道必须报「适配器未落地」，不得静默返回。
-- `PayNotifyUtil` 与 `PayHandler` 必须共用同一验签核心；不得出现两套验签实现。
+- `PayNotifyKit` 与 `PayHandler` 必须共用同一验签核心；不得出现两套验签实现。
 - 本模块 `wxpay` 与 `aifei-weixin` 并存，用户二选一；源码零 `cn.aifei.weixin` import。
 
 ### 依赖纪律
@@ -53,12 +53,12 @@
 
 ### 公共面收敛（不得放宽）
 
-- 根包 `cn.hg.aifei.pay` **精确 4 个公共类型**：`PayClient` / `PayKit` / `PayNotifyUtil` / `PayException`。
+- 根包 `cn.hg.aifei.pay` **精确 4 个公共类型**：`PayClient` / `PayKit` / `PayNotifyKit` / `PayException`。
 - `cn.hg.aifei.pay.model` **精确 4 个公共类型**：`PayOrderResult` / `PayQueryResult` / `PayRefundResult` / `PayNotifyRequest`（嵌套枚举不单独计数）。验签结果 `PayNotify` 在 `spi` 包。
 - 上述两个包**零第三方类型、零框架类型**：不出现 `com.ijpay.*` / `com.alipay.*` / `com.alibaba.fastjson*` / `cn.aifei.*`。
 - 公共签名只用 `String` / `long` / `boolean` / `Map<String,String>` / `Throwable` / 本模块类型；**不出现** `JSONObject`、内核 `Response`/`Model` 类型、`java.util.function.*`。
 - 公共面**不得出现 `internal` 包行话**（内核边界、持有器、唯一解析点等）；`internal` / `aifei` 均属**非承诺 API**，消费方不得引用。
-- **命名语义**：`PayKit` 是**有状态门面**（依赖插件 `start()` 装配，未装配 / 已停止即失败）；`PayNotifyUtil` 是**无状态工具**（无字段、无缓存、不改入参），故用 `Util` 后缀。**不提供** `AliPayUtil`。
+- **命名语义**：`PayKit` 与 `PayNotifyKit` 都是**有状态门面**（依赖插件 `start()` 装配，未装配 / 已停止即失败）；`PayNotifyKit` 需先从已装配的通道注册表取到验签器 / 默认通道才能工作，故用 `Kit` 后缀。**不提供** `AliPayUtil`。
 - **组合优先，禁止继承内核类型**：不得 `extends com.ijpay.*` / `extends com.alipay.*`。
 
 ## 包边界与门禁
@@ -92,6 +92,7 @@
 | 可选依赖探测（`Class.forName`） | `internal.PayDeps` |
 | 运行期实例持有与「未装配」消息 | `internal.PayHolder` |
 | 分 ↔ 元字符串换算、金额正数校验 | `internal.PayAmounts` |
+| 交易文本必填与长度上限校验 | `internal.PayTexts` |
 | 凭据文本读取（`@file:` / 内联 PEM） | `internal.PayResource` |
 | 证书序列号计算与公钥提取 | `internal.PayVerifyKey` |
 | `ApiClient` / `GenericExecuteApi` 构建与缓存 | `internal.PayClients` |
@@ -108,7 +109,7 @@
 - **多商户 / 多通道**：`merchantId` 为每个交易方法的**第一参数**；`null` / 空白回退该通道 `pay.<name>.default-merchant-id`；通道未配置抛 `PayException`。**不用 `ThreadLocal`**、不用 `AliPayApiConfigKit`。
 - **H5 / PC 下单必须走 `new GenericExecuteApi(apiClient).pageExecute(...)`**，**不得**用 `AliPayApi.tradeWapPay` / `tradePagePay` 静态方法——后者共用进程级 `Configuration.getDefaultApiClient()`，多应用会互相覆盖。
 - **载荷类型**：`pay.page-http-method=POST`（默认）→ `payloadType=FORM`（自提交表单 HTML）；`GET` → `payloadType=URL`（跳转 URL）。扫码恒为 `payloadType=QRCODE`。
-- **验签是纯函数**：`PayNotifyUtil` 不改入参 `Map`（内置 `AlipaySignature.getSignCheckContentV1` 会原地 `remove("sign")` / `remove("sign_type")`，必须先 `PayForms.copy`）；不写缓存；同一入参 N 次结果恒等。
+- **验签不改入参、不写缓存**：`PayNotifyKit` 不改入参 `Map`（内置 `AlipaySignature.getSignCheckContentV1` 会原地 `remove("sign")` / `remove("sign_type")`，必须先 `PayForms.copy`）；不写缓存；已装配前提下同一入参 N 次结果恒等。
 - **验签能力上限（内核限制，非本模块选择）**：`sign_type` 仅 `RSA2`；`charset` 仅 `UTF-8`；值为空的字段不参与签名串。
 - **证书验签两条禁令**：① **不得**把证书 PEM **文本**传给 `AlipaySignature.getCertSN(path)` / `getAlipayPublicKey(path)`（它们只接受**路径**）；内容形态必须直接调 `AntCertificationUtil.getCertSN(content)` / `getCertPublicKey(content)`，再走 `AlipaySignature.rsaCheckV1(params, publicKey, "UTF-8", "RSA2")`。② **不得**使用已 `@Deprecated` 的 `rsaCertCheckV1` / `rsaCertCheckV2`。
 - **证书模式必须有 bcprov**：`AntCertificationUtil` 静态块注册 BC provider，`CertificateFactory.getInstance("X.509","BC")` 强依赖它；缺失必须由 `PayDeps.requireBouncyCastle()` 在**装配期**转成可读 `PayException`，不得让它变成 `NoClassDefFoundError`。
@@ -149,5 +150,5 @@ javap -verbose target/classes/cn/hg/aifei/pay/PayClient.class | grep major   # �
 ## 文档同步要求
 
 - 涉及**公共行为**的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 配置），并更新 `docs/testing.md`。
-- 术语必须与 `docs/design.md` §4 统一：客户端 PayClient / 门面 PayKit / 验签工具 PayNotifyUtil / 应用配置 PayAppConfig / 配置域 PayConfig / 验签凭据 PayVerifyKey / 内核边界 PayKernel / 网关环境 env / 同步与异步报文 / 幂等键。
+- 术语必须与 `docs/design.md` §4 统一：客户端 PayClient / 门面 PayKit / 验签门面 PayNotifyKit / 应用配置 PayAppConfig / 配置域 PayConfig / 验签凭据 PayVerifyKey / 内核边界 PayKernel / 网关环境 env / 同步与异步报文 / 幂等键。
 - **跨模块术语**：`aifei-weixin` 的 `PayApi` / `PayNotifyUtil` 与本模块是**同构但不同实现**——动作语义与错误契约对齐，**不产生模块间代码依赖**（不 import 对方任何类型）。本模块公共返回为**自有值对象**，不引入 `JSONObject`。

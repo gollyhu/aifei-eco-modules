@@ -7,6 +7,7 @@
 package cn.hg.aifei.http;
 
 import cn.hg.aifei.http.internal.HttpCodec;
+import cn.hg.aifei.http.internal.HttpHeaders;
 import cn.hg.aifei.http.internal.HttpRetry;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
@@ -174,7 +175,7 @@ public final class HttpRequest {
      */
     public HttpRequest header(String name, String value) {
         requireText(name, "header name");
-        removeHeader(name);
+        HttpHeaders.remove(this.headers, name);
         if (value != null) {
             List<String> values = new ArrayList<>();
             values.add(value);
@@ -196,7 +197,7 @@ public final class HttpRequest {
         if (value == null) {
             throw new IllegalArgumentException("header value 不能为 null: " + name);
         }
-        List<String> existing = headerEntry(name);
+        List<String> existing = HttpHeaders.firstEntry(this.headers, name);
         if (existing == null) {
             List<String> values = new ArrayList<>();
             values.add(value);
@@ -428,40 +429,8 @@ public final class HttpRequest {
      * @return 首个取值；不存在时返回 {@code null}
      */
     private String firstHeader(String name) {
-        List<String> values = headerEntry(name);
+        List<String> values = HttpHeaders.firstEntry(this.headers, name);
         return values == null || values.isEmpty() ? null : values.get(0);
-    }
-
-    /**
-     * 大小写不敏感地取同名头的取值列表。
-     *
-     * @param name 头名
-     * @return 取值列表；不存在时返回 {@code null}
-     */
-    private List<String> headerEntry(String name) {
-        for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-            if (entry.getKey().equalsIgnoreCase(name)) {
-                return entry.getValue();
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 移除全部同名头（大小写不敏感）。
-     *
-     * @param name 头名
-     */
-    private void removeHeader(String name) {
-        List<String> obsoleteKeys = new ArrayList<>();
-        for (String key : headers.keySet()) {
-            if (key.equalsIgnoreCase(name)) {
-                obsoleteKeys.add(key);
-            }
-        }
-        for (String key : obsoleteKeys) {
-            headers.remove(key);
-        }
     }
 
     /**

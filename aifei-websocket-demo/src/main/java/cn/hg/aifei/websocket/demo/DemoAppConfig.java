@@ -59,8 +59,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         // 用 -Ddemo.config=xxx.txt 可切换配置文件；端口默认由 app-config.txt 决定
         p = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
         settings.setLogFactory(new Log4jLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
     }
 
     /**

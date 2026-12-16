@@ -232,4 +232,163 @@ public final class MqConfig {
     public String get(String relativeKey) {
         return properties.getProperty(prefix + "." + type + "." + relativeKey);
     }
+
+    /**
+     * 读取后端专有配置的文本取值并去除首尾空白；未配置或只含空白时返回 {@code null}。
+     *
+     * @param relativeKey 相对键名
+     * @return 去空白后的取值；未配置或只含空白时 {@code null}
+     */
+    public String textValue(String relativeKey) {
+        String value = get(relativeKey);
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * 读取字符串配置：未配置或只含空白时取默认值。
+     *
+     * @param relativeKey 相对键名
+     * @param defaultValue 默认值
+     * @return 去空白后的配置值或默认值
+     */
+    public String stringValue(String relativeKey, String defaultValue) {
+        String value = textValue(relativeKey);
+        return (value == null) ? defaultValue : value;
+    }
+
+    /**
+     * 读取布尔配置：未配置或只含空白时取默认值，取值必须是 {@code true} / {@code false}（忽略大小写）。
+     *
+     * @param relativeKey 相对键名
+     * @param defaultValue 默认值
+     * @return 配置值或默认值
+     * @throws IllegalArgumentException 取值不是布尔字面量
+     */
+    public boolean booleanValue(String relativeKey, boolean defaultValue) {
+        String value = textValue(relativeKey);
+        if (value == null) {
+            return defaultValue;
+        }
+        if ("true".equalsIgnoreCase(value)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(value)) {
+            return false;
+        }
+        throw new IllegalArgumentException(type + " config value must be true or false: " + relativeKey);
+    }
+
+    /**
+     * 读取整型配置：未配置或只含空白时取默认值，取值必须是整型字面量。
+     *
+     * @param relativeKey 相对键名
+     * @param defaultValue 默认值
+     * @return 配置值或默认值
+     * @throws IllegalArgumentException 取值不是整型字面量
+     */
+    public int intValue(String relativeKey, int defaultValue) {
+        String value = textValue(relativeKey);
+        if (value == null) {
+            return defaultValue;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    type + " config value must be an integer: " + relativeKey + "=" + value, e);
+        }
+    }
+
+    /**
+     * 读取长整型配置：未配置或只含空白时取默认值，取值必须是长整型字面量。
+     *
+     * @param relativeKey 相对键名
+     * @param defaultValue 默认值
+     * @return 配置值或默认值
+     * @throws IllegalArgumentException 取值不是长整型字面量
+     */
+    public long longValue(String relativeKey, long defaultValue) {
+        String value = textValue(relativeKey);
+        if (value == null) {
+            return defaultValue;
+        }
+        return parseLong(relativeKey, value);
+    }
+
+    /**
+     * 解析长整型字面量：用于已读出文本的可选数值键（需要区分「未配置」与「非法取值」）。
+     *
+     * @param relativeKey 相对键名，仅用于异常消息
+     * @param value 已读出的非空文本取值
+     * @return 长整型取值
+     * @throws IllegalArgumentException {@code value} 不是长整型字面量
+     */
+    public long parseLong(String relativeKey, String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    type + " config value must be a long: " + relativeKey + "=" + value, e);
+        }
+    }
+
+    /**
+     * 校验整型配置非负；异常消息只含键名与取值。
+     *
+     * @param relativeKey 相对键名
+     * @param value 配置值
+     * @throws IllegalArgumentException 取值为负
+     */
+    public void requireNonNegative(String relativeKey, int value) {
+        if (value < 0) {
+            throw new IllegalArgumentException(
+                    type + " config value must not be negative: " + relativeKey + "=" + value);
+        }
+    }
+
+    /**
+     * 校验长整型配置非负；异常消息只含键名与取值。
+     *
+     * @param relativeKey 相对键名
+     * @param value 配置值
+     * @throws IllegalArgumentException 取值为负
+     */
+    public void requireNonNegative(String relativeKey, long value) {
+        if (value < 0L) {
+            throw new IllegalArgumentException(
+                    type + " config value must not be negative: " + relativeKey + "=" + value);
+        }
+    }
+
+    /**
+     * 校验整型配置为正；异常消息只含键名与取值。
+     *
+     * @param relativeKey 相对键名
+     * @param value 配置值
+     * @throws IllegalArgumentException 取值非正
+     */
+    public void requirePositive(String relativeKey, int value) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(
+                    type + " config value must be positive: " + relativeKey + "=" + value);
+        }
+    }
+
+    /**
+     * 校验长整型配置为正；异常消息只含键名与取值。
+     *
+     * @param relativeKey 相对键名
+     * @param value 配置值
+     * @throws IllegalArgumentException 取值非正
+     */
+    public void requirePositive(String relativeKey, long value) {
+        if (value <= 0L) {
+            throw new IllegalArgumentException(
+                    type + " config value must be positive: " + relativeKey + "=" + value);
+        }
+    }
 }

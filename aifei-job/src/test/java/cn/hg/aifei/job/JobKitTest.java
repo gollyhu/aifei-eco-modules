@@ -11,9 +11,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import cn.hg.aifei.job.internal.JobHolder;
-import cn.hg.aifei.job.internal.JobRegistry;
-import cn.hg.aifei.job.internal.JobState;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import cn.hg.aifei.job.support.TestLogs;
@@ -64,7 +62,7 @@ public class JobKitTest {
      */
     @Before
     public void setUp() {
-        JobHolder.clear();
+        JobStore.clear();
     }
 
     /**
@@ -72,7 +70,7 @@ public class JobKitTest {
      */
     @After
     public void tearDown() {
-        JobHolder.clear();
+        JobStore.clear();
     }
 
     // ------------------------------------------------------------------ 未启动 / 已清除
@@ -108,7 +106,7 @@ public class JobKitTest {
      */
     @Test
     public void namesAreReadableAfterInstall() {
-        JobHolder.install(registry(task(TASK_B), task(TASK_A)), new JobState());
+        JobStore.install(store(task(TASK_B), task(TASK_A)));
         List<String> names = new ArrayList<>(JobKit.names());
         assertEquals("应看到 2 个已注册任务", 2, names.size());
         assertEquals("第 1 个任务名", TASK_A, names.get(0));
@@ -120,9 +118,9 @@ public class JobKitTest {
      */
     @Test
     public void stateIsReadableAfterInstall() {
-        JobState state = new JobState();
-        state.record(JobEvent.of(TASK_A, TIME, JobEvent.Phase.SUCCESS, null));
-        JobHolder.install(registry(task(TASK_A)), state);
+        JobStore store = store(task(TASK_A));
+        store.record(JobEvent.of(TASK_A, TIME, JobEvent.Phase.SUCCESS, null));
+        JobStore.install(store);
         Map<String, JobEvent> snapshot = JobKit.state();
         assertEquals("应看到 1 条终态", 1, snapshot.size());
         assertSame("阶段应为 SUCCESS", JobEvent.Phase.SUCCESS, snapshot.get(TASK_A).phase());
@@ -134,12 +132,12 @@ public class JobKitTest {
      */
     @Test
     public void clearRestoresEmptyObservation() {
-        JobState state = new JobState();
-        state.record(JobEvent.of(TASK_A, TIME, JobEvent.Phase.SUCCESS, null));
-        JobHolder.install(registry(task(TASK_A)), state);
+        JobStore store = store(task(TASK_A));
+        store.record(JobEvent.of(TASK_A, TIME, JobEvent.Phase.SUCCESS, null));
+        JobStore.install(store);
         assertEquals("安装后应可见 1 个任务", 1, JobKit.names().size());
 
-        JobHolder.clear();
+        JobStore.clear();
         assertTrue("清除后 names() 应为空", JobKit.names().isEmpty());
         assertTrue("清除后 state() 应为空", JobKit.state().isEmpty());
     }
@@ -151,7 +149,7 @@ public class JobKitTest {
      */
     @Test
     public void namesAreUnmodifiable() {
-        JobHolder.install(registry(task(TASK_A)), new JobState());
+        JobStore.install(store(task(TASK_A)));
         Set<String> names = JobKit.names();
         try {
             names.add(TASK_B);
@@ -166,9 +164,9 @@ public class JobKitTest {
      */
     @Test
     public void stateIsUnmodifiable() {
-        JobState state = new JobState();
-        state.record(JobEvent.of(TASK_A, TIME, JobEvent.Phase.SUCCESS, null));
-        JobHolder.install(registry(task(TASK_A)), state);
+        JobStore store = store(task(TASK_A));
+        store.record(JobEvent.of(TASK_A, TIME, JobEvent.Phase.SUCCESS, null));
+        JobStore.install(store);
         Map<String, JobEvent> snapshot = JobKit.state();
         try {
             snapshot.put(TASK_B, JobEvent.of(TASK_B, TIME, JobEvent.Phase.SUCCESS, null));
@@ -182,14 +180,14 @@ public class JobKitTest {
 
     /**
      * @param tasks 任务定义
-     * @return 任务注册表
+     * @return 运行期任务表
      */
-    private static JobRegistry registry(JobTask... tasks) {
-        return new JobRegistry(Arrays.asList(tasks));
+    private static JobStore store(JobTask... tasks) {
+        return new JobStore(Arrays.asList(tasks));
     }
 
     /**
-     * 构造一个只用于占位的任务定义（注册表只读取其任务名）。
+     * 构造一个只用于占位的任务定义（任务表只读取其任务名）。
      *
      * @param name 任务名
      * @return 任务定义

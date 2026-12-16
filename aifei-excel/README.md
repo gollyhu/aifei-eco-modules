@@ -9,8 +9,8 @@ aifei 生态的 **Excel 读写与模板导出门面**（库模块 / SDK）：注
 | 类型 | 职责 |
 | --- | --- |
 | `Excel` | 流式门面：`read` 分批读；`writer` / `template` 创建会话，会话 `write` / `fill` 追加，`finish` / `close` 收尾 |
-| `ExcelReadKit` | 一次性全量读：`readAll`（仅适合小文件） |
-| `ExcelWriteKit` | 一次性写与模板一次填充：`write`、`fillTemplate` |
+| `ExcelReadUtil` | 无状态工具类：一次性全量读 `readAll`（仅适合小文件） |
+| `ExcelWriteUtil` | 无状态工具类：一次性写 `write` 与模板一次填充 `fillTemplate` |
 | `ExcelException` | 唯一异常（`extends RuntimeException`），业务方只 `catch`、不 `new` |
 | `ExcelColumn` | 字段注解：`value` 表头名 / `index` 列序 |
 | `ExcelIgnore` | 字段注解：读写与模板填充均排除该字段 |
@@ -67,21 +67,21 @@ public class OrderRow {
 
 ## 常用用法
 
-### 一次性读（`ExcelReadKit.readAll`）
+### 一次性读（`ExcelReadUtil.readAll`）
 
 一次性把全部数据行读进 `List`，**内存 O(行数)，仅定位小文件**；大文件请用 `Excel.read` 分批。无数据行返回非 null 空 `List`。
 
 ```java
-List<OrderRow> rows = ExcelReadKit.readAll(in, OrderRow.class);
+List<OrderRow> rows = ExcelReadUtil.readAll(in, OrderRow.class);
 ```
 
-### 一次性写（`ExcelWriteKit.write`）
+### 一次性写（`ExcelWriteUtil.write`）
 
 列表一次写，等价于「`Excel.writer(...)` → `write(rows)` → `finish()`」；`rows` 为 null / 空时写表头后结束，不抛异常；`sheetName` 为空使用默认 Sheet 名；不关闭 `out`。
 
 ```java
-ExcelWriteKit.write(out, OrderRow.class, rows);
-ExcelWriteKit.write(out, OrderRow.class, "订单", rows);
+ExcelWriteUtil.write(out, OrderRow.class, rows);
+ExcelWriteUtil.write(out, OrderRow.class, "订单", rows);
 ```
 
 ## 流式与会话（`Excel`）
@@ -122,9 +122,9 @@ TOTAL      | 999
 
 ```java
 // 一次填充导出（默认填充模板第 0 个 Sheet）
-ExcelWriteKit.fillTemplate(templateIn, out, OrderRow.class, rows);
+ExcelWriteUtil.fillTemplate(templateIn, out, OrderRow.class, rows);
 // 指定模板中已存在的 Sheet
-ExcelWriteKit.fillTemplate(templateIn, out, OrderRow.class, "订单", rows);
+ExcelWriteUtil.fillTemplate(templateIn, out, OrderRow.class, "订单", rows);
 
 // 模板会话：创建时不写 out；可分批多次 fill 追加，finish() / close() 幂等
 Excel session = Excel.template(templateIn, out, OrderRow.class);
@@ -143,7 +143,7 @@ session.finish();
 
 - **格式口径**：读入 `.xls` / `.xlsx` 由 EasyExcel 按文件内容（签名）自动识别，不依赖文件名，模块不前置判定或拦截；写与模板导出无格式选择参数、不做格式拦截，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始），不承诺 `.xls` 写出；模板格式交 EasyExcel 处理（当前 `.xlsx` 模板可填充；`.xls` 模板交内核处理，创建会话时统一抛 `ExcelException`，不承诺填充）；模块不自造格式拒绝消息。
 - **流所有权**：一律不关闭调用方传入的流（含模板输入流）；`finish()` / `close()` 只 flush 并关闭内核 writer，不关闭 `out`。
-- **内存与线程**：`Excel.read` 内存 `O(batchSize)`；`ExcelReadKit.readAll` 内存 `O(行数)`；模板填充非流式。静态入口可并发；writer 会话与模板会话均非线程安全，须单线程使用。
+- **内存与线程**：`Excel.read` 内存 `O(batchSize)`；`ExcelReadUtil.readAll` 内存 `O(行数)`；模板填充非流式。静态入口可并发；writer 会话与模板会话均非线程安全，须单线程使用。
 - **异常**：参数错误、IO 错误、解析转换错误三段全部收敛为 `ExcelException`（公共方法无 checked `throws` 子句），消息带定位信息并保留 cause；业务方只 `catch`、不 `new`；不返回半截数据、不静默跳过错误行。
 - **内置类型**：`String`；`int` / `Integer` / `long` / `Long` / `double` / `Double` / `float` / `Float` / `short` / `Short` / `byte` / `Byte`；`boolean` / `Boolean`；`BigDecimal` / `BigInteger`；`java.util.Date`；`java.time.LocalDate` / `LocalDateTime` / `LocalTime`；`char` / `Character`。`char` / `Character` 与 `LocalTime` 写出统一转为字符串（`LocalTime` 为 ISO 格式），读侧可往返还原；其它类型读时转换错误、写与模板填充时报错；无自定义转换器 SPI。
 - **能力边界**：不做 CSV；不支持公式 / 图片 / 富文本 / 批注 / 合并单元格 / 超链接 / 条件格式 / 数据验证、加密与宏模板、多 Sheet 高级编排、流式读回退、自定义转换器 SPI / JSR-303、provider / SPI / 多后端、Plugin / 配置键。

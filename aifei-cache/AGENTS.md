@@ -13,7 +13,7 @@
 
 - 代码、依赖与 API 必须兼容 Java 8；主 JAR 内全部 class 的 major version 必须为 52。
 - 不得升级 Caffeine 2.9.3（最后一个支持 JDK 8 的版本）；Caffeine / Jedis / Fury 必须保持 `<optional>true</optional>`。
-- 不依赖 `cn.aifei:aifei-cache` 构件：`internal.CacheValidator` 的校验方法已内联为本项目源码，其判定规则与异常消息属**冻结契约**，改动时须先在测试中更新消息断言。**以源码为准**：当前 13 个（2 个布尔判定 `isValid*` / `isInvalid*` + 11 个 `require*`，含 1.1.0 新增的 `requireExpectedValue`）。
+- 不依赖 `cn.aifei:aifei-cache` 构件：`internal.CacheValidator` 的校验方法已内联为本项目源码，其判定规则与异常消息属**冻结契约**，改动时须先在测试中更新消息断言。**以源码为准**：当前 12 个（2 个布尔判定 `isValid*` / `isInvalid*` + 10 个 `require*`，含命名空间校验与 1.1.0 新增的 `requireExpectedValue`）。
 
 ### 结构
 

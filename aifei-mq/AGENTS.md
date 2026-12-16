@@ -55,7 +55,9 @@
 | 消费视图的 `subscribe` / `unsubscribe` | `internal.BusConsumer` |
 | 后端扩展点契约 | `internal.MqProvider` |
 | provider 发现（`ServiceLoader` + 按 `type` 索引）与未注册提示 | `internal.MqProviderRegistry` |
-| 各后端标识字面量、专有配置键名、订阅登记 / 投递 / 建连 / `close()`（**一后端一处**） | 各实现包的 `XxxProvider.TYPE` 与 `XxxMessageBus` |
+| 本地订阅登记表、按实例身份取消、顺序派发与监听器异常隔离、关闭状态校验与清理 | `internal.LocalSubscriptions` |
+| 后端共用的配置取值读取（text / string / boolean / int / long）与取值校验（非负 / 正数） | `internal.MqConfig` |
+| 各后端标识字面量、专有配置键名、协议对接 / 建连 / `close()` 资源清理（**一后端一处**） | 各实现包的 `XxxProvider.TYPE` 与 `XxxMessageBus` |
 
 ## 行为契约要点速查
 
@@ -103,7 +105,7 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 
 > **集成测试纪律**：6 个集成开关**默认关闭**（未开启时整类经 `Assume` 跳过）；**一旦开启，连不上必须使测试失败**，不得用 `Assume` 掩盖。PowerShell 下 `-D` 参数必须整体加引号。
 >
-> **实测计数**：`mvn clean verify` → **`Tests run: 150 / Failures: 0 / Errors: 0 / Skipped: 60`**（执行 90 + 跳过 60）；主源码 31 个 / 测试文件 23 个；门禁 6 例。
+> **实测计数**：`mvn clean verify` → **`Tests run: 150 / Failures: 0 / Errors: 0 / Skipped: 60`**（执行 90 + 跳过 60）；主源码 32 个 / 测试文件 23 个；门禁 6 例。
 
 ## 文档同步要求
 

@@ -560,16 +560,18 @@ public class CachePluginTest {
     }
 
     /**
-     * 实例名合法性校验器（非承诺 API）的直接用例。
+     * 实例名合法性规则（非承诺 API）：空白、含 {@code .} / 空格、保留词与主缓存保留名一律拒绝，
+     * 主缓存保留名只在「已注册实例名」口径下放行。
      */
     @Test
     public void shouldValidateInstanceName() {
-        assertTrue(Config.isValidInstanceName("mem"));
-        assertFalse(Config.isValidInstanceName(null));
-        assertFalse(Config.isValidInstanceName(" "));
-        assertFalse(Config.isValidInstanceName("a.b"));
-        assertFalse(Config.isValidInstanceName("a b"));
-        assertFalse(Config.isValidInstanceName(Config.MAIN_INSTANCE_NAME));
+        assertEquals("mem", Config.requireInstanceName("mem"));
+        assertEquals(Config.MAIN_INSTANCE_NAME,
+                Config.requireRegisteredInstanceName(Config.MAIN_INSTANCE_NAME));
+
+        for (String illegal : new String[]{null, " ", "a.b", "a b", "ttlMillis", Config.MAIN_INSTANCE_NAME}) {
+            assertThrows(IllegalArgumentException.class, () -> Config.requireInstanceName(illegal));
+        }
     }
 
     // ─────────── 后端扩展点：类型白名单由注册表派生───────────

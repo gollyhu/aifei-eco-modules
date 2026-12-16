@@ -5,6 +5,13 @@
 
 ---
 
+## [1.0.0-SNAPSHOT] - 2026-11-27（命名合规：验签门面更名）
+
+**破坏性变更**：回调验签公共类型 `PayNotifyUtil` 更名为 `PayNotifyKit`，方法与行为不变。
+
+- 该类型需要从已装配的通道注册表取到验签器 / 默认通道才能工作，未 `PayPlugin.start()` 即失败，属有状态门面而非无状态工具，故后缀由 `Util` 改为 `Kit`。`verify` / `verifyAndParse` 的 6 个重载签名、异常类型与消息逐字不变。
+- 模块内 `PayHandler` 与全部测试同步改用新名；不提供旧名兼容层。
+
 ## [1.0.0-SNAPSHOT] - 2026-11-26（V2.5 七渠道落地）
 
 - 新增 `qq` / `jdpay` / `unionpay` / `paypal` / `stripe` / `fuiou` / `xpay` 七个真实支付渠道适配器：下单 / 查单 / 退款 / 回调验签完整可用，不再以「适配器未落地」占位。仅 `wxpay` 保留待落地（与 `aifei-weixin` 二选一）。
@@ -22,10 +29,10 @@
 
 **破坏性变更**：模块由「支付宝单通道门面」重构为「基于 IJPay 的多支付通道聚合 SDK」。
 
-- 公共面改为 `PayClient` / `PayKit` / `PayNotifyUtil` / `PayException`，新增 `model.PayNotifyRequest`、`spi.PayNotify` / `PayNotifyListener`、`aifei.PayHandler` / `PayIo`；全部 `AliPay*` 类型删除，不提供兼容层。
+- 公共面改为 `PayClient` / `PayKit` / `PayNotifyKit` / `PayException`，新增 `model.PayNotifyRequest`、`spi.PayNotify` / `PayNotifyListener`、`aifei.PayHandler` / `PayIo`；全部 `AliPay*` 类型删除，不提供兼容层。
 - 交易动作收敛为 `createOrder(... payType ...)` / `query` / `refund` / `channelName`；支付宝 `QRCODE` / `WAP` / `PAGE` 由 `payType` 选择。
 - 配置改为 `pay.default-channel` + `pay.<name>.type` + `pay.<name>.*`；`PayTypes` 白名单覆盖 IJPay 全支付渠道，支付宝已完整迁移，微信及其它渠道按适配器逐项落地。
-- 回调采用 `PayNotifyUtil.verify` 与 `PayHandler` + `PayNotifyListener` 共存，两者共用同一验签核心；`PayHandler` 按通道写成功/失败应答。
+- 回调采用 `PayNotifyKit.verify` 与 `PayHandler` + `PayNotifyListener` 共存，两者共用同一验签核心；`PayHandler` 按通道写成功/失败应答。
 - 本模块保留 `wxpay` 通道，与 `aifei-weixin` 并存、用户二选一，模块间零 import 依赖。
 
 ## [1.0.0-SNAPSHOT] - 2026-11-26（V1.1 历史口径）
@@ -47,7 +54,7 @@
   - 普通公钥模式与公钥证书模式**双支持**，同一 appId 可混用
   - **多凭据轮换**：同一 appId 可配置多组验签凭据（`verify.0` / `verify.1` / …），任一通过即通过 —— 证书/密钥轮换期新旧可并存，无需停服切换
   - 证书模式下报文带证书序列号时优先选用序列号匹配的凭据
-  - 两种消费方式：布尔语义（`verify`）与「失败即抛异常」语义（`verifyAndParse`）；纯函数、不改入参、不写缓存
+  - 两种消费方式：布尔语义（`verify`）与「失败即抛异常」语义（`verifyAndParse`）；不改入参、不写缓存，已装配前提下同一入参重复调用结果一致
 - **多应用隔离**：`appId` 是每个交易方法的第一参数，每个应用独立客户端实例、独立凭据、独立网关，互不串扰；传 `null` / 空白自动回退 `pay.default-app-id`
 - **aifei 框架装配**：提供 `PayPlugin implements Plugin`，加入插件链即完成「解析配置 → 依赖探测 → 预建客户端 → 注册单例」；业务侧只需 `@Inject PayClient`，静态上下文用 `PayKit.defaultClient()` 取同一实例
 - **配置即校验**：启动期一次性校验配置合法性（必填项、凭据可读性、网关与环境一致性、凭据序号连续性、证书序列号一致性），非法即失败且不留半装配态；错误消息含键名，凭据一律掩码为 `***（长度 n）`，不会把私钥写进日志

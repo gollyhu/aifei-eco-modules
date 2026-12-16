@@ -251,7 +251,7 @@ public class MemoryMessageBusContractTest extends MessageBusContractTest {
     }
 
     /**
-     * 读取内存总线的订阅登记表（仅用于测试断言后端实现细节）。
+     * 读取内存总线的订阅登记表（总线把登记表委托给内部协作类，故反射进入被委托对象；仅用于测试断言实现细节）。
      *
      * @param bus 内存消息总线
      * @return 主题到监听器列表的订阅登记表
@@ -261,6 +261,9 @@ public class MemoryMessageBusContractTest extends MessageBusContractTest {
     private static Map<String, List<MessageListener>> subscriptionsOf(MemoryMessageBus bus) throws Exception {
         Field field = MemoryMessageBus.class.getDeclaredField("subscriptions");
         field.setAccessible(true);
-        return (Map<String, List<MessageListener>>) field.get(bus);
+        Object delegate = field.get(bus);
+        Field mapField = delegate.getClass().getDeclaredField("subscriptions");
+        mapField.setAccessible(true);
+        return (Map<String, List<MessageListener>>) mapField.get(delegate);
     }
 }

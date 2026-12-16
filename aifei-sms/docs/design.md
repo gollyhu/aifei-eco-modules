@@ -128,7 +128,7 @@ public interface SmsClient {
 | `send(phone, message)` | **内容直发**（对齐 sms4j `sendMessage(phone, content)`；部分厂商按模板内容发送）：同步发送 | 同上 |
 | `channelName()` | 返回该实例绑定的通道标识（`sms.<name>` 的 `<name>`），便于日志与排障 | 无 |
 
-- 由 `SmsPlugin` 注册为单例，经 `@Inject SmsClient` 取**默认通道**；命名通道经 `SmsKit.use(name)`。
+- 由 `SmsPlugin` 把**动态委托代理**（`internal.DefaultSmsClientProxy`）注册为单例，经 `@Inject SmsClient` 取**默认通道**；命名通道经 `SmsKit.use(name)`。代理不缓存具体客户端，每次调用现取 `SmsClients.defaultClient()`，故停止后换配置重新装配即时生效。
 - **线程安全**：实现无可变共享状态，`SmsBlend` 线程安全由 sms4j 保证（Q-08 / SmsBlend 经代理缓存）；模块不额外加锁。
 
 ### 5.2 `SmsKit`（静态门面，`final` + 私有构造 + 全 `static`）
@@ -298,6 +298,8 @@ public final class SmsReceipt {
 
 **类型映射规则**：`sms.<name>.type` 的值直接作为 sms4j supplier 字面量传给 `ProviderFactoryHolder.requireForSupplier(type)`；映射表 additionally 记录「supplier → 配置类构造器 + 必填键集合」，供 `SmsBlendFactory` 构建 `BaseConfig` 与 `SmsConfigLoader` 校验必填项。
 
+**配置键单点定义**：某厂商的 kebab-case 配置键（键名、必填性、写哪个 setter）只在一张映射表里出现一次；必填键集合由该表推导，`SmsConfigLoader` 校验与 `SmsSupplierTypes` 填充共用同一份定义。类型未知报错一律带完整类型键名（`sms.<name>.type`，由解析方随 `SmsChannelConfig` 传入）。
+
 ### 6.3 配置解析与校验规则（唯一定义点 `aifei.SmsConfigLoader` + `internal.sms4j.SmsSupplierTypes`）
 
 > 对齐 `aifei-oss`：`OssConfigLoader` 在 `aifei` 包（可读 `Prop`），配置规则委托 `internal.OssConfig`。本模块同理：`aifei.SmsConfigLoader` 读 `Prop`，类型映射与必填项规则在 `internal.sms4j.SmsSupplierTypes`，厂商配置项 → `BaseConfig` setter 的填充在 `internal.sms4j.SmsBlendFactory`。
@@ -307,7 +309,7 @@ public final class SmsReceipt {
 3. **类型合法**：`type` 不在 `SmsSupplierTypes.supported()` → 启动失败，消息含键名与原值（场景 4）。
 4. **必填项**：按类型从 `SmsSupplierTypes.requiredKeys(type)` 取必填键集合，逐一校验 `sms.<name>.<key>` 非空；缺失 → 启动失败，消息含**完整键名与原值**（原值为空显示 `<empty>`，场景 3）。阿里云必填 = `{access-key, secret-key, signature}`。
 5. **默认通道**：多通道时 `sms.default-channel` 必填且须指向已声明通道；单通道时可缺省取唯一通道；值指向不存在通道 → 启动失败（场景 7）。
-6. **键名 → setter**：`kebab-case` 键名（如 `access-key`）转 `camelCase`（`accessKey`）后按 `SmsSupplierTypes` 的字段映射填 `BaseConfig` setter；未知配置项忽略（不报错，便于透传 sms4j 新参数）。
+6. **键名 → setter**：按 `SmsSupplierTypes` 的配置键映射表（键名 → setter）填 `BaseConfig`；未知配置项与验签专用键（如 `access-key-secret`）忽略（不报错，便于透传 sms4j 新参数）。
 7. **失败不留半装配**：`SmsPlugin.start()` 内先全量解析校验成 `List<SmsChannelConfig>`，全部合法后才构建 `SmsBlend` 并注册；任一步失败 → 清空本模块注册表后再上抛（§7.2）。
 
 ---
@@ -321,13 +323,14 @@ public final class SmsReceipt {
 | `SmsClient` / `SmsKit` | 根 | 发送门面；委托 `internal.SmsClients` 取实例 |
 | `SmsMessage` / `SmsResult` / `SmsException` | 根 | 值对象 / 统一异常（构造器 public，唯一构造点在 `SmsErrors`） |
 | `SmsReceiptListener` / `SmsReceipt` | spi | 回执监听器 SPI + 回执内容值对象（公共承诺） |
-| `SmsPlugin` | aifei | ★ 装配生命周期：`implements Plugin`、`start/stop` 幂等、失败回滚、注册 `@Inject` 单例（带 `singletonRegistered` 守卫）、调用 `SmsConfigLoader` |
+| `SmsPlugin` | aifei | ★ 装配生命周期：`implements Plugin`、`start/stop` 幂等、失败回滚、注册 `@Inject` 单例（注册内容为动态委托代理，类级双检守卫 `singletonRegistered`）、调用 `SmsConfigLoader` |
 | `SmsHandler` | aifei | ★ 回执路由：`extends Handler`（抽象类，非 implements）+ `handle(String path, I in, O out)`；URL 前缀解析、验签分发、回执解析、监听器交付、响应闭环（§8） |
 | `SmsConfigLoader` | aifei | ★ `sms.*` 配置键名解析唯一定义点（读 `Prop`，返回 `List<SmsChannelConfig>`）；类型判定经 `SmsSupplierTypes.isSupported` |
 | `SmsIo<I>` | aifei | **回执传输桥接接口（接入层非承诺构件，非计数）**：`params/body/reply`，因框架 `Output` 为空接口而引入，由消费方 / demo 实现；泛型无上界、零第三方 / 零框架类型 |
-| `SmsChannelConfig` | internal | **单通道配置值对象（非承诺实现层，非计数）**：不可变，承载 `name`/`type`/原始 kebab-case `options`，验签密钥等经 `getOption` 按原键名读取 |
+| `SmsChannelConfig` | internal | **单通道配置值对象（非承诺实现层，非计数）**：不可变，承载 `name`/`type`/类型配置键 `typeKey`/原始 kebab-case `options`，验签密钥等经 `getOption` 按原键名读取 |
+| `DefaultSmsClientProxy` | internal | **注入用动态委托代理（非承诺实现层，非计数）**：实现 `SmsClient` 但不缓存客户端，每次调用经 `SmsClients.defaultClient()` 现取当前默认通道客户端再委托；换配置重装配后注入单例自动指向新发送器 |
 | `SmsClients` | internal | ★ 通道注册表：按通道标识存 `SmsClient` 实例 + `SmsChannelConfig` + 默认通道 + `started` 状态；`register(name, client, config)` / `registerDefault` / `defaultClient` / `use` / `channels` / `config` / `isStarted` / `setStarted` / `clear`（进程内 `ConcurrentHashMap`，非缓存出口） |
-| `SmsSupplierTypes` | internal.sms4j | ★ 通道类型映射 + 必填键集合 + 合法值集合唯一定义点（§6.2 / §6.3）；`supported` / `isSupported` / `requiredKeys` / `newSupplierConfig`（构建并填充 sms4j 配置对象） |
+| `SmsSupplierTypes` | internal.sms4j | ★ 通道类型映射 + 必填键集合 + 合法值集合 + 配置键 → setter 映射的唯一定义点（§6.2 / §6.3，一张表驱动）；`supported` / `isSupported` / `requiredKeys` / `newSupplierConfig(SmsChannelConfig)`（构建并填充 sms4j 配置对象） |
 | `SmsBlendFactory` | internal.sms4j | ★ 客户端批量构建唯一装配点：`buildClients(List<SmsChannelConfig>) → Map<String, SmsClient>`，内部经 `SmsSupplierTypes.newSupplierConfig` 建配置 → `SmsFactory.createSmsBlend(config)`（返回 **void**）→ `SmsFactory.getSmsBlend(configId)` 取回 → `new SmsSender(name, blend)`；★ mock 注入点 `setBlendFactory(Function)` |
 | `SmsSender` | internal.sms4j | 发送实现：`implements SmsClient`，构造 `SmsSender(String channelName, SmsBlend blend)`，调 `SmsBlend.sendMessage`，结果/异常经 `SmsMappers` / `SmsErrors` 翻译 |
 | `SmsMappers` | internal.sms4j | `toResult(channel, response)`：`SmsResponse` → `SmsResult`；`toReceipt(channel, params, rawBody)`：`SmsReceipt` 字段解析（状态/流水号/时间） |
@@ -358,9 +361,11 @@ start()  [synchronized, 幂等]
     for each config: SmsClients.register(config.getName(), clients.get(config.getName()), config)  // ④ 三参：名/客户端/配置
     SmsClients.registerDefault(defaultChannel)
     SmsClients.setStarted(true)                    // ⑤ 共享装配状态置位（供门面 stop 后校验）
-    if (!singletonRegistered):                     // ⑥ @Inject 单例，addSingletonObject 不幂等，仅注册一次
-        AopKit.get().addSingletonObject(SmsClient.class, SmsClients.defaultClient())
-        singletonRegistered = true
+    if (!singletonRegistered):                     // ⑥ @Inject 单例 = 动态委托代理，addSingletonObject 不幂等，仅注册一次
+        synchronized (SmsPlugin.class):             //    标志为类级静态、方法锁为实例锁 → 类级双检防并发重复注册
+            if (!singletonRegistered):
+                AopKit.get().addSingletonObject(SmsClient.class, new DefaultSmsClientProxy())
+                singletonRegistered = true
     started = true
   catch (RuntimeException | Error e):
     SmsClients.clear()                             // 失败回滚，不留半装配（含 started 复位）
@@ -370,11 +375,11 @@ stop()   [synchronized, 幂等]
   if !started → return
   SmsClients.clear()                               // 清空注册表 + 默认通道 + started 复位
   started = false
-  // 说明：singletonRegistered 不复位（框架无注销 @Inject 单例的公开 API，对齐 OssPlugin/MqPlugin），
-  //       已注册单例对象生命周期内保持有效，但 SmsClients 的 started 复位后门面调用抛「插件未启动或已停止」（见下）。
+  // 说明：singletonRegistered 不复位（框架无注销 @Inject 单例的公开 API，对齐 OssPlugin/MqPlugin）；
+  //       已注册的是不缓存客户端的动态委托代理，重装配后自动指向新发送器，停止期间调用抛「插件未启动或已停止」（见下）。
 ```
 
-**stop() 后调用语义（AC-04）**：`stop()` 后 `SmsKit.*` 与已注入的 `SmsClient` 实例调用 `send(...)` 时，`SmsSender.send` 首先检查 `SmsClients.isStarted()`，为 `false` → 抛 `SmsException("sms: plugin not started or stopped, call SmsPlugin.start() first")`（§7.5 场景 5）。这样即使 `@Inject` 单例对象仍被持有，也会因共享的 started 标志而失败，满足「stop() 后抛模块异常」。
+**stop() 后调用语义（AC-04）**：`stop()` 后 `SmsKit.*` 调用直接经 `SmsClients` 的 `started` 校验失败；已注入的 `SmsClient` 是动态委托代理，取当前默认通道客户端时即因 `started` 为 `false` 抛 `SmsException("sms: plugin not started or stopped, call SmsPlugin.start() first")`（§7.5 场景 5）。故即使 `@Inject` 单例对象仍被持有，也不会出现「持有旧实例仍发送成功」，满足「stop() 后抛模块异常」。
 
 **幂等与失败无残留**：`start()` / `stop()` 均 `synchronized` + `started` 守卫；连续两次无副作用、状态不叠加；`start()` 任一步失败先 `SmsClients.clear()` 再抛，再次以合法配置 `start()` 可正常工作（AC-05）。
 
@@ -588,9 +593,10 @@ private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<>(Ar
 | --- | --- | --- |
 | `cn.aifei:aifei:1.1.2` | **`provided`** | 生态底座（`Plugin` / `Prop` / `AopKit` / `Handler` / `Input` / `Output`）；本模块源码仅 `aifei` 包引用；消费方自带、不传递 |
 | `org.dromara.sms4j:sms4j-core:3.3.6` | **`optional`** | 唯一实现内核，经 `internal.sms4j` 引用；不传递，缺失时启动期可读失败（场景 8） |
-| `io.github.gollyhu:aifei-tools` | `optional` | 阿里云回执 HMAC-SHA1 验签复用 `crypto.CryptoUtil`（`AliyunReceiptVerifier`）；不向下游传递 |
 | `junit:junit:4.13.2` | `test` | 单元测试 + 架构门禁 |
 | （测试辅助）mock `SmsBlend` | test 源码 | 测试自行实现 `SmsBlend` 接口返回预设 `SmsResponse`，不真实发短信、不提交二进制 |
+
+> 回执验签只用 JDK 密码学 API（`javax.crypto.Mac` + `MessageDigest.isEqual`），**不引入任何第三方密码学依赖**，也不存在「可选依赖缺失 → 验签恒 false」的失败模式。
 
 - **零日志绑定**：不声明 `slf4j-simple` / `logback` / `log4j`（sms4j 传递的 `slf4j-api` 仅 API，无绑定；消费方自选）。
 - **零 DB / 零 Web 容器**：无 JDBC / 连接池；不引入 `io.undertow.*`（库模块本体）。

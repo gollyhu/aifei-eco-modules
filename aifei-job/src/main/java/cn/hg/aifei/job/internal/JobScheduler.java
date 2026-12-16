@@ -50,14 +50,9 @@ public final class JobScheduler {
     private final JobConfig config;
 
     /**
-     * 任务注册表，{@link #start()} 据此排首批待触发实例。
+     * 运行期任务表：任务清单（{@link #start()} 据此排首批待触发实例）与终态记账的唯一入口。
      */
-    private final JobRegistry registry;
-
-    /**
-     * 状态记账的唯一入口。
-     */
-    private final JobState state;
+    private final JobStore store;
 
     /**
      * 事件装配与分发，供两个 Runnable 同步回调监听器。
@@ -98,20 +93,17 @@ public final class JobScheduler {
      * 装配两层线程池；构造期不创建任何线程（首次提交才创建），也不解析配置、不排期。
      *
      * @param config 配置值：线程数、队列容量、停机等待上限
-     * @param registry 任务注册表
-     * @param state 状态记账
+     * @param store 运行期任务表
      * @param events 事件装配与分发
      * @param schedule 节拍计算纯函数
      * @throws NullPointerException 任一参数为 {@code null}
      */
-    public JobScheduler(JobConfig config, JobRegistry registry, JobState state, JobEvents events,
-            JobSchedule schedule) {
-        if (config == null || registry == null || state == null || events == null || schedule == null) {
-            throw new NullPointerException("config, registry, state, events and schedule must not be null");
+    public JobScheduler(JobConfig config, JobStore store, JobEvents events, JobSchedule schedule) {
+        if (config == null || store == null || events == null || schedule == null) {
+            throw new NullPointerException("config, store, events and schedule must not be null");
         }
         this.config = config;
-        this.registry = registry;
-        this.state = state;
+        this.store = store;
         this.events = events;
         this.schedule = schedule;
         this.log = Log.get(JobScheduler.class);
@@ -135,7 +127,7 @@ public final class JobScheduler {
         }
         started = true;
         long now = System.currentTimeMillis();
-        for (JobTask task : registry.tasks()) {
+        for (JobTask task : store.tasks()) {
             long delay = schedule.nextDelay(task, 0L, 0L, now, true);
             if (delay < 0L) {
                 log.warn("job " + task.name() + " has no next fire time, scheduling abandoned");
@@ -175,7 +167,7 @@ public final class JobScheduler {
                     + dropped.size() + " pending task(s) skipped");
         }
         wake.shutdownNow();
-        JobHolder.clear();
+        JobStore.clear();
     }
 
     /**
@@ -217,10 +209,10 @@ public final class JobScheduler {
     }
 
     /**
-     * @return 状态记账入口，供两个 Runnable 记终态
+     * @return 运行期任务表，供两个 Runnable 记终态
      */
-    JobState state() {
-        return state;
+    JobStore store() {
+        return store;
     }
 
     /**
@@ -295,7 +287,7 @@ public final class JobScheduler {
             long plannedTime = runner.plannedTime();
             long eventTime = plannedTime > 0L ? plannedTime : System.currentTimeMillis();
             JobEvent event = JobEvents.assemble(JobEvent.Phase.SKIPPED, runner.task().name(), eventTime, null);
-            state.record(event);
+            store.record(event);
             events.dispatch(event);
         }
     }

@@ -67,13 +67,6 @@ public final class JobTask {
     }
 
     /**
-     * @return 任务方法
-     */
-    public Method method() {
-        return method;
-    }
-
-    /**
      * @return 触发方式
      */
     public JobTrigger trigger() {

@@ -52,11 +52,11 @@
 
 | 规则 | 唯一定义点 |
 | --- | --- |
-| 状态迁移 | `internal.AbstractWebSocketClient` / `internal.AbstractWebSocketServer` 骨架 |
+| 状态迁移 | `internal.jdk.JdkWebSocketClient` / `internal.jdk.JdkWebSocketServer` |
 | 指数退避 + 抖动 | `internal.Backoff`（纯函数，可独立单测） |
 | 参数与配置校验 | `internal.WebSocketValidator` |
 | 回调保护（异常转投 `onError`） | `internal.ListenerGuard` |
-| 会话标识生成 | `internal.SessionIds` |
+| 会话标识生成 | `internal.jdk.JdkWebSocketSession`（进程内静态原子计数） |
 | 业务对象 → `Message` 编码入口 | `internal.MessageCodecs` |
 | 后端标识（`"jdk"`） | `internal.WebSocketBackend` |
 | HTTP Upgrade 握手（`Sec-WebSocket-Accept` 计算） | `internal.jdk.Rfc6455Handshake` |

@@ -9,7 +9,7 @@ import cn.aifei.core.Path;
 import cn.hg.aifei.excel.Excel;
 import cn.hg.aifei.excel.ExcelColumn;
 import cn.hg.aifei.excel.ExcelException;
-import cn.hg.aifei.excel.ExcelWriteKit;
+import cn.hg.aifei.excel.ExcelWriteUtil;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
 
@@ -132,7 +132,7 @@ public class ExcelDemoService {
     }
 
     /**
-     * 一次性导出：真实调用 {@link ExcelWriteKit#write} 写若干示例行。
+     * 一次性导出：真实调用 {@link ExcelWriteUtil#write} 写若干示例行。
      *
      * @return 二进制 xlsx 下载
      */
@@ -140,7 +140,7 @@ public class ExcelDemoService {
     public Out exportOnce() {
         List<OrderRow> rows = sampleRows(12);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelWriteKit.write(out, OrderRow.class, rows);
+        ExcelWriteUtil.write(out, OrderRow.class, rows);
         return Out.binary(out.toByteArray(), "aifei-excel-once.xlsx", XLSX_TYPE);
     }
 

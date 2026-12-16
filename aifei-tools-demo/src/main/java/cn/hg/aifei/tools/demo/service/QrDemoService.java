@@ -10,7 +10,7 @@ import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.aifei.eco.arch.OutCode;
 import cn.hg.aifei.tools.qr.QrErrorCorrection;
-import cn.hg.aifei.tools.qr.QrKit;
+import cn.hg.aifei.tools.qr.QrUtil;
 import cn.hg.aifei.tools.qr.QrOptions;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -66,7 +66,7 @@ public class QrDemoService {
 
         byte[] png;
         try {
-            png = QrKit.encode(text, QrOptions.of(sz, mg, correction));
+            png = QrUtil.encode(text, QrOptions.of(sz, mg, correction));
         } catch (RuntimeException e) {
             if (isMissingKernel(e)) {
                 return Out.fail(OutCode.UNAVAILABLE,
@@ -109,7 +109,7 @@ public class QrDemoService {
 
         String text;
         try {
-            text = QrKit.decode(image);
+            text = QrUtil.decode(image);
         } catch (RuntimeException e) {
             if (isMissingKernel(e)) {
                 return Out.fail(OutCode.UNAVAILABLE,

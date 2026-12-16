@@ -39,7 +39,7 @@ public class ExcelWriteTest {
         writer.finish();
 
         assertPkHeader(out.toByteArray());
-        List<UserRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class);
+        List<UserRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class);
         assertEquals("三行须全部追加", 3, back.size());
         assertEquals("a", back.get(0).getName());
         assertEquals("b", back.get(1).getName());
@@ -54,7 +54,7 @@ public class ExcelWriteTest {
         writer.finish();
         assertTrue("仅表头也应产出非空文件", out.size() > 0);
         assertEquals("无数据行时读回空列表", 0,
-                ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
+                ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
     }
 
     @Test
@@ -64,7 +64,7 @@ public class ExcelWriteTest {
         writer.write(null);
         writer.write(new ArrayList<UserRow>());
         writer.finish();
-        assertEquals(0, ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
+        assertEquals(0, ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
     }
 
     @Test
@@ -75,7 +75,7 @@ public class ExcelWriteTest {
         writer.finish();
         writer.finish();
         writer.close();
-        assertEquals(1, ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
+        assertEquals(1, ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
     }
 
     @Test
@@ -128,7 +128,7 @@ public class ExcelWriteTest {
         writer.finish();
 
         assertPkHeader(out.toByteArray());
-        List<LocalTimeRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), LocalTimeRow.class);
+        List<LocalTimeRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), LocalTimeRow.class);
         assertEquals(1, back.size());
         assertEquals("T-1", back.get(0).orderNo);
         assertEquals(LocalTime.of(9, 30, 15), back.get(0).time);

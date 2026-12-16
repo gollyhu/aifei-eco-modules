@@ -14,8 +14,8 @@ import static org.junit.Assert.fail;
 
 import cn.hg.aifei.job.internal.JobConfig;
 import cn.hg.aifei.job.internal.JobInstances;
-import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobScanner;
+import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import cn.hg.aifei.job.local.QuartzCronSupport;
@@ -245,7 +245,7 @@ public class StartupExceptionContractTest {
         assertLocates(e, ListenerBean.class.getName(), "singleton");
     }
 
-    // ------------------------------------------------------------------ 注册表域
+    // ------------------------------------------------------------------ 运行期任务表域
 
     /**
      * 同一任务名重复注册：{@link JobException} + 任务名。
@@ -254,7 +254,7 @@ public class StartupExceptionContractTest {
     public void duplicateTaskIsJobException() {
         JobTask task = task(TASK);
         JobException e = expectJobException("重复任务名",
-                () -> new JobRegistry(Arrays.asList(task, task)));
+                () -> new JobStore(Arrays.asList(task, task)));
         assertLocates(e, TASK);
     }
 

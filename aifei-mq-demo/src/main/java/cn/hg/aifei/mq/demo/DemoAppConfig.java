@@ -79,8 +79,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         // 实例清单在装配早期注入，Service 首次调用即可用（本步只保存引用，解析发生在取用时）
         MqInstanceCatalog.init(p.getProperties());
         settings.setLogFactory(new Log4jLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
     }
 
     /**

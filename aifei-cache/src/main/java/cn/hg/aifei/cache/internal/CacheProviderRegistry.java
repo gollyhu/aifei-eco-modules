@@ -15,6 +15,8 @@ import java.util.Set;
 
 /**
  * 后端 provider 注册表：{@code type} 到复用的无状态 provider 的映射。
+ *
+ * <p>内置后端在静态初始化里登记，不提供运行期注册通道：后端集合是编译期事实，扩充后端等于改本类。</p>
  */
 public final class CacheProviderRegistry {
 
@@ -26,23 +28,6 @@ public final class CacheProviderRegistry {
     static {
         PROVIDERS.put("jedis", new RedisCacheProvider());
         PROVIDERS.put("caffeine", new CaffeineCacheProvider());
-    }
-
-    /**
-     * 注册一个后端 provider；同类型重复注册即失败。
-     */
-    public void register(String type, CacheProvider provider) {
-        if (type == null || type.trim().isEmpty()) {
-            throw new IllegalArgumentException("provider type can not be blank");
-        }
-        if (provider == null) {
-            throw new IllegalArgumentException("provider can not be null");
-        }
-        String normalized = type.trim();
-        if (PROVIDERS.containsKey(normalized)) {
-            throw new IllegalStateException("cache provider already registered for type: " + normalized);
-        }
-        PROVIDERS.put(normalized, provider);
     }
 
     /**

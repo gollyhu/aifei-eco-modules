@@ -15,7 +15,7 @@
 | --- | --- |
 | `PayClient` | 通道客户端：`createOrder` / `query` / `refund` / `channelName`，每个实例绑定一个通道 |
 | `PayKit` | 有状态门面：`defaultClient()` / `use(name)` / `channels()` |
-| `PayNotifyUtil` | 无状态验签：`verify(...)` / `verifyAndParse(...)`；可独立使用 |
+| `PayNotifyKit` | 有状态验签门面：`verify(...)` / `verifyAndParse(...)`；依赖 `PayPlugin` 装配，未装配 / 已停止即失败 |
 | `PayException` | 唯一外泄的业务失败类型（`extends RuntimeException`），`code()` 透出错误码 |
 | `model.PayOrderResult` | 下单结果（含 `Channel` / `PayloadType`） |
 | `model.PayQueryResult` | 查单结果 |
@@ -47,7 +47,7 @@ PayClient client = PayKit.defaultClient();
 PayOrderResult order = client.createOrder(null, "T2026010100001", 1L, "测试商品", "QRCODE",
         null, null, null);
 
-PayNotifyUtil.verifyAndParse("alipay-main", null, PayNotifyRequest.of(params));
+PayNotifyKit.verifyAndParse("alipay-main", null, PayNotifyRequest.of(params));
 ```
 
 支付宝按版本提供显式类型：`type=alipay3` 使用 `IJPay-AliPay-V3`，`type=alipay2` 使用 `IJPay-AliPay` V2；无版本含义的 `alipay` 不是合法类型。
@@ -274,7 +274,7 @@ PayClient pay = PayKit.defaultClient();   // 与 @Inject 注入的是同一个�
 ```java
 // 异步通知：Spring MVC 风格拿 form body 字符串，或自行构造成 Map
 public String handleNotify(String appId, String formBody) {
-    PayNotify notify = PayNotifyUtil.verifyAndParse(appId, formBody);  // 失败抛 PayException
+    PayNotify notify = PayNotifyKit.verifyAndParse(appId, formBody);  // 失败抛 PayException
     String outTradeNo = notify.outTradeNo();      // 交易幂等键
     String tradeStatus = notify.tradeStatus();    // 如 TRADE_SUCCESS
     String totalAmount = notify.totalAmount();    // 元字符串
@@ -283,15 +283,15 @@ public String handleNotify(String appId, String formBody) {
 }
 
 // 需要布尔语义时
-boolean ok = PayNotifyUtil.verify(appId, paramsMap);
+boolean ok = PayNotifyKit.verify(appId, paramsMap);
 
 // 同步跳转：把 query string 原样传入
-PayNotify sync = PayNotifyUtil.verifyAndParse(appId, request.getQueryString());
+PayNotify sync = PayNotifyKit.verifyAndParse(appId, request.getQueryString());
 ```
 
 契约要点：
 
-1. **纯函数**：不改入参 `Map`（内部先做防御性拷贝）、不写缓存，同一入参重复调用结果恒等。
+1. **不改入参、无缓存**：不改入参 `Map`（内部先做防御性拷贝）、不写缓存；已装配前提下同一入参重复调用结果一致。
 2. 验签失败：`verify` 返回 `false`；`verifyAndParse` 抛 `PayException`（消息含 `verify failed` 语义与 appId，
    **不含报文内容与凭据**）。
 3. 缺失 `sign` 视为失败；`sign_type` 仅支持 `RSA2`，其它值一律失败（不静默放过）。

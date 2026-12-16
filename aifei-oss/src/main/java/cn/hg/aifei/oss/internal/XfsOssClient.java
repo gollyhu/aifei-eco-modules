@@ -45,23 +45,27 @@ public class XfsOssClient implements OssClient {
 
     @Override
     public OssFileInfo upload(InputStream in, String path, String contentType) {
-        try {
-            FileInfo info = service.of(in)
-                    .setPlatform(platform)
-                    .setPath(OssPaths.directory(path))
-                    .setSaveFilename(OssPaths.filename(path))
-                    .setContentType(contentType)
-                    .upload();
-            return OssMappers.toOssFileInfo(info);
-        } catch (RuntimeException e) {
-            throw OssErrors.translate("upload", platform, path, e);
-        }
+        return uploadSource(in, path, contentType);
     }
 
     @Override
     public OssFileInfo upload(byte[] data, String path, String contentType) {
+        return uploadSource(data, path, contentType);
+    }
+
+    /**
+     * 两种上传来源（输入流 / 字节数组）共用的上传实现。
+     *
+     * <p>{@code service.of(Object)} 是两种来源的唯一入口，故这里只保留一份装配、上传与异常翻译。</p>
+     *
+     * @param source      上传来源：输入流或字节数组
+     * @param path        对象路径
+     * @param contentType 内容类型，可为 {@code null}
+     * @return 上传结果
+     */
+    private OssFileInfo uploadSource(Object source, String path, String contentType) {
         try {
-            FileInfo info = service.of(data)
+            FileInfo info = service.of(source)
                     .setPlatform(platform)
                     .setPath(OssPaths.directory(path))
                     .setSaveFilename(OssPaths.filename(path))

@@ -65,7 +65,7 @@
 
 ```
 cn.hg.aifei.websocket                    根包：公共 API（零第三方类型 / 零框架类型，15 个公共类型）
-cn.hg.aifei.websocket.internal           非承诺 API：共享骨架与工具（含后端标识 WebSocketBackend）
+cn.hg.aifei.websocket.internal           非承诺 API：共享校验 / 保护 / 编解码工具（含后端标识 WebSocketBackend）
 cn.hg.aifei.websocket.internal.jdk       非承诺 API：唯一内建传输实现（自实现 RFC6455，纯 JDK）
 cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ 唯一允许出现 cn.aifei.* 框架类型的包）
 ```
@@ -93,16 +93,13 @@ cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ �
 | `WebSocketUtil` | final class | 程序化工厂：由 `ClientConfig` / `ServerConfig` 创建客户端 / 服务端（免 Prop、免框架） |
 | `MessageCodec` | interface | 业务对象 ↔ `Message` 的编解码契约，由消费方实现并注入（**已从 `spi` 包移入根包**；`spi` 包已删除） |
 
-### 3.2 `internal` 包（非承诺 API，8 个）
+### 3.2 `internal` 包（非承诺 API，5 个）
 
 | 类型 | 职责 |
 | --- | --- |
-| `AbstractWebSocketClient` | **共享的客户端骨架**：状态机、发送前置校验、回调保护、自动重连编排（退避 + 调度）；子类只实现传输钩子；对象编解码经 `MessageCodecs` |
-| `AbstractWebSocketServer` | **共享的服务端骨架**：会话登记 / 注销、广播、空闲回收调度、回调保护；子类只实现传输钩子；对象编解码经 `MessageCodecs` |
 | `WebSocketBackend` | **后端标识的唯一定义点**：常量 `TYPE = "jdk"`；`backendType()` 固定返回它，不读配置 |
 | `Backoff` | 指数退避 + 抖动的**纯函数**（可独立单测） |
 | `ListenerGuard` | 回调保护：吞掉监听器异常并转投 `onError`，保证不污染传输线程 |
-| `SessionIds` | 会话标识生成（进程内唯一） |
 | `WebSocketValidator` | 参数 / 配置校验的**唯一定义点**（`requireType` 已删除） |
 | `MessageCodecs` | 业务对象 → `Message` 的编码入口，`send(Object)` / `broadcast(Object)` 的**唯一编解码定义点** |
 
@@ -114,9 +111,9 @@ cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ �
 | `Rfc6455FrameCodec` | 帧编解码的**唯一定义点**：opcode / FIN / 掩码、7 / 16 / 64 位长度字段、控制帧处理、分片（`continuation`）聚合（含 16 MiB 上限） |
 | `JdkSocketSupport` | Socket 创建与连接超时、`wss` 的 `SSLSocket` 与**主机名校验**、远端地址格式化、安全关闭 |
 | `JdkWebSocketConnection` | 单条连接的传输体：读线程收帧 / 写侧发帧、心跳调度与探活、关闭握手与关闭码映射 |
-| `JdkWebSocketClient` | 客户端实现：继承 `AbstractWebSocketClient`，实现 5 个传输钩子（每次建连新建连接对象） |
-| `JdkWebSocketServer` | 服务端实现：继承 `AbstractWebSocketServer`，`ServerSocket` 接受连接并登记会话 |
-| `JdkWebSocketSession` | 会话实现：包装 `JdkWebSocketConnection` |
+| `JdkWebSocketClient` | 客户端实现：状态机、发送前置校验、编解码与自动重连编排都在本类；每次建连新建连接对象 |
+| `JdkWebSocketServer` | 服务端实现：会话登记 / 注销、广播、空闲回收与启停都在本类；`ServerSocket` 接受连接并登记会话 |
+| `JdkWebSocketSession` | 会话实现：包装 `JdkWebSocketConnection`，以进程内静态原子计数生成会话标识 |
 
 > 类名以最终实现为准；本包内**不得**出现任何第三方类型，也不得出现 `cn.aifei.*` 框架类型。
 > 旧版 `javawebsocket` 包（`JavaWebSocketProvider` / `JavaWebSocketClient` / `JavaWebSocketServer` / `JavaWebSocketSession` / `JavaWebSocketSupport`）已随 Java-WebSocket 依赖一并删除。
@@ -609,7 +606,7 @@ public class WebSocketServerPlugin implements cn.aifei.plugin.Plugin {
 - 由 `JdkWebSocketConnection` 按 `heartbeatSeconds` 周期发送 **ping 控制帧**；`heartbeatSeconds = 0` 表示禁用（默认）。
 - 在 **`1.5 × heartbeatSeconds`** 内未收到 pong 即判定连接丢失并关闭连接（走正常关闭收敛路径，触发 `onClose`）。
 - ping / pong **不上浮**为 `Message`、**不产生任何用户回调**；收到 ping 时自动回 pong。
-- **pong 计入服务端会话活跃**（供空闲回收判活）：收到 pong 时调用 `AbstractWebSocketServer` 的活跃刷新入口，使「只回 pong、不发数据帧」的存活会话不被误判（见 §6.6）。
+- **pong 计入服务端会话活跃**（供空闲回收判活）：收到 pong 时调用 `JdkWebSocketServer` 的活跃刷新入口，使「只回 pong、不发数据帧」的存活会话不被误判（见 §6.6）。
 - 客户端因心跳超时而中断的关闭，在开启 `autoReconnect` 时按 §6.3 触发重连。
 
 ### 5.6 TLS（`wss`）
@@ -662,7 +659,7 @@ public class WebSocketServerPlugin implements cn.aifei.plugin.Plugin {
   - **客户端主动 ping**：客户端按周期发出 ping，维持连接穿越代理 / NAT 的保活，并借 pong 判定服务端存活。
   - **服务端探活**：服务端同样按周期发 ping，未按时收到 pong 的会话被判为死连接并关闭。
   - **控制帧不上浮**：ping / pong **不**作为 `Message` 投递给 `onMessage`，也不产生任何监听器回调；**收到 ping 时自动回 pong**。它们是传输层的内部机制。
-- **pong 计入活跃（服务端活跃刷新）**：pong 不上浮为 `Message`，但服务端传输在收到 pong 帧时调用活跃刷新入口 `AbstractWebSocketServer#refreshSessionActivity`，把 pong 计入会话活跃时间（供 §6.6 空闲回收判活），使「只回 pong、不发数据帧的存活会话」不被误判。该结论的实证责任落在测试批次 **B5**：`LoopbackTest` 须包含「静默但正常回 pong 的会话在超过空闲阈值后仍未被回收」的用例。
+- **pong 计入活跃（服务端活跃刷新）**：pong 不上浮为 `Message`，但服务端传输在收到 pong 帧时调用活跃刷新入口 `JdkWebSocketServer#refreshSessionActivity`，把 pong 计入会话活跃时间（供 §6.6 空闲回收判活），使「只回 pong、不发数据帧的存活会话」不被误判。该结论的实证责任落在测试批次 **B5**：`LoopbackTest` 须包含「静默但正常回 pong 的会话在超过空闲阈值后仍未被回收」的用例。
 - **超时判活**：在 `1.5 × heartbeatSeconds` 内未收到对端 pong 即判定连接丢失，由传输层关闭连接（触发 `onClose`）。
 - **与自动重连的联动**：连接丢失检测触发的关闭走正常 `onClose` 路径，因此**客户端在开启自动重连时会对心跳超时导致的中断执行重连**（若无心跳，则依赖 TCP 层最终报错，发现更慢）。
 - **不做应用层心跳报文**（仅用 RFC6455 协议层 ping/pong 控制帧，不留应用层心跳扩展点）；`heartbeatSeconds` 的单位是**秒**（避免毫秒 → 秒的取整歧义）。
@@ -751,12 +748,12 @@ stateDiagram-v2
 
 ### 6.6 服务端会话管理
 
-- **会话登记**：连接握手完成后由实现层生成 `id`（`internal.SessionIds`）登记；**`onClose` 回调先触发，随后注销会话**（与会话级回调可见状态保持一致：`onClose` 内 `send` 会失败）。
+- **会话登记**：连接握手完成后由实现层生成 `id`（`JdkWebSocketSession` 的进程内静态原子计数）登记；**`onClose` 回调先触发，随后注销会话**（与会话级回调可见状态保持一致：`onClose` 内 `send` 会失败）。
 - **`sessions()`**：返回当前登记会话的不可变快照。
 - **广播语义**：向快照内全部会话发送；**对已关闭 / 正在关闭的会话静默跳过**（不抛异常、不中断广播）。
 - **空闲会话回收**（`sessionIdleTimeoutSeconds`，默认 `0` = 禁用）：
   - 定义：「空闲」= 会话在 `sessionIdleTimeoutSeconds` 内**没有任何入站帧**（数据帧与 pong 控制帧都算活跃）。
-  - **pong 计入活跃（可观测性）**：服务端传输在收到 pong 帧时调用活跃刷新入口 `AbstractWebSocketServer#refreshSessionActivity`，使「只回 pong、不发数据帧的存活会话」**不被**空闲回收误判（硬契约，见 §5.5）。该结论的实证责任落在测试批次 **B5**：`LoopbackTest` 须包含「静默但正常回 pong 的会话在超过空闲阈值后仍未被回收」的用例。
+  - **pong 计入活跃（可观测性）**：服务端传输在收到 pong 帧时调用活跃刷新入口 `JdkWebSocketServer#refreshSessionActivity`，使「只回 pong、不发数据帧的存活会话」**不被**空闲回收误判（硬契约，见 §5.5）。该结论的实证责任落在测试批次 **B5**：`LoopbackTest` 须包含「静默但正常回 pong 的会话在超过空闲阈值后仍未被回收」的用例。
   - 实现：服务端持有单线程调度器，按 `max(1, sessionIdleTimeoutSeconds)` 秒为周期扫描，某会话空闲时长 ≥ 阈值即以关闭码 `1000`（正常关闭）关闭并注销。
   - 最坏情况回收延迟约为 `2 × sessionIdleTimeoutSeconds`（扫描周期 + 阈值），此点写入 README。
   - 与心跳的关系：心跳检测的是**死连接**（不回 pong），空闲回收检测的是**活着但不说话**的连接；两者独立、可同时启用。
@@ -1032,7 +1029,6 @@ sequenceDiagram
     participant App as 应用
     participant S as WebSocketServerPlugin
     participant Srv as JdkWebSocketServer
-    participant A as AbstractWebSocketServer 骨架
     participant T as JdkWebSocketConnection
     participant Cli as 远端客户端
     participant L as ServerListener
@@ -1040,34 +1036,33 @@ sequenceDiagram
     App->>S: plugins.add(new WebSocketServerPlugin(prop, listener))
     App->>S: start()
     S->>Srv: WebSocketUtil.createServer(config, listener)
-    Srv->>T: doStart()：ServerSocket 绑定并开始接受连接
-    T-->>A: handleStart()
-    A->>L: onStart()
+    S->>Srv: start()：ServerSocket 绑定并开始接受连接
+    Srv->>L: onStart()
     S->>S: AopKit 注册 WebSocketServer 单例
 
     Cli->>T: TCP 连接 + Upgrade 握手（ws）
     T->>T: Rfc6455Handshake 校验并回 101
-    T-->>A: handleSessionOpen()
-    A->>A: SessionIds.next() -> 登记会话
-    A->>L: onOpen(session)
+    T->>Srv: handleSessionOpen(session)
+    Srv->>Srv: JdkWebSocketSession 生成 id -> 登记会话
+    Srv->>L: onOpen(session)
 
     Cli->>T: 文本/二进制帧（可分片、可穿插控制帧）
     T->>T: Rfc6455FrameCodec 解码聚合
-    T-->>A: handleSessionMessage(session, Message)
-    A->>A: 刷新会话活跃时间
-    A->>L: onMessage(session, Message)
-    Note over L,A: 回调内可直接 session.send(...) 回声
+    T->>Srv: handleSessionMessage(session, Message)
+    Srv->>Srv: 刷新会话活跃时间
+    Srv->>L: onMessage(session, Message)
+    Note over L,Srv: 回调内可直接 session.send(...) 回声
 
     Cli->>T: pong 帧
-    T-->>A: refreshSessionActivity（pong 计入活跃）
+    T->>Srv: refreshSessionActivity(session)（pong 计入活跃）
 
-    App->>A: broadcast("notice")
-    A->>T: 遍历会话发送（跳过已关闭会话）
+    App->>Srv: broadcast("notice")
+    Srv->>T: 经会话发送（跳过已关闭会话）
 
     Cli-->>T: 关闭帧 / 断开
-    T-->>A: handleSessionClose(code, reason, remote)
-    A->>L: onClose(session, code, reason, remote)
-    A->>A: 注销会话
+    T->>Srv: handleSessionClose(session, code, reason, remote)
+    Srv->>L: onClose(session, code, reason, remote)
+    Srv->>Srv: 注销会话
 ```
 
 ### 9.4 类图（公共面 + 内建实现）

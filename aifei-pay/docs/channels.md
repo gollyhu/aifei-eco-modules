@@ -84,7 +84,7 @@
 | `xpay` | `IJPay-XPay` | `app-id`、`api-key`、`server-url` | `api-type`（`wx` / `alipay`） | XPay，`PayApi.exePost` + `WxPayUrlEnum` / `AliPayUrlEnum` |
 
 渠道特定键在 `pay.<name>.` 下书写，凭据支持 `@file:` 或内联文本。回调验签所需字段以 Map 传入
-`PayNotifyUtil.verify`：PayPal 需要 `body` / `paypal-transmission-sig` / `paypal-transmission-id` /
+`PayNotifyKit.verify`：PayPal 需要 `body` / `paypal-transmission-sig` / `paypal-transmission-id` /
 `paypal-transmission-time`；Stripe 需要 `body` / `stripe-signature`；富友需要 `sign` / `mchnt_cd` /
 `mchnt_order_no` / `settle_order_amt` / `order_amt` / `txn_fin_ts` / `reserved_fy_settle_dt` /
 `random_str`；京东需要回调全字段（按字典序拼接、排除 `sign`）与 `sign`；QQ / 银联 / XPay 由

@@ -281,8 +281,8 @@ try {
 }
 ```
 
-`DirectiveRegistrar` / `DirectivePageState` / `DirectiveSupport` 与三条指令类均为 `enjoy.directive`
-下的非承诺 API（可 public 供注册，不计入公共面 9 类型）。完整可运行示例见 `aifei-i18n-demo`。
+`DirectiveRegistrar` / `DirectivePageState` 与三条指令类均为 `enjoy.directive`
+下的非承诺 API（可 public 供注册，不计入公共面 9 类型）；实参处理帮手 `DirectiveArgs` 为该包私有。完整可运行示例见 `aifei-i18n-demo`。
 
 ## 八、公开 API
 

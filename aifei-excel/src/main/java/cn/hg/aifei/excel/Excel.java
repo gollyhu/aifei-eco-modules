@@ -231,15 +231,25 @@ public final class Excel implements AutoCloseable {
         if (templateAdapter.isClosed()) {
             throw ExcelErrors.templateFinished();
         }
+        requireRows(rows, "fill");
+        templateAdapter.fill(rows);
+    }
+
+    /** 填充已按 {@code fillTemplate} 校验过的数据行，避免对同一列表二次扫描。 */
+    <T> void fillValidated(List<T> rows) {
+        templateAdapter.fill(rows);
+    }
+
+    /** 校验 {@code rows} 非 null 且不含 null 元素；{@code method} 为公共方法名，用于异常消息（fill / fillTemplate）。 */
+    static <T> void requireRows(List<T> rows, String method) {
         if (rows == null) {
-            throw ExcelErrors.argument("fill", "rows");
+            throw ExcelErrors.argument(method, "rows");
         }
         for (int i = 0; i < rows.size(); i++) {
             if (rows.get(i) == null) {
-                throw ExcelErrors.nullRow("fill", i);
+                throw ExcelErrors.nullRow(method, i);
             }
         }
-        templateAdapter.fill(rows);
     }
 
     /**

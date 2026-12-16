@@ -30,7 +30,7 @@ public class HmacTest {
         byte[] ikm = "Jefe".getBytes();
         byte[] data = "what do ya want for nothing?".getBytes();
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA256, 32);
-        byte[] out = KdfKit.derive(spec, ikm, data);
+        byte[] out = KdfUtil.derive(spec, ikm, data);
         assertArrayEquals(hex("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"), out);
     }
 
@@ -42,7 +42,7 @@ public class HmacTest {
         byte[] data = new byte[50];
         java.util.Arrays.fill(data, (byte) 0xdd);
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA256, 32);
-        byte[] out = KdfKit.derive(spec, ikm, data);
+        byte[] out = KdfUtil.derive(spec, ikm, data);
         assertArrayEquals(hex("773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe"), out);
     }
 
@@ -53,7 +53,7 @@ public class HmacTest {
         java.util.Arrays.fill(ikm, (byte) 0x0b);
         byte[] data = "Hi There".getBytes();
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA512, 64);
-        byte[] out = KdfKit.derive(spec, ikm, data);
+        byte[] out = KdfUtil.derive(spec, ikm, data);
         assertArrayEquals(hex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cde"
                 + "daa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"), out);
     }
@@ -66,7 +66,7 @@ public class HmacTest {
         byte[] data = new byte[50];
         java.util.Arrays.fill(data, (byte) 0xdd);
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA512, 64);
-        byte[] out = KdfKit.derive(spec, ikm, data);
+        byte[] out = KdfUtil.derive(spec, ikm, data);
         assertArrayEquals(hex("fa73b0089d56a284efb0f0756c890be9b1b5dbdd8ee81a3655f83e33b2279d39"
                 + "bf3e848279a722c806b485a47e67c807b946a337bee8942674278859e13292fb"), out);
     }
@@ -77,7 +77,7 @@ public class HmacTest {
         byte[] ikm = new byte[20];
         java.util.Arrays.fill(ikm, (byte) 0x0b);
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA256, 32);
-        byte[] out = KdfKit.derive(spec, ikm);
+        byte[] out = KdfUtil.derive(spec, ikm);
         assertArrayEquals(hex("999a901219f032cd497cadb5e6051e97b6a29ab297bd6ae722bd6062a2f59542"), out);
         assertEquals(32, out.length);
     }
@@ -87,7 +87,7 @@ public class HmacTest {
         byte[] ikm = new byte[20];
         java.util.Arrays.fill(ikm, (byte) 0x0b);
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA512, 64);
-        byte[] out = KdfKit.derive(spec, ikm);
+        byte[] out = KdfUtil.derive(spec, ikm);
         assertArrayEquals(hex("ad8da3d882af6e9b872457adcdd638e9b87af44825425085f8ce81a4122bab78"
                 + "1b92f5ab92ac24948ad369f86558fd469ca3f4861cb0f0dfb33154428ed03dfb"), out);
         assertEquals(64, out.length);
@@ -98,7 +98,7 @@ public class HmacTest {
         // 两参 derive(spec, ikm) 与三参 derive(spec, ikm, null) 输出一致
         byte[] ikm = new byte[]{1, 2, 3, 4};
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA256, 32);
-        assertArrayEquals(KdfKit.derive(spec, ikm), KdfKit.derive(spec, ikm, null));
+        assertArrayEquals(KdfUtil.derive(spec, ikm), KdfUtil.derive(spec, ikm, null));
     }
 
     @Test
@@ -107,7 +107,7 @@ public class HmacTest {
         byte[] ikm = new byte[20];
         java.util.Arrays.fill(ikm, (byte) 0x0b);
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA256, 16);
-        byte[] out = KdfKit.derive(spec, ikm);
+        byte[] out = KdfUtil.derive(spec, ikm);
         assertEquals(16, out.length);
         // 截取前 16 字节 = HMAC(ikm,"") 的前 16 字节
         assertArrayEquals(hex("999a901219f032cd497cadb5e6051e97"), out);
@@ -119,7 +119,7 @@ public class HmacTest {
         byte[] ikm = new byte[20];
         java.util.Arrays.fill(ikm, (byte) 0x0b);
         KdfSpec spec = KdfSpec.hmac(KdfHash.SHA256, 50);
-        byte[] out = KdfKit.derive(spec, ikm);
+        byte[] out = KdfUtil.derive(spec, ikm);
         assertEquals(50, out.length);
         // 前 32 字节 = HMAC(ikm,"") 原始输出，后 18 字节 = expand T(1) 前 18 字节
         assertArrayEquals(hex("999a901219f032cd497cadb5e6051e97b6a29ab297bd6ae722bd6062a2f59542"
@@ -131,9 +131,9 @@ public class HmacTest {
         // HKDF/PBKDF2 的 data 入参被忽略：三参与两参输出一致
         byte[] ikm = new byte[]{1, 2, 3};
         KdfSpec hkdf = KdfSpec.hkdf(KdfHash.SHA256, new byte[]{0}, new byte[]{1}, 32);
-        assertArrayEquals(KdfKit.derive(hkdf, ikm), KdfKit.derive(hkdf, ikm, new byte[]{9, 9}));
+        assertArrayEquals(KdfUtil.derive(hkdf, ikm), KdfUtil.derive(hkdf, ikm, new byte[]{9, 9}));
         KdfSpec pbkdf2 = KdfSpec.pbkdf2(KdfHash.SHA256, new byte[]{0}, 100, 32);
-        assertArrayEquals(KdfKit.derive(pbkdf2, ikm), KdfKit.derive(pbkdf2, ikm, new byte[]{9, 9}));
+        assertArrayEquals(KdfUtil.derive(pbkdf2, ikm), KdfUtil.derive(pbkdf2, ikm, new byte[]{9, 9}));
     }
 
     private static byte[] hex(String s) {

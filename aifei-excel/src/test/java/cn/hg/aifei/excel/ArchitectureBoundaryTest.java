@@ -43,7 +43,7 @@ public class ArchitectureBoundaryTest {
     private static final int EXPECTED_ROOT_TYPES = 6;
 
     private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
-            "Excel.java", "ExcelReadKit.java", "ExcelWriteKit.java", "ExcelException.java",
+            "Excel.java", "ExcelReadUtil.java", "ExcelWriteUtil.java", "ExcelException.java",
             "ExcelColumn.java", "ExcelIgnore.java"));
 
     /** ① EasyExcel / POI import 只允许在适配层。 */

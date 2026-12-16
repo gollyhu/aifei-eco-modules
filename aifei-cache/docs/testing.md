@@ -26,7 +26,7 @@
 | Caffeine 后端 | `CaffeineCounterTest` | 18 | 计数递增、步长、TTL 与 `counterNames()` |
 | Caffeine 后端 | `CaffeineConcurrencyRegressionTest` | 3 | 并发写入 / 计数回归（防止历史并发缺陷复现） |
 | internal | `CacheManagerTest` | 14 | 实例注册、唯一名冲突、生命周期 |
-| internal | `CacheProviderRegistryTest` | 7 | provider 注册、`types()` 派生、未知后端失败 |
+| internal | `CacheProviderRegistryTest` | 6 | 内置后端、`types()` 派生、按类型复用、无运行期注册通道、未知后端失败 |
 | internal | `SingleFlightTest` | 6 | 回源单飞的登记、胜者复用与中断降级 |
 | internal | `SentinelDefinitionPointTest` | 2 | 哨兵单实例存 / 取往返；哨兵全限定名 `cn.hg.aifei.cache.internal.NullValue` 冻结 |
 | Redis | `RedisConfigUniqueNameTest` | 5 | `jedis` 键分段与唯一名派生（`RedisConfig#uniqueName()`） |
@@ -91,14 +91,14 @@ mvn verify -Dredis.integration=true -Dredis.uri=redis://127.0.0.1:6379/0
 | 项 | 值 |
 | --- | --- |
 | 可运行测试类 | 17（另 3 个测试辅助文件） |
-| 用例总数 | 186 |
-| 默认执行 | 161（Redis 集成 25 项跳过） |
-| 开启 `-Dredis.integration=true` | 186 项全跑，0 skipped |
+| 用例总数 | 185 |
+| 默认执行 | 160（Redis 集成 25 项跳过） |
+| 开启 `-Dredis.integration=true` | 185 项全跑，0 skipped |
 | 编译目标 | Java 8（class major version = 52） |
 
-> 基线随功能演进更新；提交前 `mvn clean verify` 必须 0 failure / 0 error，用例数不得减少。
+> 基线随功能演进更新；提交前 `mvn clean verify` 必须 0 failure / 0 error。
 
-**基线锁定**：1.1.0 已真实 deploy 到 Maven 仓库并锁定为基线（2026-11-20），记录见 `CHANGELOG.md`「基线锁定」；上表用例数与冻结格式断言在锁定后不得下调。
+**基线锁定**：1.1.0 已真实 deploy 到 Maven 仓库并锁定为基线（2026-11-20），记录见 `CHANGELOG.md`「基线锁定」；上表的冻结格式断言与门禁断言在锁定后不得放宽。删减能力时其专属用例随之删除，用例数按实测更新。
 
 ## 7. 未覆盖项与作用边界
 

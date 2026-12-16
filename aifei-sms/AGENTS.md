@@ -14,6 +14,7 @@
 - 基于 `org.dromara.sms4j:sms4j-core:3.3.6` 二次封装；发送一律经 `SmsFactory` / `SmsBlend`，**不得自研等价顶替**；禁 starter / solon。
 - sms4j 为 `optional`（消费方显式引入），`aifei` 为 `provided`；缺失时 `start()` 抛可读 `SmsException`，不裸抛 `NoClassDefFoundError`。
 - 同步发送：不暴露异步 API、不建线程池；零存储、不做幂等去重；不引入 `aifei-db`。
+- 注入单例一律注册**动态委托代理** `internal/DefaultSmsClientProxy`（每次现取 `SmsClients.defaultClient()`）：禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例，否则停止后换配置重新装配会留下旧发送器（旧凭据 / 旧厂商）。注册用类级双检（`synchronized (SmsPlugin.class)`），框架 `addSingletonObject` 不幂等。
 
 ## Java 8 双约束
 

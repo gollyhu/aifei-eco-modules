@@ -30,7 +30,7 @@ public class PublicApiContractQrTest {
 
     @Test
     public void publicTypes_areFinalAndWellFormed() {
-        assertTrue("QrKit 须 public final", isPublicFinal(QrKit.class));
+        assertTrue("QrUtil 须 public final", isPublicFinal(QrUtil.class));
         assertTrue("QrOptions 须 public final", isPublicFinal(QrOptions.class));
         assertTrue("QrErrorCorrection 须 public enum",
                 QrErrorCorrection.class.isEnum() && Modifier.isPublic(QrErrorCorrection.class.getModifiers()));
@@ -45,10 +45,10 @@ public class PublicApiContractQrTest {
                 "static byte[] encode(java.lang.String)",
                 "static byte[] encode(java.lang.String, cn.hg.aifei.tools.qr.QrOptions)",
                 "static java.lang.String decode(byte[])",
-                "static java.lang.String decode(java.io.InputStream)")), publicDeclared(QrKit.class));
-        Constructor<?>[] ctors = QrKit.class.getDeclaredConstructors();
-        assertEquals("QrKit 仅 1 个私有构造", 1, ctors.length);
-        assertTrue("QrKit 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
+                "static java.lang.String decode(java.io.InputStream)")), publicDeclared(QrUtil.class));
+        Constructor<?>[] ctors = QrUtil.class.getDeclaredConstructors();
+        assertEquals("QrUtil 仅 1 个私有构造", 1, ctors.length);
+        assertTrue("QrUtil 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
     }
 
     @Test
@@ -91,7 +91,7 @@ public class PublicApiContractQrTest {
 
     @Test
     public void publicMethods_noThrowsClause() {
-        Class<?>[] types = {QrKit.class, QrOptions.class, QrErrorCorrection.class, QrException.class};
+        Class<?>[] types = {QrUtil.class, QrOptions.class, QrErrorCorrection.class, QrException.class};
         for (Class<?> t : types) {
             for (Method m : t.getDeclaredMethods()) {
                 if (Modifier.isPublic(m.getModifiers())) {
@@ -110,7 +110,7 @@ public class PublicApiContractQrTest {
 
     @Test
     public void publicSignatures_noThirdPartyTypes() {
-        Class<?>[] types = {QrKit.class, QrOptions.class, QrErrorCorrection.class, QrException.class};
+        Class<?>[] types = {QrUtil.class, QrOptions.class, QrErrorCorrection.class, QrException.class};
         for (Class<?> t : types) {
             for (Method m : t.getDeclaredMethods()) {
                 if (!Modifier.isPublic(m.getModifiers())) {
@@ -127,7 +127,7 @@ public class PublicApiContractQrTest {
     @Test
     public void mainClasses_majorVersionIsJava8() throws IOException {
         String[] classes = {
-                "cn/hg/aifei/tools/qr/QrKit.class",
+                "cn/hg/aifei/tools/qr/QrUtil.class",
                 "cn/hg/aifei/tools/qr/QrOptions.class",
                 "cn/hg/aifei/tools/qr/QrErrorCorrection.class",
                 "cn/hg/aifei/tools/qr/QrException.class"};

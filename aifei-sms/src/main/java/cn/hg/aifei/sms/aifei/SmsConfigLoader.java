@@ -63,7 +63,7 @@ public final class SmsConfigLoader {
                     throw SmsErrors.requiredConfig(fullKey, value);
                 }
             }
-            configs.add(new SmsChannelConfig(name, type, optionsOf(properties, name)));
+            configs.add(new SmsChannelConfig(name, type, typeKey, optionsOf(properties, name)));
         }
         if (configs.isEmpty()) {
             throw SmsErrors.requiredConfig(CHANNEL_PLACEHOLDER, null);

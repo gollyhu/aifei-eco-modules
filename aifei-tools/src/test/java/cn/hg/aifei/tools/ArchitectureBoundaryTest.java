@@ -53,11 +53,11 @@ public class ArchitectureBoundaryTest {
     private static final Set<String> CAPTCHA_PUBLIC = new LinkedHashSet<String>(Arrays.asList(
             "Captcha.java", "CaptchaKit.java", "CaptchaType.java", "CaptchaException.java"));
     private static final Set<String> QR_PUBLIC = new LinkedHashSet<String>(Arrays.asList(
-            "QrKit.java", "QrOptions.java", "QrErrorCorrection.java", "QrException.java"));
+            "QrUtil.java", "QrOptions.java", "QrErrorCorrection.java", "QrException.java"));
     private static final Set<String> MASK_PUBLIC = new LinkedHashSet<String>(Arrays.asList(
             "MaskUtil.java", "MaskKit.java", "MaskException.java"));
     private static final Set<String> KDF_PUBLIC = new LinkedHashSet<String>(Arrays.asList(
-            "KdfKit.java", "KdfSpec.java", "KdfHash.java", "KdfException.java"));
+            "KdfUtil.java", "KdfSpec.java", "KdfHash.java", "KdfException.java"));
 
     private static final String CRYPTO_PACKAGE = ROOT_PACKAGE + "crypto/";
     private static final String RANDOM_PACKAGE = ROOT_PACKAGE + "random/";

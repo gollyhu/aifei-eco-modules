@@ -212,9 +212,9 @@ PayRefundResult r = pay.refund(null, "ORDER-1", "REFUND-1", 1L, "用户取消");
 
 ```java
 // 异步通知（form body 字符串）与同步跳转（query string）走同一条路径
-PayNotify notify = PayNotifyUtil.verifyAndParse(null, formBody);   // 失败抛 PayException
+PayNotify notify = PayNotifyKit.verifyAndParse(null, formBody);   // 失败抛 PayException
 // 业务处理成功后回 "success"
-boolean ok = PayNotifyUtil.verify(null, paramsMap);                      // 需要布尔语义时
+boolean ok = PayNotifyKit.verify(null, paramsMap);                      // 需要布尔语义时
 ```
 
 **模块不做去重、不做状态机**：业务必须自行按 `outTradeNo` / `outRequestNo` + `tradeStatus` 做前置校验。
@@ -234,7 +234,7 @@ boolean ok = PayNotifyUtil.verify(null, paramsMap);                      // 需�
    `PayException`，且 `PayKit.defaultClient()` 仍为空（证明不留半装配态）。验完恢复配置。
 4. **单笔沙箱下单**：用沙箱通道（`env=sandbox`）调 `createOrder` 并传 `payType=QRCODE`，应得到非空 `payload()` 且
    `payloadType() == QRCODE`；随后调 `query` 查同一 `outTradeNo`，应返回该笔交易（未支付时为等待付款状态）。
-5. **回调链路**：把沙箱的一笔真实 notify 报文喂给 `PayNotifyUtil.verifyAndParse`，应验签通过并解析出
+5. **回调链路**：把沙箱的一笔真实 notify 报文喂给 `PayNotifyKit.verifyAndParse`，应验签通过并解析出
    `outTradeNo` / `tradeStatus` / `totalAmount`；再把报文中任一字段改动一个字符，应验签失败。
    这一步同时可闭环 `docs/testing.md` §6 的未验证项 V-1（`alipay_cert_sn` 真实字段名）。
 6. **日志绑定**：确认应用已装配日志工厂——模块的两处 `warn` 依赖它，完全无日志绑定的裸环境会在此抛异常。

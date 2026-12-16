@@ -90,7 +90,7 @@ final class JobWakeTask implements Runnable {
      */
     private void recordSkipped() {
         JobEvent event = JobEvents.assemble(JobEvent.Phase.SKIPPED, task.name(), plannedTime, null);
-        scheduler.state().record(event);
+        scheduler.store().record(event);
         scheduler.events().dispatch(event);
     }
 }

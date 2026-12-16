@@ -28,8 +28,8 @@ mvn test -Dtest=JobScheduleTest#nextDelayOfFixedRateIsBasedOnLastStart   # 单�
 | `JobScannerTest` | 单元 | 方法签名校验（`static` / 有返回值 / 参数非法）、多触发注解、重复扫描判重、扫不到任务、cron 非法定位 | A10 / A11 / A12 |
 | `JobScheduleTest` | 单元（纯函数） | `nextDelay` 三触发方式唯一分叉、`isFirst` 为真返回 `initialDelay` / 为假完全忽略、`overduePlanTime` 超时判定与事件时间 | A06 / A19（纯计算部分） |
 | `JobEventTest` | 单元 | 不可变形态、`of` 唯一工厂、`triggerTime` 为 `long`、`Phase` 取值、`error` 仅 `FAILED` 非空 | A14 |
-| `JobStateTest` | 单元 | 只接受终态（`STARTED` 忽略）、`snapshot()` 返回新 `Map` 与新 `JobEvent` 值、按任务名排序、不可修改 | A14 / A15 |
-| `JobHolderTest` / `JobKitTest` | 单元 | 未启动 / 已清除时 `state()` / `names()` 返回空集合**且不抛**；安装后可见 | A13 |
+| `JobStoreTest` | 单元 | 只接受终态（`STARTED` 忽略）、`snapshot()` 返回新 `Map` 与新 `JobEvent` 值、按任务名排序、不可修改；安装覆盖、清除幂等、并发只读不抛 | A13 / A14 / A15 |
+| `JobKitTest` | 单元 | 未启动 / 已清除时 `state()` / `names()` 返回空集合**且不抛**；安装后可见 | A13 |
 | `JobInstancesTest` | 单元（容器替身） | 取不到 → 任务实例失败 / 监听器为 `null`；多例 → 两者均失败（消息区分）；单例 → 正常 | A10 / A17 |
 | `JobEventsTest` | 单元 | 无监听器时 `dispatch` 静默；回调抛异常被隔离（不外抛、不改变事件）；同步执行在调用线程 | A14 / A16 |
 | `JobRunnerSemanticsTest` | 语义 | 「注册 → 触发 → 执行」闭环、同任务不重叠、异常隔离、fixedRate 超时跳过记账、错过不补跑 | A04 / A05 |
@@ -70,8 +70,8 @@ mvn test -Dtest=JobScheduleTest#nextDelayOfFixedRateIsBasedOnLastStart   # 单�
 | A10 | 方法签名 / 多例 / 重复扫描 | `JobScannerTest` + `JobInstancesTest` | 各情形抛 `JobException` 且消息含方法全名或任务名 |
 | A11 | 启动期异常契约 | `JobConfigTest` + `JobTriggerTest` + `JobScannerTest` | 全部为 `JobException`（**不是** `IllegalArgumentException` / `IllegalStateException`），消息含定位信息，底层异常在 `getCause()` |
 | A12 | 任务名契约 | `JobNamesTest` + `StartupExceptionContractTest` | `names()` / `state()` 的 key 与 `JobEvent#taskName()` 一律 `类全名#方法名`，与错误消息定位一致 |
-| A13 | `JobKit` 未启动语义 | `JobKitTest` | 未启动 / 已停机时两方法返回空集合且**不抛** |
-| A14 | 不可变与监听器基础 | `JobEventTest` + `JobStateTest` + `JobEventsTest` | `Map` 与 value 均不可修改、每次返回新实例；同步执行于产生事件的线程；并发回调不冲突；回调抛异常不影响调度 |
+| A13 | `JobKit` 未启动语义 | `JobKitTest` + `JobStoreTest` | 未启动 / 已停机时两方法返回空集合且**不抛** |
+| A14 | 不可变与监听器基础 | `JobEventTest` + `JobStoreTest` + `JobEventsTest` | `Map` 与 value 均不可修改、每次返回新实例；同步执行于产生事件的线程；并发回调不冲突；回调抛异常不影响调度 |
 | A15 | `state()` 观测口径 | `StateViewTest` | 首次执行中不出现；再次执行中保留上一次终态；结束后终态覆盖 |
 | A16 | 监听器耗时与异常隔离 | `ListenerContractTest` | `STARTED` 先于任务体；事件时间 ≤ `lastStart`；耗时不计入 fixedRate 判定（纯计算）；终态回调抛异常后 `state()` 与续排不受影响 |
 | A17 | 监听器注册 | `ListenerContractTest` + `StartupExceptionContractTest` | 无实现时正常启动并照常触发；有实现时事件全部送达；`start()` 只解析一次；多例 → 启动失败 |
@@ -198,7 +198,7 @@ TaskC（@FixedRate period=50, initialDelay=0，任务体立即返回）         
 - **`STARTED` 先于任务体**：任务体入口 `startedGate.countDown()`；监听器 `STARTED` 分支 `await(holdLatch)` 阻塞 → 断言「监听器阻塞期间 `startedGate` 计数为 0」（`await(200, MILLISECONDS)` 返回 false 即证明未进入任务体）。
 - **事件时间 ≤ `lastStart`**：监听器 `STARTED` 记录 `triggerTime`；任务体记录 `firstSeen = System.currentTimeMillis()`；断言 `triggerTime <= firstSeen`（同 JVM 内同一毫秒或更早）。
 - **耗时不计入 fixedRate**：纯计算断言（`JobScheduleTest`）：`nextDelay` 只依赖 `lastStart` / `lastEnd` / `now` / `isFirst`，不存在监听器耗时入参 → 断言「把 `now` 手工前移任意量不改变 `nextDelay` 的公式行为」。
-- **记账顺序**：监听器在 `SUCCESS` 回调内读 `JobKit.state()`（或 `JobState#snapshot`）→ 断言已是本次终态；在首个 `STARTED` 回调内读 → 断言该任务**不在** `state()` 中。
+- **记账顺序**：监听器在 `SUCCESS` 回调内读 `JobKit.state()`（或 `JobStore#snapshot`）→ 断言已是本次终态；在首个 `STARTED` 回调内读 → 断言该任务**不在** `state()` 中。
 - **可选与多例**：`TestJobContainer` 不提供 `JobListener` → `JobPlugin.start()` 成功、任务照常触发；提供多例标记 → `start()` 抛 `JobException`；`start()` 后再注册新监听器 → 事件**仍只送达旧实例**（只解析一次）。
 - **并发不冲突**：两个任务同时触发，`EventProbe` 用 `ConcurrentLinkedQueue` 收集，断言两任务的 `STARTED → 终态` 各自成对且顺序正确。
 
@@ -265,7 +265,7 @@ try {
 - 新增或改变**公共行为**时，先在 `docs/design.md` 明确契约，再补测试；已修复的缺陷固化为回归测试。
 - **测试不引入任何日志绑定**；日志路径一律经 `support/NoopLogFactory` 装配。
 - 语义用例的等待**只允许** `CountDownLatch` + 宽松超时（≤ 5s）；**禁止** `Thread.sleep`（含 100ms 级）、禁止断言精确毫秒时序。
-- 用例须独立、幂等：每例自建 `JobScheduler` / `JobPlugin`，`@After` 释放 latch、`stop()` 调度器、清 `JobHolder`、还原默认时区与未捕获异常处理器。
+- 用例须独立、幂等：每例自建 `JobScheduler` / `JobPlugin`，`@After` 释放 latch、`stop()` 调度器、清 `JobStore`、还原默认时区与未捕获异常处理器。
 - 表达式期望值**必须**是硬编码字面量；需要新用例时按 §4 表格追加一行，**不得**用被测实现生成期望值。
 
 ## 9. 实测结果（2026-11-10 全量验收）
@@ -280,22 +280,21 @@ cd aifei-job && mvn -B clean verify      # Tests run: 184, Failures: 0, Errors: 
 cd aifei-job && mvn -B -DskipTests install   # BUILD SUCCESS（装入本地仓库，供 demo 消费）
 ```
 
-逐类实测计数（Surefire 输出，共 **22** 个测试类）：
+逐类实测计数（Surefire 输出，共 **21** 个测试类）：
 
 | 测试类 | 用例数 | 测试类 | 用例数 |
 | --- | --- | --- | --- |
 | `ArchitectureBoundaryTest` | 6 | `JobRunnerSemanticsTest` | 5 |
 | `CronExpressionCasesTest` | 30 | `JobScannerTest` | 11 |
 | `FixedRateSkipTest` | 2 | `JobScheduleTest` | 18 |
-| `InitialDelayTest` | 2 | `JobStateTest` | 10 |
+| `InitialDelayTest` | 2 | `JobStoreTest` | 15 |
 | `JobConfigTest` | 13 | `JobTriggerTest` | 11 |
 | `JobEventsTest` | 10 | `ListenerContractTest` | 6 |
 | `JobEventTest` | 11 | `LongTaskDoesNotBlockWakeupTest` | 1 |
-| `JobHolderTest` | 5 | `RejectionRescheduleTest` | 2 |
-| `JobInstancesTest` | 8 | `ShutdownTest` | 4 |
-| `JobKitTest` | 7 | `StartupExceptionContractTest` | 13 |
-| `JobNamesTest` | 6 | `StateViewTest` | 3 |
-| **合计** | | | **184** |
+| `JobInstancesTest` | 8 | `RejectionRescheduleTest` | 2 |
+| `JobKitTest` | 7 | `ShutdownTest` | 4 |
+| `JobNamesTest` | 6 | `StartupExceptionContractTest` | 13 |
+| `StateViewTest` | 3 | **合计** | **184** |
 
 ### 9.2 demo 构建与启停
 

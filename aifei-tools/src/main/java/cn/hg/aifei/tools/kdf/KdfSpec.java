@@ -14,7 +14,7 @@ import cn.hg.aifei.tools.kdf.internal.KdfErrors;
  * HKDF：salt 可空（RFC 5869 默认全 0 HashLen 字节）、info 可空（作空字节）；
  * PBKDF2：salt 不可空、iterations &gt; 0；
  * HMAC：无 salt / iterations（getSalt 返回 null、getIterations 返回 0）。
- * 校验在工厂内完成，{@link KdfKit#derive} 不重复校验 spec 合法性。</p>
+ * 校验在工厂内完成，{@link KdfUtil#derive} 不重复校验 spec 合法性。</p>
  */
 public final class KdfSpec {
 

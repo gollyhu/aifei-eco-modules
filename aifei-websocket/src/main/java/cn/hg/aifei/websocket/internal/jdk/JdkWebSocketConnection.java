@@ -37,9 +37,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <ul>
  * <li>客户端角色：{@link #connectAsync()} 异步完成建连与握手，成功后回调 {@code onOpen} 并转入读循环；</li>
  * <li>服务端角色：在已完成握手的 {@link Socket} 上构造，{@link #beginReading()} 启动读循环与心跳，
- *     建连成功的 {@code onOpen} 由服务端骨架在登记会话时触发，本类不重复触发；</li>
+ *     建连成功的 {@code onOpen} 由服务端在登记会话时触发，本类不重复触发；</li>
  * <li>收到 ping 自动回 pong（载荷原样回带），ping / pong 不上浮为 {@link Message}、不产生用户回调，
- *     但 pong 会经 {@link Callback#onPong()} 上报，供服务端把 pong 计入会话活跃；</li>
+ *     但服务端角色的 pong 会记入会话活跃，供空闲回收判活；</li>
  * <li>分片（含控制帧穿插）由本类聚合后一次性上浮，聚合上限取 {@link Rfc6455FrameCodec#MAX_AGGREGATED_BYTES}。</li>
  * </ul>
  *
@@ -47,45 +47,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 驱动，回调在该读线程上执行。</p>
  */
 public final class JdkWebSocketConnection {
-
-    /**
-     * 连接事件的回灌出口：由客户端骨架或服务端会话实现，把传输事件翻译为公共回调。
-     */
-    public interface Callback {
-
-        /**
-         * 握手成功、连接可收发时触发一次（仅客户端角色触发）。
-         */
-        void onOpen();
-
-        /**
-         * 收到一条完整消息（分片已聚合）时触发。
-         *
-         * @param message 收到的消息
-         */
-        void onMessage(Message message);
-
-        /**
-         * 收到 pong 控制帧时触发；用于把 pong 计入服务端会话活跃。
-         */
-        void onPong();
-
-        /**
-         * 连接终结时触发一次。
-         *
-         * @param code 关闭码；无可用关闭帧时为 {@code -1}
-         * @param reason 关闭原因；可为 {@code null}
-         * @param remote 是否非本端主动发起
-         */
-        void onClose(int code, String reason, boolean remote);
-
-        /**
-         * 运行态故障时触发。
-         *
-         * @param error 已包装为 {@link WebSocketConnectionException} 的故障
-         */
-        void onError(Throwable error);
-    }
 
     /**
      * RFC6455 正常关闭码：用户主动关闭与关闭帧回显缺省时使用。
@@ -145,7 +106,20 @@ public final class JdkWebSocketConnection {
 
     private final Object writeLock = new Object();
 
-    private final Callback callback;
+    /**
+     * 客户端角色的事件接收者；与服务端角色二选一。
+     */
+    private final JdkWebSocketClient client;
+
+    /**
+     * 服务端角色的事件接收者；与客户端角色二选一。
+     */
+    private final JdkWebSocketServer server;
+
+    /**
+     * 服务端角色所属会话；客户端角色为 {@code null}。
+     */
+    private final JdkWebSocketSession session;
 
     private final boolean clientRole;
 
@@ -194,16 +168,16 @@ public final class JdkWebSocketConnection {
      * @param headers 握手附加请求头；可为 {@code null}，内部做副本
      * @param connectTimeoutMillis 连接超时（毫秒）
      * @param heartbeatSeconds 心跳周期（秒）；{@code 0} 表示禁用
-     * @param callback 事件回灌出口
-     * @throws IllegalArgumentException {@code uri} 或 {@code callback} 为 {@code null}
+     * @param client 客户端事件接收者
+     * @throws IllegalArgumentException {@code uri} 或 {@code client} 为 {@code null}
      */
     public JdkWebSocketConnection(String uri, Map<String, String> headers, int connectTimeoutMillis,
-            int heartbeatSeconds, Callback callback) {
+            int heartbeatSeconds, JdkWebSocketClient client) {
         if (uri == null) {
             throw new IllegalArgumentException("uri can not be null");
         }
-        if (callback == null) {
-            throw new IllegalArgumentException("callback can not be null");
+        if (client == null) {
+            throw new IllegalArgumentException("client can not be null");
         }
         this.uri = uri;
         this.headers = new LinkedHashMap<String, String>();
@@ -212,7 +186,9 @@ public final class JdkWebSocketConnection {
         }
         this.connectTimeoutMillis = connectTimeoutMillis;
         this.heartbeatSeconds = heartbeatSeconds;
-        this.callback = callback;
+        this.client = client;
+        this.server = null;
+        this.session = null;
         this.clientRole = true;
         this.state = ConnectionState.CONNECTING;
     }
@@ -222,20 +198,27 @@ public final class JdkWebSocketConnection {
      *
      * @param socket 已完成握手的套接字
      * @param heartbeatSeconds 心跳周期（秒）；{@code 0} 表示禁用
-     * @param callback 事件回灌出口
-     * @throws IllegalArgumentException {@code socket} 或 {@code callback} 为 {@code null}
+     * @param server 服务端事件接收者
+     * @param session 本连接所属会话
+     * @throws IllegalArgumentException {@code socket}、{@code server} 或 {@code session} 为 {@code null}
      * @throws WebSocketConnectionException 取套接字流失败
      */
-    public JdkWebSocketConnection(Socket socket, int heartbeatSeconds, Callback callback) {
+    public JdkWebSocketConnection(Socket socket, int heartbeatSeconds, JdkWebSocketServer server,
+            JdkWebSocketSession session) {
         if (socket == null) {
             throw new IllegalArgumentException("socket can not be null");
         }
-        if (callback == null) {
-            throw new IllegalArgumentException("callback can not be null");
+        if (server == null) {
+            throw new IllegalArgumentException("server can not be null");
+        }
+        if (session == null) {
+            throw new IllegalArgumentException("session can not be null");
         }
         this.socket = socket;
         this.heartbeatSeconds = heartbeatSeconds;
-        this.callback = callback;
+        this.client = null;
+        this.server = server;
+        this.session = session;
         this.clientRole = false;
         this.state = ConnectionState.OPEN;
         this.uri = null;
@@ -267,7 +250,7 @@ public final class JdkWebSocketConnection {
     }
 
     /**
-     * 服务端角色：启动心跳与读循环；不触发 {@code onOpen}（由服务端骨架在登记会话时触发）。
+     * 服务端角色：启动心跳与读循环；不触发 {@code onOpen}（由服务端在登记会话时触发）。
      */
     public void beginReading() {
         startHeartbeat();
@@ -313,7 +296,7 @@ public final class JdkWebSocketConnection {
     /**
      * 关闭本条连接：发出关闭帧、上报一次 {@code onClose}（{@code remote = false}）并释放套接字。
      *
-     * <p>尚在建连时（{@code CONNECTING}）只中止本次建连：不上报 {@code onClose}，由调用方骨架负责收敛。
+     * <p>尚在建连时（{@code CONNECTING}）只中止本次建连：不上报 {@code onClose}，由调用方负责收敛。
      * 已关闭时为无操作（幂等）。</p>
      *
      * @param code 关闭码
@@ -418,11 +401,11 @@ public final class JdkWebSocketConnection {
                 state = ConnectionState.OPEN;
             }
             startHeartbeat();
-            callback.onOpen();
+            client.handleOpen();
             readLoop();
         } catch (Throwable error) {
             if (!aborted) {
-                callback.onError(toFailure(error));
+                client.handleError(toFailure(error));
                 reportClose(NO_CLOSE_CODE, null, true);
             }
             closeSocket();
@@ -480,7 +463,9 @@ public final class JdkWebSocketConnection {
         }
         if (opcode == Rfc6455FrameCodec.OPCODE_PONG) {
             lastPongMillis = System.currentTimeMillis();
-            callback.onPong();
+            if (server != null) {
+                server.refreshSessionActivity(session);
+            }
             return true;
         }
         if (opcode == Rfc6455FrameCodec.OPCODE_CLOSE) {
@@ -556,10 +541,10 @@ public final class JdkWebSocketConnection {
      */
     private void deliver(int opcode, byte[] data) throws Rfc6455FrameCodec.ProtocolException {
         if (opcode == Rfc6455FrameCodec.OPCODE_TEXT) {
-            callback.onMessage(Message.text(Rfc6455FrameCodec.decodeUtf8(data)));
+            deliverMessage(Message.text(Rfc6455FrameCodec.decodeUtf8(data)));
             return;
         }
-        callback.onMessage(Message.binary(data));
+        deliverMessage(Message.binary(data));
     }
 
     /**
@@ -579,7 +564,7 @@ public final class JdkWebSocketConnection {
      * @param error 原始故障
      */
     private void handleFailure(int closeCode, Throwable error) {
-        callback.onError(toFailure(error));
+        deliverError(toFailure(error));
         if (closeCode != NO_CLOSE_CODE) {
             try {
                 writeCloseFrame(closeCode, null);
@@ -613,7 +598,48 @@ public final class JdkWebSocketConnection {
             }
             closeReported = true;
         }
-        callback.onClose(code, reason, remote);
+        deliverClose(code, reason, remote);
+    }
+
+    /**
+     * 把消息交给角色对应的事件接收者：客户端交客户端实现，服务端交服务端实现。
+     *
+     * @param message 收到的消息
+     */
+    private void deliverMessage(Message message) {
+        if (client != null) {
+            client.handleMessage(message);
+            return;
+        }
+        server.handleSessionMessage(session, message);
+    }
+
+    /**
+     * 把运行态故障交给角色对应的事件接收者。
+     *
+     * @param error 已包装为 {@link WebSocketConnectionException} 的故障
+     */
+    private void deliverError(Throwable error) {
+        if (client != null) {
+            client.handleError(error);
+            return;
+        }
+        server.handleError(session, error);
+    }
+
+    /**
+     * 把连接终结交给角色对应的事件接收者。
+     *
+     * @param code 关闭码
+     * @param reason 关闭原因；可为 {@code null}
+     * @param remote 是否非本端主动发起
+     */
+    private void deliverClose(int code, String reason, boolean remote) {
+        if (client != null) {
+            client.handleClose(code, reason, remote);
+            return;
+        }
+        server.handleSessionClose(session, code, reason, remote);
     }
 
     /**
@@ -727,7 +753,7 @@ public final class JdkWebSocketConnection {
             locallyClosed = true;
             state = ConnectionState.CLOSING;
         }
-        callback.onError(new WebSocketConnectionException("heartbeat timeout: no pong received"));
+        deliverError(new WebSocketConnectionException("heartbeat timeout: no pong received"));
         reportClose(NO_CLOSE_CODE, null, true);
         closeSocket();
         synchronized (lock) {

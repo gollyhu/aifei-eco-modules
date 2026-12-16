@@ -10,14 +10,12 @@ import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
+import cn.hg.aifei.mq.internal.LocalSubscriptions;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyContext;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
@@ -58,7 +56,7 @@ public class RocketMqMessageBus implements MessageBus {
 
     private static final String DEFAULT_TAG_EXPRESSION = "*";
 
-    private final Map<String, List<MessageListener>> subscriptions = new ConcurrentHashMap<>();
+    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已向消费者登记订阅的主题；由 {@link #consumerLock} 保护。 */
     private final Set<String> subscribedTopics = new HashSet<>();
@@ -73,8 +71,6 @@ public class RocketMqMessageBus implements MessageBus {
 
     private boolean consumerStarted;
 
-    private volatile boolean closed;
-
     /**
      * 读取配置并创建客户端：生产者立即启动，消费者待首次订阅时启动。
      *
@@ -86,14 +82,13 @@ public class RocketMqMessageBus implements MessageBus {
         if (config == null) {
             throw new IllegalArgumentException("config can not be null");
         }
-        String namesrvAddr = config.get(KEY_NAMESRV_ADDR);
-        if (namesrvAddr == null || namesrvAddr.trim().isEmpty()) {
+        String address = config.textValue(KEY_NAMESRV_ADDR);
+        if (address == null) {
             throw new MqException("rocketmq nameserver address is required: "
                     + config.prefix() + "." + config.type() + "." + KEY_NAMESRV_ADDR);
         }
-        String address = namesrvAddr.trim();
 
-        DefaultMQProducer createdProducer = new DefaultMQProducer(group(config, KEY_PRODUCER_GROUP,
+        DefaultMQProducer createdProducer = new DefaultMQProducer(config.stringValue(KEY_PRODUCER_GROUP,
                 DEFAULT_PRODUCER_GROUP));
         createdProducer.setNamesrvAddr(address);
         try {
@@ -103,7 +98,7 @@ public class RocketMqMessageBus implements MessageBus {
         }
         this.producerClient = createdProducer;
 
-        DefaultMQPushConsumer createdConsumer = new DefaultMQPushConsumer(group(config, KEY_CONSUMER_GROUP,
+        DefaultMQPushConsumer createdConsumer = new DefaultMQPushConsumer(config.stringValue(KEY_CONSUMER_GROUP,
                 DEFAULT_CONSUMER_GROUP));
         createdConsumer.setNamesrvAddr(address);
         // 新消费组从队列起始位点消费，与「无在线消费者时消息留存、消费者上线后消费」的后端语义一致
@@ -115,17 +110,15 @@ public class RocketMqMessageBus implements MessageBus {
     /** {@inheritDoc} */
     @Override
     public void close() {
-        if (closed) {
+        if (!subscriptions.close()) {
             return;
         }
-        closed = true;
         producerClient.shutdown();
         synchronized (consumerLock) {
             consumerClient.shutdown();
             consumerStarted = false;
             subscribedTopics.clear();
         }
-        subscriptions.clear();
     }
 
     /**
@@ -139,9 +132,7 @@ public class RocketMqMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         org.apache.rocketmq.common.message.Message rocketMessage =
                 new org.apache.rocketmq.common.message.Message(message.topic(), message.payload());
         try {
@@ -180,13 +171,9 @@ public class RocketMqMessageBus implements MessageBus {
      */
     @Override
     public void subscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
+        subscriptions.requireOpen();
         synchronized (consumerLock) {
-            if (closed) {
-                throw new IllegalStateException("message bus has been closed");
-            }
+            subscriptions.requireOpen();
             if (subscribedTopics.add(topic)) {
                 try {
                     consumerClient.subscribe(topic, DEFAULT_TAG_EXPRESSION);
@@ -195,7 +182,7 @@ public class RocketMqMessageBus implements MessageBus {
                     throw new MqException("failed to subscribe rocketmq topic: " + topic, e);
                 }
             }
-            subscriptions.computeIfAbsent(topic, key -> new CopyOnWriteArrayList<>()).add(listener);
+            subscriptions.subscribe(topic, listener);
             if (!consumerStarted) {
                 try {
                     consumerClient.start();
@@ -216,20 +203,7 @@ public class RocketMqMessageBus implements MessageBus {
      */
     @Override
     public void unsubscribe(String topic, MessageListener listener) {
-        if (closed) {
-            throw new IllegalStateException("message bus has been closed");
-        }
-        List<MessageListener> listeners = subscriptions.get(topic);
-        if (listeners == null) {
-            return;
-        }
-        listeners.removeIf(e -> e == listener);
-    }
-
-    /** 读取后端专有配置：未配置或只含空白时取默认值。 */
-    private static String group(MqConfig config, String key, String defaultValue) {
-        String value = config.get(key);
-        return (value == null || value.trim().isEmpty()) ? defaultValue : value.trim();
+        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -248,18 +222,7 @@ public class RocketMqMessageBus implements MessageBus {
         public ConsumeConcurrentlyStatus consumeMessage(List<MessageExt> messages,
                 ConsumeConcurrentlyContext context) {
             for (MessageExt ext : messages) {
-                Message message = Message.of(ext.getTopic(), ext.getBody());
-                List<MessageListener> listeners = subscriptions.get(ext.getTopic());
-                if (listeners == null) {
-                    continue;
-                }
-                for (MessageListener listener : listeners) {
-                    try {
-                        listener.onMessage(message);
-                    } catch (RuntimeException e) {
-                        // 监听器异常就地隔离：不中断其余订阅者、不上抛给生产者
-                    }
-                }
+                subscriptions.dispatch(ext.getTopic(), ext.getTopic(), ext.getBody());
             }
             return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
         }

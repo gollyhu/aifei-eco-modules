@@ -23,32 +23,32 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * 二维码门面功能测试。
+ * 二维码工具功能测试。
  *
  * <p>覆盖：encode→decode 闭环、中文 UTF-8 往返、空串往返、四档 EC 与 size/margin 生效、
  * decode(InputStream) 不关闭调用方流、null/空输入抛可读 QrException、decode 失败保留 cause、
  * ZXing 缺失可读异常。</p>
  */
-public class QrKitTest {
+public class QrUtilTest {
 
     @Test
     public void encodeDecode_ascii_roundTrip() {
         String text = "Hello, Aifei Tools 12345";
-        assertEquals(text, QrKit.decode(QrKit.encode(text)));
+        assertEquals(text, QrUtil.decode(QrUtil.encode(text)));
     }
 
     @Test
     public void encodeDecode_chineseUtf8_roundTrip() {
         String text = "中文测试-二维码-你好世界";
-        assertEquals(text, QrKit.decode(QrKit.encode(text)));
+        assertEquals(text, QrUtil.decode(QrUtil.encode(text)));
     }
 
     @Test
     public void encodeDecode_emptyString_roundTrip() {
-        byte[] png = QrKit.encode("");
+        byte[] png = QrUtil.encode("");
         assertNotNull(png);
         assertTrue(png.length > 0);
-        assertEquals("", QrKit.decode(png));
+        assertEquals("", QrUtil.decode(png));
     }
 
     @Test
@@ -56,24 +56,24 @@ public class QrKitTest {
         String text = "EC-level-test";
         for (QrErrorCorrection ec : QrErrorCorrection.values()) {
             QrOptions opt = QrOptions.of(300, 4, ec);
-            assertEquals("纠错档 " + ec + " 往返失败", text, QrKit.decode(QrKit.encode(text, opt)));
+            assertEquals("纠错档 " + ec + " 往返失败", text, QrUtil.decode(QrUtil.encode(text, opt)));
         }
     }
 
     @Test
     public void sizeAndMargin_takeEffect() throws IOException {
-        byte[] small = QrKit.encode("size-test", QrOptions.of(150, 2, QrErrorCorrection.M));
-        byte[] large = QrKit.encode("size-test", QrOptions.of(400, 6, QrErrorCorrection.M));
+        byte[] small = QrUtil.encode("size-test", QrOptions.of(150, 2, QrErrorCorrection.M));
+        byte[] large = QrUtil.encode("size-test", QrOptions.of(400, 6, QrErrorCorrection.M));
         assertEquals(150, ImageIO.read(new ByteArrayInputStream(small)).getWidth());
         assertEquals(400, ImageIO.read(new ByteArrayInputStream(large)).getWidth());
         assertFalse("不同选项应产生不同字节", java.util.Arrays.equals(small, large));
-        assertEquals("size-test", QrKit.decode(small));
-        assertEquals("size-test", QrKit.decode(large));
+        assertEquals("size-test", QrUtil.decode(small));
+        assertEquals("size-test", QrUtil.decode(large));
     }
 
     @Test
     public void decodeInputStream_doesNotCloseCallerStream() {
-        final byte[] png = QrKit.encode("stream-test");
+        final byte[] png = QrUtil.encode("stream-test");
         final boolean[] closed = {false};
         InputStream in = new ByteArrayInputStream(png) {
             @Override
@@ -82,14 +82,14 @@ public class QrKitTest {
                 super.close();
             }
         };
-        assertEquals("stream-test", QrKit.decode(in));
+        assertEquals("stream-test", QrUtil.decode(in));
         assertFalse("decode(InputStream) 不得关闭调用方流", closed[0]);
     }
 
     @Test
     public void encode_nullText_throwsReadable() {
         try {
-            QrKit.encode(null);
+            QrUtil.encode(null);
             fail("encode(null) 应抛 QrException");
         } catch (QrException e) {
             assertEquals("qr: text must not be null", e.getMessage());
@@ -99,19 +99,19 @@ public class QrKitTest {
     @Test
     public void decode_nullOrEmptyBytes_throwsReadable() {
         try {
-            QrKit.decode((byte[]) null);
+            QrUtil.decode((byte[]) null);
             fail("decode(null) 应抛 QrException");
         } catch (QrException e) {
             assertEquals("qr: image bytes must not be null or empty", e.getMessage());
         }
         try {
-            QrKit.decode(new byte[0]);
+            QrUtil.decode(new byte[0]);
             fail("decode(空 byte[]) 应抛 QrException");
         } catch (QrException e) {
             assertEquals("qr: image bytes must not be null or empty", e.getMessage());
         }
         try {
-            QrKit.decode((InputStream) null);
+            QrUtil.decode((InputStream) null);
             fail("decode((InputStream)null) 应抛 QrException");
         } catch (QrException e) {
             assertEquals("qr: input stream must not be null", e.getMessage());
@@ -121,7 +121,7 @@ public class QrKitTest {
     @Test
     public void decode_invalidImage_throwsWithCause() {
         try {
-            QrKit.decode(new byte[]{1, 2, 3, 4, 5});
+            QrUtil.decode(new byte[]{1, 2, 3, 4, 5});
             fail("非法图片应抛 QrException");
         } catch (QrException e) {
             assertTrue("消息须含解码失败语义", e.getMessage().contains("qr: failed to decode image"));
@@ -138,7 +138,7 @@ public class QrKitTest {
             assertEquals("qr: of argument errorCorrection must not be null", e.getMessage());
         }
         try {
-            QrKit.encode("x", null);
+            QrUtil.encode("x", null);
             fail("options 为 null 应抛 QrException");
         } catch (QrException e) {
             assertEquals("qr: encode argument options must not be null", e.getMessage());
