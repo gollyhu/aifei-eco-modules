@@ -22,7 +22,7 @@ import cn.hg.aifei.excel.demo.console.ConsoleLogFactory;
  * 装配中心：aifei-excel 的演示装配入口。
  *
  * <p>本 demo 演示库模块（SDK）能力，库模块自身无 Plugin / 无配置键，因此本类
- * {@link #config(Plugins)} 为空实现——不装配任何插件；{@code Excel} / {@code ExcelKit}
+ * {@link #config(Plugins)} 为空实现——不装配任何插件；{@code Excel} / {@code ExcelReadKit} / {@code ExcelWriteKit}
  * 随取随用，无需装配期。HTTP 端口由 {@code -Dundertow.port=18150} 传入。</p>
  *
  * <p>日志工厂用 demo 自带的 {@link ConsoleLogFactory}（System.out），零日志绑定；
@@ -36,8 +36,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         PropKit.use("app-config.txt");
         // aifei 内核默认 NoLogFactory 每次取日志即抛，必须给一个真实实现；此处零日志绑定
         settings.setLogFactory(new ConsoleLogFactory());
-        settings.setServer(new UndertowServer(), new IoDispatcher())
-                .addHandler(new IoHandler("view"));
+        settings.setServer(new UndertowServer(), new IoDispatcher());
+        settings.addHandler(new IoHandler("view"));
     }
 
     @Override
@@ -47,7 +47,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
     @Override
     public void config(Plugins plugins) {
-        // 库模块无 Plugin、无装配期：Excel / ExcelKit 随取随用，故无插件可注册。
+        // 库模块无 Plugin、无装配期：Excel / ExcelReadKit / ExcelWriteKit 随取随用，故无插件可注册。
     }
 
     @Override

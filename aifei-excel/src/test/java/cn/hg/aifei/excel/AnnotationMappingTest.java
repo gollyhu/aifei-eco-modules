@@ -35,7 +35,7 @@ public class AnnotationMappingTest {
         sheet.add(SampleFactory.cells("name", "Age", "score"));
         sheet.add(SampleFactory.cells("Alice", "30", "95.5"));
 
-        List<UserRow> rows = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class);
+        List<UserRow> rows = ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class);
 
         assertEquals(1, rows.size());
         assertEquals("Alice", rows.get(0).getName());
@@ -51,7 +51,7 @@ public class AnnotationMappingTest {
         sheet.add(SampleFactory.cells("Alice", "30", "95.5"));
         sheet.add(SampleFactory.cells("Bob", "41", "88.25"));
 
-        List<UserRow> rows = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xls(sheet)), UserRow.class);
+        List<UserRow> rows = ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xls(sheet)), UserRow.class);
 
         assertEquals("真实 .xls 样本须读回全部 2 行", 2, rows.size());
         assertEquals("Alice", rows.get(0).getName());
@@ -69,14 +69,14 @@ public class AnnotationMappingTest {
         snake.add(SampleFactory.cells("user_name"));
         snake.add(SampleFactory.cells("Bob"));
         assertEquals("不做驼峰/下划线互转", null,
-                ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(snake)), PlainNameRow.class)
+                ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(snake)), PlainNameRow.class)
                         .get(0).userName);
 
         List<List<Object>> verbatim = new ArrayList<List<Object>>();
         verbatim.add(SampleFactory.cells("userName"));
         verbatim.add(SampleFactory.cells("Bob"));
         assertEquals("按字段名原样匹配", "Bob",
-                ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(verbatim)), PlainNameRow.class)
+                ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(verbatim)), PlainNameRow.class)
                         .get(0).userName);
     }
 
@@ -85,7 +85,7 @@ public class AnnotationMappingTest {
         List<List<Object>> sheet = new ArrayList<List<Object>>();
         sheet.add(SampleFactory.cells("name", "age", "score")); // 小写 age，与 @ExcelColumn("Age") 不等
         sheet.add(SampleFactory.cells("Alice", "30", "95.5"));
-        UserRow row = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class).get(0);
+        UserRow row = ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class).get(0);
         assertEquals("表头严格相等，不折叠大小写", 0, row.getAge());
         assertEquals("Alice", row.getName());
     }
@@ -96,16 +96,16 @@ public class AnnotationMappingTest {
         List<List<Object>> sheet = new ArrayList<List<Object>>();
         sheet.add(SampleFactory.cells("CODE", "note", "SEQ"));
         sheet.add(SampleFactory.cells("99", "noteA", "888"));
-        IndexedRow row = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), IndexedRow.class).get(0);
+        IndexedRow row = ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), IndexedRow.class).get(0);
         assertEquals("seq 按 index=0 取列0，忽略表头名 CODE", 99, row.getSeq());
         assertEquals("note 无 index，按表头名匹配列1", "noteA", row.getNote());
         assertEquals("code 按 index=2 取列2，忽略表头名 SEQ", "888", row.getCode());
 
         // 写侧：value 作为表头名，index 决定列位，未注解字段填空位（列1）
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelKit.write(out, IndexedRow.class, null,
+        ExcelWriteKit.write(out, IndexedRow.class, null,
                 java.util.Collections.singletonList(new IndexedRow(1, "mid", "code1")));
-        List<IndexedRow> back = ExcelKit.readAll(new ByteArrayInputStream(out.toByteArray()), IndexedRow.class);
+        List<IndexedRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), IndexedRow.class);
         assertEquals(1, back.size());
         assertEquals(1, back.get(0).getSeq());
         assertEquals("mid", back.get(0).getNote());
@@ -117,7 +117,7 @@ public class AnnotationMappingTest {
         List<List<Object>> sheet = new ArrayList<List<Object>>();
         sheet.add(SampleFactory.cells("IGNORED", "name"));
         sheet.add(SampleFactory.cells("secretValue", "Alice"));
-        IgnorePriorityRow row = ExcelKit.readAll(
+        IgnorePriorityRow row = ExcelReadKit.readAll(
                 new ByteArrayInputStream(SampleFactory.xlsx(sheet)), IgnorePriorityRow.class).get(0);
         assertNull("@ExcelIgnore 优先于 @ExcelColumn", row.secret);
         assertEquals("Alice", row.name);
@@ -129,7 +129,7 @@ public class AnnotationMappingTest {
         sheet.add(SampleFactory.cells("name", "name", "score"));
         sheet.add(SampleFactory.cells("A", "B", "1"));
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
+                () -> ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
         assertTrue(ex.getMessage(), ex.getMessage().startsWith("excel: duplicated header \"name\" at column"));
         assertTrue(ex.getMessage(), ex.getMessage().contains("0") && ex.getMessage().contains("1"));
     }
@@ -139,7 +139,7 @@ public class AnnotationMappingTest {
         List<List<Object>> sheet = new ArrayList<List<Object>>();
         sheet.add(SampleFactory.cells("name"));
         sheet.add(SampleFactory.cells("Alice"));
-        UserRow row = ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class).get(0);
+        UserRow row = ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class).get(0);
         assertEquals("Alice", row.getName());
         assertEquals(0, row.getAge());
         assertEquals(0.0D, row.getScore(), 0.0D);
@@ -148,7 +148,7 @@ public class AnnotationMappingTest {
     @Test
     public void duplicatedColumnIndex_throwsOnBuild() {
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> ExcelKit.write(new ByteArrayOutputStream(), DupIndexRow.class, null));
+                () -> ExcelWriteKit.write(new ByteArrayOutputStream(), DupIndexRow.class, null));
         assertTrue(ex.getMessage(), ex.getMessage().startsWith("excel: duplicated column index 0 on fields"));
         assertTrue(ex.getMessage(), ex.getMessage().contains("alpha") && ex.getMessage().contains("beta"));
     }
@@ -156,10 +156,10 @@ public class AnnotationMappingTest {
     @Test
     public void allFieldsIgnored_writeOnlyHeader_readNoThrow() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelKit.write(out, AllIgnoredRow.class, null,
+        ExcelWriteKit.write(out, AllIgnoredRow.class, null,
                 java.util.Collections.singletonList(new AllIgnoredRow()));
         assertTrue("写出文件须非空", out.size() > 0);
-        List<AllIgnoredRow> back = ExcelKit.readAll(new ByteArrayInputStream(out.toByteArray()), AllIgnoredRow.class);
+        List<AllIgnoredRow> back = ExcelReadKit.readAll(new ByteArrayInputStream(out.toByteArray()), AllIgnoredRow.class);
         assertNotNull("无字段类读不抛异常", back);
     }
 
@@ -169,7 +169,7 @@ public class AnnotationMappingTest {
         row.label = "L";
         row.attributes = java.util.Collections.singletonMap("k", "v");
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> ExcelKit.write(new ByteArrayOutputStream(), UnsupportedRow.class, null,
+                () -> ExcelWriteKit.write(new ByteArrayOutputStream(), UnsupportedRow.class, null,
                         java.util.Collections.singletonList(row)));
         assertEquals("excel: unsupported field type java.util.Map on field attributes", ex.getMessage());
     }
@@ -180,7 +180,7 @@ public class AnnotationMappingTest {
         sheet.add(SampleFactory.cells("name", "Age", "score"));
         sheet.add(SampleFactory.cells("Alice", "not-a-number", "1.0"));
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> ExcelKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
+                () -> ExcelReadKit.readAll(new ByteArrayInputStream(SampleFactory.xlsx(sheet)), UserRow.class));
         assertTrue(ex.getMessage(), ex.getMessage().startsWith("excel: convert failed at row 1, column 1"));
         assertTrue(ex.getMessage(), ex.getMessage().contains("field age") && ex.getMessage().contains("type int"));
     }

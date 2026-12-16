@@ -40,10 +40,10 @@ public class ArchitectureBoundaryTest {
     private static final String ROOT_PACKAGE = "cn/hg/aifei/excel/";
     private static final String ADAPTER_PACKAGE = "cn/hg/aifei/excel/internal/easyexcel/";
     private static final String ROOT_PACKAGE_DOT = "cn.hg.aifei.excel";
-    private static final int EXPECTED_ROOT_TYPES = 5;
+    private static final int EXPECTED_ROOT_TYPES = 6;
 
     private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
-            "Excel.java", "ExcelKit.java", "ExcelException.java",
+            "Excel.java", "ExcelReadKit.java", "ExcelWriteKit.java", "ExcelException.java",
             "ExcelColumn.java", "ExcelIgnore.java"));
 
     /** ① EasyExcel / POI import 只允许在适配层。 */
@@ -90,7 +90,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑤ 根包直接子 .java 精确 5 个且文件名集合精确相等。 */
+    /** ⑤ 根包直接子 .java 精确 6 个且文件名集合精确相等。 */
     @Test
     public void publicSurfaceExact() throws IOException {
         List<String> names = new ArrayList<String>();
@@ -100,12 +100,12 @@ public class ArchitectureBoundaryTest {
                 names.add(file.getFileName().toString());
             }
         }
-        assertEquals("根包公共类型数量必须为 5", EXPECTED_ROOT_TYPES, names.size());
+        assertEquals("根包公共类型数量必须为 6", EXPECTED_ROOT_TYPES, names.size());
         assertEquals("根包公共类型文件名集合不符", EXPECTED_ROOT_TYPES_SET,
                 new LinkedHashSet<String>(names));
     }
 
-    /** ⑥ 五个公共类型源码零第三方 / 零框架字面量。 */
+    /** ⑥ 六个公共类型源码零第三方 / 零框架字面量。 */
     @Test
     public void publicSignaturesNoThirdParty() throws IOException {
         for (String name : EXPECTED_ROOT_TYPES_SET) {

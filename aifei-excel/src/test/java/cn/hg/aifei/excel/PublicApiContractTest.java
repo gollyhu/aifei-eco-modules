@@ -35,9 +35,9 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * 公共 API 契约测试：
- * 精确 5 顶层公共类型、逐字方法签名（Excel 10 方法 / 2 私有构造，ExcelKit 5 方法 / 1 私有构造）、
- * 公共面零第三方/框架类型、无 checked throws、无格式选择参数、class major 52（含新增模板内部类）、
- * 依赖 scope/optional、无 SPI 文件。全部基于运行时反射 / class 字节 / pom 文本实测。
+ * 精确 6 顶层公共类型、逐字方法签名（Excel 10 方法 / 2 私有构造，ExcelReadKit 1 方法 / 1 私有构造，
+ * ExcelWriteKit 4 方法 / 1 私有构造）、公共面零第三方/框架类型、无 checked throws、无格式选择参数、
+ * class major 52（含内部适配层）、依赖 scope/optional、无 SPI 文件。全部基于运行时反射 / class 字节 / pom 文本实测。
  */
 public class PublicApiContractTest {
 
@@ -46,13 +46,13 @@ public class PublicApiContractTest {
     private static final Path SERVICES = Paths.get("src/main/resources/META-INF/services");
 
     private static final Set<String> EXPECTED_ROOT_CLASSES = new LinkedHashSet<String>(Arrays.asList(
-            "Excel.class", "ExcelKit.class", "ExcelException.class",
+            "Excel.class", "ExcelReadKit.class", "ExcelWriteKit.class", "ExcelException.class",
             "ExcelColumn.class", "ExcelIgnore.class"));
 
-    // ---------------------------------------------------------------- 组1：公共面精确 5 类型
+    // ---------------------------------------------------------------- 组1：公共面精确 6 类型
 
     @Test
-    public void rootPackage_hasExactlyFivePublicTopLevelTypes() throws IOException {
+    public void rootPackage_hasExactlySixPublicTopLevelTypes() throws IOException {
         Set<String> names = new LinkedHashSet<String>();
         try (java.util.stream.Stream<Path> paths = Files.list(CLASSES)) {
             for (Path file : paths.toArray(Path[]::new)) {
@@ -62,11 +62,13 @@ public class PublicApiContractTest {
                 }
             }
         }
-        assertEquals("根包顶层 class 须精确为 5 个公共类型", EXPECTED_ROOT_CLASSES, names);
+        assertEquals("根包顶层 class 须精确为 6 个公共类型", EXPECTED_ROOT_CLASSES, names);
         assertTrue("Excel 须为 public final", Modifier.isPublic(Excel.class.getModifiers())
                 && Modifier.isFinal(Excel.class.getModifiers()));
-        assertTrue("ExcelKit 须为 public final", Modifier.isPublic(ExcelKit.class.getModifiers())
-                && Modifier.isFinal(ExcelKit.class.getModifiers()));
+        assertTrue("ExcelReadKit 须为 public final", Modifier.isPublic(ExcelReadKit.class.getModifiers())
+                && Modifier.isFinal(ExcelReadKit.class.getModifiers()));
+        assertTrue("ExcelWriteKit 须为 public final", Modifier.isPublic(ExcelWriteKit.class.getModifiers())
+                && Modifier.isFinal(ExcelWriteKit.class.getModifiers()));
         assertTrue("ExcelException 须为 public final",
                 Modifier.isPublic(ExcelException.class.getModifiers())
                         && Modifier.isFinal(ExcelException.class.getModifiers()));
@@ -75,7 +77,7 @@ public class PublicApiContractTest {
     }
 
     @Test
-    public void excel_signaturesMatchSectionFiveExactly() {
+    public void excel_signaturesMatchContractExactly() {
         assertEquals("Excel 仅 10 个公共方法", 10, publicDeclared(Excel.class).size());
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static void read(java.io.InputStream, java.lang.Class, java.util.function.Consumer)",
@@ -104,25 +106,36 @@ public class PublicApiContractTest {
     }
 
     @Test
-    public void excelKit_signaturesMatchSectionFiveExactly() {
-        assertEquals("ExcelKit 仅 5 个公共方法", 5, publicDeclared(ExcelKit.class).size());
+    public void excelReadKit_signaturesMatchContractExactly() {
+        assertEquals("ExcelReadKit 仅 1 个公共方法", 1, publicDeclared(ExcelReadKit.class).size());
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
-                "static java.util.List readAll(java.io.InputStream, java.lang.Class)",
+                "static java.util.List readAll(java.io.InputStream, java.lang.Class)")),
+                publicDeclared(ExcelReadKit.class));
+        Constructor<?>[] ctors = ExcelReadKit.class.getDeclaredConstructors();
+        assertEquals("ExcelReadKit 仅 1 个私有构造", 1, ctors.length);
+        assertTrue("ExcelReadKit 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
+        assertEquals("ExcelReadKit 构造须无参", 0, ctors[0].getParameterTypes().length);
+    }
+
+    @Test
+    public void excelWriteKit_signaturesMatchContractExactly() {
+        assertEquals("ExcelWriteKit 仅 4 个公共方法", 4, publicDeclared(ExcelWriteKit.class).size());
+        assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static void write(java.io.OutputStream, java.lang.Class, java.util.List)",
                 "static void write(java.io.OutputStream, java.lang.Class, java.lang.String, java.util.List)",
                 "static void fillTemplate(java.io.InputStream, java.io.OutputStream, java.lang.Class, java.util.List)",
                 "static void fillTemplate(java.io.InputStream, java.io.OutputStream, java.lang.Class, "
                         + "java.lang.String, java.util.List)")),
-                publicDeclared(ExcelKit.class));
-        Constructor<?>[] ctors = ExcelKit.class.getDeclaredConstructors();
-        assertEquals("ExcelKit 仅 1 个私有构造", 1, ctors.length);
-        assertTrue("ExcelKit 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
-        assertEquals("ExcelKit 构造须无参", 0, ctors[0].getParameterTypes().length);
+                publicDeclared(ExcelWriteKit.class));
+        Constructor<?>[] ctors = ExcelWriteKit.class.getDeclaredConstructors();
+        assertEquals("ExcelWriteKit 仅 1 个私有构造", 1, ctors.length);
+        assertTrue("ExcelWriteKit 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
+        assertEquals("ExcelWriteKit 构造须无参", 0, ctors[0].getParameterTypes().length);
     }
 
     @Test
     public void publicMethods_declareNoCheckedThrowsAndNoFormatSelectionParameters() {
-        Class<?>[] roots = {Excel.class, ExcelKit.class, ExcelException.class};
+        Class<?>[] roots = {Excel.class, ExcelReadKit.class, ExcelWriteKit.class, ExcelException.class, ExcelColumn.class, ExcelIgnore.class};
         for (Class<?> root : roots) {
             for (Method m : root.getDeclaredMethods()) {
                 if (!Modifier.isPublic(m.getModifiers())) {
@@ -172,7 +185,7 @@ public class PublicApiContractTest {
 
     @Test
     public void publicSignatures_noThirdPartyOrFrameworkTypes() {
-        Class<?>[] roots = {Excel.class, ExcelKit.class, ExcelException.class, ExcelColumn.class, ExcelIgnore.class};
+        Class<?>[] roots = {Excel.class, ExcelReadKit.class, ExcelWriteKit.class, ExcelException.class, ExcelColumn.class, ExcelIgnore.class};
         for (Class<?> root : roots) {
             for (Method m : root.getDeclaredMethods()) {
                 assertPureJdkOrModule(m.getReturnType(), root.getSimpleName() + "#" + m.getName());
@@ -194,7 +207,8 @@ public class PublicApiContractTest {
     public void mainClasses_majorVersionIsJava8() throws IOException {
         String[] classes = {
                 "cn/hg/aifei/excel/Excel.class",
-                "cn/hg/aifei/excel/ExcelKit.class",
+                "cn/hg/aifei/excel/ExcelReadKit.class",
+                "cn/hg/aifei/excel/ExcelWriteKit.class",
                 "cn/hg/aifei/excel/ExcelException.class",
                 "cn/hg/aifei/excel/ExcelColumn.class",
                 "cn/hg/aifei/excel/ExcelIgnore.class",

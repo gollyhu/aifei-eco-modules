@@ -15,7 +15,7 @@
         <span class="semantic-text">
             本页所有数据都来自本进程对 <code>aifei-excel</code> 的真实调用：
             <code>/parse</code> 真实解析你上传的 .xls / .xlsx 文件（支持 .xls 与 .xlsx，由内核按文件签名自动识别；无法解析时返回可读错误），<code>/export-*</code> 真实生成可打开的 Excel。
-            库模块是 SDK（无 Plugin、无配置键），<code>Excel</code> / <code>ExcelKit</code> 随取随用。全程零外网、零假数据。
+            库模块是 SDK（无 Plugin、无配置键），<code>Excel</code> / <code>ExcelReadKit</code> / <code>ExcelWriteKit</code> 随取随用。全程零外网、零假数据。
         </span>
     </p>
 
@@ -79,7 +79,7 @@
     </section>
 
     <section class="card">
-        <h2 class="card-title">② 一次性导出 <small>ExcelKit.write</small></h2>
+        <h2 class="card-title">② 一次性导出 <small>ExcelWriteKit.write</small></h2>
         <p class="card-desc">列表一次写：内部创建 writer 会话、写一批、finish，演示小文件便捷门面。点击下载后用 Excel 打开可见示例数据表头与行。</p>
         <button class="btn btn-primary" type="button" @click="exportOnce">下载 xlsx（一次性）</button>
     </section>

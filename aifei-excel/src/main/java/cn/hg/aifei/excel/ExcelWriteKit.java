@@ -5,53 +5,26 @@
  */
 package cn.hg.aifei.excel;
 
-import cn.hg.aifei.excel.internal.easyexcel.ExcelDeps;
 import cn.hg.aifei.excel.internal.easyexcel.ExcelErrors;
-import cn.hg.aifei.excel.internal.easyexcel.ExcelReaderAdapter;
-import cn.hg.aifei.excel.internal.easyexcel.RowMapper;
 
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
 
 /**
- * Excel 一次性便捷门面：全静态、随取随用，无 Plugin 装配期。
+ * Excel 一次性写与模板一次填充门面：全静态、随取随用，无 Plugin 装配期。
  *
- * <p>{@link #readAll} 一次性把全部行读进列表返回，<b>内存 O(行数)，仅定位小文件，大文件请用
- * {@link Excel#read} 分批</b>；{@link #write} 是「writer 会话 + 一批写 + finish」的语法糖；
- * {@link #fillTemplate} 是「模板会话 + 一批填充 + finish」的语法糖，模板填充为对象模型，
- * <b>内存与模板及产出规模相关，不承诺 O(batchSize)</b>，大文件无模板导出请用 {@link Excel#writer}。</p>
+ * <p>{@link #write} 是「writer 会话 + 一批写 + finish」的语法糖；{@link #fillTemplate} 是
+ * 「模板会话 + 一批填充 + finish」的语法糖。写出不指定格式，默认产出由底层库决定（当前为
+ * {@code .xlsx}）；模板格式交 EasyExcel 处理：当前 {@code .xlsx} 模板可填充，{@code .xls} 模板交内核处理
+ * 并在失败时统一抛 {@link ExcelException}，不承诺填充；模板填充为对象模型，<b>内存与模板及产出规模相关，
+ * 不承诺 O(batchSize)</b>，大文件无模板导出请用 {@link Excel#writer}。</p>
  *
- * <p>与 {@code HttpKit}「未装配即失败」不同，本门面任何时刻都可调用；
- * 一律不关闭调用方传入的流（含模板输入流）。读入的 {@code .xls} / {@code .xlsx} 由底层库按文件内容自动识别；
- * 写与模板填充默认产出由底层库决定（当前为 {@code .xlsx}）。</p>
+ * <p>一律不关闭调用方传入的流（含模板输入流）；模板解析与构建失败前不向输出流写字节。</p>
  */
-public final class ExcelKit {
+public final class ExcelWriteKit {
 
-    private ExcelKit() {
-    }
-
-    /**
-     * 一次性全量读：返回全部数据行；无数据行时返回空列表（非 null）。
-     * 内存 O(行数)，仅用于小文件；大文件请用 {@link Excel#read} 分批。
-     * {@code .xls} / {@code .xlsx} 由底层库按文件内容自动识别，不关闭入参流。
-     *
-     * @param in   输入流，本方法不关闭
-     * @param type 行模型类型
-     * @param <T>  行模型类型
-     * @return 全部数据行，无数据时为空列表
-     * @throws ExcelException 参数为 null、IO 失败、内容损坏或解析转换失败或内核依赖缺失时抛出
-     */
-    public static <T> List<T> readAll(InputStream in, Class<T> type) {
-        if (in == null) {
-            throw ExcelErrors.argument("readAll", "in");
-        }
-        if (type == null) {
-            throw ExcelErrors.argument("readAll", "type");
-        }
-        ExcelDeps.requireEasyExcel();
-        RowMapper<T> mapper = RowMapper.build(type);
-        return ExcelReaderAdapter.readAll(in, mapper);
+    private ExcelWriteKit() {
     }
 
     /**
