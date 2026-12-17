@@ -219,15 +219,15 @@ public class ArchitectureBoundaryTest {
 
     static {
         FRAMEWORK_EXCEPTIONS.put("src/main/java/" + INTERNAL_DIR + "PayErrors.java", "cn.aifei.log.");
-        FRAMEWORK_EXCEPTIONS.put("src/main/java/" + INTERNAL_DIR + "PayVerifier.java", "cn.aifei.log.");
+        FRAMEWORK_EXCEPTIONS.put("src/main/java/" + INTERNAL_DIR + "AliPayV3Verifier.java", "cn.aifei.log.");
     }
 
     /**
      * {@code com.ijpay.*} 的允许文件集合。
      */
     private static final Set<String> IJPAY_ALLOWED = new LinkedHashSet<>(Arrays.asList(
-            "src/main/java/" + INTERNAL_DIR + "IjpayPayKernel.java",
-            "src/main/java/" + INTERNAL_DIR + "PayClients.java",
+            "src/main/java/" + INTERNAL_DIR + "AliPayV3PayKernel.java",
+            "src/main/java/" + INTERNAL_DIR + "AliPayV3Clients.java",
             "src/main/java/" + INTERNAL_DIR + "AliPayV2Clients.java",
             "src/main/java/" + INTERNAL_DIR + "AliPayV2PayKernel.java",
             "src/main/java/" + INTERNAL_DIR + "channels/ChannelResponses.java",
@@ -259,10 +259,10 @@ public class ArchitectureBoundaryTest {
      * {@code com.alipay.*} 的允许文件集合。
      */
     private static final Set<String> ALIPAY_ALLOWED = new LinkedHashSet<>(Arrays.asList(
-            "src/main/java/" + INTERNAL_DIR + "IjpayPayKernel.java",
-            "src/main/java/" + INTERNAL_DIR + "PayClients.java",
+            "src/main/java/" + INTERNAL_DIR + "AliPayV3PayKernel.java",
+            "src/main/java/" + INTERNAL_DIR + "AliPayV3Clients.java",
             "src/main/java/" + INTERNAL_DIR + "PayVerifyKey.java",
-            "src/main/java/" + INTERNAL_DIR + "PayVerifier.java",
+            "src/main/java/" + INTERNAL_DIR + "AliPayV3Verifier.java",
             "src/main/java/" + INTERNAL_DIR + "AliPayV2Clients.java",
             "src/main/java/" + INTERNAL_DIR + "AliPayV2PayKernel.java",
             "src/main/java/" + INTERNAL_DIR + "AliPayV2Verifier.java"
@@ -271,12 +271,12 @@ public class ArchitectureBoundaryTest {
     /**
      * 内核调用点文件（必须实际引用 {@code com.ijpay.*}）。
      */
-    private static final String IJPAY_KERNEL_FILE = "src/main/java/" + INTERNAL_DIR + "IjpayPayKernel.java";
+    private static final String IJPAY_KERNEL_FILE = "src/main/java/" + INTERNAL_DIR + "AliPayV3PayKernel.java";
 
     /**
      * 验签入口文件（必须实际引用 {@code com.alipay.*}）。
      */
-    private static final String PAY_VERIFIER_FILE = "src/main/java/" + INTERNAL_DIR + "PayVerifier.java";
+    private static final String PAY_VERIFIER_FILE = "src/main/java/" + INTERNAL_DIR + "AliPayV3Verifier.java";
 
     /**
      * Java 8 之后才有的语法 / 集合工厂片段。

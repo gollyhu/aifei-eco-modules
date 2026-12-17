@@ -37,23 +37,28 @@ public final class SinkCounters {
         return INSTANCE;
     }
 
-    public void delivered() {
+    /** 记录一次交付。 */
+    public void markDelivered() {
         delivered.incrementAndGet();
     }
 
-    public void memory() {
+    /** 记录一次 memory 落点调用。 */
+    public void markMemory() {
         memory.incrementAndGet();
     }
 
-    public void console() {
+    /** 记录一次 console 落点调用。 */
+    public void markConsole() {
         console.incrementAndGet();
     }
 
-    public void mq() {
+    /** 记录一次 mq 落点调用。 */
+    public void markMq() {
         mq.incrementAndGet();
     }
 
-    public void mqConsumed() {
+    /** 记录一次 mq 消费回调。 */
+    public void markMqConsumed() {
         mqConsumed.incrementAndGet();
     }
 

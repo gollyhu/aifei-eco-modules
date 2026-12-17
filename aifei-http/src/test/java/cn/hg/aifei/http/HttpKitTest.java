@@ -20,7 +20,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * 静态门面：未装配即失败、取到的实例与注入一致、五个便捷方法只做转发。
+ * 静态门面：未装配即失败、取到的实例与注入一致、只暴露 use() 与 exec(HttpRequest)。
  */
 public class HttpKitTest {
 
@@ -46,15 +46,14 @@ public class HttpKitTest {
     }
 
     /**
-     * 未装配时取用失败，不静默返回 {@code null}。
+     * 未装配时取用与发送均失败，不静默返回 {@code null}。
      */
     @Test
     public void shouldFailBeforeAssembly() {
-        HttpException e = assertThrows(HttpException.class, HttpKit::client);
+        HttpException e = assertThrows(HttpException.class, HttpKit::use);
 
         assertEquals("HTTP 客户端未装配或已停止", e.getMessage());
-        assertThrows(HttpException.class, () -> HttpKit.get(LOOPBACK_URL));
-        assertThrows(HttpException.class, () -> HttpKit.post(LOOPBACK_URL, "x"));
+        assertThrows(HttpException.class, () -> HttpKit.exec(HttpRequest.get(LOOPBACK_URL)));
     }
 
     /**
@@ -65,7 +64,7 @@ public class HttpKitTest {
         RecordingClient client = new RecordingClient();
         HttpHolder.install(client);
 
-        assertSame(client, HttpKit.client());
+        assertSame(client, HttpKit.use());
 
         HttpRequest request = HttpRequest.get(LOOPBACK_URL).resource("demo");
         HttpResponse response = HttpKit.exec(request);
@@ -75,30 +74,7 @@ public class HttpKitTest {
     }
 
     /**
-     * 五个便捷方法只做转发：方法名与文本体按约定组装。
-     */
-    @Test
-    public void shouldForwardConvenienceMethods() {
-        RecordingClient client = new RecordingClient();
-        HttpHolder.install(client);
-
-        HttpKit.get(LOOPBACK_URL);
-        HttpKit.post(LOOPBACK_URL, "甲");
-        HttpKit.put(LOOPBACK_URL, "乙");
-        HttpKit.delete(LOOPBACK_URL);
-        HttpKit.head(LOOPBACK_URL);
-
-        assertEquals(5, client.requests.size());
-        assertEquals("GET", client.requests.get(0).method());
-        assertEquals("POST", client.requests.get(1).method());
-        assertEquals("乙", text(client.requests.get(2).body()));
-        assertEquals("DELETE", client.requests.get(3).method());
-        assertEquals("HEAD", client.requests.get(4).method());
-        assertEquals(LOOPBACK_URL, client.requests.get(1).url());
-    }
-
-    /**
-     * 清除后取用立即失败。
+     * 清除后取用与发送立即失败。
      */
     @Test
     public void shouldFailAfterClear() {
@@ -106,17 +82,8 @@ public class HttpKitTest {
 
         HttpHolder.clear();
 
-        assertThrows(HttpException.class, HttpKit::client);
-    }
-
-    /**
-     * 以 UTF-8 还原请求体文本。
-     *
-     * @param body 字节体
-     * @return 文本
-     */
-    private static String text(byte[] body) {
-        return body == null ? null : new String(body, StandardCharsets.UTF_8);
+        assertThrows(HttpException.class, HttpKit::use);
+        assertThrows(HttpException.class, () -> HttpKit.exec(HttpRequest.get(LOOPBACK_URL)));
     }
 
     /**

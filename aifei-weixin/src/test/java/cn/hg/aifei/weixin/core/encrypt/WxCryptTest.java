@@ -96,7 +96,7 @@ public class WxCryptTest {
     }
 
     @Test
-    public void aesKeyLengthValidated() {
+    public void encodingAESKeyLengthValidated() {
         assertEquals(32, WxCrypt.decodeAesKey(AES_KEY).length);
         try {
             WxCrypt.decodeAesKey("too-short");

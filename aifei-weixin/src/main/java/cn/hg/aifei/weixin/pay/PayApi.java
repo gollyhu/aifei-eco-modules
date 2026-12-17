@@ -33,13 +33,13 @@ public class PayApi {
      *
      * @return 响应 JSON，含 prepay_id
      */
-    public static JSONObject jsapi(PayMerchant merchant, String appId, String description,
-                                   String outTradeNo, String notifyUrl, int totalFen, String openid) {
+    public static JSONObject jsapiPrepay(PayMerchant merchant, String appId, String description,
+                                         String outTradeNo, String notifyUrl, int totalFen, String openId) {
         JSONObject amount = new JSONObject();
         amount.put("total", totalFen);
         amount.put("currency", "CNY");
         JSONObject payer = new JSONObject();
-        payer.put("openid", openid);
+        payer.put("openid", openId);
 
         JSONObject body = new JSONObject();
         body.put("appid", appId);
@@ -102,9 +102,9 @@ public class PayApi {
     /**
      * 前端拉起支付参数（prepay_id 二次签名），见 {@link PaySignature#buildJsapiPayParams}
      */
-    public static PaySignature.JsapiPayParams buildJsapiPayParams(String appId, PayMerchant merchant,
+    public static PaySignature.JsapiPayParams buildJsapiPayParams(PayMerchant merchant, String appId,
                                                                   String prepayId) {
-        return PaySignature.buildJsapiPayParams(appId, merchant, prepayId);
+        return PaySignature.buildJsapiPayParams(merchant, appId, prepayId);
     }
 
     private static JSONObject execute(PayMerchant merchant, String method, String pathWithQuery, String body) {

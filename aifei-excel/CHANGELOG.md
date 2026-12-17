@@ -20,6 +20,7 @@
 
 - 唯一实现内核为 `com.alibaba:easyexcel:3.3.2`，经 `internal.easyexcel` 非承诺适配层单点引用；POI 随其传递，模块源码不直接 import POI。
 - `internal.easyexcel` 承载字段映射（`RowMapper`，含写出值转换 `toCellValue` 与模板行映射 `templateValues`）、读装配（`ExcelReaderAdapter` + `BatchReadListener`，含 `NonClosingInputStream` 关闭抑制包装）、写会话（`ExcelWriterAdapter`）、模板会话（`ExcelTemplateAdapter`，含 `readTemplateBytes` 模板字节读取）、异常构造（`ExcelErrors`，唯一构造点）与可选依赖探测（`ExcelDeps`，唯一 `Class.forName` 点）。
+- 内部命名整理（非承诺）：`ExcelWriterAdapter.appendRows` 更名 `writeRows`；`RowMapper` 类 javadoc 列明承载的五项规则（元数据 / 表头解析 / 双向映射 / 值转换 / 类型校验），并移除无引用的 `fields()`。
 - 架构门禁 `ArchitectureBoundaryTest` 14 例守护根包精确 6 类型、零第三方 / 零框架公共签名、Java 8、无 SPI、测试离线等边界。
 
 ### 兼容性

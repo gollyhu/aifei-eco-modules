@@ -10,8 +10,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.DefaultMailClientProxy;
-import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderManager;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.MockSms4jMailClient;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -47,8 +46,7 @@ public class PluginLifecycleTest {
      */
     @Before
     public void setUp() {
-        MailClients.clear();
-        MailProviderManager.reset();
+        MailChannelManager.clear();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
         prop = TestProps.twoChannels(QQ_SERVER, CORP_SERVER);
@@ -63,9 +61,8 @@ public class PluginLifecycleTest {
         if (plugin != null) {
             plugin.stop();
         }
-        MailClients.clear();
+        MailChannelManager.clear();
         TestHooks.resetClientFactory();
-        MailProviderManager.reset();
     }
 
     /** 启动后门面可用。 */
@@ -73,7 +70,7 @@ public class PluginLifecycleTest {
     public void startExposesClients() {
         plugin.start();
 
-        assertTrue(MailClients.isStarted());
+        assertTrue(MailChannelManager.isStarted());
         assertEquals("__MAIN__", MailKit.defaultClient().channelName());
         assertEquals("corp", MailKit.use("corp").channelName());
         assertEquals(2, MailKit.channels().size());
@@ -145,8 +142,8 @@ public class PluginLifecycleTest {
         plugin.stop();
         plugin.stop();
 
-        assertFalse(MailClients.isStarted());
-        assertTrue(MailClients.snapshot().isEmpty());
+        assertFalse(MailChannelManager.isStarted());
+        assertTrue(MailChannelManager.snapshot().isEmpty());
         assertMessage(NOT_STARTED, new Runnable() {
             @Override
             public void run() {
@@ -166,9 +163,9 @@ public class PluginLifecycleTest {
             assertEquals("email: config email.password is required but was: <empty>", e.getMessage());
         }
 
-        assertFalse("失败后装配状态必须复位", MailClients.isStarted());
-        assertTrue("失败后注册表必须清空", MailClients.snapshot().isEmpty());
-        assertNull("失败后不应留下默认通道", MailClients.defaultChannelName());
+        assertFalse("失败后装配状态必须复位", MailChannelManager.isStarted());
+        assertTrue("失败后注册表必须清空", MailChannelManager.snapshot().isEmpty());
+        assertNull("失败后不应留下默认通道", MailChannelManager.defaultChannelName());
         assertMessage(NOT_STARTED, new Runnable() {
             @Override
             public void run() {
@@ -179,7 +176,7 @@ public class PluginLifecycleTest {
         TestProps.set(prop, "email.password", "secret");
         plugin.start();
 
-        assertTrue(MailClients.isStarted());
+        assertTrue(MailChannelManager.isStarted());
         assertEquals("__MAIN__", MailKit.send(plainMessage()).getChannelName());
         assertEquals(1, factory.requireClientFor(QQ_SERVER).count());
     }

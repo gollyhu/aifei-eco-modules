@@ -57,11 +57,11 @@ public class MsgUtil {
         boolean signatureOk;
         if (safeMode) {
             // 安全模式首验：微信可能只带 signature（不含 echostr 参与签名），也可能带 msg_signature（含 echostr）
-            signatureOk = checkSignature(account.getToken(), msgSignature, timestamp, nonce, echostr)
-                    || checkSignature(account.getToken(), signature, timestamp, nonce)
-                    || checkSignature(account.getToken(), signature, timestamp, nonce, echostr);
+            signatureOk = isSignatureValid(account.getToken(), timestamp, nonce, echostr, msgSignature)
+                    || isSignatureValid(account.getToken(), timestamp, nonce, signature)
+                    || isSignatureValid(account.getToken(), timestamp, nonce, echostr, signature);
         } else {
-            signatureOk = checkSignature(account.getToken(), signature, timestamp, nonce);
+            signatureOk = isSignatureValid(account.getToken(), timestamp, nonce, signature);
         }
         if (!signatureOk) {
             log.warn("微信 URL 首验签名校验失败 appId={}", account.getAppId());
@@ -72,7 +72,7 @@ public class MsgUtil {
             return echostr;
         }
         try {
-            return decrypt(account.getAesKey(), account.getAppId(), echostr);
+            return decrypt(account.getEncodingAESKey(), account.getAppId(), echostr);
         } catch (RuntimeException e) {
             log.error("微信 URL 首验 echostr 解密失败 appId=" + account.getAppId(), e);
             return WxConsts.RESP_FAIL;
@@ -104,18 +104,18 @@ public class MsgUtil {
         String plainXml;
         if (encrypt != null) {
             String signToCheck = msgSignature != null ? msgSignature : signature;
-            if (!checkSignature(account.getToken(), signToCheck, timestamp, nonce, encrypt)) {
+            if (!isSignatureValid(account.getToken(), timestamp, nonce, encrypt, signToCheck)) {
                 log.warn("微信回调 msg_signature 校验失败 appId={}", account.getAppId());
                 return WxConsts.RESP_FAIL;
             }
             try {
-                plainXml = decrypt(account.getAesKey(), account.getAppId(), encrypt);
+                plainXml = decrypt(account.getEncodingAESKey(), account.getAppId(), encrypt);
             } catch (RuntimeException e) {
                 log.error("微信回调消息解密失败 appId=" + account.getAppId(), e);
                 return WxConsts.RESP_FAIL;
             }
         } else {
-            if (!checkSignature(account.getToken(), signature, timestamp, nonce)) {
+            if (!isSignatureValid(account.getToken(), timestamp, nonce, signature)) {
                 log.warn("微信回调 signature 校验失败 appId={}", account.getAppId());
                 return WxConsts.RESP_FAIL;
             }
@@ -151,25 +151,41 @@ public class MsgUtil {
     }
 
     /**
-     * 微信签名校验：参数按字典序拼 token,timestamp,nonce[,encrypt] 后取 SHA-1
+     * 微信签名校验（明文模式）：参数按字典序拼 token,timestamp,nonce 后取 SHA-1。
      *
      * @param token     微信配置的 Token
-     * @param signature 待校验签名，大小写不敏感
      * @param timestamp 时间戳
      * @param nonce     随机串
-     * @param encrypt   安全模式下参与签名的密文，可省略
+     * @param signature 待校验签名，大小写不敏感
      * @return 签名一致返回 {@code true}
      */
-    public static boolean checkSignature(String token, String signature, String timestamp, String nonce, String... encrypt) {
+    public static boolean isSignatureValid(String token, String timestamp, String nonce, String signature) {
+        return verifySignature(token, timestamp, nonce, null, signature);
+    }
+
+    /**
+     * 微信签名校验（安全模式）：参数按字典序拼 token,timestamp,nonce,encrypt 后取 SHA-1。
+     *
+     * @param token     微信配置的 Token
+     * @param timestamp 时间戳
+     * @param nonce     随机串
+     * @param encrypt   参与签名的密文
+     * @param signature 待校验签名，大小写不敏感
+     * @return 签名一致返回 {@code true}
+     */
+    public static boolean isSignatureValid(String token, String timestamp, String nonce,
+                                           String encrypt, String signature) {
+        return verifySignature(token, timestamp, nonce, encrypt, signature);
+    }
+
+    private static boolean verifySignature(String token, String timestamp, String nonce,
+                                           String encrypt, String signature) {
         if (token == null || signature == null || timestamp == null || nonce == null) {
             return false;
         }
-        String expect;
-        if (encrypt == null || encrypt.length == 0 || encrypt[0] == null) {
-            expect = Sha1Util.sortedSign(token, timestamp, nonce);
-        } else {
-            expect = Sha1Util.sortedSign(token, timestamp, nonce, encrypt[0]);
-        }
+        String expect = encrypt == null
+                ? Sha1Util.sortedSign(token, timestamp, nonce)
+                : Sha1Util.sortedSign(token, timestamp, nonce, encrypt);
         // 常量时间比较，避免时序侧信道泄露签名前缀
         return MessageDigest.isEqual(expect.getBytes(StandardCharsets.UTF_8),
                 signature.toLowerCase().getBytes(StandardCharsets.UTF_8));
@@ -181,34 +197,34 @@ public class MsgUtil {
      * <p>语法约定：AESKey = Base64(EncodingAESKey + "=") 解码后的 32 字节密钥，IV 取前 16 字节；
      * 明文结构 = 16 字节随机串 + 4 字节大端消息长度 + 消息体 + appId。</p>
      *
-     * @param aesKey 43 字符的 EncodingAESKey
-     * @param appId  公众号 appId，参与明文封装并在解密时校验
-     * @param plain  待加密的 UTF-8 明文
+     * @param encodingAESKey 43 字符的 EncodingAESKey
+     * @param appId          公众号 appId，参与明文封装并在解密时校验
+     * @param plain          待加密的 UTF-8 明文
      * @return Base64 编码的密文
-     * @throws IllegalArgumentException aesKey 非法时由 {@link WxCrypt} 抛出
+     * @throws IllegalArgumentException encodingAESKey 非法时由 {@link WxCrypt} 抛出
      */
-    public static String encrypt(String aesKey, String appId, String plain) {
-        return WxCrypt.encrypt(aesKey, appId, plain);
+    public static String encrypt(String encodingAESKey, String appId, String plain) {
+        return WxCrypt.encrypt(encodingAESKey, appId, plain);
     }
 
     /**
      * 解密密文消息（直接委托 {@link WxCrypt#decrypt}），校验封装中的 appId 后截取消息体。
      *
-     * @param aesKey         43 字符的 EncodingAESKey
+     * @param encodingAESKey 43 字符的 EncodingAESKey
      * @param appId          期望的公众号 appId，与封装内的 appId 不符时视为失败
      * @param encryptBase64  待解密的 Base64 密文
      * @return 解密后的 UTF-8 明文
-     * @throws IllegalArgumentException 密文非合法 Base64、AESKey 非法、结果长度 / 消息长度非法或 appId 校验失败时由 {@link WxCrypt} 抛出
+     * @throws IllegalArgumentException 密文非合法 Base64、EncodingAESKey 非法、结果长度 / 消息长度非法或 appId 校验失败时由 {@link WxCrypt} 抛出
      */
-    public static String decrypt(String aesKey, String appId, String encryptBase64) {
-        return WxCrypt.decrypt(aesKey, appId, encryptBase64);
+    public static String decrypt(String encodingAESKey, String appId, String encryptBase64) {
+        return WxCrypt.decrypt(encodingAESKey, appId, encryptBase64);
     }
 
     /**
      * 安全模式被动回复：Encrypt + MsgSignature + TimeStamp + Nonce
      */
     private static String encryptReply(WeixinAccount account, String replyXml) {
-        String encrypt = WxCrypt.encrypt(account.getAesKey(), account.getAppId(), replyXml);
+        String encrypt = WxCrypt.encrypt(account.getEncodingAESKey(), account.getAppId(), replyXml);
         String replyTimestamp = String.valueOf(System.currentTimeMillis() / 1000);
         String replyNonce = RandomUtil.randomStr();
         String msgSignature = Sha1Util.sortedSign(account.getToken(), replyTimestamp, replyNonce, encrypt);

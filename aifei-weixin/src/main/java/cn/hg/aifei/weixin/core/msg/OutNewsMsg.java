@@ -15,22 +15,22 @@ import java.util.List;
  */
 public class OutNewsMsg extends OutMsg {
 
-    private final List<News> articles = new ArrayList<>();
+    private final List<NewsArticle> articles = new ArrayList<>();
 
     public OutNewsMsg() {
         super(WxConsts.ReplyType.NEWS);
     }
 
-    public List<News> getArticles() {
+    public List<NewsArticle> getArticles() {
         return articles;
     }
 
-    public OutNewsMsg addArticle(News article) {
+    public OutNewsMsg addArticle(NewsArticle article) {
         articles.add(article);
         return this;
     }
 
     public OutNewsMsg addArticle(String title, String description, String picUrl, String url) {
-        return addArticle(new News(title, description, picUrl, url));
+        return addArticle(new NewsArticle(title, description, picUrl, url));
     }
 }

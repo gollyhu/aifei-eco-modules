@@ -36,7 +36,7 @@ SDK 对 `cn.aifei:aifei` 与 `io.undertow:undertow-core` 均为 `provided`，由
 ```java
 @Override
 public void config(Plugins plugins) {
-    plugins.add(new SaTokenAifeiPlugin(PropKit.use("app-config.txt")));
+    plugins.add(new SaTokenPlugin(PropKit.use("app-config.txt")));
 }
 ```
 
@@ -54,17 +54,17 @@ public void config(Settings<Input, Output> settings) {
 }
 ```
 
-> 注意：`SaTokenAifeiPlugin` 与 `SaTokenUndertowDispatcher` 必须同时存在。少了插件，Sa-Token 上下文实现仍是默认的空实现，请求进入桥接层会直接报错。
+> 注意：`SaTokenPlugin` 与 `SaTokenUndertowDispatcher` 必须同时存在。少了插件，Sa-Token 上下文实现仍是默认的空实现，请求进入桥接层会直接报错。
 
 ### 3. 挂鉴权拦截器
 
-二选一：
+本 SDK 只有一个拦截器 `SaTokenInterceptor`，默认同时执行**路径鉴权**与**方法注解鉴权**，按需选用：
 
 ```java
 // 方式一：按路径鉴权（默认同时校验方法注解）
 @Override
 public void config(Routes routes) {
-    routes.scan("cn.demo.service", new SaTokenInterceptor(SaTokenUndertowError.defaultHandler())
+    routes.scan("cn.demo.service", new SaTokenInterceptor(SaTokenUndertowErrorHandler.defaultHandler())
             .addInclude("/admin/**")
             .addExclude("/auth/login", "/auth/doLogin")
             .setAuth(() -> StpUtil.checkLogin()));
@@ -72,14 +72,14 @@ public void config(Routes routes) {
 ```
 
 ```java
-// 方式二：只用方法注解鉴权
+// 方式二：只用方法注解鉴权（不设置路径规则与鉴权动作）
 @Override
 public void config(Routes routes) {
-    routes.scan("cn.demo.service", new SaAnnotationInterceptor(SaTokenUndertowError.defaultHandler()));
+    routes.scan("cn.demo.service", new SaTokenInterceptor(SaTokenUndertowErrorHandler.defaultHandler()));
 }
 ```
 
-> 两个拦截器同时注册会让同一方法的注解鉴权执行两次。确需并用时，把 `SaTokenInterceptor` 的 `setAnnotationCheck(false)`。
+> 只做路径鉴权时调用 `setAnnotationCheck(false)` 关闭注解层；`setAuth(null)` 会抛 `IllegalArgumentException`。
 
 ### 4. 写业务
 
@@ -127,7 +127,7 @@ sa-token.token-prefix = Bearer
 
 ## 鉴权失败响应
 
-默认策略 `SaTokenUndertowError.defaultHandler()`：未登录置 HTTP 401，其余鉴权失败置 403，响应体仍由你的 IoHandler 输出。
+默认策略 `SaTokenUndertowErrorHandler.defaultHandler()`：未登录置 HTTP 401，其余鉴权失败置 403，响应体仍由你的 IoHandler 输出。
 
 若希望沿用「HTTP 恒 200 + 业务码」的语义，换成返回自己 `Out` 的策略即可：
 
@@ -195,7 +195,7 @@ public class AppStpInterface implements StpInterface {
 ```java
 @Override
 public void onStart() {
-    SaManager.setSaTokenDao(new SaTokenDaoForCache(CacheKit.use()));
+    SaManager.setSaTokenDao(new CacheSaTokenDao(CacheKit.use()));
 }
 ```
 
@@ -206,7 +206,7 @@ public void onStart() {
 ```java
 @Override
 public void onStart() {
-    SaManager.setSaTokenDao(new SaTokenDaoForCache(CacheKit.use(), new MySaTokenDao()));
+    SaManager.setSaTokenDao(new CacheSaTokenDao(CacheKit.use(), new MySaTokenDao()));
 }
 ```
 
@@ -242,7 +242,7 @@ public void onStart() {
 ## 已知限制
 
 - **仅支持 Undertow**：桥接层基于 `HttpServerExchange`，换其他 Server 需新增桥接实现。
-- **登录态默认单机内存存储**：多实例部署或需要落库时换成 `SaTokenDaoForCache`，见「会话持久层」一节。
+- **登录态默认单机内存存储**：多实例部署或需要落库时换成 `CacheSaTokenDao`，见「会话持久层」一节。
 - **上下文基于 ThreadLocal**：在业务中新开线程后调用 Sa-Token API 拿不到当前请求上下文。
 - **`SaRequest.getParamMap()` / `getParamNames()` 只覆盖查询串**：aifei 的 `Input` 接口不支持枚举参数名；Sa-Token 读取 token 走的是单值取值与请求头 / Cookie，不受影响。
 - **不支持服务端 forward**：Undertow 桥接层调用 `forward` 会抛 `UnsupportedOperationException`。

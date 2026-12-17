@@ -10,7 +10,7 @@
 
 ## 硬性约束
 
-- 保持 `SentinelKit` 门面极简，业务代码零 Sentinel 类型。
+- 保持 `SentinelKit` 门面极简，业务代码零 Sentinel 类型；它只提供装配期生命周期方法 `loadRules(Prop)` / `shutdown()`，不提供业务期入口。`SentinelRuleLoader` / `SentinelRuleWriter` 为 `core` 包级内部类型，不在公共面。
 - 业务代码只注册 `SentinelInterceptor`、实现 `SentinelBlockHandler`，不引用 `Entry`、`FlowRule`、`BlockException` 等 Sentinel 类型。
 - `cn.aifei.aop.*` 与 `cn.aifei.core.*` 只允许出现在 `cn.hg.aifei.sentinel.aifei` 包。
 - `cn.aifei.vip.*`、`io.undertow.*`、`java.sql.*` 零引用。

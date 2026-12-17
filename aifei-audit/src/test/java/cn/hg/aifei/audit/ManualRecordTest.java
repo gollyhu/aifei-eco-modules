@@ -66,7 +66,7 @@ public class ManualRecordTest {
 
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertEquals("order.batch", event.getAction());
+        Assert.assertEquals("order.batch", event.getActionCode());
         Assert.assertEquals("批量任务项", event.getDesc());
         Assert.assertEquals("item-1", event.getTarget());
         Assert.assertEquals("demo-module", event.getModule());
@@ -74,7 +74,8 @@ public class ManualRecordTest {
         Assert.assertNull("手动埋点不带入参摘要", event.getInSummary());
         Assert.assertFalse(event.getResult().isFailure());
 
-        AuditKit.recordFailure("order.batch", "批量任务项", null, "E-500", "业务码失败");
+        AuditKit.recordFailure("order.batch", AuditEvent.ActionType.OTHER, "批量任务项", null,
+                "E-500", "业务码失败");
         AuditEvent failure = sink.last();
         Assert.assertEquals(2, sink.count());
         Assert.assertTrue(failure.getResult().isFailure());
@@ -88,7 +89,7 @@ public class ManualRecordTest {
 
         AuditException caught = null;
         try {
-            AuditKit.record("order.batch", "未启动");
+            AuditKit.record("order.batch", "未启动", null);
         } catch (AuditException e) {
             caught = e;
         }
@@ -98,7 +99,7 @@ public class ManualRecordTest {
 
         IllegalArgumentException blank = null;
         try {
-            AuditKit.record("  ", "空白动作码");
+            AuditKit.record("  ", "空白动作码", null);
         } catch (IllegalArgumentException e) {
             blank = e;
         }

@@ -130,7 +130,7 @@ public final class PayAppConfig {
     /**
      * @return 是否为公钥证书模式
      */
-    public boolean isCertMode() {
+    public boolean certMode() {
         return SIGN_MODE_CERT.equals(signMode);
     }
 

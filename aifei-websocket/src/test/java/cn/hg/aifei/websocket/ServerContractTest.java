@@ -55,13 +55,6 @@ public abstract class ServerContractTest {
     protected abstract WebSocketClient newClient(ClientConfig config, ClientListener listener);
 
     /**
-     * 返回被测后端的类型标识。
-     *
-     * @return 后端类型，如 {@code "jdk"}
-     */
-    protected abstract String backendType();
-
-    /**
      * {@code start()} / {@code stop()} 的幂等语义与 {@code isStarted()} / {@code port()} 取值。
      */
     @Test

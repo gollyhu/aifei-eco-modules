@@ -89,7 +89,7 @@ public class InMsgParserTest {
         assertEquals("qrscene_123", ((InFollowEvent) subscribe).getEventKey());
         assertEquals("ticket-1", ((InFollowEvent) subscribe).getTicket());
 
-        assertTrue(InMsgParser.parse(event("unsubscribe", null)) instanceof InUnFollowEvent);
+        assertTrue(InMsgParser.parse(event("unsubscribe", null)) instanceof InUnfollowEvent);
 
         InMsg scan = InMsgParser.parse(event("SCAN",
                 "<EventKey><![CDATA[123]]></EventKey><Ticket><![CDATA[ticket-2]]></Ticket>"));
@@ -131,8 +131,8 @@ public class InMsgParserTest {
         assertEquals("kf1", ((InCustomEvent) custom).getFromKfAccount());
         assertEquals("kf2", ((InCustomEvent) custom).getToKfAccount());
 
-        assertTrue(InMsgParser.parse(event("qualification_verify_success", null)) instanceof InVerifyEvent);
-        assertTrue(InMsgParser.parse(event("naming_verify_fail", null)) instanceof InVerifyEvent);
+        assertTrue(InMsgParser.parse(event("qualification_verify_success", null)) instanceof InCertificationEvent);
+        assertTrue(InMsgParser.parse(event("naming_verify_fail", null)) instanceof InCertificationEvent);
     }
 
     @Test

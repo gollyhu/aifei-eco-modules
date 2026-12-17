@@ -9,7 +9,7 @@ package cn.hg.aifei.cache;
 import cn.hg.aifei.cache.caffeine.CaffeineCache;
 import cn.hg.aifei.cache.internal.AbstractCache;
 import cn.hg.aifei.cache.internal.AbstractCounter;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.redis.RedisCache;
 import cn.hg.aifei.cache.redis.RedisConfig;
 import java.time.Duration;
@@ -34,7 +34,7 @@ import static org.junit.Assert.assertTrue;
 public class CacheContractTest {
 
     private static Cache newCache(boolean cacheNull) {
-        return new CaffeineCache(1_000L, "contract-ns", Config.DEFAULT_TTL, cacheNull);
+        return new CaffeineCache(1_000L, "contract-ns", CacheConfig.DEFAULT_TTL, cacheNull);
     }
 
     /**
@@ -204,7 +204,7 @@ public class CacheContractTest {
         cache.put("user", "2", "v", 30);
         assertEquals("v", cache.get("user", "2"));
 
-        Counter counter = new CaffeineCache(100L, "contract-ns", Config.DEFAULT_TTL, false).createCounter();
+        Counter counter = new CaffeineCache(100L, "contract-ns", CacheConfig.DEFAULT_TTL, false).createCounter();
         assertEquals(3L, counter.increase("c", "k", 3L, 30));
         assertEquals(4L, counter.increaseAndRefreshTtl("c", "k", 1L, 30));
         assertEquals(3L, counter.decrease("c", "k", 1L, 30));
@@ -337,9 +337,9 @@ public class CacheContractTest {
         assertEquals("aifei:COUNTER:visits:1",
                 AbstractCounter.physicalKey("aifei", "visits", "1"));
         // 键空间保留前缀与保留名属数据格式：取值在此钉死，改字面量即转红
-        assertEquals("COUNTER:", Config.COUNTER_KEY_PREFIX);
-        assertEquals("__CACHE_NAMES__", Config.CACHE_NAMES_NAME);
-        assertEquals("__COUNTER_NAMES__", Config.COUNTER_NAMES_NAME);
+        assertEquals("COUNTER:", CacheConfig.COUNTER_KEY_PREFIX);
+        assertEquals("__CACHE_NAMES__", CacheConfig.CACHE_NAMES_NAME);
+        assertEquals("__COUNTER_NAMES__", CacheConfig.COUNTER_NAMES_NAME);
     }
 
     /**

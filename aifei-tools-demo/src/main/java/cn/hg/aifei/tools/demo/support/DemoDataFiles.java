@@ -350,7 +350,7 @@ public final class DemoDataFiles {
      *
      * @return true 表示使用随包测试样本
      */
-    public static boolean mmdbBundled() {
+    public static boolean isMmdbBundled() {
         return mmdbBundled;
     }
 

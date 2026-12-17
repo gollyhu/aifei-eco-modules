@@ -14,7 +14,7 @@ import static org.junit.Assert.fail;
 
 import cn.aifei.log.LogKit;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.lock.aifei.LockPlugin;
 import cn.hg.aifei.lock.internal.LockHolder;
 import cn.hg.aifei.lock.support.FakeCaches;
@@ -92,7 +92,7 @@ public class LockPluginTest {
      */
     @Test
     public void startFailsForNonSharedBackend() {
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCaches.capability(false, null));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCaches.capability(false, null));
 
         try {
             new LockPlugin().start();
@@ -108,7 +108,7 @@ public class LockPluginTest {
     @Test
     public void startWrapsCapabilityFailure() {
         RuntimeException failure = new RuntimeException("boom");
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCaches.failingCapability(failure));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCaches.failingCapability(failure));
 
         try {
             new LockPlugin().start();
@@ -125,7 +125,7 @@ public class LockPluginTest {
     @Test
     public void capabilityCheckedOnceAndStoppedClearsHolder() {
         AtomicInteger checks = new AtomicInteger();
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCaches.capability(true, checks));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCaches.capability(true, checks));
         LockPlugin plugin = new LockPlugin();
 
         plugin.start();

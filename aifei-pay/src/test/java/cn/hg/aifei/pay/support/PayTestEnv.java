@@ -7,10 +7,9 @@
 package cn.hg.aifei.pay.support;
 
 import cn.hg.aifei.pay.PayClient;
-import cn.hg.aifei.pay.internal.AliPayChannelVerifier;
 import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.PayConfig;
-import cn.hg.aifei.pay.internal.PayVerifier;
+import cn.hg.aifei.pay.internal.AliPayV3Verifier;
 import cn.hg.aifei.pay.model.PayOrderResult;
 import cn.hg.aifei.pay.model.PayQueryResult;
 import cn.hg.aifei.pay.model.PayRefundResult;
@@ -66,7 +65,7 @@ public final class PayTestEnv {
         PayConfig config = PayConfig.parse(properties);
         PayChannelManager.clear();
         PayChannelManager.register(CHANNEL, UNUSED_CLIENT,
-                new AliPayChannelVerifier(new PayVerifier(config.apps())));
+                new AliPayV3Verifier(config.apps()));
         PayChannelManager.registerDefault(CHANNEL);
         PayChannelManager.setStarted(true);
         return config;

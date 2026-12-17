@@ -121,7 +121,7 @@ public class AcceptanceSupplementTest {
         Assert.assertEquals(1, sink.count());
         Assert.assertFalse("事件号不得为空白", event.getEventId().trim().isEmpty());
         Assert.assertTrue("发生时刻应大于 0", event.getOccurredAt() > 0L);
-        Assert.assertEquals("动作码取注解值", "order.cancel", event.getAction());
+        Assert.assertEquals("动作码取注解值", "order.cancel", event.getActionCode());
         Assert.assertEquals("业务模块取配置值", "demo-module", event.getModule());
         Assert.assertEquals("描述取注解值", "取消订单", event.getDesc());
         Assert.assertEquals("alice", event.getActorId());
@@ -180,7 +180,7 @@ public class AcceptanceSupplementTest {
         AuditEvent manual = sink.events().get(1);
         Assert.assertSame("两条路径产出同一事件类型", annotated.getClass(), manual.getClass());
         Assert.assertEquals(AuditEvent.class, manual.getClass());
-        Assert.assertEquals("order.batch", manual.getAction());
+        Assert.assertEquals("order.batch", manual.getActionCode());
         Assert.assertEquals("批量任务项", manual.getDesc());
         Assert.assertEquals("item-1", manual.getTarget());
         Assert.assertEquals("demo-module", manual.getModule());
@@ -205,7 +205,7 @@ public class AcceptanceSupplementTest {
 
         AuditException recordFailure = null;
         try {
-            AuditKit.record("order.batch", "启动失败后");
+            AuditKit.record("order.batch", "启动失败后", null);
         } catch (AuditException e) {
             recordFailure = e;
         }

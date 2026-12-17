@@ -6,7 +6,7 @@
 
 ## 能力边界
 
-- 根包 `cn.hg.aifei.sms` 精确 5 个公共类型：`SmsClient` / `SmsKit` / `SmsMessage` / `SmsResult` / `SmsException`；`spi` 包 2 个：`SmsReceiptListener` / `SmsReceipt`。公共签名零第三方 / 零框架类型。
+- 根包 `cn.hg.aifei.sms` 精确 4 个公共类型：`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`；`spi` 包 2 个：`SmsReceiptListener` / `SmsReceipt`。公共签名零第三方 / 零框架类型。
 - 底层发送一律走 sms4j `SmsFactory` / `SmsBlend`；`org.dromara.sms4j.*` 只在 `internal.sms4j` 单点引用；**禁** starter / solon，**不自行实现发送协议**。
 - **只提供同步发送**：调用线程阻塞至厂商返回，不暴露异步 API、不自带线程池；异步由消费方自行包装。
 - 零存储：不落库、不做回执去重（由消费方按流水号处理）；零日志绑定。
@@ -36,8 +36,9 @@ plugins.add(new SmsPlugin(prop));   // prop 来自 app-config.txt
 
 ```java
 SmsResult result = SmsKit.use("aliyun").send("13800138000", "SMS_001", variables);
-// variables 为 LinkedHashMap<String,String>，可为 null / 空
-SmsResult direct = SmsKit.send("13800138000", "短信内容");   // 内容直发
+// variables 为 Map<String,String>（如 LinkedHashMap），可为 null / 空
+SmsResult direct = SmsKit.send("13800138000", "短信内容");     // 两参内容直发
+SmsResult viaKit = SmsKit.send("13800138000", "SMS_001", variables);   // 三参模板发送
 ```
 
 `SmsKit` 是有状态门面：须先 `SmsPlugin.start()`；未装配或 `stop()` 后调用抛 `SmsException`。`start()` / `stop()` 幂等；配置非法启动即失败且失败回滚（不留半装配）。

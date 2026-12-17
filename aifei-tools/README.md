@@ -127,7 +127,7 @@ String hex = CryptoUtil.sha1Hex("abc");                    // 40 位小写十六
 String mac = CryptoUtil.hmacSha256("my-secret", "payload"); // 标准 Base64
 boolean same = CryptoUtil.constantTimeEquals(mac, received); // 常量时间比较
 String nonce = RandomUtil.randomString(16);               // 62 字符集的随机串
-String token = RandomUtil.token();                        // 43 字符 Base64URL
+String token = RandomUtil.token();                        // 随机令牌：32 字节随机源 → 43 字符 Base64URL
 Map<String, String> fields = XmlUtil.parse(xmlText);      // 保序、禁用外部实体
 String escaped = XmlUtil.escape("a&b<c>\"d\"'");            // 五实体转义
 byte[] plain = CodecUtil.gunzip(compressed);              // null / 空数组原样返回
@@ -252,7 +252,7 @@ boolean ok = CryptoUtil.constantTimeEquals(sign256, received);  // 任一方为 
 import cn.hg.aifei.tools.random.RandomUtil;
 
 String nonce = RandomUtil.randomString(16);   // A-Z / a-z / 0-9，长度即字符数
-String token = RandomUtil.token();            // 32 字节随机源 → 43 字符 Base64URL，无等号填充
+String token = RandomUtil.token();            // 随机令牌：32 字节随机源 → 43 字符 Base64URL，无等号填充
 ```
 
 `randomString(0)` 返回空串，负长度抛 `RandomException`；随机源为 JDK 保证线程安全的 `SecureRandom`，可并发调用。不读取任何配置键，也不与既有 `captcha` 子包互相引用。
@@ -277,7 +277,7 @@ import cn.hg.aifei.tools.codec.CodecUtil;
 byte[] plain = CodecUtil.gunzip(compressed);  // null → null，空数组 → 原数组
 ```
 
-只做解压计算：是否传入压缩字节由调用方决定，本子包不读取配置键、不干涉传输层请求头。字节非法或流损坏抛 `CodecException` 并保留根因，不静默返回 null。
+只做解压计算：是否传入压缩字节由调用方决定，本子包不读取配置键、不干涉传输层请求头。当前子包只提供 gzip 解压，不提供压缩或其它编解码入口，不扩面。字节非法或流损坏抛 `CodecException` 并保留根因，不静默返回 null。
 
 ## 4. 深入使用
 

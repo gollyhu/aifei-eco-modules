@@ -8,7 +8,7 @@ package cn.hg.aifei.sms;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import org.junit.After;
 import org.junit.Test;
 
@@ -23,7 +23,7 @@ public class ConfigValidationTest {
 
     @After
     public void tearDown() {
-        SmsClients.clear();
+        SmsChannelManager.clear();
     }
 
     @Test

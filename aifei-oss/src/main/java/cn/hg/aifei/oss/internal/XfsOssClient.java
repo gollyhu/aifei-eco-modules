@@ -183,7 +183,7 @@ public class XfsOssClient implements OssClient {
     }
 
     @Override
-    public boolean copyTo(String destPlatform, String sourcePath, String destPath) {
+    public boolean copyTo(String sourcePath, String destPlatform, String destPath) {
         try {
             FileInfo source = OssPaths.toFileInfo(platform, basePath, sourcePath);
             FileInfo copied = service.copy(source)

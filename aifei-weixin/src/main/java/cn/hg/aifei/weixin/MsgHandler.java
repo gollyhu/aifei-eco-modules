@@ -20,8 +20,8 @@ import cn.hg.aifei.weixin.core.msg.InShortVideoMsg;
 import cn.hg.aifei.weixin.core.msg.InSpeechRecognitionMsg;
 import cn.hg.aifei.weixin.core.msg.InTemplateEvent;
 import cn.hg.aifei.weixin.core.msg.InTextMsg;
-import cn.hg.aifei.weixin.core.msg.InUnFollowEvent;
-import cn.hg.aifei.weixin.core.msg.InVerifyEvent;
+import cn.hg.aifei.weixin.core.msg.InUnfollowEvent;
+import cn.hg.aifei.weixin.core.msg.InCertificationEvent;
 import cn.hg.aifei.weixin.core.msg.InVideoMsg;
 import cn.hg.aifei.weixin.core.msg.InVoiceMsg;
 import cn.hg.aifei.weixin.core.msg.OutMsg;
@@ -56,8 +56,8 @@ public abstract class MsgHandler {
             return processInSpeechRecognitionMsg((InSpeechRecognitionMsg) msg);
         } else if (msg instanceof InFollowEvent) {
             return processInFollowEvent((InFollowEvent) msg);
-        } else if (msg instanceof InUnFollowEvent) {
-            return processInUnFollowEvent((InUnFollowEvent) msg);
+        } else if (msg instanceof InUnfollowEvent) {
+            return processInUnfollowEvent((InUnfollowEvent) msg);
         } else if (msg instanceof InQrCodeEvent) {
             return processInQrCodeEvent((InQrCodeEvent) msg);
         } else if (msg instanceof InLocationEvent) {
@@ -70,8 +70,8 @@ public abstract class MsgHandler {
             return processInMassEvent((InMassEvent) msg);
         } else if (msg instanceof InCustomEvent) {
             return processInCustomEvent((InCustomEvent) msg);
-        } else if (msg instanceof InVerifyEvent) {
-            return processInVerifyEvent((InVerifyEvent) msg);
+        } else if (msg instanceof InCertificationEvent) {
+            return processInCertificationEvent((InCertificationEvent) msg);
         }
         return null;
     }
@@ -116,7 +116,7 @@ public abstract class MsgHandler {
         return null;
     }
 
-    protected OutMsg processInUnFollowEvent(InUnFollowEvent event) {
+    protected OutMsg processInUnfollowEvent(InUnfollowEvent event) {
         return null;
     }
 
@@ -144,7 +144,7 @@ public abstract class MsgHandler {
         return null;
     }
 
-    protected OutMsg processInVerifyEvent(InVerifyEvent event) {
+    protected OutMsg processInCertificationEvent(InCertificationEvent event) {
         return null;
     }
 }

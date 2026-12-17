@@ -25,7 +25,7 @@ public final class PayNotifyKit {
     }
 
     /**
-     * 验签。
+     * 验签（显式通道，统一入参模型）。
      *
      * @param channelName 通道名
      * @param merchantId  商户 / 应用标识，可为空
@@ -38,30 +38,46 @@ public final class PayNotifyKit {
     }
 
     /**
-     * 默认通道验签（Map 入参）。
+     * 默认通道验签（参数表形态）。
+     *
+     * @param merchantId 商户 / 应用标识，可为空
+     * @param params     回调参数表
+     * @return 通过为 {@code true}
      */
     public static boolean verify(String merchantId, Map<String, String> params) {
         return verify(defaultChannel(), merchantId, PayNotifyRequest.of(params));
     }
 
     /**
-     * 默认通道验签（urlencoded 报文入参）。
+     * 默认通道验签（urlencoded 表单报文入参）。
+     *
+     * @param merchantId 商户 / 应用标识，可为空
+     * @param formBody   urlencoded 表单报文
+     * @return 通过为 {@code true}
      */
-    public static boolean verify(String merchantId, String formBody) {
+    public static boolean verifyForm(String merchantId, String formBody) {
         return verify(defaultChannel(), merchantId, PayNotifyRequest.of(null, formBody));
     }
 
     /**
-     * 默认通道验签并解析（Map 入参）。
+     * 默认通道验签并解析（参数表形态）。
+     *
+     * @param merchantId 商户 / 应用标识，可为空
+     * @param params     回调参数表
+     * @return 验签通过的回调事件
      */
     public static PayNotify verifyAndParse(String merchantId, Map<String, String> params) {
         return verifyAndParse(defaultChannel(), merchantId, PayNotifyRequest.of(params));
     }
 
     /**
-     * 默认通道验签并解析（urlencoded 报文入参）。
+     * 默认通道验签并解析（urlencoded 表单报文入参）。
+     *
+     * @param merchantId 商户 / 应用标识，可为空
+     * @param formBody   urlencoded 表单报文
+     * @return 验签通过的回调事件
      */
-    public static PayNotify verifyAndParse(String merchantId, String formBody) {
+    public static PayNotify verifyAndParseForm(String merchantId, String formBody) {
         return verifyAndParse(defaultChannel(), merchantId, PayNotifyRequest.of(null, formBody));
     }
 

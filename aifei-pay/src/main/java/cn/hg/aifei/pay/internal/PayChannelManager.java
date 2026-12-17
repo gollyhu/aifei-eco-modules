@@ -72,10 +72,6 @@ public final class PayChannelManager {
         return Collections.unmodifiableSet(new LinkedHashSet<String>(CLIENTS.keySet()));
     }
 
-    public static boolean isStarted() {
-        return started;
-    }
-
     public static void setStarted(boolean value) {
         started = value;
     }
@@ -89,7 +85,7 @@ public final class PayChannelManager {
 
     private static void requireStarted() {
         if (!started) {
-            throw new PayException(PayErrors.NOT_INSTALLED);
+            throw new PayException(PayErrors.NOT_STARTED);
         }
     }
 }

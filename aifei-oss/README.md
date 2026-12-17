@@ -91,7 +91,7 @@ public class FileService {
     }
 
     public void backupTo(String destPlatform, String src, String dest) {
-        oss.copyTo(destPlatform, src, dest);
+        oss.copyTo(src, destPlatform, dest); // 源在前、目标在后
     }
 
     // 多平台：按平台标识取用

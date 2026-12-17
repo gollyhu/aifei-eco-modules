@@ -32,7 +32,7 @@ public final class CacheSegmentStore implements SegmentStore {
     /**
      * 以共享计数器构造存储。
      *
-     * @param counter 主计数器，由 {@link CacheAccess#requireSharedCounter()} 提供
+     * @param counter 主计数器，由 {@link IdDeps#requireSharedCounter()} 提供
      */
     public CacheSegmentStore(Counter counter) {
         this.counter = counter;
@@ -47,7 +47,7 @@ public final class CacheSegmentStore implements SegmentStore {
      * @return 新号段末端（含），号段即 {@code [返回值 - step + 1, 返回值]}
      */
     @Override
-    public long nextSegmentMax(String key, int step, Duration ttl) {
+    public long nextSegment(String key, int step, Duration ttl) {
         return counter.increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.segmentKey(key), step, ttl);
     }
 }

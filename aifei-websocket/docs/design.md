@@ -46,7 +46,6 @@
 | 术语 | 含义 | 归属 |
 | --- | --- | --- |
 | **子能力名** | `client` / `server`：模块内的两个子能力 | §1.1 |
-| **后端标识** | 内建传输实现的自述值，固定为 `jdk`；唯一定义点 `internal.WebSocketBackend`（**不再是配置项**） | `internal` |
 | **消息** | `Message`：一次 WS 数据载荷，文本或二进制二选一 | 根包 |
 | **编解码器** | `MessageCodec`：业务对象 ↔ `Message` 的转换实现，由消费方注入 | 根包 |
 | **会话** | `WebSocketSession`：服务端侧一条已建立的连接 | 根包 |
@@ -65,7 +64,7 @@
 
 ```
 cn.hg.aifei.websocket                    根包：公共 API（零第三方类型 / 零框架类型，15 个公共类型）
-cn.hg.aifei.websocket.internal           非承诺 API：共享校验 / 保护 / 编解码工具（含后端标识 WebSocketBackend）
+cn.hg.aifei.websocket.internal           非承诺 API：共享校验 / 保护 / 编解码工具（4 个）
 cn.hg.aifei.websocket.internal.jdk       非承诺 API：唯一内建传输实现（自实现 RFC6455，纯 JDK）
 cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ 唯一允许出现 cn.aifei.* 框架类型的包）
 ```
@@ -93,11 +92,10 @@ cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ �
 | `WebSocketUtil` | final class | 程序化工厂：由 `ClientConfig` / `ServerConfig` 创建客户端 / 服务端（免 Prop、免框架） |
 | `MessageCodec` | interface | 业务对象 ↔ `Message` 的编解码契约，由消费方实现并注入（**已从 `spi` 包移入根包**；`spi` 包已删除） |
 
-### 3.2 `internal` 包（非承诺 API，5 个）
+### 3.2 `internal` 包（非承诺 API，4 个）
 
 | 类型 | 职责 |
 | --- | --- |
-| `WebSocketBackend` | **后端标识的唯一定义点**：常量 `TYPE = "jdk"`；`backendType()` 固定返回它，不读配置 |
 | `Backoff` | 指数退避 + 抖动的**纯函数**（可独立单测） |
 | `ListenerGuard` | 回调保护：吞掉监听器异常并转投 `onError`，保证不污染传输线程 |
 | `WebSocketValidator` | 参数 / 配置校验的**唯一定义点**（`requireType` 已删除） |
@@ -163,8 +161,6 @@ public interface WebSocketClient {
     boolean isOpen();
 
     String remoteAddress();
-
-    String backendType();
 }
 ```
 
@@ -181,7 +177,6 @@ public interface WebSocketClient {
 - `state()`：当前连接状态（见 §6.4）。
 - `isOpen()`：`state() == OPEN` 的便捷方法。
 - `remoteAddress()`：远端地址的字符串形式（如 `192.0.2.10:54321`）；未连接返回 `null`。
-- `backendType()`：内建传输实现的自述，**固定返回 `"jdk"`**；定义点为 `internal.WebSocketBackend`，**不读配置**。
 - **线程安全**：本接口所有方法可从任意线程调用（含回调线程，见 §6.7）。
 - **阻塞等待**：不提供 `connectBlocking` / `closeBlocking`；调用方用 `ClientListener` + `CountDownLatch` 自行等待（README 给出示例）。
 
@@ -237,8 +232,6 @@ public interface WebSocketServer {
     void broadcast(byte[] bytes);
 
     void broadcast(Object payload);
-
-    String backendType();
 }
 ```
 
@@ -251,7 +244,6 @@ public interface WebSocketServer {
 - `sessions()`：当前**已登记**会话的**不可变快照**；可能包含正在关闭中的会话。
 - `broadcast(String)` / `broadcast(byte[])`：向**全部会话**广播；对**已关闭会话静默跳过**（不抛异常）。无会话时为无操作。参数为 `null` 抛 `IllegalArgumentException`。
 - `broadcast(Object payload)`：经 `internal.MessageCodecs` 用服务端配置的编解码器编码后广播；未配置编解码器抛 `IllegalStateException`（aifei 装配路径由 §4.12 的 3 参构造器配置）；编码失败抛 `WebSocketCodecException`；`payload` 为 `null` 抛 `IllegalArgumentException`。
-- `backendType()`：内建传输实现的自述，**固定返回 `"jdk"`**；定义点为 `internal.WebSocketBackend`，**不读配置**。
 - **线程安全**：所有方法可从任意线程调用；**禁止在服务端回调内调用 `stop()`**（见 §6.7）。
 
 ### 4.4 服务端回调：`ServerListener`
@@ -398,6 +390,7 @@ public abstract class WebSocketConfig {
 }
 ```
 
+- **子类协变覆写**：`ClientConfig` / `ServerConfig` 各自覆写 `setCodec` / `setHeartbeatSeconds` 并返回**具体配置类型**，与子类自身 setter 任意顺序混排都能继续链式调用（`new ClientConfig().setCodec(codec).setUri(uri)` 与 `new ClientConfig().setUri(uri).setCodec(codec)` 均可编译）。
 - **无 `type` 字段**（已删除）：传输实现唯一且内建，`WebSocketConfig` 不再持有后端类型，`setType` / `type()` 一并删除；`WebSocketConfigLoader` 不再读 `websocket.client.type` / `websocket.server.type` 两个键。基类仍为 `abstract class`，不可直接实例化。
 - `codec`：编解码器，可为 `null`（表示不使用对象编解码）。**两条注入路径**：程序化（`WebSocketUtil`）经 `setCodec` 注入；aifei 装配路径经 §4.12 的 **3 参构造器**注入（`WebSocketConfigLoader` 不解析 codec）。
 - `heartbeatSeconds`：心跳间隔（秒），`0` 表示禁用。取值范围 `[0, 2147483]`（上限保证 `heartbeatSeconds × 1000` 换算毫秒后不溢出 `int`；超限抛 `IllegalArgumentException`）。
@@ -418,7 +411,7 @@ public final class ClientConfig extends WebSocketConfig {
     public ClientConfig setUri(String uri);
     public int connectTimeoutMillis();
     public ClientConfig setConnectTimeoutMillis(int millis);
-    public boolean autoReconnect();
+    public boolean isAutoReconnect();
     public ClientConfig setAutoReconnect(boolean autoReconnect);
     public int maxRetries();
     public ClientConfig setMaxRetries(int maxRetries);
@@ -430,6 +423,9 @@ public final class ClientConfig extends WebSocketConfig {
     public ClientConfig setRetryJitterRatio(double ratio);
     public Map<String, String> headers();
     public ClientConfig setHeaders(Map<String, String> headers);
+
+    @Override public ClientConfig setCodec(MessageCodec codec);
+    @Override public ClientConfig setHeartbeatSeconds(int seconds);
 }
 ```
 
@@ -446,12 +442,15 @@ public final class ServerConfig extends WebSocketConfig {
     public ServerConfig setHost(String host);
     public int port();
     public ServerConfig setPort(int port);
-    public boolean reuseAddress();
+    public boolean isReuseAddress();
     public ServerConfig setReuseAddress(boolean reuseAddress);
     public int sessionIdleTimeoutSeconds();
     public ServerConfig setSessionIdleTimeoutSeconds(int seconds);
     public int maxPendingConnections();
     public ServerConfig setMaxPendingConnections(int maxPendingConnections);
+
+    @Override public ServerConfig setCodec(MessageCodec codec);
+    @Override public ServerConfig setHeartbeatSeconds(int seconds);
 }
 ```
 
@@ -623,11 +622,10 @@ public class WebSocketServerPlugin implements cn.aifei.plugin.Plugin {
 | `permessage-deflate` 扩展 | 不实现 | 握手时不声明该扩展；收到服务端声明该扩展时按未协商处理 |
 | `Sec-WebSocket-Protocol` 子协议协商 | 不实现 | 公共接口无表达子协议的能力（无相关配置与 API），不予引入 |
 
-### 5.8 后端标识
+### 5.8 无后端标识 / 后端类型
 
-- `internal.WebSocketBackend` 是 `"jdk"` 的**唯一定义点**。
-- `WebSocketClient.backendType()` / `WebSocketServer.backendType()` **保留**，固定返回 `WebSocketBackend.TYPE`（`"jdk"`），**不读配置**。
-- `WebSocketConfig` 已删除 `type` 字段与 `type()` / `setType()`；`WebSocketConfigLoader` 不再读 `websocket.client.type` / `websocket.server.type` 两个配置键。
+- 传输实现唯一且内建（`internal.jdk`），不存在可替换后端：**不提供**后端标识常量、`backendType()` 自述方法或 provider 扩展点。
+- `WebSocketConfig` 不持有 `type` 字段，`setType` / `type()` 一并删除；`WebSocketConfigLoader` 不读 `websocket.client.type` / `websocket.server.type` 两个配置键。
 
 ---
 
@@ -1082,7 +1080,6 @@ classDiagram
         +state() ConnectionState
         +isOpen() boolean
         +remoteAddress() String
-        +backendType() String
     }
     class ClientListener {
         <<interface>>
@@ -1103,7 +1100,6 @@ classDiagram
         +broadcast(String)
         +broadcast(byte[])
         +broadcast(Object)
-        +backendType() String
     }
     class ServerListener {
         <<interface>>
@@ -1145,10 +1141,10 @@ classDiagram
         +codec() MessageCodec
         +heartbeatSeconds() int
     }
-    note for WebSocketConfig "无 type 字段：传输实现唯一且内建，backendType() 固定返回 jdk"
+    note for WebSocketConfig "无 type 字段：传输实现唯一且内建，无 backendType()"
     class ClientConfig {
         +uri() String
-        +autoReconnect() boolean
+        +isAutoReconnect() boolean
         +maxRetries() int
     }
     class ServerConfig {
@@ -1167,10 +1163,6 @@ classDiagram
         <<interface>>
         +encode(Object) Message
         +decode(Message, Class) T
-    }
-    class WebSocketBackend {
-        <<internal>>
-        +TYPE String = "jdk"
     }
     class JdkWebSocketClient {
         <<internal.jdk>>
@@ -1205,8 +1197,6 @@ classDiagram
     WebSocketConfig ..> MessageCodec
     WebSocketUtil ..> JdkWebSocketClient
     WebSocketUtil ..> JdkWebSocketServer
-    JdkWebSocketClient ..> WebSocketBackend
-    JdkWebSocketServer ..> WebSocketBackend
 ```
 
 ### 9.5 状态机（补充图）

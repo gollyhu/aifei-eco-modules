@@ -16,9 +16,9 @@ import java.util.Map;
 /**
  * 发送消息值对象（不可变，Builder 模式）：承载收件人、主题、正文 / HTML 内容或模板、模板变量与附件字节。
  *
- * <p>构建期（{@link Builder#build()}）校验收件人非空与主题非空白；{@code htmlContent} 与
- * {@code htmlTemplate} 的互斥校验在发送期由发送实现执行。{@code templateVariables} 仅对
- * {@code htmlTemplate} 生效，HTML 内容串不做事后替换。</p>
+ * <p>构建期（{@link Builder#build()}）校验收件人非空、主题非空白，以及 {@code htmlContent} 与
+ * {@code htmlTemplateName} 互斥（同时非空即拒绝）。{@code templateVariables} 仅对
+ * {@code htmlTemplateName} 生效，HTML 内容串不做事后替换。</p>
  */
 public final class MailMessage {
 
@@ -28,7 +28,7 @@ public final class MailMessage {
     private final String subject;
     private final String body;
     private final String htmlContent;
-    private final String htmlTemplate;
+    private final String htmlTemplateName;
     private final Map<String, String> templateVariables;
     private final Map<String, byte[]> attachments;
 
@@ -44,7 +44,7 @@ public final class MailMessage {
         this.subject = builder.subject;
         this.body = builder.body;
         this.htmlContent = builder.htmlContent;
-        this.htmlTemplate = builder.htmlTemplate;
+        this.htmlTemplateName = builder.htmlTemplateName;
         this.templateVariables = immutableMap(builder.templateVariables);
         this.attachments = immutableAttachments(builder.attachments);
     }
@@ -94,7 +94,7 @@ public final class MailMessage {
     }
 
     /**
-     * @return HTML 内容串，未设置时为 {@code null}；与 {@link #getHtmlTemplate()} 互斥
+     * @return HTML 内容串，未设置时为 {@code null}；与 {@link #getHtmlTemplateName()} 互斥
      */
     public String getHtmlContent() {
         return htmlContent;
@@ -103,8 +103,8 @@ public final class MailMessage {
     /**
      * @return HTML 模板名（classpath 的 {@code template/} 下资源名），未设置时为 {@code null}
      */
-    public String getHtmlTemplate() {
-        return htmlTemplate;
+    public String getHtmlTemplateName() {
+        return htmlTemplateName;
     }
 
     /**
@@ -148,7 +148,8 @@ public final class MailMessage {
     /**
      * 消息构建器（内部类，不增加根包公共类型计数）。
      *
-     * <p>非线程安全；{@link #build()} 校验收件人非空与主题非空白，附件字节为空或 {@code null} 时忽略该项。</p>
+     * <p>非线程安全；{@link #build()} 校验收件人非空、主题非空白与 HTML 内容 / 模板名互斥，
+     * 附件字节为空或 {@code null} 时忽略该项。</p>
      */
     public static final class Builder {
 
@@ -161,7 +162,7 @@ public final class MailMessage {
         private String subject;
         private String body;
         private String htmlContent;
-        private String htmlTemplate;
+        private String htmlTemplateName;
 
         Builder() {
         }
@@ -178,17 +179,6 @@ public final class MailMessage {
         }
 
         /**
-         * 追加收件人（列表）。
-         *
-         * @param addresses 收件人地址列表，{@code null} 时忽略
-         * @return 本构建器
-         */
-        public Builder to(List<String> addresses) {
-            addAll(to, addresses);
-            return this;
-        }
-
-        /**
          * 追加抄送（可变参数）。
          *
          * @param addresses 抄送地址
@@ -200,34 +190,12 @@ public final class MailMessage {
         }
 
         /**
-         * 追加抄送（列表）。
-         *
-         * @param addresses 抄送地址列表，{@code null} 时忽略
-         * @return 本构建器
-         */
-        public Builder cc(List<String> addresses) {
-            addAll(cc, addresses);
-            return this;
-        }
-
-        /**
          * 追加密送（可变参数）。
          *
          * @param addresses 密送地址
          * @return 本构建器
          */
         public Builder bcc(String... addresses) {
-            addAll(bcc, addresses);
-            return this;
-        }
-
-        /**
-         * 追加密送（列表）。
-         *
-         * @param addresses 密送地址列表，{@code null} 时忽略
-         * @return 本构建器
-         */
-        public Builder bcc(List<String> addresses) {
             addAll(bcc, addresses);
             return this;
         }
@@ -271,8 +239,8 @@ public final class MailMessage {
          * @param templateName classpath 的 {@code template/} 下资源名
          * @return 本构建器
          */
-        public Builder htmlTemplate(String templateName) {
-            this.htmlTemplate = templateName;
+        public Builder htmlTemplateName(String templateName) {
+            this.htmlTemplateName = templateName;
             return this;
         }
 
@@ -320,25 +288,10 @@ public final class MailMessage {
         }
 
         /**
-         * 批量追加附件。
-         *
-         * @param values 显示名到字节的映射，{@code null} 时忽略
-         * @return 本构建器
-         */
-        public Builder attachments(Map<String, byte[]> values) {
-            if (values != null) {
-                for (Map.Entry<String, byte[]> entry : values.entrySet()) {
-                    attachment(entry.getKey(), entry.getValue());
-                }
-            }
-            return this;
-        }
-
-        /**
          * 构建不可变消息对象。
          *
          * @return 消息值对象
-         * @throws MailException 收件人为空或主题为空白
+         * @throws MailException 收件人为空、主题为空白，或 HTML 内容串与模板名同时非空
          */
         public MailMessage build() {
             if (to.isEmpty()) {
@@ -346,6 +299,9 @@ public final class MailMessage {
             }
             if (subject == null || subject.trim().isEmpty()) {
                 throw MailErrors.blankSubject();
+            }
+            if (notBlank(htmlContent) && notBlank(htmlTemplateName)) {
+                throw MailErrors.mutuallyExclusiveHtml();
             }
             return new MailMessage(this);
         }
@@ -359,19 +315,14 @@ public final class MailMessage {
             return this;
         }
 
-        private Builder addAll(List<String> target, List<String> addresses) {
-            if (addresses != null) {
-                for (String address : addresses) {
-                    add(target, address);
-                }
-            }
-            return this;
-        }
-
         private static void add(List<String> target, String address) {
             if (address != null && !address.trim().isEmpty()) {
                 target.add(address.trim());
             }
+        }
+
+        private static boolean notBlank(String value) {
+            return value != null && !value.trim().isEmpty();
         }
     }
 }

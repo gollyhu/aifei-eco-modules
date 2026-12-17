@@ -11,7 +11,6 @@ import cn.aifei.log.Log;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.id.IdGenerator;
-import cn.hg.aifei.id.internal.CacheAccess;
 import cn.hg.aifei.id.internal.CacheSegmentStore;
 import cn.hg.aifei.id.internal.CacheWorkerIdSource;
 import cn.hg.aifei.id.internal.ConfigWorkerIdSource;
@@ -144,7 +143,7 @@ public class IdPlugin implements Plugin {
             store = new LocalSegmentStore();
         } else {
             IdDeps.requireCache();
-            store = new CacheSegmentStore(CacheAccess.requireSharedCounter());
+            store = new CacheSegmentStore(IdDeps.requireSharedCounter());
         }
         return new SegmentIdGenerator(store, config.segmentKey(), config.segmentStep(),
                 config.stateTtlMillis());
@@ -160,7 +159,7 @@ public class IdPlugin implements Plugin {
         String workerSource = config.workerSource();
         if (IdConfig.WORKER_SOURCE_CACHE.equals(workerSource)) {
             IdDeps.requireCache();
-            return new CacheWorkerIdSource(CacheAccess.requireSharedCounter(), config.stateTtlMillis());
+            return new CacheWorkerIdSource(IdDeps.requireSharedCounter(), config.stateTtlMillis());
         }
         if (IdConfig.WORKER_SOURCE_LOCK.equals(workerSource)) {
             IdDeps.requireLock();

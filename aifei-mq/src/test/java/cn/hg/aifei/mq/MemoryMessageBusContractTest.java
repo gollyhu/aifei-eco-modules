@@ -245,7 +245,7 @@ public class MemoryMessageBusContractTest extends MessageBusContractTest {
      * @return 新的内存消息总线
      */
     private static MemoryMessageBus newMemoryBus() {
-        MqConfig config = MqConfig.parse(new Properties(), new MqProviderManager().types(),
+        MqConfig config = MqConfig.parse(new Properties(), MqProviderManager.types(),
                 MqConfig.MAIN_INSTANCE_NAME);
         return new MemoryMessageBus(config);
     }

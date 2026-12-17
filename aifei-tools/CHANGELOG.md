@@ -54,6 +54,16 @@
 - 行为契约不变：九条具名方法仍等价于 `MaskKit.use("规则名").apply(value)`，`replace` 后自动跟随；空值 / 空串口径、异常类型与消息（`mask: ` 由 `MaskErrors` 唯一定义）、`qr: ` / `kdf: ` 消息与守卫逻辑均逐字不变
 - 调用方与文档同步：`aifei-tools-demo` 的 `QrDemoService` / `KdfDemoService` / `MaskDemoService`，测试类 `QrUtilTest` / `KdfUtilTest` / `MaskUtilTest` / `MaskKitTest` 与 `PublicApiContractQrTest` / `PublicApiContractKdfTest` / `PublicApiContractMaskTest` / `ArchitectureBoundaryTest` 的公共面期望集合，以及 `README.md` / `AGENTS.md` / `docs/design.md` / `docs/prd.md` / `docs/testing.md`
 
+### 内部命名整理与文档对齐（2026-12-17）
+
+公共类型、公共方法签名与行为契约均不变；仅 internal 整理与文档对齐：
+
+- `captcha/internal/LruCaptchaStore.size()` 降为 `private`（仅本类自用）
+- `captcha/internal/TokenGenerator`：`newToken()` → `createToken()`，`newQuestion(CaptchaType)` → `buildQuestion(CaptchaType)`，调用点 `CaptchaKit` 同步
+- `captcha/CaptchaKit`：`setTtlSeconds` / `setCapacity` / `setMaxFailures` 形参名规整为 `ttlSeconds` / `capacity` / `maxFailures`（源码级，二进制签名不变）；`enableClusterStore()` 的 javadoc 与 design 注明为单向切换（无关闭入口）
+- `ipdb/IpKit` javadoc 注明查询结果随 GeoLite2 全局开关变化；`random/RandomUtil.token()`、`codec/CodecUtil` 的 javadoc 与 `README.md` 文案对齐（随机令牌、codec 仅 gzip 解压不扩面）
+- `docs/design.md` §1.1 / §7.1 补术语说明：`ipdb` = IP database、`IpSearcher` 即查询会话（internal 载体 `IpSession`）、`IpRegion.of(...)` 仅作 internal 组装入口
+
 ## [1.0.0] - 2026-11-24
 
 ### 概述

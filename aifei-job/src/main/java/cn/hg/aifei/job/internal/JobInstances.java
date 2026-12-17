@@ -67,7 +67,7 @@ public final class JobInstances {
             return null;
         }
         if (!container.isSingleton(type)) {
-            throw JobErrors.listenerPrototype(type.getName());
+            throw JobErrors.prototypeListener(type.getName());
         }
         return instance;
     }

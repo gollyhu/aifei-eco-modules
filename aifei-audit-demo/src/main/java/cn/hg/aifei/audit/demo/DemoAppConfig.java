@@ -34,7 +34,7 @@ import cn.hg.aifei.audit.demo.sink.SwitchableAuditSink;
 import cn.hg.aifei.audit.spi.AuditActorProvider;
 import cn.hg.aifei.audit.spi.AuditSink;
 import cn.hg.aifei.mq.aifei.MqPlugin;
-import cn.hg.aifei.satoken.SaTokenAifeiPlugin;
+import cn.hg.aifei.satoken.aifei.SaTokenPlugin;
 import cn.hg.aifei.satoken.undertow.SaTokenUndertowDispatcher;
 import cn.hg.aifei.trace.TraceKit;
 import cn.hg.aifei.trace.web.TraceHandler;
@@ -62,15 +62,19 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
      */
     public static final String DEFAULT_CONFIG = "app-config.txt";
 
-    private static volatile Prop prop;
+    /**
+     * 配置源；在 {@link #config(Settings)} 内载入，供 {@link #config(Plugins)} 使用。
+     */
+    Prop p;
 
     @Override
     public void config(Settings<In, Out> settings) {
-        prop = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
+        p = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
+        DemoRuntimeConfig.init(p);
         settings.setLogFactory(new Log4jLogFactory());
         settings.setServer(new UndertowServer(), new SaTokenUndertowDispatcher<In, Out>(new IoDispatcher()));
-        settings.addHandler(new TraceHandler<In, Out>());
-        settings.addHandler(new IoHandler(prop.getBoolean("printAction", false), "view"));
+        settings.addHandler(new TraceHandler<In, Out>(null));
+        settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
 
         // 读模型与落点解耦：三个落点都写同一份 feed，页面统一可见
         EventFeed.get();
@@ -90,9 +94,9 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
     @Override
     public void config(Plugins plugins) {
-        plugins.add(new MqPlugin(prop));
-        plugins.add(new SaTokenAifeiPlugin(prop));
-        plugins.add(new AuditPlugin(prop)
+        plugins.add(new MqPlugin(p));
+        plugins.add(new SaTokenPlugin(p));
+        plugins.add(new AuditPlugin(p)
                 .addScanPackages("cn.hg.aifei.audit.demo.biz")
                 .setTraceIdSupplier(TraceKit::getTraceId)
                 .setTerminalSupplier(DemoAppConfig::demoTerminal)
@@ -127,12 +131,5 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void onStop() {
         System.out.println("[aifei-audit-demo] 已停止");
-    }
-
-    /**
-     * @return demo 启动时载入的配置源
-     */
-    public static Prop prop() {
-        return prop;
     }
 }

@@ -110,8 +110,7 @@
                 el('templateResult').className = 'out';
                 show('templateResult', JSON.stringify({
                     channel: data.channel,
-                    success: data.success,
-                    message: data.message,
+                    error: data.error,
                     templateName: data.templateName
                 }, null, 2));
                 var preview = el('templatePreview');

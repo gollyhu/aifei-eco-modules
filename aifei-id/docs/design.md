@@ -58,7 +58,7 @@ aifei 生态缺少**分布式 ID 生成能力**，雪花算法散落在各业务
 | **取段 refill** | 号段用尽（或在 `id.segment.store=local` 下进程内推进）时领取下一段 | `SegmentIdGenerator#nextId` 内的临界区 |
 | **号段回退 segment rollback** | 新领号段的起点**不大于**上次号段末端（计数器过期 / 被清空 / 被手工重置） | 同上：命中即抛 `IdException` |
 | **本地退化 local store** | `id.segment.store=local` 时用进程内计数代替共享存储，**重启重号** | `internal.LocalSegmentStore` |
-| **共享后端 shared backend** | 支持条件操作（`Cache#supportsCas() == true`）的缓存后端（如 Redis）；本地 Caffeine 后端为 `false` | `internal.CacheAccess`（复用 `aifei-cache` 的能力声明） |
+| **共享后端 shared backend** | 支持条件操作（`Cache#supportsCas() == true`）的缓存后端（如 Redis）；本地 Caffeine 后端为 `false` | `internal.IdDeps`（复用 `aifei-cache` 的能力声明） |
 | **workerId 租约 lease** | `id.worker.source=lock` 时经 `aifei-lock` 持有的、带有效期的 workerId 占用凭据 | `internal.LockWorkerIdSource` |
 | **冻结数据格式** | 雪花位布局 + EPOCH + `long` 语义；发布后不得更改 | 本文 §7.1 |
 
@@ -107,7 +107,7 @@ public final class IdKit {
 
 | 方法 | 契约 | 失败 |
 | --- | --- | --- |
-| `nextId()` | 返回当前装配的生成器产出的下一个 ID（等价 `IdHolder.get().nextId()`） | `IllegalStateException`：`IdPlugin` 未 `start()` 或已 `stop()`；`IdException`：生成器运行期不可用 |
+| `nextId()` | 返回当前装配的生成器产出的下一个 ID（等价 `IdHolder.snapshot().nextId()`） | `IllegalStateException`：`IdPlugin` 未 `start()` 或已 `stop()`；`IdException`：生成器运行期不可用 |
 | `nextIdStr()` | `nextId()` 的十进制字符串形态（`Long.toString`），供前端 / JSON 使用 | 同上 |
 
 - **命名依据**：`Kit`（有状态门面）——它操作 Plugin 装配的运行期对象（生成器 + workerId 租约 + 号段游标），未装配时调用即失败。与 `aifei-trace` 的 `TraceKit`（无装配期、永不抛未装配异常）是**两种门面形态**，README 必须分写。
@@ -155,7 +155,7 @@ public class IdPlugin implements Plugin {
 | --- | --- |
 | 包位置 | `cn.hg.aifei.id.aifei`（**装配包，非承诺 API**）：公共面因此保持零框架类型（门禁 ③） |
 | 构造 | 只保存 `Prop` 引用，**不解析、不校验、不取 workerId、不建线程**；`prop == null` → `IllegalArgumentException("prop can not be null")` |
-| `start()` | `synchronized` + `volatile boolean started` 保证幂等：`IdConfig.parse(prop.getProperties())` → 按策略装配生成器（含 `IdDeps` 依赖探测、workerId 获取、`CacheAccess` 共享后端校验）→ `IdHolder.install(generator)` → `AopKit.get().addSingletonObject(IdGenerator.class, generator)` → INFO 日志（策略 + workerId） |
+| `start()` | `synchronized` + `volatile boolean started` 保证幂等：`IdConfig.parse(prop.getProperties())` → 按策略装配生成器（含 `IdDeps` 依赖探测与共享后端校验、workerId 获取）→ `IdHolder.install(generator)` → `AopKit.get().addSingletonObject(IdGenerator.class, generator)` → INFO 日志（策略 + workerId） |
 | 失败回滚 | 任一环节抛异常：`IdHolder.clear()` + 关闭已创建的 workerId 来源（释放租约、停止续期线程）+ `started` 保持 `false`，**不留半装配** |
 | `stop()` | 幂等：`IdHolder.clear()` → 关闭 workerId 来源（中断续期线程、`Lock#release()`）→ `started = false`。**不**从 AOP 容器注销（框架无注销 API，与 `CachePlugin` 一致，README 声明「停机后注入引用仍在容器中」） |
 | 装配顺序 | `id.worker.source=cache` 必须晚于 `CachePlugin`；`=lock` 必须晚于 `CachePlugin` 与 `LockPlugin`（否则 `CacheKit#use` / `LockKit#tryLock` 抛 `IllegalStateException`，本插件包装为 `IdException`） |
@@ -212,12 +212,11 @@ cn.hg.aifei.id.internal     实现层（非承诺 API）：配置 / 错误 / 命
 | `IdConfig` | internal | **★ 配置键名与默认值常量唯一定义点** + **★ `id.*` 解析与校验唯一定义点**（`parse(Properties)` → 值对象；策略相关键才校验） |
 | `IdErrors` | internal | **★ `IdException` 唯一构造点**（全模块唯一 `new IdException(...)` 出现处）+ **★ 全部异常消息措辞唯一定义点**（§7.6 逐字） |
 | `IdNames` | internal | **★ 缓存/计数分区名、键拼装、锁名拼装、workerId 取值范围唯一定义点**：`CACHE_NAME = "__ID__"`、`segmentKey(name)`、`WORKER_COUNTER_KEY = "worker"`、`workerLockName(workerId)` |
-| `IdHolder` | internal | **★ `IdKit` 唯一写入/读取通道**：`install(generator)` / `clear()` / `get()`；`get()` 为 null 时抛 `IllegalStateException`（消息唯一定义点） |
-| `IdDeps` | internal | **★ 可选依赖探测唯一定义点**（唯一 `Class.forName` 点）：`requireCache()` / `requireLock()`，缺失即 `IdException` |
-| `CacheAccess` | internal | **★ 共享后端校验唯一定义点**：`CounterKit.use()` 取主计数器 + `CacheKit.use().supportsCas()` 校验，返回 `Counter`；非共享后端即 `IdException` |
+| `IdHolder` | internal | **★ `IdKit` 唯一写入/读取通道**：`install(generator)` / `clear()` / `snapshot()`；`snapshot()` 未安装时抛 `IllegalStateException`（消息唯一定义点） |
+| `IdDeps` | internal | **★ 可选依赖探测与共享后端校验唯一定义点**（唯一 `Class.forName` 点）：`requireCache()` / `requireLock()`（缺失即 `IdException`）；`requireSharedCounter()`（`CounterKit.use()` 取主计数器 + `CacheKit.use().supportsCas()` 校验，返回 `Counter`，非共享后端即 `IdException`） |
 | `SnowflakeIdGenerator` | internal | **★ 雪花算法唯一定义点**：位数/移位/EPOCH/序列耗尽等待/回拨策略/上界校验/时刻采样（唯一 `System.currentTimeMillis` 默认源） |
 | `SegmentIdGenerator` | internal | **★ 号段分配与回退校验唯一定义点**：`synchronized` 分配、耗尽取段、回退检测 |
-| `SegmentStore` | internal | 号段存储契约（隔离 `aifei-cache`）：`long nextSegmentMax(String key, int step, Duration ttl)` |
+| `SegmentStore` | internal | 号段存储契约（隔离 `aifei-cache`）：`long nextSegment(String key, int step, Duration ttl)`，返回新号段上界（末端，含） |
 | `CacheSegmentStore` | internal | 共享存储实现：`Counter#increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.segmentKey(key), step, ttl)` |
 | `LocalSegmentStore` | internal | 本地退化实现：按 key 维护进程内计数（`ConcurrentHashMap<String, Long>`），**重启重号** |
 | `WorkerIdSource` | internal | workerId 来源契约：`int acquire()` / `boolean healthy()` / `void close()` |
@@ -236,12 +235,12 @@ cn.hg.aifei.id.internal     实现层（非承诺 API）：配置 / 错误 / 命
 | 号段长度与 TTL 的取值约束 | `internal.IdConfig`（校验）+ `IdErrors`（消息） |
 | 缓存/计数分区名、键拼装、锁名拼装、workerId 范围 | `internal.IdNames`（门禁 ⑩） |
 | 缓存模式 workerId 取模规则 | `internal.CacheWorkerIdSource` |
-| 共享后端能力校验（`supportsCas`） | `internal.CacheAccess` |
+| 共享后端能力校验（`supportsCas`） | `internal.IdDeps#requireSharedCounter` |
 | 可选依赖探测（`Class.forName`） | `internal.IdDeps`（门禁 ⑪） |
 | 后台线程创建（`new Thread` / `Executor`） | `internal.LockWorkerIdSource`（门禁 ⑫） |
 | 配置键名与默认值字面量 | `internal.IdConfig`（门禁 ⑬） |
 | `IdException` 构造与消息措辞 | `internal.IdErrors` |
-| 未装配异常（`IllegalStateException`）与消息 | `internal.IdHolder#get` |
+| 未装配异常（`IllegalStateException`）与消息 | `internal.IdHolder#snapshot` |
 | `long → 十进制字符串` | `IdKit#nextIdStr` |
 | 装配、回滚、停机收敛 | `aifei.IdPlugin#start` / `#stop` |
 
@@ -292,7 +291,7 @@ now < lastTimestamp ?
 | 来源 | 取得方式 | `healthy()` | 停机 | 代价 / 风险 |
 | --- | --- | --- | --- | --- |
 | `config`（**默认**） | 读 `id.workerId`（0..1023，必填） | 恒 `true` | 空操作 | **跨实例重号风险由使用方承担**：两个实例配同一 workerId 必然重号，模块无法检测（启动期无共享状态）。README 必须显著警告 |
-| `cache` | `CacheAccess.requireSharedCounter()` 后 `Counter#increaseAndRefreshTtl("__ID__", "worker", 1, ttl)` → `workerId = (int) ((v - 1) % 1024)` | 恒 `true` | 空操作 | 无续期、无后台线程；**回绕风险**：累计冷启动超过 1024 次会与存活实例撞号（TTL 365 天内），需运维关注 |
+| `cache` | `IdDeps.requireSharedCounter()` 后 `Counter#increaseAndRefreshTtl("__ID__", "worker", 1, ttl)` → `workerId = (int) ((v - 1) % 1024)` | 恒 `true` | 空操作 | 无续期、无后台线程；**回绕风险**：累计冷启动超过 1024 次会与存活实例撞号（TTL 365 天内），需运维关注 |
 | `lock` | 按 `n = 0..1023` 升序 `LockKit#tryLock(IdNames.workerLockName(n), lease)`（立即尝试、不等待），首个成功即持有；同时启动续期线程 | 续期成功 → `true`；`renew()` 返回 `false` 或抛 `LockException` → 置 `false` 并 `log.error` | 中断线程 + `Lock#release()` | 依赖 `aifei-lock`+`aifei-cache`；**全部占用即启动失败**（不等待：租约按进程生命周期持有，等待通常无意义，快速失败更利于运维）；续期丢失后**不可自愈**（重号不可逆，宁可停机） |
 
 - 三来源都实现 `WorkerIdSource`，雪花生成器只依赖 `acquire()` / `healthy()`；`nextId()` 每次先读 `healthy()`（`volatile` 读，未持有锁时也安全），`false` 即抛 `IdException`（场景 5）。
@@ -306,7 +305,7 @@ now < lastTimestamp ?
 | 状态 | `long value`（下一个待发值）、`long max`（当前段末端，含）、`long lastMax`（历史最大段末端，用于回退检测） |
 | 初始 | `value = 1`、`max = 0`（首次调用即触发取段） |
 | `nextId()` | （`synchronized`）`if (value > max) refill();` → `return value++` |
-| `refill()` | ① `end = store.nextSegmentMax(key, step, ttl)`；② `start = end - step + 1`；③ **回退检测**：`start <= lastMax` → 抛 `IdException`（场景 11）；④ `max = end`、`lastMax = end`、`value = start` |
+| `refill()` | ① `end = store.nextSegment(key, step, ttl)`；② `start = end - step + 1`；③ **回退检测**：`start <= lastMax` → 抛 `IdException`（场景 11）；④ `max = end`、`lastMax = end`、`value = start` |
 | 取段失败 | `store` 抛任何运行时异常 → 包装为 `IdException`（场景 9，保留 `cause`） |
 | 并发模型 | **单 buffer + `synchronized`**，无预取、无异步、无常驻线程 |
 | 段长 | `id.segment.step`（默认 1000，`[1, 1000000]`）；进程崩溃最多丢弃当前段剩余号（空洞可接受） |
@@ -363,7 +362,7 @@ now < lastTimestamp ?
 | M | 枚举值非法 | `id.strategy must be one of [snowflake, segment], but was: ` + v（`id.worker.source` → `must be one of [config, cache, lock]`；`id.segment.store` → `must be one of [cache, local]`） |
 | N | 数值/必填非法 | `id.workerId is required when id.worker.source=config`；`id.workerId must be in [0, 1023], but was: ` + v；`id.segment.step must be in [1, 1000000], but was: ` + v；`id.state.ttlMillis must be in [60000, 2147483647000], but was: ` + v；`id.segment.key must be non-blank, without whitespace and no longer than 64 chars, but was: ` + v；`id.worker.leaseMillis must be at least 1000, but was: ` + v；`id.` + key + ` must be an integer, but was: ` + v |
 | O | 未装配 | `IdGenerator not installed, add IdPlugin to AppConfig.config(Plugins) before using IdKit` |
-| P | 协同模块在 classpath 上存在但未装配 | `aifei-id assembly failed, ` + dep + ` is not ready, start it before IdPlugin: ` + detail（`dep` ∈ {`aifei-cache`, `aifei-lock`}；`detail` = 底层异常消息；承接三处失败点：`CacheWorkerIdSource` 取计数、`CacheAccess` 取 cache 实例、`LockWorkerIdSource#tryLock` 取锁实例） |
+| P | 协同模块在 classpath 上存在但未装配 | `aifei-id assembly failed, ` + dep + ` is not ready, start it before IdPlugin: ` + detail（`dep` ∈ {`aifei-cache`, `aifei-lock`}；`detail` = 底层异常消息；承接三处失败点：`CacheWorkerIdSource` 取计数、`IdDeps#requireSharedCounter` 取 cache 实例、`LockWorkerIdSource#tryLock` 取锁实例） |
 
 > 消息全部由 `internal.IdErrors` 构造，其它类不得自拼；测试按本表逐字断言。
 
@@ -430,7 +429,7 @@ classDiagram
         -volatile IdGenerator generator
         +install(IdGenerator)$ void
         +clear()$ void
-        +get()$ IdGenerator
+        +snapshot()$ IdGenerator
     }
 
     class IdConfig {
@@ -466,10 +465,6 @@ classDiagram
         <<internal, 全 static>>
         +requireCache()$ void
         +requireLock()$ void
-    }
-
-    class CacheAccess {
-        <<internal, 全 static>>
         +requireSharedCounter()$ Counter
     }
 
@@ -501,19 +496,19 @@ classDiagram
 
     class SegmentStore {
         <<internal, interface>>
-        +nextSegmentMax(String, int, Duration) long
+        +nextSegment(String, int, Duration) long
     }
 
     class CacheSegmentStore {
         <<internal, implements SegmentStore>>
         -Counter counter
-        +nextSegmentMax(String, int, Duration) long
+        +nextSegment(String, int, Duration) long
     }
 
     class LocalSegmentStore {
         <<internal, implements SegmentStore>>
         -ConcurrentHashMap counters
-        +nextSegmentMax(String, int, Duration) long
+        +nextSegment(String, int, Duration) long
     }
 
     class WorkerIdSource {
@@ -562,15 +557,14 @@ classDiagram
     IdHolder o-- IdGenerator : 装配后持有
     IdPlugin ..> IdConfig : parse(getProperties())
     IdPlugin ..> IdDeps : 依赖探测
-    IdPlugin ..> CacheAccess : 共享后端校验
     IdPlugin ..> IdHolder : install / clear
     IdPlugin ..> SnowflakeIdGenerator : 装配
     IdPlugin ..> SegmentIdGenerator : 装配
     IdPlugin ..> WorkerIdSource : acquire / close
     SnowflakeIdGenerator o-- WorkerIdSource : healthy 检查
     SegmentIdGenerator o-- SegmentStore : 取段
-    CacheSegmentStore ..> CacheAccess : 取共享 Counter
-    CacheWorkerIdSource ..> CacheAccess : 取共享 Counter
+    CacheSegmentStore ..> IdDeps : 取共享 Counter
+    CacheWorkerIdSource ..> IdDeps : 取共享 Counter
     LockWorkerIdSource ..> IdNames : 锁名
     LockWorkerIdSource ..> Lock : aifei-lock 租约
     CacheSegmentStore ..> IdNames : 分区与键
@@ -578,7 +572,7 @@ classDiagram
     IdPlugin ..> IdErrors : 装配失败
 ```
 
-> 类图事实要点：4 个公共类型（`IdGenerator` / `IdKit` / `IdException` / `IdPlugin`）+ 15 个 `internal` 类型。**没有** provider、没有 SPI、没有值对象公共面、没有 HTTP 组件。可选依赖只在 `internal` 出现（`Counter` / `Cache` / `Lock` 三个外部类型各由 1–2 个内部类持有）。
+> 类图事实要点：4 个公共类型（`IdGenerator` / `IdKit` / `IdException` / `IdPlugin`）+ 14 个 `internal` 类型。**没有** provider、没有 SPI、没有值对象公共面、没有 HTTP 组件。可选依赖只在 `internal` 出现（`Counter` / `Cache` / `Lock` 三个外部类型各由 1–2 个内部类持有）。
 
 ### 9.2 时序图 ①：装配（`IdPlugin#start`）
 
@@ -668,7 +662,7 @@ sequenceDiagram
     alt value <= max（段内还有号）
         G-->>Biz: value++
     else 号段耗尽
-        G->>ST: nextSegmentMax(key, step, ttl)
+        G->>ST: nextSegment(key, step, ttl)
         ST->>CT: increaseAndRefreshTtl("__ID__", "segment.<key>", step, ttl)
         CT-->>ST: end（原子自增后的计数值）
         ST-->>G: end
@@ -853,4 +847,4 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 
 ---
 
-> **一句话总览**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` 单模块 —— 根包 **3 个公共类型**（`IdGenerator` / `IdKit` / `IdException`）+ 装配包 **1 个**（`IdPlugin`）+ **15 个 `internal`** 非承诺实现。雪花 = `1+41+10+12`、EPOCH `2024-01-01Z`、4096/ms、回拨 ≤5ms 等待 / >5ms 失败、workerId 三来源（`config` 默认 / `cache` 取模 / `lock` 租约续期）；号段 = step 默认 1000、单 buffer、`synchronized` 同步取段、回退即 fail-fast、`local` 显式退化（重启重号）。零 DB、无 HTTP 面、无第三方、无 provider；`aifei-cache` / `aifei-lock` 均 `optional` 且缺失即启动期可读失败。
+> **一句话总览**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` 单模块 —— 根包 **3 个公共类型**（`IdGenerator` / `IdKit` / `IdException`）+ 装配包 **1 个**（`IdPlugin`）+ **14 个 `internal`** 非承诺实现。雪花 = `1+41+10+12`、EPOCH `2024-01-01Z`、4096/ms、回拨 ≤5ms 等待 / >5ms 失败、workerId 三来源（`config` 默认 / `cache` 取模 / `lock` 租约续期）；号段 = step 默认 1000、单 buffer、`synchronized` 同步取段、回退即 fail-fast、`local` 显式退化（重启重号）。零 DB、无 HTTP 面、无第三方、无 provider；`aifei-cache` / `aifei-lock` 均 `optional` 且缺失即启动期可读失败。

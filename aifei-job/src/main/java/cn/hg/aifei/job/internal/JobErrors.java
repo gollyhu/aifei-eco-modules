@@ -154,7 +154,7 @@ public final class JobErrors {
      * @param typeName 监听器实现类的全名
      * @return 异常对象，由调用方抛出
      */
-    public static JobException listenerPrototype(String typeName) {
+    public static JobException prototypeListener(String typeName) {
         return new JobException("job listener " + typeName + " must be a singleton bean");
     }
 

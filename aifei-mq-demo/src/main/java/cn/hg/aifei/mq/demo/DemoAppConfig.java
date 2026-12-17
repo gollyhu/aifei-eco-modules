@@ -23,8 +23,8 @@ import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.aifei.MqPlugin;
 import cn.hg.aifei.mq.demo.mq.DemoMessageListener;
 import cn.hg.aifei.mq.demo.mq.DemoSubscriptions;
-import cn.hg.aifei.mq.demo.mq.E2EventListener;
-import cn.hg.aifei.mq.demo.mq.E2Topics;
+import cn.hg.aifei.mq.demo.mq.DemoEventListener;
+import cn.hg.aifei.mq.demo.mq.DemoEventTopics;
 import cn.hg.aifei.mq.demo.mq.MqInstanceCatalog;
 import java.util.List;
 
@@ -128,10 +128,10 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
                 System.out.println("[aifei-mq-demo] 跳过实例 " + instanceName + " 的 E2 域订阅：该实例尚未装配完成");
                 continue;
             }
-            for (String topic : E2Topics.all()) {
+            for (String topic : DemoEventTopics.all()) {
                 // 必须用该实例自己的消费者：无参 ConsumerKit.use() 恒指主实例
-                it.consumer().subscribe(topic, new E2EventListener(instanceName));
-                DemoSubscriptions.registerStartup(instanceName, topic, E2EventListener.NAME);
+                it.consumer().subscribe(topic, new DemoEventListener(instanceName));
+                DemoSubscriptions.registerStartup(instanceName, topic, DemoEventListener.NAME);
                 e2Subscriptions++;
             }
         }
@@ -139,7 +139,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         System.out.println("[aifei-mq-demo] mq.type: " + p.get(MQ_TYPE_KEY, "memory")
                 + "，实例(" + names.size() + "): " + names
                 + "，装配期已订阅: " + MqInstanceCatalog.MAIN + " / " + DEMO_TOPIC
-                + " + E2 域 " + E2Topics.all() + " × " + e2Subscriptions + " 条(按实例)"
+                + " + E2 域 " + DemoEventTopics.all() + " × " + e2Subscriptions + " 条(按实例)"
                 + "，验证地址: http://localhost:18100/mq/demo/state");
     }
 

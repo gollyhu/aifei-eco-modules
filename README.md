@@ -67,7 +67,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 - 协议内核：AES-256-CBC 加解密、SHA-1 签名、安全 XML 解析
 - 消息模型：接收消息 8 类、事件 10 类、被动回复 6 类，`MsgUtil` 双入口分发
-- Api 客户端：`ApiCaller` 及菜单 / 用户 / 素材 / 模板消息 / OAuth2 / 二维码 / JsTicket
+- Api 客户端：`ApiKit` 及菜单 / 用户 / 素材 / 模板消息 / OAuth2 / 二维码 / JsTicket
 - 小程序：`MiniAppApi`（code2Session / 订阅消息 / 手机号 / 小程序码）
 - 微信支付 V3：`PayApi` 下单查单退款 + `PayNotifyUtil` 回调验签解密，RSA / GCM / mTLS 纯 JDK 实现
 - 接入前必读 [docs/design.md](aifei-weixin/docs/design.md)；详细用法见 [aifei-weixin/README.md](aifei-weixin/README.md)
@@ -78,7 +78,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 - 上下文接线在 `Dispatcher` 层完成：请求头、Cookie、请求方法、请求路径与响应写回一次到位
 - 装配只改一行（包装 `Dispatcher`）+ 注册插件 + 挂鉴权拦截器
-- 两种鉴权方式：路径规则（`SaTokenInterceptor`）或方法注解（`SaAnnotationInterceptor`）
+- 唯一鉴权拦截器 `SaTokenInterceptor`：默认同时执行方法注解（`@SaCheckLogin` / `@SaCheckRole` / `@SaCheckPermission` 等）与路径规则（`addInclude` / `addExclude` + `setAuth`），仅做路径鉴权时 `setAnnotationCheck(false)`
 - 鉴权失败默认置 401 / 403，也可换成「HTTP 恒 200 + 业务码」语义
 - 多实例会话：换用基于 `aifei-cache` 的持久层实现，登录态跨实例共享
 - 详细用法见 [aifei-sa-token/README.md](aifei-sa-token/README.md)，设计文档见 [docs/design.md](aifei-sa-token/docs/design.md)
@@ -152,8 +152,8 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 为 aifei 应用补齐请求链路贯通能力：一次请求跨 Handler → Service → 线程池 → 日志输出，所有环节归到同一条链路。
 
-- 公共面固定 8 个类型：根包 `TraceKit` / `TraceContext` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory` + `web` 包 `TraceHandler` / `TraceIdExtractor`
-- 三件事各一个落点：链路上下文（`TraceKit` + `TraceContext`）、日志贯通（`settings.setLogFactory(new TraceLogFactory(...))` 一行，全应用日志自动带 `[traceId] ` 前缀）、Web 入口（`TraceHandler` 第一个 `addHandler`，finally 保证清理）
+- 公共面固定 7 个类型：根包公共 5 个 `TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`（另 `TraceContext` 为包级类型，仅经 `TraceKit` 读写）+ `web` 包 `TraceHandler` / `TraceIdExtractor`
+- 三件事各一个落点：链路上下文（`TraceKit` 读写包级 `TraceContext`）、日志贯通（`settings.setLogFactory(new TraceLogFactory(...))` 一行，全应用日志自动带 `[traceId] ` 前缀）、Web 入口（`TraceHandler` 第一个 `addHandler`，finally 保证清理）
 - TraceId 固定 32 位小写十六进制（UUID 去横线），生成器可替换；提取失败 / 空白回退生成，trace 失败永不影响业务请求
 - 跨线程传播须业务手动传递（刻意不用 `InheritableThreadLocal` 防线程池串号）；MQ / WS / Job 跨模块传播 v1 不做
 - 零第三方依赖：`aifei` 为 `provided`，不绑定任何日志实现（只面向 `cn.aifei.log` 接口）
@@ -211,7 +211,7 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 短信通道统一门面：基于 sms4j-core 二次封装，换厂商只改 `sms.*` 配置。
 
-- 根包精确 5 个类型：`SmsClient` / `SmsKit` / `SmsMessage` / `SmsResult` / `SmsException`；`spi` 包 2 个回执类型，公共签名零第三方 / 零框架类型
+- 根包精确 4 个类型：`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`；`spi` 包 2 个回执类型，公共签名零第三方 / 零框架类型
 - 唯一实现内核 `sms4j-core:3.3.6` 为 `optional`（缺失时 `SmsPlugin.start()` 抛可读 `SmsException`）；只做同步发送，零存储、零线程池、零日志绑定
 - 首期落地阿里云（`alibaba`）；回执走 `SmsHandler`，阿里云 HMAC-SHA1 验签，Handler 须注册在渲染首页的 Handler 之前
 - 详细用法见 [aifei-sms/README.md](aifei-sms/README.md)，设计文档见 [docs/design.md](aifei-sms/docs/design.md)
@@ -230,7 +230,7 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 出站邮件统一门面：基于 sms4j-Email-core 二次封装，换 SMTP 服务器只改 `email.*` 配置、业务代码零改动。
 
-- 根包精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；`spi` 包 1 个通道扩展点 `MailProvider`，公共签名零第三方 / 零框架类型
+- 根包精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；无 `spi` 包，公共签名零第三方 / 零框架类型
 - 纯文本 + HTML 内容 + HTML 模板（classpath `template/` + `#{变量名}`）+ 多收件人 / 抄送密送 + 附件**字节**（适配层转临时文件，发送后清理），只做同步发送
 - 多 SMTP 配置池（对齐 aifei-cache）：主实例恒为根级 `email.*`（对外标识 `__MAIN__`、默认通道），`email.channelNames` 声明扩展实例、`email.<name>.*` 配参数，`MailKit.use(name)` 取扩展通道；`stop()` → `start()` 改配置后注入的客户端自动指向新实例
 - 唯一内核 `sms4j-Email-core:3.3.6` 为 **`optional`**（缺失时 `EmailPlugin.start()` 启动即失败并给可读 `MailException`）；零存储、零线程池、零日志绑定、禁 starter

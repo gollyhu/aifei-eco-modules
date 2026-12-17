@@ -27,18 +27,19 @@ mvn test -Dtest=Rfc6455FrameCodecTest :: 单个测试类
 | 协议 | `internal/jdk/Rfc6455FrameCodecTest` | 21 | 帧编解码：掩码、125 / 126 / 127 长度边界、部分读取、控制帧、非法操作码、关闭载荷 |
 | 传输 | `internal/jdk/JdkWebSocketConnectionTest` | 7 | 分片聚合、控制帧穿插、自动 pong、`1.5 ×` 心跳超时、关闭竞态与资源释放 |
 | 公共类型 | `MessageTest` | 9 | `Message` 文本 / 二进制语义与大小 |
+| 配置 | `ConfigChainTest` | 2 | `ClientConfig` / `ServerConfig` 与基类 setter 任意顺序混排均可继续链式调用 |
 | 公共类型 | `ConnectionStateTest` | 10 | 连接状态迁移与非法迁移断言 |
 | 内部 | `BackoffTest` | 7 | 指数退避 + 抖动（纯函数） |
 | 接入层 | `aifei/WebSocketConfigLoaderTest` | 13 | `Prop` → `ClientConfig` / `ServerConfig`，含必填键缺失与语法非法 |
 | 架构门禁 | `ArchitectureBoundaryTest` | 5 | 包边界与公共面大小（见 §5） |
 
-**合计：11 个可运行测试类 + 2 个抽象契约基类，121 个用例**（其中 25 项由两个契约基类声明、经子类继承执行）。
+**合计：12 个可运行测试类 + 2 个抽象契约基类，123 个用例**（其中 25 项由两个契约基类声明、经子类继承执行）。
 
 ## 3. 契约测试机制
 
 公共接口的行为**只在契约基类断言一次**，具体实现通过继承复用：
 
-- `ClientContractTest` / `ServerContractTest` 为 `abstract class`，声明 3 个由子类实现的工厂：`newClient(...)`、`newServer(...)`、`backendType()`。
+- `ClientContractTest` / `ServerContractTest` 为 `abstract class`，声明 2 个由子类实现的工厂：`newClient(...)`、`newServer(...)`。
 - 契约用例需要**真实对端**（覆盖「OPEN 后行为 / 断线重连 / `onClose` 恰好一次」等），而同一后端天然同时提供 client 与 server，故两端工厂都交给子类。
 - 契约基类**只使用公共 API 与 JDK 类型**，不引用任何内部类型或第三方类型（保证契约不绑定实现）。
 - 当前仅 JDK 内建实现继承运行；若将来新增传输实现，只需为该实现新建继承同一基类的测试类，契约用例自动覆盖。
@@ -65,9 +66,9 @@ mvn test -Dtest=Rfc6455FrameCodecTest :: 单个测试类
 
 | 项 | 值 |
 | --- | --- |
-| 可运行测试类 | 11（另 2 个抽象契约基类） |
-| 用例总数 | **121** |
-| 结果 | `Tests run: 121, Failures: 0, Errors: 0, Skipped: 0`（与分层表逐类相加及 11 份 surefire 报告实测求和一致） |
+| 可运行测试类 | 12（另 2 个抽象契约基类） |
+| 用例总数 | **123** |
+| 结果 | `Tests run: 123, Failures: 0, Errors: 0, Skipped: 0`（与分层表逐类相加及 12 份 surefire 报告实测求和一致） |
 | 编译目标 | Java 8（class major version = 52） |
 
 > 基线随功能演进更新；提交前 `mvn clean verify` 必须 0 failure / 0 error；门禁断言与冻结契约断言不得放宽，删减能力时其专属用例随之删除，用例数按实测更新。

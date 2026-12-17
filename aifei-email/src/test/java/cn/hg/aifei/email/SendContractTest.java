@@ -8,8 +8,7 @@ package cn.hg.aifei.email;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
-import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderManager;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.MockSms4jMailClient;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -59,8 +58,7 @@ public class SendContractTest {
      */
     @Before
     public void setUp() {
-        MailClients.clear();
-        MailProviderManager.reset();
+        MailChannelManager.clear();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
         prop = TestProps.twoChannels(QQ_SERVER, CORP_SERVER);
@@ -69,19 +67,18 @@ public class SendContractTest {
     }
 
     /**
-     * 清空注册表、注入点与发现缓存，避免跨测试类串扰。
+     * 清空注册表与注入点，避免跨测试类串扰。
      */
     @After
     public void tearDown() {
         if (plugin != null) {
             plugin.stop();
         }
-        MailClients.clear();
+        MailChannelManager.clear();
         TestHooks.resetClientFactory();
-        MailProviderManager.reset();
     }
 
-    /** 纯文本 + 多收件人 + 抄送 + 密送，返回成功结果与通道标识。 */
+    /** 纯文本 + 多收件人 + 抄送 + 密送，返回结果仅承载通道标识。 */
     @Test
     public void sendsPlainTextWithRecipientsAndCopies() {
         MailResult result = MailKit.send(MailMessage.builder()
@@ -93,8 +90,6 @@ public class SendContractTest {
                 .build());
 
         assertEquals("__MAIN__", result.getChannelName());
-        assertTrue(result.isSuccess());
-        assertEquals("sent", result.getMessage());
 
         MockSms4jMailClient.Sent sent = factory.requireClientFor(QQ_SERVER).last();
         assertNotNull(sent);
@@ -131,7 +126,7 @@ public class SendContractTest {
         MailKit.send(MailMessage.builder()
                 .to("x@qq.test")
                 .subject("template")
-                .htmlTemplate("notice.html")
+                .htmlTemplateName("notice.html")
                 .templateVariables(twoVariables())
                 .build());
 

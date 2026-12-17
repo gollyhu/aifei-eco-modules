@@ -12,7 +12,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.http.HttpClient;
 import cn.hg.aifei.http.HttpException;
 import cn.hg.aifei.http.HttpInterceptor;
-import cn.hg.aifei.http.internal.DefaultHttpClient;
+import cn.hg.aifei.http.internal.JdkHttpClient;
 import cn.hg.aifei.http.internal.HttpConfig;
 import cn.hg.aifei.http.internal.HttpHolder;
 import java.util.ArrayList;
@@ -39,7 +39,7 @@ public class HttpPlugin implements Plugin {
     /**
      * 首次装配建成的客户端；再次启动复用它，避免重复向容器注册。
      */
-    private DefaultHttpClient client;
+    private JdkHttpClient client;
 
     private volatile boolean started;
 
@@ -85,7 +85,7 @@ public class HttpPlugin implements Plugin {
         }
         HttpConfig config = HttpConfig.parse(prop.getProperties());
         if (client == null) {
-            DefaultHttpClient created = new DefaultHttpClient(config, interceptors);
+            JdkHttpClient created = new JdkHttpClient(config, interceptors);
             HttpHolder.install(created);
             try {
                 AopKit.get().addSingletonObject(HttpClient.class, created);

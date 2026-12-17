@@ -4,7 +4,7 @@
 
 ## 包边界（由 `ArchitectureBoundaryTest` 强制，不得放宽）
 
-- 根包 `cn.hg.aifei.sms` **精确 5 个公共类型**：`SmsClient` / `SmsKit` / `SmsMessage` / `SmsResult` / `SmsException`；`spi` 包**精确 2 个**：`SmsReceiptListener` / `SmsReceipt`。文件名集合精确相等，多一个少一个即失败。
+- 根包 `cn.hg.aifei.sms` **精确 4 个公共类型**：`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`；`spi` 包**精确 2 个**：`SmsReceiptListener` / `SmsReceipt`。文件名集合精确相等，多一个少一个即失败。
 - `org.dromara.sms4j.*` **只在** `internal.sms4j`；`cn.aifei.*` **只在** `aifei` 包；根包与 `spi` 的公共签名零第三方 / 零框架类型。
 - 全模块禁 `java.sql.*` / `io.undertow.*` / `org.slf4j.*`（含测试）；零日志绑定实现。
 - `Class.forName` 仅 `internal/sms4j/SmsDeps.java`；`sms: ` 异常消息措辞仅 `internal/SmsErrors.java`；supplier 字面量映射仅 `internal/sms4j/SmsSupplierTypes.java`；配置键解析仅 `aifei/SmsConfigLoader.java`。
@@ -14,7 +14,7 @@
 - 基于 `org.dromara.sms4j:sms4j-core:3.3.6` 二次封装；发送一律经 `SmsFactory` / `SmsBlend`，**不得自研等价顶替**；禁 starter / solon。
 - sms4j 为 `optional`（消费方显式引入），`aifei` 为 `provided`；缺失时 `start()` 抛可读 `SmsException`，不裸抛 `NoClassDefFoundError`。
 - 同步发送：不暴露异步 API、不建线程池；零存储、不做幂等去重；不引入 `aifei-db`。
-- 注入单例一律注册**动态委托代理** `internal/DefaultSmsClientProxy`（每次现取 `SmsClients.defaultClient()`）：禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例，否则停止后换配置重新装配会留下旧发送器（旧凭据 / 旧厂商）。注册用类级双检（`synchronized (SmsPlugin.class)`），框架 `addSingletonObject` 不幂等。
+- 注入单例一律注册**动态委托代理** `internal/DefaultSmsClientProxy`（每次现取 `SmsChannelManager.defaultClient()`）：禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例，否则停止后换配置重新装配会留下旧发送器（旧凭据 / 旧厂商）。注册用类级双检（`synchronized (SmsPlugin.class)`），框架 `addSingletonObject` 不幂等。
 
 ## Java 8 双约束
 
@@ -36,7 +36,7 @@
 | 配置键解析与校验 | `aifei/SmsConfigLoader.java` |
 | sms4j 装配与 mock 注入 | `internal/sms4j/SmsBlendFactory.java` |
 | 阿里云回执验签 | `internal/sms4j/AliyunReceiptVerifier.java` |
-| 通道注册表 | `internal/SmsClients.java` |
+| 通道注册表 | `internal/SmsChannelManager.java` |
 | 装配生命周期 | `aifei/SmsPlugin.java` |
 | 回执路由与响应闭环 | `aifei/SmsHandler.java` |
 

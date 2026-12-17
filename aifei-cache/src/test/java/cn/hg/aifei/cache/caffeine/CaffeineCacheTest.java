@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.cache.caffeine;
 
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.internal.UniqueNameAware;
 import cn.hg.aifei.cache.CacheTestUtil.FakeTicker;
 import java.time.Duration;
@@ -34,11 +34,11 @@ public class CaffeineCacheTest {
     private static final String NS = "aifei";
 
     private static CaffeineCache newCache(FakeTicker ticker) {
-        return new CaffeineCache(1_000L, ticker, NS, Config.DEFAULT_TTL, false);
+        return new CaffeineCache(1_000L, ticker, NS, CacheConfig.DEFAULT_TTL, false);
     }
 
     private static CaffeineCache newNullCachingCache(FakeTicker ticker) {
-        return new CaffeineCache(1_000L, ticker, NS, Config.DEFAULT_TTL, true);
+        return new CaffeineCache(1_000L, ticker, NS, CacheConfig.DEFAULT_TTL, true);
     }
 
     /**
@@ -189,7 +189,7 @@ public class CaffeineCacheTest {
     @Test
     public void shouldClearExactlyTheNamedCache() {
         CaffeineCache cache = newCache(new FakeTicker());
-        CaffeineCache other = new CaffeineCache(1_000L, new FakeTicker(), "other", Config.DEFAULT_TTL, false);
+        CaffeineCache other = new CaffeineCache(1_000L, new FakeTicker(), "other", CacheConfig.DEFAULT_TTL, false);
 
         cache.put("user", "1", "a", Duration.ofSeconds(10));
         cache.put("user", "sub", "b", Duration.ofSeconds(10));
@@ -297,7 +297,7 @@ public class CaffeineCacheTest {
     public void shouldNotPolluteCacheNamesWithInternalKey() {
         CaffeineCache cache = newCache(new FakeTicker());
         cache.put("user", "1", "a", Duration.ofSeconds(10));
-        assertFalse(cache.cacheNames().contains(Config.CACHE_NAMES_NAME));
+        assertFalse(cache.cacheNames().contains(CacheConfig.CACHE_NAMES_NAME));
     }
 
     /**
@@ -307,14 +307,14 @@ public class CaffeineCacheTest {
     @Test
     public void shouldTreatReservedNameLikeAnyBusinessCacheName() {
         CaffeineCache cache = newCache(new FakeTicker());
-        cache.put(Config.CACHE_NAMES_NAME, "1", "v", Duration.ofSeconds(10));
+        cache.put(CacheConfig.CACHE_NAMES_NAME, "1", "v", Duration.ofSeconds(10));
 
-        assertEquals("v", cache.get(Config.CACHE_NAMES_NAME, "1"));
+        assertEquals("v", cache.get(CacheConfig.CACHE_NAMES_NAME, "1"));
         assertTrue("该名称与其他业务名一样被登记",
-                cache.cacheNames().contains(Config.CACHE_NAMES_NAME));
+                cache.cacheNames().contains(CacheConfig.CACHE_NAMES_NAME));
 
-        cache.clear(Config.CACHE_NAMES_NAME);
-        assertNull("clear 必须真正生效", cache.get(Config.CACHE_NAMES_NAME, "1"));
+        cache.clear(CacheConfig.CACHE_NAMES_NAME);
+        assertNull("clear 必须真正生效", cache.get(CacheConfig.CACHE_NAMES_NAME, "1"));
         assertTrue("清空后名称集合必须为空", cache.cacheNames().isEmpty());
     }
 
@@ -323,7 +323,7 @@ public class CaffeineCacheTest {
      */
     @Test
     public void shouldKeepCacheNamesIndependentOfCapacity() {
-        CaffeineCache cache = new CaffeineCache(1L, new FakeTicker(), NS, Config.DEFAULT_TTL, false);
+        CaffeineCache cache = new CaffeineCache(1L, new FakeTicker(), NS, CacheConfig.DEFAULT_TTL, false);
         for (int i = 0; i < 200; i++) {
             cache.put("user", "k" + i, "v" + i, Duration.ofSeconds(10));
         }
@@ -362,7 +362,7 @@ public class CaffeineCacheTest {
         assertEquals(Duration.ofMillis(12_345L), cache.ttl());
         assertEquals("ns2", cache.namespace());
         assertTrue(cache.cacheNull());
-        assertEquals(Duration.ofMillis(Config.DEFAULT_TTL),
+        assertEquals(Duration.ofMillis(CacheConfig.DEFAULT_TTL),
                 new CaffeineCache(1_000L).ttl());
     }
 

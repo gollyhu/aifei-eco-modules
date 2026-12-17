@@ -7,7 +7,7 @@
 package cn.hg.aifei.cache;
 
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import java.time.Duration;
 import java.util.Set;
 
@@ -34,7 +34,7 @@ public final class CounterKit {
      * @throws IllegalStateException 插件尚未启动或已经停止
      */
     public static Counter use() {
-        return use(Config.MAIN_INSTANCE_NAME);
+        return use(CacheConfig.MAIN_INSTANCE_NAME);
     }
 
     /**

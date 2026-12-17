@@ -22,13 +22,13 @@ public class UserApi {
         Map<String, Object> params = new HashMap<>();
         params.put("openid", openId);
         params.put("lang", lang == null ? "zh_CN" : lang);
-        return ApiCaller.get(account, "cgi-bin/user/info", params);
+        return ApiKit.get(account, "cgi-bin/user/info", params);
     }
 
     public static ApiResult getFansList(WeixinAccount account, String nextOpenId) {
         Map<String, Object> params = new HashMap<>();
         params.put("next_openid", nextOpenId);
-        return ApiCaller.get(account, "cgi-bin/user/get", params);
+        return ApiKit.get(account, "cgi-bin/user/get", params);
     }
 
     private UserApi() {

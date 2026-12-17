@@ -37,7 +37,7 @@ public final class IdKit {
      * @throws IdException 生成器运行期不可用（时钟回拨超阈、取段失败、workerId 租约丢失等）
      */
     public static long nextId() {
-        return IdHolder.get().nextId();
+        return IdHolder.snapshot().nextId();
     }
 
     /**

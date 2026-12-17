@@ -17,8 +17,7 @@ import cn.hg.aifei.trace.TraceKit;
  *
  * <p>语义：</p>
  * <ol>
- *   <li>extractor 可为 null（纯生成模式），此时直接生成新 TraceId；
- *       setExtractor 传 null 同样等价纯生成模式。</li>
+ *   <li>构造传入的 extractor 可为 null（纯生成模式），此时直接生成新 TraceId。</li>
  *   <li>extractor.extract(input) 返回 null / 空白时，回退为生成新 TraceId（经 TraceKit.init 语义）。</li>
  *   <li>extractor.extract(input) 抛出任何异常时，吞掉并回退为生成新 TraceId，
  *       任何路径下都不让 trace 失败影响业务请求。</li>
@@ -41,32 +40,15 @@ public class TraceHandler<I extends Input, O extends Output> extends Handler<I, 
     /**
      * TraceId 提取策略；null 表示纯生成模式
      */
-    private TraceIdExtractor<I> extractor;
+    private final TraceIdExtractor<I> extractor;
 
     /**
-     * 构造纯生成模式的处理器：不提取，直接生成新 TraceId。
-     */
-    public TraceHandler() {
-    }
-
-    /**
-     * 构造提取模式的处理器。
+     * 构造处理器：传入提取策略进入提取模式，传 null 为纯生成模式（不提取，直接生成新 TraceId）。
      *
      * @param extractor TraceId 提取策略；传 null 等价纯生成模式
      */
     public TraceHandler(TraceIdExtractor<I> extractor) {
         this.extractor = extractor;
-    }
-
-    /**
-     * 设置 TraceId 提取策略，支持链式调用。
-     *
-     * @param extractor TraceId 提取策略；传 null 等价纯生成模式
-     * @return 自身（this），支持链式调用
-     */
-    public TraceHandler<I, O> setExtractor(TraceIdExtractor<I> extractor) {
-        this.extractor = extractor;
-        return this;
     }
 
     /**

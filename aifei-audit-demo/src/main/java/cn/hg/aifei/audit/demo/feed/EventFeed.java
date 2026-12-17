@@ -112,7 +112,7 @@ public final class EventFeed {
         item.put("seq", seq);
         item.put("eventId", event.getEventId());
         item.put("occurredAt", event.getOccurredAt());
-        item.put("action", event.getAction());
+        item.put("action", event.getActionCode());
         item.put("actionType", event.getActionType() == null ? null : event.getActionType().code());
         item.put("module", event.getModule());
         item.put("desc", event.getDesc());

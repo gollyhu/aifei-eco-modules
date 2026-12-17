@@ -27,15 +27,15 @@ public class WeixinAccountTest {
         expectInvalid(() -> WeixinAccount.of(null, "secret", "token", null), "appId 为空");
         expectInvalid(() -> WeixinAccount.of("  ", "secret", "token", null), "appId 为空白");
         expectInvalid(() -> WeixinAccount.of("appId", "secret", null, null), "token 为空");
-        expectInvalid(() -> WeixinAccount.of("appId", "secret", "token", "short-aes-key"), "aesKey 非 43 字符");
+        expectInvalid(() -> WeixinAccount.of("appId", "secret", "token", "short-aes-key"), "encodingAESKey 非 43 字符");
     }
 
     @Test
-    public void safeModeDependsOnAesKey() {
+    public void safeModeDependsOnEncodingAESKey() {
         assertFalse(WeixinAccount.of("appId", "secret", "token", null).isSafeMode());
         assertFalse(WeixinAccount.of("appId", "secret", "token", "").isSafeMode());
         assertTrue(WeixinAccount.of("appId", "secret", "token", AES_KEY).isSafeMode());
-        assertNull(WeixinAccount.of("appId", "secret", "token", null).getAesKey());
+        assertNull(WeixinAccount.of("appId", "secret", "token", null).getEncodingAESKey());
     }
 
     @Test

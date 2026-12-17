@@ -15,10 +15,10 @@
 | **单测（生成器）** | `DefaultTraceIdGeneratorTest` | 3 | 格式契约固定断言（非空 / 32 位 / `[0-9a-f]`）、千次唯一、单例形态 |
 | **单测（日志装饰）** | `TraceLogTest` | 7 | 覆盖 §7.2 场景 8–9 与 AC-09：30 打印方法 + 5 开关全覆盖、前缀拼装、TraceId 缺失原样透出、Supplier 打印时刻求值（正反两个时序 + 求值计数器） |
 | **单测（工厂装饰）** | `TraceLogFactoryTest` | 4 | 三个 getLog 包装、端到端前缀贯通、null delegate 拒绝、delegate 构造后不变（反射） |
-| **单测（web 接入）** | `web.TraceHandlerTest` | 7 | 覆盖 §7.2 场景 4–6 / 12 与 AC-11：纯生成、提取绑定、空白回退、提取异常吞掉回退、下游异常原样传播 + finally 清理、`next == null` 安全结束、setExtractor 链式 / null |
+| **单测（web 接入）** | `web.TraceHandlerTest` | 6 | 覆盖 §7.2 场景 4–6 / 12 与 AC-11：纯生成（构造传 null）、提取绑定、空白回退、提取异常吞掉回退、下游异常原样传播 + finally 清理、`next == null` 安全结束 |
 | **测试桩** | `support.RecordingLog` | — | 伪 `cn.aifei.log.Log`：String 变体调用即记录；**Supplier 变体仅暂存不求值**，须显式 `flushPendingSupplier()` 才求值——这是验证「打印时刻读上下文」懒求值契约的关键机制 |
 
-合计 **49 例**（surefire 口径），全部为 JUnit 4。
+合计 **48 例**（surefire 口径），全部为 JUnit 4。
 
 ### 测试隔离纪律
 
@@ -53,7 +53,7 @@
 ## 3. 验证命令（模块根目录 `aifei-trace/` 执行）
 
 ```bash
-mvn clean verify                       # 全量 49 例，必须 0 failure / 0 error
+mvn clean verify                       # 全量 48 例，必须 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest   # 仅架构门禁（15 例 = 10 门禁 + 5 自证）
 mvn dependency:tree -Dverbose          # 依赖面：根 + aifei(provided) + junit(test)
 ```

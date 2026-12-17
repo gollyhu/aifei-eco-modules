@@ -94,14 +94,14 @@ public class AuditedOrderService {
     /**
      * @return 业务方法自己抛出的异常实例
      */
-    public static IllegalStateException thrownByBiz() {
+    public static IllegalStateException capturedThrownByBiz() {
         return thrownByBiz;
     }
 
     /**
      * @return 经拦截器链冒泡出来的异常实例
      */
-    public static IllegalStateException propagated() {
+    public static IllegalStateException capturedPropagated() {
         return propagated;
     }
 

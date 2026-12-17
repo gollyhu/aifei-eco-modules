@@ -18,9 +18,9 @@ public interface MailClient {
      * 同步发送一封邮件：阻塞至 SMTP 返回结果。
      *
      * @param message 邮件消息（收件人 / 主题 / 正文 / 附件）
-     * @return 发送结果（成功时 {@code isSuccess} 为 {@code true}）
-     * @throws MailException 消息为空、插件未启动或已停止、参数非法、依赖缺失、
-     *                       SMTP 返回错误、网络异常、认证失败、附件或模板 IO 失败
+     * @return 发送结果（承载通道标识；失败一律抛 {@link MailException}）
+     * @throws MailException 消息为空、插件未启动或已停止、SMTP 返回错误、网络异常、
+     *                       认证失败、附件或模板 IO 失败
      */
     MailResult send(MailMessage message);
 

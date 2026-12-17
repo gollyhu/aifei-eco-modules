@@ -10,52 +10,52 @@
 | 维度 | 自由 topic 演示 | E2 事件演示 |
 | --- | --- | --- |
 | topic | `aifei.mq.demo.topic` + 任意输入 | 固定 2 域：`order-events` / `pay-events` |
-| 订阅与监听器 | 装配期（仅主实例）+ 运行期页面订阅/取消；`DemoMessageListener` / `PageDemoListener` | **装配期、每个已就绪实例**，页面不可取消；`E2EventListener`（独立，**不进** `messages` 流） |
-| 计数与可见位置 | `DemoMessageLog.sentCount/receivedCount` → 信息条 + 右列消息流卡 | `E2DispatchTable.totalReceived` + 命中表 → 左列 E2 卡 |
+| 订阅与监听器 | 装配期（仅主实例）+ 运行期页面订阅/取消；`DemoMessageListener` / `DemoPageListener` | **装配期、每个已就绪实例**，页面不可取消；`DemoEventListener`（独立，**不进** `messages` 流） |
+| 计数与可见位置 | `DemoMessageLog.sentCount/receivedCount` → 信息条 + 右列消息流卡 | `DemoEventDispatchTable.totalReceived` + 命中表 → 左列 E2 卡 |
 
-**交叉点（页面须说明）**：E2 域 topic 就是普通 topic，用户仍可在订阅卡把它们再订阅一次 —— 此时 `PageDemoListener` 会额外把该事件写进 `messages` 流，命中表仍只由 `E2EventListener` 计数。故 `/mq/demo/send?topic=order-events` 的 `delivered` 统计消息流侧监听器数，`/mq/demo/event/send` 的 `delivered` 统计 E2 侧监听器数 —— **两套计数各自准确、互不叠加**。
+**交叉点（页面须说明）**：E2 域 topic 就是普通 topic，用户仍可在订阅卡把它们再订阅一次 —— 此时 `DemoPageListener` 会额外把该事件写进 `messages` 流，命中表仍只由 `DemoEventListener` 计数。故 `/mq/demo/send?topic=order-events` 的 `delivered` 统计消息流侧监听器数，`/mq/demo/event/send` 的 `delivered` 统计 E2 侧监听器数 —— **两套计数各自准确、互不叠加**。
 
 ## 3. 类图
 
 ```mermaid
 classDiagram
-    class E2Topics {
+    class DemoEventTopics {
         <<utility, 全部 static：白名单 + payload 编解码>>
         +ORDER_EVENTS / PAY_EVENTS / DEFAULT_DOMAIN / DEFAULT_BIZ_ID / VERSION
         +all() / typesOf(domain) / defaultTypeOf(domain) / isDomain(domain)
         +buildPayload(type, bizId) String / decode(payload) Event
     }
-    class E2DispatchTable {
+    class DemoEventDispatchTable {
         <<per-instance shard；静态 of(instanceName)>>
         +record(domain, type, bizId, raw) void
         +count(domain,type) / unknownCount() / totalReceived() / lastPayload()
         +rows() List~Map~ / clear()
     }
-    class E2EventListener {
+    class DemoEventListener {
         <<implements MessageListener>>
         +NAME / onMessage(Message m)
     }
     class MqDemoService {
         <<service 端点>>
         +eventSend(instance, domain, type, bizId) Out
-        +eventDispatch(instance) / clearEventDispatch(instance) Out
+        +eventDispatch(instance) / clearEventStats(instance) Out
     }
     class Instance {
         <<实例目录嵌套类>>
         +instanceName() / ready() / producer() / consumer() / toOut()
     }
-    E2Topics *-- Event : 嵌套不可变 Event{type, bizId}
+    DemoEventTopics *-- Event : 嵌套不可变 Event{type, bizId}
     DemoAppConfig ..> Instance : list()（onStart 改为遍历已就绪实例）
-    DemoAppConfig ..> E2Topics : all()
-    DemoAppConfig ..> E2EventListener : new(instance) + consumer().subscribe 每域
-    E2EventListener ..> E2Topics : decode
-    E2EventListener ..> E2DispatchTable : of(instance).record
-    MqDemoService ..> E2Topics : 校验 + buildPayload
-    MqDemoService ..> E2DispatchTable : of(instance) 读计数
+    DemoAppConfig ..> DemoEventTopics : all()
+    DemoAppConfig ..> DemoEventListener : new(instance) + consumer().subscribe 每域
+    DemoEventListener ..> DemoEventTopics : decode
+    DemoEventListener ..> DemoEventDispatchTable : of(instance).record
+    MqDemoService ..> DemoEventTopics : 校验 + buildPayload
+    MqDemoService ..> DemoEventDispatchTable : of(instance) 读计数
     MqDemoService ..> Instance : producer().send(domain, payload)
 ```
 
-> `E2Topics.decode` 返回 `Event{type, bizId}`（`type` 无法解析时为 `null`）；`Instance.producer()/consumer()` 返回 `aifei-mq` 只读类型 `Producer`（`send(topic, text)`）/ `Consumer`（`subscribe(topic, listener)`），demo 不包装它们。
+> `DemoEventTopics.decode` 返回 `Event{type, bizId}`（`type` 无法解析时为 `null`）；`Instance.producer()/consumer()` 返回 `aifei-mq` 只读类型 `Producer`（`send(topic, text)`）/ `Consumer`（`subscribe(topic, listener)`），demo 不包装它们。
 
 ## 4. 时序图（发送事件 → 分发 → 计数）
 
@@ -64,10 +64,10 @@ sequenceDiagram
     autonumber
     participant B as 浏览器(E2 卡)
     participant S as MqDemoService
-    participant T as E2Topics
+    participant T as DemoEventTopics
     participant P as Producer(该实例)
-    participant EL as E2EventListener
-    participant DT as E2DispatchTable(该实例)
+    participant EL as DemoEventListener
+    participant DT as DemoEventDispatchTable(该实例)
     B->>S: GET /mq/demo/event/send?instance=demoA&domain=order-events&type=paid&bizId=A1001
     S->>S: resolve(instance)；失败即 it.toOut()（10001 / 90000）
     S->>T: isDomain / typesOf 校验（失败 → 10001，文案 §7.1）<br/>buildPayload(type, bizId)
@@ -95,7 +95,7 @@ sequenceDiagram
 | # | 控件 | 绑定 | 行为 |
 | --- | --- | --- | --- |
 | 1 | 业务域下拉 `select#e2-domain` / 事件类型下拉 `select#e2-type` | `e2.domain` / `e2.type` | 域选项来自 `dispatch.domainTopics`（原文显示 `order-events` / `pay-events`）；类型选项来自 `dispatch.typeOptions[e2.domain]`，首屏默认 `dispatch.defaultType`；切换域后若 `type` 不在新域清单则重置为首个 |
-| 2 | 业务字段输入 `input#e2-bizid` + payload 只读预览 `.e2-preview` | `e2.bizId` / 计算属性 | 输入缺省 `A1001`（`E2Topics.DEFAULT_BIZ_ID`），回车触发发送；预览实时显示 `{"type":<type>,"version":1,"bizId":<bizId>}`，纯展示、不参与请求 |
+| 2 | 业务字段输入 `input#e2-bizid` + payload 只读预览 `.e2-preview` | `e2.bizId` / 计算属性 | 输入缺省 `A1001`（`DemoEventTopics.DEFAULT_BIZ_ID`），回车触发发送；预览实时显示 `{"type":<type>,"version":1,"bizId":<bizId>}`，纯展示、不参与请求 |
 | 3 | 按钮「发送事件」/「清空命中统计」 | `e2SendBusy` / `e2ClearBusy` | 发送成功后回执行 + 立即 `fetchDispatch()`；清空需二次确认（`confirm` 文案含实例名）→ `/mq/demo/event/dispatch/clear` |
 | 4 | 命中表 `table.e2-table` + 说明句 `.hint` | `dispatch.rows` / 静态 | 列见 §6.3；**恒显示全部行**（0 也显示，避免行抖动）；说明句「topic 表达业务域，事件类型在 payload 内，订阅侧本地分发；装配期已为**每个实例**订阅 2 个域 topic（不可取消）」 |
 
@@ -144,18 +144,18 @@ sequenceDiagram
 
 ### 8.1 装配期订阅范围
 装配期订阅分两类：**自由 demo 主题（`aifei.mq.demo.topic`）仅覆盖 `__MAIN__`**（使 `demoA` / `demoB` 消息流从 0 起算，两套演示不互相污染）；**E2 域 topic 覆盖每个已就绪实例**（否则命名实例上 `/event/send` 恒 `delivered=0`、命中表恒 0）。二者均登记为 `startup` 槽，页面一律不可取消。
-- 遍历 `MqInstanceCatalog.list()`（内含 `ready` 判定）；`if (!it.ready()) { 打印一行原因; continue; }`；对每个就绪实例用 `it.consumer()`（不可用 `ConsumerKit.use()` 无参，那恒指主实例）逐 `E2Topics.all()` 域 topic 调 `subscribe(topic, new E2EventListener(name))`，随后 `DemoSubscriptions.registerStartup(name, topic, E2EventListener.NAME)`。订阅异常不吞（启动期明确失败优于静默无订阅）。
+- 遍历 `MqInstanceCatalog.list()`（内含 `ready` 判定）；`if (!it.ready()) { 打印一行原因; continue; }`；对每个就绪实例用 `it.consumer()`（不可用 `ConsumerKit.use()` 无参，那恒指主实例）逐 `DemoEventTopics.all()` 域 topic 调 `subscribe(topic, new DemoEventListener(name))`，随后 `DemoSubscriptions.registerStartup(name, topic, DemoEventListener.NAME)`。订阅异常不吞（启动期明确失败优于静默无订阅）。
 - 可观测结果：`demoA` / `demoB` 的「已订阅主题」为 2 个 `startup` chip（无 `×`），对其调 `unsubscribe` 返回 `10001 未登记该主题的页面订阅`；入口页 `subscribedTopicCount` 同步为 2。
 
 ### 8.2 类职责切分
-`E2Topics` = **E2 协议唯一定义点**：域白名单、域→类型清单、`DEFAULT_DOMAIN`/`DEFAULT_BIZ_ID`/`VERSION`、**payload 编解码**（`buildPayload`/`decode` + 嵌套不可变 `Event`）。payload 形状本身属协议定义，编解码不与协议分拆；`@Para(defaultValue = E2Topics.DEFAULT_DOMAIN)` 依赖编译期常量（字面量赋值链）。`E2DispatchTable` = **唯一计数事实来源**（每实例分片，静态 `of()`），只被 `E2EventListener` 写、`MqDemoService` 读。`E2EventListener` = **唯一分发入口**（一个入口 + 本地按 `type` 分发）；**不写 `DemoMessageLog`**，使 `/event/send` 的 `delivered` 只反映 E2 侧回调。`MqDemoService` 只做「校验 → 取数 → 组装 `Out`」，命中表行由 `rows()` 产出。
+`DemoEventTopics` = **E2 协议唯一定义点**：域白名单、域→类型清单、`DEFAULT_DOMAIN`/`DEFAULT_BIZ_ID`/`VERSION`、**payload 编解码**（`buildPayload`/`decode` + 嵌套不可变 `Event`）。payload 形状本身属协议定义，编解码不与协议分拆；`@Para(defaultValue = DemoEventTopics.DEFAULT_DOMAIN)` 依赖编译期常量（字面量赋值链）。`DemoEventDispatchTable` = **唯一计数事实来源**（每实例分片，静态 `of()`），只被 `DemoEventListener` 写、`MqDemoService` 读。`DemoEventListener` = **唯一分发入口**（一个入口 + 本地按 `type` 分发）；**不写 `DemoMessageLog`**，使 `/event/send` 的 `delivered` 只反映 E2 侧回调。`MqDemoService` 只做「校验 → 取数 → 组装 `Out`」，命中表行由 `rows()` 产出。
 
 ### 8.3 payload 编解码
 1. 生成：`cn.aifei.json.Json.of(Object).toJson()` → `String`（`JsonObject` 有无参 `public String toJson()`）。`Json.of(Object)` 对 `String` 入参抛 `IllegalArgumentException`（"Use Json.of(String) instead"）→ 生成侧传 `Map<String,Object>`（`type`/`version`/`bizId`），不得传 JSON 字符串。
 2. 解析：`cn.aifei.json.Json.of(String).toMap()` → `Map<String,Object>`（`JsonString.toMap()`，畸形 JSON 抛 `RuntimeException`）→ 取 `type`/`bizId`。`JsonKit` 只是配置入口（`setRead*/setWrite*` 返回 `this`），无编解码方法。`fastjson2` 不直连（仅 `aifei-all` 传递依赖）。
 
 ### 8.4 并发与锁口径
-`E2DispatchTable` 与 `DemoMessageLog` 同构：静态 `of(name)` + `ConcurrentHashMap` 惰性建分片（`putIfAbsent` 双检）+ 分片内单把 `private final Object lock` + 读方法锁内做副本。回调线程不确定（同步投递在 Undertow 请求线程池，换真实后端后来自消费线程）；`count`/`totalReceived`/`lastBizId`/`lastAt`/`lastPayload` 在同一 `synchronized` 块内更新，避免「`count=1` 但 `lastBizId=null`」的撕裂态。
+`DemoEventDispatchTable` 与 `DemoMessageLog` 同构：静态 `of(name)` + `ConcurrentHashMap` 惰性建分片（`putIfAbsent` 双检）+ 分片内单把 `private final Object lock` + 读方法锁内做副本。回调线程不确定（同步投递在 Undertow 请求线程池，换真实后端后来自消费线程）；`count`/`totalReceived`/`lastBizId`/`lastAt`/`lastPayload` 在同一 `synchronized` 块内更新，避免「`count=1` 但 `lastBizId=null`」的撕裂态。
 
 ### 8.5 其它约定
-`delivered` = 本次发送期间 `E2DispatchTable.totalReceived()` 增量（依赖内存后端同步投递）。`unknown` 桶：`record()` 按「`domain` 是已知域 **且** `type` 在 `typesOf(domain)` 内」判命中，否则计入该域 `unknown` 行；已知域恒有 `unknown` 行（0 也显示）；`domain` 不属于任何已知域时（**防御分支，正常演示不可达**，E2 listener 只订阅已知域 topic）计入全局 `unknownCount` 并在 `rows()` 末尾追加 `(domain=原 topic, type=unknown)` 动态行（仅 `count>0` 出现）。`E2Topics.typesOf(未知域)` 返回**空列表**（不抛异常），供端点直接判 `10001`。
+`delivered` = 本次发送期间 `DemoEventDispatchTable.totalReceived()` 增量（依赖内存后端同步投递）。`unknown` 桶：`record()` 按「`domain` 是已知域 **且** `type` 在 `typesOf(domain)` 内」判命中，否则计入该域 `unknown` 行；已知域恒有 `unknown` 行（0 也显示）；`domain` 不属于任何已知域时（**防御分支，正常演示不可达**，E2 listener 只订阅已知域 topic）计入全局 `unknownCount` 并在 `rows()` 末尾追加 `(domain=原 topic, type=unknown)` 动态行（仅 `count>0` 出现）。`DemoEventTopics.typesOf(未知域)` 返回**空列表**（不抛异常），供端点直接判 `10001`。

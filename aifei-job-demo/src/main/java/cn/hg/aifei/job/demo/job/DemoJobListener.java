@@ -32,6 +32,6 @@ public class DemoJobListener implements JobListener {
         }
         String phase = event.phase() == null ? "UNKNOWN" : event.phase().name();
         DemoEventLog.record(event.taskName(), phase, event.triggerTime(),
-                DemoFormats.errorText(event.error()), Thread.currentThread().getName());
+                DemoFormatsUtil.errorText(event.error()), Thread.currentThread().getName());
     }
 }

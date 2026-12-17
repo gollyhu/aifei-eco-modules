@@ -83,6 +83,10 @@ public final class JobEvent {
     /**
      * 装配一个事件快照；本方法是模块内部唯一的装配入口。
      *
+     * <p>非承诺 API：仅为模块内部跨包装配而公开，消费方不得自行构造事件，请只读取监听器送达或
+     * {@code JobKit.state()} 返回的实例。</p>
+     *
+     *
      * @param taskName 任务名，格式为「类全名#方法名」
      * @param triggerTime 触发时间，epoch 毫秒
      * @param phase 阶段

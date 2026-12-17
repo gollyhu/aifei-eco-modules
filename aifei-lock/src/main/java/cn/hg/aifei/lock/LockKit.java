@@ -12,6 +12,7 @@ import cn.hg.aifei.lock.internal.LockNames;
 import cn.hg.aifei.lock.internal.LockStore;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * 加锁入口：唯一创建 {@link Lock} 句柄的地方。
@@ -70,6 +71,40 @@ public final class LockKit {
     }
 
     /**
+     * 加锁后执行动作并自动释放：抢不到锁时返回 {@code null} 且不执行 {@code action}。
+     *
+     * <p>等价于 {@code tryLock(name, lease)} 成功后执行 {@code action}、finally 中调 {@link Lock#close()}：
+     * {@code action} 的返回值原样返回，{@code action} 抛出的异常原样传播，锁仍会释放。释放失败按 ERROR
+     * 记录并吞掉（同 {@link Lock#close()}），不覆盖 {@code action} 的结果或异常。</p>
+     *
+     * @param name 锁名
+     * @param lease 租约时长，至少 1ms
+     * @param action 持锁期间执行的动作，不得为 {@code null}
+     * @param <T> 动作返回值类型
+     * @return 动作的返回值；抢不到锁时返回 {@code null}
+     * @throws IllegalArgumentException 锁名非法、租约小于 1ms，或 {@code action} 为 {@code null}
+     * @throws IllegalStateException 本模块未装配
+     * @throws LockException 加锁时存储不可用、超时或序列化失败；不返回 {@code null}
+     */
+    public static <T> T withLock(String name, Duration lease, Supplier<T> action) {
+        LockNames.requireName(name);
+        requireLease(lease);
+        if (action == null) {
+            throw LockErrors.newNullAction();
+        }
+        LockStore store = LockHolder.get();
+        Lock lock = acquire(store, name, lease);
+        if (lock == null) {
+            return null;
+        }
+        try {
+            return action.get();
+        } finally {
+            lock.close();
+        }
+    }
+
+    /**
      * 校验参数、取运行期存储并按需轮询。
      *
      * @param name 锁名
@@ -78,7 +113,7 @@ public final class LockKit {
      * @return 成功时返回句柄；否则返回 {@code null}
      */
     private static Lock doTryLock(String name, Duration lease, Duration wait) {
-        LockNames.requireValid(name);
+        LockNames.requireName(name);
         requireLease(lease);
         requireWait(wait);
 
@@ -146,10 +181,10 @@ public final class LockKit {
      */
     private static void requireLease(Duration lease) {
         if (lease == null) {
-            throw LockErrors.nullLease();
+            throw LockErrors.newNullLease();
         }
         if (lease.compareTo(MIN_LEASE) < 0) {
-            throw LockErrors.leaseTooSmall();
+            throw LockErrors.newLeaseTooSmall();
         }
     }
 
@@ -160,10 +195,10 @@ public final class LockKit {
      */
     private static void requireWait(Duration wait) {
         if (wait == null) {
-            throw LockErrors.nullWait();
+            throw LockErrors.newNullWait();
         }
         if (wait.isNegative()) {
-            throw LockErrors.negativeWait();
+            throw LockErrors.newNegativeWait();
         }
     }
 }

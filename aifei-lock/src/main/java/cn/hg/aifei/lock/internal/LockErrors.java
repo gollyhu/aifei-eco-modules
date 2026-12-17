@@ -43,7 +43,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalStateException notSharedStore() {
+    public static IllegalStateException newNotSharedStore() {
         return new IllegalStateException("lock backend is not a shared store");
     }
 
@@ -53,7 +53,7 @@ public final class LockErrors {
      * @param cause 能力查询抛出的原始异常
      * @return 保留 cause 的异常
      */
-    public static IllegalStateException capabilityCheckFailed(RuntimeException cause) {
+    public static IllegalStateException newCapabilityCheckFailed(RuntimeException cause) {
         return new IllegalStateException("lock backend capability check failed", cause);
     }
 
@@ -63,7 +63,7 @@ public final class LockErrors {
      * @param cause cache 侧抛出的原始异常
      * @return 保留 cause 的异常
      */
-    public static IllegalStateException mainInstanceNotInitialized(RuntimeException cause) {
+    public static IllegalStateException newMainInstanceNotInitialized(RuntimeException cause) {
         return new IllegalStateException("cache __MAIN__ instance is not initialized", cause);
     }
 
@@ -72,7 +72,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalStateException notInitialized() {
+    public static IllegalStateException newNotInitialized() {
         return new IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.");
     }
 
@@ -81,7 +81,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException nullStore() {
+    public static IllegalArgumentException newNullStore() {
         return new IllegalArgumentException("lock store can not be null");
     }
 
@@ -90,7 +90,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException blankName() {
+    public static IllegalArgumentException newBlankName() {
         return new IllegalArgumentException("lock name can not be blank");
     }
 
@@ -100,7 +100,7 @@ public final class LockErrors {
      * @param maxLength 允许的最大长度
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException nameTooLong(int maxLength) {
+    public static IllegalArgumentException newNameTooLong(int maxLength) {
         return new IllegalArgumentException("lock name can not be longer than " + maxLength + " chars");
     }
 
@@ -109,7 +109,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException nameHasWhitespace() {
+    public static IllegalArgumentException newNameHasWhitespace() {
         return new IllegalArgumentException("lock name must not contain whitespace");
     }
 
@@ -118,7 +118,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException nullLease() {
+    public static IllegalArgumentException newNullLease() {
         return new IllegalArgumentException("lease can not be null");
     }
 
@@ -127,7 +127,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException leaseTooSmall() {
+    public static IllegalArgumentException newLeaseTooSmall() {
         return new IllegalArgumentException("lease must be at least 1ms");
     }
 
@@ -136,7 +136,7 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException nullWait() {
+    public static IllegalArgumentException newNullWait() {
         return new IllegalArgumentException("wait can not be null");
     }
 
@@ -145,7 +145,16 @@ public final class LockErrors {
      *
      * @return 消息固定的异常
      */
-    public static IllegalArgumentException negativeWait() {
+    public static IllegalArgumentException newNegativeWait() {
         return new IllegalArgumentException("wait must not be negative");
+    }
+
+    /**
+     * 动作回调为 null 时的参数校验异常。
+     *
+     * @return 消息固定的异常
+     */
+    public static IllegalArgumentException newNullAction() {
+        return new IllegalArgumentException("action can not be null");
     }
 }

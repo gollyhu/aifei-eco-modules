@@ -195,7 +195,7 @@ public final class PayConfig {
      */
     public boolean certMode() {
         for (PayAppConfig app : apps.values()) {
-            if (app.isCertMode()) {
+            if (app.certMode()) {
                 return true;
             }
         }

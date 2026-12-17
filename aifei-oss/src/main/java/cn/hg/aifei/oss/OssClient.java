@@ -138,13 +138,13 @@ public interface OssClient {
     boolean copy(String sourcePath, String destPath);
 
     /**
-     * 跨平台复制（{@code CopyMode.CROSS}：下载源对象再上传到目标平台）。
+     * 跨平台复制（{@code CopyMode.CROSS}：下载源对象再上传到目标平台）；参数序与 {@link #copy(String, String)} 一致，源在前、目标在后。
      *
-     * @param destPlatform 目标平台标识（须已装配）
      * @param sourcePath   源对象路径（本客户端所属平台）
+     * @param destPlatform 目标平台标识（须已装配）
      * @param destPath     目标对象路径（目标平台）
      * @return 复制成功返回 {@code true}
      * @throws OssException 目标平台未知或复制失败时抛出
      */
-    boolean copyTo(String destPlatform, String sourcePath, String destPath);
+    boolean copyTo(String sourcePath, String destPlatform, String destPath);
 }

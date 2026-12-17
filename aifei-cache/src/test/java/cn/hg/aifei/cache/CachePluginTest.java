@@ -12,7 +12,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.caffeine.CaffeineCache;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -91,9 +91,9 @@ public class CachePluginTest {
         plugin = new CachePlugin(caffeineConfig("main-ns"));
         plugin.start();
 
-        Cache main = CacheManager.getCache(Config.MAIN_INSTANCE_NAME);
+        Cache main = CacheManager.getCache(CacheConfig.MAIN_INSTANCE_NAME);
         assertSame(main, Aop.get(Cache.class));
-        assertSame(CacheManager.getCounter(Config.MAIN_INSTANCE_NAME), Aop.get(Counter.class));
+        assertSame(CacheManager.getCounter(CacheConfig.MAIN_INSTANCE_NAME), Aop.get(Counter.class));
         assertSame(main, CacheKit.use());
 
         CacheKit.put("user", "1", "tom", Duration.ofSeconds(10));
@@ -185,7 +185,7 @@ public class CachePluginTest {
         Cache mem = CacheKit.use("mem");
         assertEquals(Duration.ofMillis(1_234L), mem.ttl());
         assertTrue(mem.cacheNull());
-        assertEquals(Config.DEFAULT_NAMESPACE, mem.namespace());
+        assertEquals(CacheConfig.DEFAULT_NAMESPACE, mem.namespace());
     }
 
     /**
@@ -266,7 +266,7 @@ public class CachePluginTest {
     public void shouldIgnoreLegacyTtlKey() {
         plugin = new CachePlugin(prop("cache.type", "caffeine", "cache.ttl", "60_000"));
         plugin.start();
-        assertEquals(Duration.ofMillis(Config.DEFAULT_TTL), CacheKit.ttl());
+        assertEquals(Duration.ofMillis(CacheConfig.DEFAULT_TTL), CacheKit.ttl());
     }
 
     /**
@@ -331,8 +331,8 @@ public class CachePluginTest {
     public void shouldUseDefaultTtlEqualInterfaceConstant() {
         plugin = new CachePlugin(prop("cache.type", "caffeine"));
         plugin.start();
-        assertEquals(Duration.ofMillis(Config.DEFAULT_TTL), CacheKit.ttl());
-        assertEquals(Config.DEFAULT_NAMESPACE, CacheKit.use().namespace());
+        assertEquals(Duration.ofMillis(CacheConfig.DEFAULT_TTL), CacheKit.ttl());
+        assertEquals(CacheConfig.DEFAULT_NAMESPACE, CacheKit.use().namespace());
         assertFalse(CacheKit.cacheNull());
     }
 
@@ -382,8 +382,8 @@ public class CachePluginTest {
         ));
         plugin.start();
 
-        assertEquals(Config.DEFAULT_TTL, CacheKit.ttl().toMillis());
-        assertEquals(Config.DEFAULT_NAMESPACE, CacheKit.use().namespace());
+        assertEquals(CacheConfig.DEFAULT_TTL, CacheKit.ttl().toMillis());
+        assertEquals(CacheConfig.DEFAULT_NAMESPACE, CacheKit.use().namespace());
         assertFalse(CacheKit.cacheNull());
 
         // 必填键即使只含空白也必须失败
@@ -402,7 +402,7 @@ public class CachePluginTest {
                 "cache.jedis.port", "6379"
         ));
         plugin.start();
-        assertEquals(Config.DEFAULT_NAMESPACE, CacheKit.use().namespace());
+        assertEquals(CacheConfig.DEFAULT_NAMESPACE, CacheKit.use().namespace());
     }
 
     /**
@@ -483,9 +483,9 @@ public class CachePluginTest {
                 "cache.type", "jedis", "cache.jedis.allowedPackages", "com.foo,")));
 
         // 空值等价于未配置，不产生任何放行项
-        assertTrue(Config.resolveAllowedPackages(
+        assertTrue(CacheConfig.resolveAllowedPackages(
                 prop("cache.jedis.allowedPackages", "")).isEmpty());
-        assertEquals(Arrays.asList("com.foo", "com.bar.*"), Config.resolveAllowedPackages(
+        assertEquals(Arrays.asList("com.foo", "com.bar.*"), CacheConfig.resolveAllowedPackages(
                 prop("cache.jedis.allowedPackages", " com.foo , com.bar.* ")));
 
         plugin = new CachePlugin(prop("cache.type", "jedis", "cache.jedis.allowedPackages", "com.foo"));
@@ -565,12 +565,12 @@ public class CachePluginTest {
      */
     @Test
     public void shouldValidateInstanceName() {
-        assertEquals("mem", Config.requireInstanceName("mem"));
-        assertEquals(Config.MAIN_INSTANCE_NAME,
-                Config.requireRegisteredInstanceName(Config.MAIN_INSTANCE_NAME));
+        assertEquals("mem", CacheConfig.requireInstanceName("mem"));
+        assertEquals(CacheConfig.MAIN_INSTANCE_NAME,
+                CacheConfig.requireRegisteredInstanceName(CacheConfig.MAIN_INSTANCE_NAME));
 
-        for (String illegal : new String[]{null, " ", "a.b", "a b", "ttlMillis", Config.MAIN_INSTANCE_NAME}) {
-            assertThrows(IllegalArgumentException.class, () -> Config.requireInstanceName(illegal));
+        for (String illegal : new String[]{null, " ", "a.b", "a b", "ttlMillis", CacheConfig.MAIN_INSTANCE_NAME}) {
+            assertThrows(IllegalArgumentException.class, () -> CacheConfig.requireInstanceName(illegal));
         }
     }
 
@@ -643,8 +643,8 @@ public class CachePluginTest {
         ));
         plugin.start();
 
-        assertEquals(Config.DEFAULT_NAMESPACE, CacheKit.use().namespace());
-        assertEquals(Config.DEFAULT_NAMESPACE, CacheKit.use("mem").namespace());
+        assertEquals(CacheConfig.DEFAULT_NAMESPACE, CacheKit.use().namespace());
+        assertEquals(CacheConfig.DEFAULT_NAMESPACE, CacheKit.use("mem").namespace());
     }
 
     /**

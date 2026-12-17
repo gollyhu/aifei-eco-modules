@@ -24,7 +24,7 @@ public class OAuth2Api {
     public static String buildAuthorizeUrl(WeixinAccount account, String redirectUri, String scope, String state) {
         return "https://open.weixin.qq.com/connect/oauth2/authorize"
                 + "?appid=" + account.getAppId()
-                + "&redirect_uri=" + ApiCaller.urlEncode(redirectUri)
+                + "&redirect_uri=" + ApiKit.urlEncode(redirectUri)
                 + "&response_type=code"
                 + "&scope=" + scope
                 + "&state=" + (state == null ? "" : state)
@@ -37,7 +37,7 @@ public class OAuth2Api {
         params.put("secret", account.getSecret());
         params.put("code", code);
         params.put("grant_type", "authorization_code");
-        return ApiCaller.requestWithoutToken("sns/oauth2/access_token", params);
+        return ApiKit.getWithoutToken("sns/oauth2/access_token", params);
     }
 
     public static ApiResult getUserInfo(WeixinAccount account, String accessToken, String openId, String lang) {
@@ -45,7 +45,7 @@ public class OAuth2Api {
         params.put("access_token", accessToken);
         params.put("openid", openId);
         params.put("lang", lang == null ? "zh_CN" : lang);
-        return ApiCaller.requestWithoutToken("sns/userinfo", params);
+        return ApiKit.getWithoutToken("sns/userinfo", params);
     }
 
     public static ApiResult refreshToken(WeixinAccount account, String refreshToken) {
@@ -53,7 +53,7 @@ public class OAuth2Api {
         params.put("appid", account.getAppId());
         params.put("grant_type", "refresh_token");
         params.put("refresh_token", refreshToken);
-        return ApiCaller.requestWithoutToken("sns/oauth2/refresh_token", params);
+        return ApiKit.getWithoutToken("sns/oauth2/refresh_token", params);
     }
 
     private OAuth2Api() {

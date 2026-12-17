@@ -32,7 +32,7 @@ import org.junit.Test;
 public class PayPluginTest {
 
     private static final String APP = PayTestProps.APP_MAIN;
-    private static final String NOT_INSTALLED = "支付客户端未装配或已停止";
+    private static final String NOT_STARTED = "支付客户端未装配或已停止";
 
     private AopFactory previousFactory;
     private LogFactory previousLogFactory;
@@ -83,8 +83,8 @@ public class PayPluginTest {
         PayException e = assertThrows(PayException.class, plugin::start);
 
         assertEquals("消息应含缺失键名", "支付配置缺失：pay.main.env", e.getMessage());
-        PayException notInstalled = assertThrows(PayException.class, PayKit::defaultClient);
-        assertEquals("启动失败不得留下半装配态", NOT_INSTALLED, notInstalled.getMessage());
+        PayException notStarted = assertThrows(PayException.class, PayKit::defaultClient);
+        assertEquals("启动失败不得留下半装配态", NOT_STARTED, notStarted.getMessage());
     }
 
     @Test
@@ -99,7 +99,7 @@ public class PayPluginTest {
         plugin.stop();
 
         PayException e = assertThrows(PayException.class, PayKit::defaultClient);
-        assertEquals(NOT_INSTALLED, e.getMessage());
+        assertEquals(NOT_STARTED, e.getMessage());
     }
 
     @Test

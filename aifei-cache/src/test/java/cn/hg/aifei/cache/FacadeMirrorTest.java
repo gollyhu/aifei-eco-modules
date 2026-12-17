@@ -120,7 +120,7 @@ public class FacadeMirrorTest {
     }
 
     /**
-     * 公共接口也不声明任何常量：属数据格式的计数保留前缀放在 {@code internal.Config}。
+     * 公共接口也不声明任何常量：属数据格式的计数保留前缀放在 {@code internal.CacheConfig}。
      *
      * <p>常量不是方法，但出现在接口上就是对使用者的承诺；把 {@code COUNTER_KEY_PREFIX} 一类常量
      * 搬回 {@link Counter} / {@link Cache} 会让本用例转红。</p>
@@ -133,7 +133,7 @@ public class FacadeMirrorTest {
                 constants.add(field.getName());
             }
             assertTrue(contract.getSimpleName()
-                            + " 不得声明常量（框架级常量集中在 internal.Config）: " + constants,
+                            + " 不得声明常量（框架级常量集中在 internal.CacheConfig）: " + constants,
                     constants.isEmpty());
         }
     }

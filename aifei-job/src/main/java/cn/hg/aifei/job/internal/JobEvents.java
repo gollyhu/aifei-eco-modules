@@ -11,11 +11,10 @@ import cn.hg.aifei.job.JobEvent;
 import cn.hg.aifei.job.JobListener;
 
 /**
- * 事件装配与监听器分发的唯一定义点。
+ * 监听器分发的唯一定义点。
  *
- * <p>装配只有 {@link #assemble(JobEvent.Phase, String, long, Throwable)} 一处，内部只经
- * {@link JobEvent#of(String, long, JobEvent.Phase, Throwable)}；调度内核不直接构造 {@link JobEvent}，
- * 保证事件形态（字段顺序、阶段取值、异常归属）只有一套。</p>
+ * <p>事件装配唯一入口是 {@link JobEvent#of(String, long, JobEvent.Phase, Throwable)}；
+ * 调度内核不直接构造 {@link JobEvent}，保证事件形态（字段顺序、阶段取值、异常归属）只有一套。</p>
  *
  * <p>分发只有 {@link #dispatch(JobEvent)} 一处：同步回调、运行在产生该事件的线程上，回调抛出的任何
  * {@link Throwable} 都被就地捕获记录、<b>绝不上抛</b>——监听器属可选观测设施，不得影响任务执行、
@@ -38,19 +37,6 @@ public final class JobEvents {
      */
     public JobEvents(JobListener listener) {
         this.listener = listener;
-    }
-
-    /**
-     * 装配一个事件快照。
-     *
-     * @param phase 阶段
-     * @param taskName 任务名，格式为「类全名#方法名」
-     * @param triggerTime 触发时间，epoch 毫秒；{@link JobEvent.Phase#SKIPPED} 时取该次的原计划触发时刻
-     * @param error 故障原因；非 {@link JobEvent.Phase#FAILED} 阶段传 {@code null}
-     * @return 新的不可变事件快照
-     */
-    public static JobEvent assemble(JobEvent.Phase phase, String taskName, long triggerTime, Throwable error) {
-        return JobEvent.of(taskName, triggerTime, phase, error);
     }
 
     /**

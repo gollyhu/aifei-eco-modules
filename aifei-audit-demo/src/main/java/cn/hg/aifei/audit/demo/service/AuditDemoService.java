@@ -12,7 +12,7 @@ import cn.aifei.eco.arch.Out;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hg.aifei.audit.AuditKit;
 import cn.hg.aifei.audit.demo.biz.AuditedOrderService;
-import cn.hg.aifei.audit.demo.DemoAppConfig;
+import cn.hg.aifei.audit.demo.DemoRuntimeConfig;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
 import cn.hg.aifei.audit.demo.sink.SwitchableAuditSink;
@@ -49,7 +49,7 @@ public class AuditDemoService {
         data.put("sinks", SwitchableAuditSink.names());
         data.put("config", configView());
         data.put("counters", SinkCounters.get().snapshot());
-        data.put("sinkFailMode", sink != null && sink.failMode());
+        data.put("sinkFailMode", sink != null && sink.isFailMode());
         data.put("traceId", TraceKit.getTraceId());
         data.put("actor", actor());
         return Out.ok().data(data);
@@ -97,9 +97,9 @@ public class AuditDemoService {
         if (sink == null) {
             return fail(400, "落点尚未装配");
         }
-        sink.failMode(parseBoolean(on, true));
+        sink.setFailMode(parseBoolean(on, true));
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("sinkFailMode", sink.failMode());
+        data.put("sinkFailMode", sink.isFailMode());
         return Out.ok().data(data);
     }
 
@@ -127,8 +127,8 @@ public class AuditDemoService {
      */
     @Path("failure/evidence")
     public Out failureEvidence() {
-        IllegalStateException original = AuditedOrderService.thrownByBiz();
-        IllegalStateException bubble = AuditedOrderService.propagated();
+        IllegalStateException original = AuditedOrderService.capturedThrownByBiz();
+        IllegalStateException bubble = AuditedOrderService.capturedPropagated();
         Map<String, Object> thrown = new LinkedHashMap<String, Object>();
         thrown.put("type", bubble == null ? null : bubble.getClass().getName());
         thrown.put("message", bubble == null ? null : bubble.getMessage());
@@ -154,7 +154,7 @@ public class AuditDemoService {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("actor", actor());
         // 桥接层把 token 写在响应头；页面自行保存并在后续请求回传同名头
-        data.put("tokenName", DemoAppConfig.prop().get("sa-token.token-name", "audit-demo-token"));
+        data.put("tokenName", DemoRuntimeConfig.prop().get("sa-token.token-name", "audit-demo-token"));
         data.put("token", StpUtil.getTokenValue());
         return Out.ok().data(data);
     }
@@ -186,13 +186,13 @@ public class AuditDemoService {
 
     private static Map<String, Object> configView() {
         Map<String, Object> config = new LinkedHashMap<String, Object>();
-        config.put("argsEnabled", parseBoolean(DemoAppConfig.prop().get("audit.args.enabled", "false"), false));
-        config.put("maxLength", parseInt(DemoAppConfig.prop().get("audit.args.max-length", "512"), 512));
-        config.put("failFast", parseBoolean(DemoAppConfig.prop().get("audit.fail-fast", "false"), false));
-        config.put("outEnabled", parseBoolean(DemoAppConfig.prop().get("audit.out.enabled", "false"), false));
-        config.put("outMaxLength", parseInt(DemoAppConfig.prop().get("audit.out.max-length", "512"), 512));
-        config.put("module", DemoAppConfig.prop().get("audit.module", null));
-        config.put("instance", normalize(DemoAppConfig.prop().get("audit.instance", null)));
+        config.put("argsEnabled", parseBoolean(DemoRuntimeConfig.prop().get("audit.args.enabled", "false"), false));
+        config.put("maxLength", parseInt(DemoRuntimeConfig.prop().get("audit.args.max-length", "512"), 512));
+        config.put("failFast", parseBoolean(DemoRuntimeConfig.prop().get("audit.fail-fast", "false"), false));
+        config.put("outEnabled", parseBoolean(DemoRuntimeConfig.prop().get("audit.out.enabled", "false"), false));
+        config.put("outMaxLength", parseInt(DemoRuntimeConfig.prop().get("audit.out.max-length", "512"), 512));
+        config.put("module", DemoRuntimeConfig.prop().get("audit.module", null));
+        config.put("instance", normalize(DemoRuntimeConfig.prop().get("audit.instance", null)));
         return config;
     }
 

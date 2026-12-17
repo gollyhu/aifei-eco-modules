@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | 1 | 统一超时 | connect / read 两段全局默认 + 逐请求覆盖（`internal.JdkHttpTransport`） |
 | 2 | 统一重试 | 默认 0 次、必须显式开启、仅 GET / HEAD 有入口（`internal.HttpRetry`） |
-| 3 | 统一拦截 | 应用侧有序拦截器链，进入正序 / 收尾逆序（`internal.DefaultHttpClient`） |
+| 3 | 统一拦截 | 应用侧有序拦截器链，进入正序 / 收尾逆序（`internal.JdkHttpClient`） |
 | 4 | 统一编解码 | charset 与 Content-Type 解析、`String` ↔ `byte[]`（`internal.HttpCodec`） |
 
 与 `aifei-sentinel` 的协同：模块**零 `aifei-sentinel` 依赖**，只以统一口径产出**资源名**供其 `HttpInterceptor` 自行埋点（§5.2 / §7）。
@@ -74,7 +74,7 @@ public interface HttpClient {
 
 - **唯一方法**，`exec` 不声明受检异常（`HttpException` 是未受检异常，故不写 `throws`）。
 - 语义：`exec` 内完成「资源名冻结 → 重试决策 → 逐次尝试（穿链 + 发送 + 收尾）→ 度量写回」；**非 2xx 不抛**。
-- 实现类 `internal.DefaultHttpClient`（公共面不出现）；装配期由 `HttpPlugin` 注册为 `@Inject HttpClient` 单例。
+- 实现类 `internal.JdkHttpClient`（公共面不出现）；装配期由 `HttpPlugin` 注册为 `@Inject HttpClient` 单例。
 - **不声明** `close()` / `AutoCloseable`。
 
 ### 5.2 `HttpRequest`（公共可变构建器，`final`）
@@ -122,7 +122,7 @@ public final class HttpRequest {
 | --- | --- | --- |
 | `of(method, url)` | `method` 归一为**大写**（`String.toUpperCase(Locale.ROOT)`）；`url` 原样保存（不做合法性校验——URL 解析在 `internal`，见下文）。允许任意方法名（不白名单），幂等性只对 `GET` / `HEAD` 有意义 | `method` 空白 / `url` 空白 → `IllegalArgumentException` |
 | `get/post/put/delete/head(url)` | 等价 `of("GET", url)` 等五个便捷工厂 | 同上 |
-| `query(name, value)` | **追加**一个 query 参数；`name` 与 `value`（`String.valueOf(value)`，`null` → 空串）均按 **UTF-8** `URLEncoder` 编码；与 `url` 中已有 query 用 `&` 拼接（`url` 无 `?` 时用 `?`） | `name` 空白 → `IllegalArgumentException` |
+| `query(name, value)` | **追加**一个 query 参数（不覆盖同名参数）；`name` 与 `value`（`String.valueOf(value)`，`null` → 空串）均按 **UTF-8** `URLEncoder` 编码；与 `url` 中已有 query 用 `&` 拼接（`url` 无 `?` 时用 `?`） | `name` 空白 → `IllegalArgumentException` |
 | `header(name, value)` | **覆盖**同名头（大小写不敏感匹配，先移除全部同名再置一个值）；`value == null` 等价「移除该头」 | `name` 空白 → `IllegalArgumentException` |
 | `addHeader(name, value)` | **追加**一个多值头（不覆盖）；`Set-Cookie` 之类的多值场景用此方法 | 同上 |
 | `contentType(ct)` | 等价 `header("Content-Type", ct)`；决定文本体编码 / 解码的 charset | `ct` 空白 → `IllegalArgumentException` |
@@ -139,6 +139,7 @@ public final class HttpRequest {
 | `retryTimes()` | **未设置返回 `-1`**（表示继承 `http.retry-times`） | — |
 | `retryIntervalMillis()` | **未设置返回 `-1`**（表示继承 `http.retry-interval`） | — |
 
+- **重载与 `null` 字面量**：`body(String)` / `body(byte[])` 为重载，直接传 `null` 字面量会二义而无法编译，需写 `(String) null` / `(byte[]) null`。
 - **可变性声明**：`HttpRequest` 是**可变构建器**（拦截器需要在 `before` 里加鉴权头），**非线程安全**，不应跨线程共享；一次 `exec()` 返回后可安全复用。
 - **拦截器内可改什么**：可 `header()` / `addHeader()` / `query()`；**不可改方法与 URL 主体**（无 setter，类型层面不可）。鉴权类拦截器**必须用 `header()`（覆盖）而非 `addHeader()`**，否则头会随重试次数累积（写入 `README` 注意事项）。
 
@@ -153,7 +154,7 @@ public final class HttpResponse {
     public int statusCode();
     public Map<String, List<String>> headers();
     public String header(String name);
-    public List<String> headers(String name);
+    public List<String> headerValues(String name);
     public byte[] bodyAsBytes();
     public String bodyAsString();
     public long elapsedMillis();
@@ -167,7 +168,7 @@ public final class HttpResponse {
 | `statusCode()` | HTTP 状态码；3xx / 4xx / 5xx 均正常返回 |
 | `headers()` | 不可变视图，键为**响应原样的原始大小写**（`HttpURLConnection#getHeaderFields` 中 `null` 键——状态行——丢弃） |
 | `header(name)` | **大小写不敏感**取**首个**值；无则 `null` |
-| `headers(name)` | **大小写不敏感**取**全部**值（`Set-Cookie` 等）；无则空列表（非 `null`） |
+| `headerValues(name)` | **大小写不敏感**取**全部**值（`Set-Cookie` 等）；无则空列表（非 `null`）；与不可变视图 `headers()` 区分命名 |
 | `bodyAsBytes()` | 响应体原样（防御性拷贝），二进制字节级相等（AC-R-21） |
 | `bodyAsString()` | 按响应头 `Content-Type` 的 charset 解码，无 `Content-Type` 或无声明的 charset 时 UTF-8；charset 名不可识别 → `HttpException`（不静默返回半截字符串） |
 | `elapsedMillis()` | **整个 `exec()` 的总墙钟耗时**（含全部尝试与重试间隔）；单次尝试耗时由 `HttpAttempt#elapsedMillis()` 给出 |
@@ -266,24 +267,15 @@ public class HttpException extends RuntimeException {
 ```java
 public final class HttpKit {
 
-    public static HttpClient client();
+    public static HttpClient use();
 
     public static HttpResponse exec(HttpRequest request);
-
-    public static HttpResponse get(String url);
-
-    public static HttpResponse post(String url, String body);
-
-    public static HttpResponse put(String url, String body);
-
-    public static HttpResponse delete(String url);
-
-    public static HttpResponse head(String url);
 }
 ```
 
 - **有状态门面**：`final` + 私有构造，**零实例字段**；全部方法经 `internal.HttpHolder` 取当前已装配的 `HttpClient`——**未装配 / 已停止 → `HttpException`**（不静默返回 `null`，AC-R-17）。
-- `exec` 与 5 个便捷方法**只做转发**：不重复校验、不转换异常、不加默认头（默认头由 `http.user-agent` 与拦截器负责）；`post(url, body)` 等价 `exec(HttpRequest.post(url).body(body))`。
+- 公共面收敛为两个方法：`use()` 取已装配客户端（**统一入口名**，与 `OssKit.use()` 同口径），`exec(HttpRequest)` 发送请求；不再提供 `get/post/put/delete/head(url)` 直传 url 的便捷方法，请求构造统一走 `HttpRequest` 的静态工厂（`get/post/put/delete/head/of`）。
+- `use()` 与 `exec` **只做转发**：不重复校验、不转换异常、不加默认头（默认头由 `http.user-agent` 与拦截器负责）。
 - 取到的实例与 `@Inject HttpClient` 注入的**同一个对象**。
 
 ### 5.7 命名依据（`Kit` / `Util` / 接口 / 异常）
@@ -294,7 +286,7 @@ public final class HttpKit {
 | `HttpRequest` / `HttpResponse` | `public final class` 值对象 | 值对象不适用后缀规则，按 Java 习惯用名词 |
 | `HttpInterceptor` | `public interface` | 行为角色用名词 `XxxInterceptor`（对齐框架 `cn.aifei.aop.Interceptor` 叫法） |
 | `HttpException` | `public class extends RuntimeException` | 异常用 `XxxException` |
-| `HttpKit` | `public final` + 私有构造 + 全 `static` | **有状态门面**：必须先经 `HttpPlugin.start()` 装配、再从 `HttpHolder` 取到实例才能干活；未装配即失败 → 判据落在 `Kit` 一侧 |
+| `HttpKit` | `public final` + 私有构造 + 全 `static` | **有状态门面**：必须先经 `HttpPlugin.start()` 装配、再从 `HttpHolder` 取到实例才能干活；未装配即失败 → 判据落在 `Kit` 一侧；取实例入口统一为 `use()`（与 `OssKit.use()` 同口径） |
 | （反例）`HttpUtil` | **不使用** | 去掉入参就产不出结果（需要装配后的实例），不满足 `Util` 的「无状态、任何时刻调用都成立」判据 |
 
 ### 5.8 公共面计数口径（供门禁复用）
@@ -323,7 +315,7 @@ public final class HttpKit {
 | `HttpIoException` | `public final` extends `HttpException` | **★ 网络层失败标记唯一定义点**（`JdkHttpTransport` 唯一构造点）：仅用于 `HttpRetry.shouldRetryOnFailure` 判别「可重试的网络失败」，**不进入公共面签名** |
 | `HttpTransport` | interface（**包级可见**，`internal` 内） | **传输契约，仅供单测注入**：`HttpResponse execute(HttpRequest request, int attempt)`。见 §6.2 |
 | `JdkHttpTransport` | `public final implements HttpTransport` | **★ 传输细节唯一定义点**（全模块唯一 `java.net.HttpURLConnection` / `java.net.URL` 出现点）：建连、**★ 超时合并（`connectTimeoutMillis` / `readTimeoutMillis`：逐请求值 `> 0` 优先，否则取全局默认，两段相互独立）**、写头 / 体、读状态码、**★ 响应体上限判定（`requireWithinLimit`，读流与解压后共用一个判定方法）**、收集响应头、`setInstanceFollowRedirects(false)`、keep-alive 策略、`HttpIoException` 构造 |
-| `DefaultHttpClient` | `public final implements HttpClient` | **★ 执行编排唯一定义点**：资源名冻结一次 → 重试决策 → 逐次尝试（`before` 正序 / 发送 / `after` 逆序）→ 度量写回（总耗时 + 总尝试次数）→ 重试或收尾；**★ 拦截器链顺序唯一定义点**；**唯一日志记录点**（将重试时 `Log.get(...).warn(...)`）。私有静态嵌套类 `AttemptView implements HttpInterceptor.HttpAttempt` 提供只读视图（不单独计文件） |
+| `JdkHttpClient` | `public final implements HttpClient` | **★ 执行编排唯一定义点**：资源名冻结一次 → 重试决策 → 逐次尝试（`before` 正序 / 发送 / `after` 逆序）→ 度量写回（总耗时 + 总尝试次数）→ 重试或收尾；**★ 拦截器链顺序唯一定义点**；**唯一日志记录点**（将重试时 `Log.get(...).warn(...)`）。私有静态嵌套类 `AttemptView implements HttpInterceptor.HttpAttempt` 提供只读视图（不单独计文件） |
 
 依赖方向：`aifei.HttpPlugin` → `internal.*` → 根包（`HttpRequest` / `HttpResponse` / `HttpException` / `HttpInterceptor` / `HttpClient`）；`internal` **不**依赖 `aifei`；根包**不**依赖 `aifei`，只依赖 `internal` 中**非传输**的规则类（`HttpCodec` / `HttpHeaders` / `HttpRetry`）。
 
@@ -332,7 +324,7 @@ public final class HttpKit {
 | 保证 | 实现方式 |
 | --- | --- |
 | 应用侧**无法引用** | `HttpTransport` 声明为**包级可见**（无 `public` 修饰符），只在 `cn.hg.aifei.http.internal` 内可见 |
-| 应用侧**无法注册** | 无 `META-INF/services` 文件；`DefaultHttpClient` 的**注入构造器也是包级可见**（3 参），公开构造器（2 参）内部固定 `new JdkHttpTransport(config)` |
+| 应用侧**无法注册** | 无 `META-INF/services` 文件；`JdkHttpClient` 的**注入构造器也是包级可见**（3 参），公开构造器（2 参）内部固定 `new JdkHttpTransport(config)` |
 | 单测可注入 | 测试类放在 `src/test/java/cn/hg/aifei/http/internal/`（同包），实现 `HttpTransport` 的伪实现（可录制调用、返回固定响应 / 抛指定异常），覆盖 AC-R-04 / R-10 / R-11 / R-12 / R-13 / R-14 与 AC-R-05 的确定性部分 |
 | 不存在第二实现 | 全模块**唯一** `implements HttpTransport` 的是 `JdkHttpTransport`；门禁不额外断言（由包级可见性天然约束） |
 
@@ -358,9 +350,9 @@ public class HttpPlugin implements Plugin {
 ```
 
 - **构造期只持 `Prop` 引用**：不解析、不校验、不建客户端（对齐 `MqPlugin` / `JobPlugin`）；`addInterceptor` 只累积列表（保序）。
-- `start()`：① `HttpConfig.parse(prop.getProperties())`（非法 → `HttpException`，**不留半装配**）；② `new DefaultHttpClient(config, snapshot(interceptors))`；③ `internal.HttpHolder.install(client)`；④ `AopKit.get().addSingletonObject(HttpClient.class, client)`；⑤ `started = true`。重复 `start()` **no-op**。
+- `start()`：① `HttpConfig.parse(prop.getProperties())`（非法 → `HttpException`，**不留半装配**）；② `new JdkHttpClient(config, snapshot(interceptors))`；③ `internal.HttpHolder.install(client)`；④ `AopKit.get().addSingletonObject(HttpClient.class, client)`；⑤ `started = true`。重复 `start()` **no-op**。
 - `stop()`：`HttpHolder.clear()` → `started = false`（**不清空 `interceptors` 列表**，也不注销容器单例——框架无注销 API）。重复 `stop()` **no-op**。
-- `stop()` 后再次 `start()`：实现取**保守口径**——复用首次装配的 `DefaultHttpClient` 实例，**不重复向容器注册**（避免 `Singleton object already exists`）；`HttpClient` 无跨请求资源需关闭，故无副作用。
+- `stop()` 后再次 `start()`：实现取**保守口径**——复用首次装配的 `JdkHttpClient` 实例，**不重复向容器注册**（避免 `Singleton object already exists`）；`HttpClient` 无跨请求资源需关闭，故无副作用。
 
 ### 6.4 唯一定义点清单（实现类不得复制）
 
@@ -376,12 +368,12 @@ public class HttpPlugin implements Plugin {
 | `Accept-Encoding` 决策、gzip 解压 | `internal.HttpGzip` |
 | 响应体上限判定 | `JdkHttpTransport#requireWithinLimit` |
 | 单一 `HttpURLConnection` / `URL` 出现点、`setInstanceFollowRedirects(false)`、keep-alive / `disconnect` 策略 | `JdkHttpTransport` |
-| 拦截器链执行顺序（正序 `before` / 逆序 `after`）、收尾范围、异常原样传播、重试循环 | `internal.DefaultHttpClient` |
+| 拦截器链执行顺序（正序 `before` / 逆序 `after`）、收尾范围、异常原样传播、重试循环 | `internal.JdkHttpClient` |
 | 运行期实例持有与「未装配即失败」消息 | `internal.HttpHolder` |
-| `HttpResponse` 装配（字段拷贝 + 度量写回） | `HttpResponse#of`（调用点：`JdkHttpTransport` 单次尝试、`DefaultHttpClient` 最终结果） |
+| `HttpResponse` 装配（字段拷贝 + 度量写回） | `HttpResponse#of`（调用点：`JdkHttpTransport` 单次尝试、`JdkHttpClient` 最终结果） |
 | `HttpException` 构造与消息格式 | §5.5 表格（各抛出点按表逐字实现，不各写一套措辞） |
 | 拦截器注册与顺序 | `HttpPlugin#addInterceptor` |
-| 模块日志获取（`Log.get(本类.class)`，禁 `static` 字段 / `org.slf4j.*` / `System.err`） | `internal.DefaultHttpClient`（唯一记录点） |
+| 模块日志获取（`Log.get(本类.class)`，禁 `static` 字段 / `org.slf4j.*` / `System.err`） | `internal.JdkHttpClient`（唯一记录点） |
 
 ---
 
@@ -470,7 +462,7 @@ classDiagram
         +statusCode() int
         +headers() Map
         +header(String) String
-        +headers(String) List~String~
+        +headerValues(String) List~String~
         +bodyAsBytes() byte[]
         +bodyAsString() String
         +elapsedMillis() long
@@ -505,13 +497,8 @@ classDiagram
 
     class HttpKit {
         <<final, 全 static>>
-        +client()$ HttpClient
+        +use()$ HttpClient
         +exec(HttpRequest)$ HttpResponse
-        +get(String)$ HttpResponse
-        +post(String, String)$ HttpResponse
-        +put(String, String)$ HttpResponse
-        +delete(String)$ HttpResponse
-        +head(String)$ HttpResponse
     }
 
     class HttpConfig {
@@ -587,12 +574,12 @@ classDiagram
         +readTimeoutMillis(int, HttpConfig)$ int
     }
 
-    class DefaultHttpClient {
+    class JdkHttpClient {
         <<internal, final>>
         -HttpConfig config
         -List~HttpInterceptor~ interceptors
         -HttpTransport transport
-        +DefaultHttpClient(HttpConfig, List) 
+        +JdkHttpClient(HttpConfig, List) 
         +exec(HttpRequest) HttpResponse
         -afterReverse(int, AttemptView) void
     }
@@ -601,7 +588,7 @@ classDiagram
         <<aifei>>
         -Prop prop
         -List~HttpInterceptor~ interceptors
-        -DefaultHttpClient client
+        -JdkHttpClient client
         -boolean started
         +HttpPlugin(Prop)
         +addInterceptor(HttpInterceptor) HttpPlugin
@@ -609,17 +596,17 @@ classDiagram
         +stop() void
     }
 
-    HttpClient <|.. DefaultHttpClient : implements
+    HttpClient <|.. JdkHttpClient : implements
     HttpTransport <|.. JdkHttpTransport : implements
     HttpInterceptor *-- HttpAttempt : 嵌套只读视图
     HttpException <|-- HttpIoException : 内部标记
     HttpKit ..> HttpHolder : 取当前实例
     HttpHolder o-- HttpClient
-    DefaultHttpClient *-- HttpTransport : 单测注入点（包级可见）
-    DefaultHttpClient ..> HttpConfig : 配置域
-    DefaultHttpClient ..> HttpResource : 资源名冻结
-    DefaultHttpClient ..> HttpRetry : 重试决策
-    DefaultHttpClient ..> HttpInterceptor : 正序 before / 逆序 after
+    JdkHttpClient *-- HttpTransport : 单测注入点（包级可见）
+    JdkHttpClient ..> HttpConfig : 配置域
+    JdkHttpClient ..> HttpResource : 资源名冻结
+    JdkHttpClient ..> HttpRetry : 重试决策
+    JdkHttpClient ..> HttpInterceptor : 正序 before / 逆序 after
     JdkHttpTransport ..> HttpConfig : 默认头
     JdkHttpTransport ..> HttpGzip : gzip 决策与解压
     JdkHttpTransport ..> HttpCodec : 请求文本体编码
@@ -630,11 +617,11 @@ classDiagram
     HttpResponse ..> HttpHeaders : 头名匹配
     HttpRequest ..> HttpRetry : retry() 幂等判定
     HttpPlugin ..> HttpConfig : parse
-    HttpPlugin ..> DefaultHttpClient : 新建
+    HttpPlugin ..> JdkHttpClient : 新建
     HttpPlugin ..> HttpHolder : install / clear
 ```
 
-> 类图事实要点：根包 6 类型 + `internal` 11 类型（含 `HttpIoException` / 包级 `HttpTransport`）+ `aifei.HttpPlugin`。**没有** Controller / Render / Repository / Mapper / DTO / Service 层；`DefaultHttpClient` 是唯一的执行编排类，其余 `internal` 类都是**纯规则类**（无状态、可独立单测）。
+> 类图事实要点：根包 6 类型 + `internal` 11 类型（含 `HttpIoException` / 包级 `HttpTransport`）+ `aifei.HttpPlugin`。**没有** Controller / Render / Repository / Mapper / DTO / Service 层；`JdkHttpClient` 是唯一的执行编排类，其余 `internal` 类都是**纯规则类**（无状态、可独立单测）。
 
 ### 8.2 时序图 ①：一次成功请求（含拦截器链正序进 / 逆序收）
 
@@ -644,7 +631,7 @@ sequenceDiagram
     participant Biz as 业务代码
     participant Kit as HttpKit
     participant Holder as HttpHolder
-    participant Client as DefaultHttpClient
+    participant Client as JdkHttpClient
     participant Res as HttpResource
     participant Retry as HttpRetry
     participant IA as 拦截器A
@@ -653,9 +640,9 @@ sequenceDiagram
     participant Codec as HttpCodec
     participant Gz as HttpGzip
 
-    Biz->>Kit: get("http://api.example.com/v1/orders").query("x", 1)
+    Biz->>Kit: exec(HttpRequest.get("http://api.example.com/v1/orders").query("x", 1))
     Kit->>Holder: client()
-    Holder-->>Kit: DefaultHttpClient（未装配 → HttpException）
+    Holder-->>Kit: JdkHttpClient（未装配 → HttpException）
     Kit->>Client: exec(request)
     Client->>Res: of(explicitResource=null, "GET", request.url())
     Res-->>Client: "GET api.example.com/v1/orders"（★ 冻结一次，本次调用内恒定）
@@ -690,7 +677,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant Biz as 业务代码
-    participant Client as DefaultHttpClient
+    participant Client as JdkHttpClient
     participant Res as HttpResource
     participant Retry as HttpRetry
     participant I as 拦截器（每个）
@@ -744,7 +731,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant Biz as 业务代码
-    participant Client as DefaultHttpClient
+    participant Client as JdkHttpClient
     participant I as 拦截器（每个）
     participant T as JdkHttpTransport
     participant Retry as HttpRetry
@@ -785,17 +772,17 @@ sequenceDiagram
 | `AC-R-01` | 根包顶层 public 类型集合恰等于 6 个 | 根包 6 个 `.java` 文件（§5.8） | 门禁 **⑤ `publicSurfaceExact`**（数量 + 文件名集合精确相等）+ 编译产物反射扫描 |
 | `AC-R-02` | 除 `aifei`（provided）外零第三方依赖 / 源码 import 受限 | `pom.xml`；`internal` 与根包全无第三方 import | 门禁 **① `noThirdPartyReference`** + **② `frameworkOnlyInBridgePackage`** + `mvn dependency:tree` |
 | `AC-R-03` | 全部 class major = 52；无 Java 8 后语法 | `pom.xml`（source/target 1.8） | 门禁 **⑧ `java8Compatibility`** + 构建后 `javap -verbose` 批量断言 |
-| `AC-R-04` | 未开启重试时端点计数 == 1 | `HttpRetry#maxAttempts`（`requestRetry=-1` + `config=0` → 1）+ `DefaultHttpClient#exec` | `JdkHttpTransportTest`（回环计数器） |
-| `AC-R-05` | GET + `retry(2)`：前 2 次 503、第 3 次 200 → 计数 3、`attempts == 3` | `HttpRetry.IDEMPOTENT_METHODS` / `maxAttempts` / `shouldRetryOnStatus` + `DefaultHttpClient` 重试循环 | `DefaultHttpClientTest`（伪 transport）+ `JdkHttpTransportTest` |
+| `AC-R-04` | 未开启重试时端点计数 == 1 | `HttpRetry#maxAttempts`（`requestRetry=-1` + `config=0` → 1）+ `JdkHttpClient#exec` | `JdkHttpTransportTest`（回环计数器） |
+| `AC-R-05` | GET + `retry(2)`：前 2 次 503、第 3 次 200 → 计数 3、`attempts == 3` | `HttpRetry.IDEMPOTENT_METHODS` / `maxAttempts` / `shouldRetryOnStatus` + `JdkHttpClient` 重试循环 | `JdkHttpClientTest`（伪 transport）+ `JdkHttpTransportTest` |
 | `AC-R-06` | POST 无法开启重试（拒绝并抛出），端点计数 == 1 | `HttpRequest#retry` → `HttpRetry#requireIdempotent`（`IllegalArgumentException`）；`maxAttempts` 对非幂等恒 1 | `HttpRetryTest` + `HttpRequestTest`（拒绝路径）+ 集成计数 |
 | `AC-R-07` | 连接未监听端口 → `HttpException`，cause 为 `ConnectException`，总耗时受限 | `JdkHttpTransport`（`HttpIoException` 包装 `IOException`）+ `JdkHttpTransport#connectTimeoutMillis` | `JdkHttpTransportTest`（耗时 + 异常链） |
 | `AC-R-08` | read 超时 → `HttpException`，耗时 ≥ readTimeout | `JdkHttpTransport#setReadTimeout` + 读流 `catch IOException` | `JdkHttpTransportTest` |
 | `AC-R-09` | 全局 read 5000 + 逐请求 100 → 按 100 触发 | `JdkHttpTransport#readTimeoutMillis`（逐请求 `> 0` 优先） | `JdkHttpTransportTimeoutsTest` + `JdkHttpTransportTest` |
-| `AC-R-10` | 进入 `A→B→C`，收尾 `C→B→A`，各恰好一次 | `DefaultHttpClient#exec`（正序 `before` 循环 + 逆序 `afterReverse`） | `DefaultHttpClientTest`（记录列表断言） |
-| `AC-R-11` | B 抛异常 → C 未进入、端点计数 0、异常原样 | `DefaultHttpClient`（`entered` 计数 + `catch RuntimeException → 逆序 after → rethrow`） | `DefaultHttpClientTest` + `JdkHttpTransportTest`（计数 0） |
+| `AC-R-10` | 进入 `A→B→C`，收尾 `C→B→A`，各恰好一次 | `JdkHttpClient#exec`（正序 `before` 循环 + 逆序 `afterReverse`） | `JdkHttpClientTest`（记录列表断言） |
+| `AC-R-11` | B 抛异常 → C 未进入、端点计数 0、异常原样 | `JdkHttpClient`（`entered` 计数 + `catch RuntimeException → 逆序 after → rethrow`） | `JdkHttpClientTest` + `JdkHttpTransportTest`（计数 0） |
 | `AC-R-12` | 默认资源名 == `GET api.example.com/v1/orders` | `HttpResource#of`（去 query、method 大写、默认端口省略） | `HttpResourceTest`（固定字面量期望，不用实现推导） |
-| `AC-R-13` | 显式 `resource = "order.query"` → 拦截器读到该值 | `HttpResource#of`（explicit 优先，原样返回）+ `HttpRequest#resource` | `HttpResourceTest` + `DefaultHttpClientTest` |
-| `AC-R-14` | 重试 3 次资源名完全相同；异常路径同值；推导只在 `HttpResource` | `DefaultHttpClient#exec`（冻结一次）+ `HttpResource` | `DefaultHttpClientTest` + 门禁 **⑥ `resourceDerivationOnlyInHttpResource`** |
+| `AC-R-13` | 显式 `resource = "order.query"` → 拦截器读到该值 | `HttpResource#of`（explicit 优先，原样返回）+ `HttpRequest#resource` | `HttpResourceTest` + `JdkHttpClientTest` |
+| `AC-R-14` | 重试 3 次资源名完全相同；异常路径同值；推导只在 `HttpResource` | `JdkHttpClient#exec`（冻结一次）+ `HttpResource` | `JdkHttpClientTest` + 门禁 **⑥ `resourceDerivationOnlyInHttpResource`** |
 | `AC-R-15` | 连接拒绝 / 超时 / 非法 URL / 解码失败 → 均 `HttpException`（cause 保留），无受检异常外泄 | `HttpIoException` / `HttpResource`（MalformedURL → `HttpException`）/ `HttpCodec`；公共面所有方法**无 `throws`** | `HttpCodecTest` + `JdkHttpTransportTest` + 编译期（签名无受检异常） |
 | `AC-R-16` | 500 正常返回可读体；404 即便开启重试也计数 1 | `JdkHttpTransport`（不按状态码抛）+ `HttpRetry#shouldRetryOnStatus`（仅 5xx） | `JdkHttpTransportTest` |
 | `AC-R-17` | `start` 后 `@Inject HttpClient` 非 null；`stop` 后 `HttpKit` 抛 `HttpException`；重复 start/stop 幂等 | `HttpPlugin#start/stop` + `HttpHolder#install/client/clear` | `HttpPluginTest` + `HttpKitTest` |
@@ -803,7 +790,7 @@ sequenceDiagram
 | `AC-R-19` | 用例前后 JVM `http.maxConnections` / `http.keepAlive` 不变；源码无写入 | 全模块**无任何** `System.setProperty` / `getProperties().put` | 单元快照比对 + 门禁 **④ `noJvmGlobalPropertyWrite`** |
 | `AC-R-20` | 断网可跑；测试源码 URL host 只允许 `127.0.0.1` / `localhost` | `support/LoopbackServer` + `TransportStub` | 门禁 **⑩ `testSourcesOfflineOnly`** + CI 断网跑 `mvn clean verify` |
 | `AC-R-21` | 中文 + emoji 往返；GBK 响应按 GBK 解码；二进制字节级相等 | `HttpCodec#encode/decode/charsetOf` + `HttpResponse#bodyAsString/bodyAsBytes` | `HttpCodecTest` + `JdkHttpTransportTest` |
-| `AC-R-22` | 状态码 / 头（大小写不敏感 + 多值）/ 体 / 耗时 / 尝试次数可读 | `HttpResponse` 全部访问器 + `DefaultHttpClient` 度量写回 | `JdkHttpTransportTest` |
+| `AC-R-22` | 状态码 / 头（大小写不敏感 + 多值）/ 体 / 耗时 / 尝试次数可读 | `HttpResponse` 全部访问器 + `JdkHttpClient` 度量写回 | `JdkHttpTransportTest` |
 | `AC-R-23` | query 中文 / 空格 / `&` 编码正确；自定义头可达；`byte[]` 体字节级到达 | `HttpRequest#query`（`URLEncoder` UTF-8）/ `header` / `body(byte[])` | `JdkHttpTransportTest`（端点回显） |
 | `AC-R-24` | 默认不发 `Accept-Encoding: gzip`；302 不跟随；开启 gzip 后正确解压 | `HttpGzip#acceptEncoding/decode` + `JdkHttpTransport#setInstanceFollowRedirects(false)` | `JdkHttpTransportTest` |
 | `AC-R-25` | 超限 → `HttpException`（消息含上限值）；未超限正常 | `JdkHttpTransport#requireWithinLimit`（读流与解压后共用） | `JdkHttpTransportTest` |

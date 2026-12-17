@@ -57,10 +57,12 @@ stop-demo.bat    :: 按 18200 结束监听进程，Windows
 
 所有端点前缀 `/tools/demo`；统一信封 `{ code, msg, data }`，**HTTP 恒 200**，`code == 0` 为成功。
 
+命名说明：`support/IpGeoKit` 为有状态门面（`IpSearcher` 会话生命周期与 GeoLite2 开关），`CaptchaModeHolder` / `DemoDataFiles` 同属有状态镜像；`DemoAppConfig.version()` 直接读取包实现版本，无缓存的运行态参数镜像，故不单设 `DemoRuntimeConfig`。
+
 | # | 方法 | 路径 | 作用 |
 |---|---|---|---|
 | 1 | GET | `/` | 跳转页 `/demo/redirect.html` |
-| 2 | GET | `/tools/demo/page` | 演示单页 |
+| 2 | GET | `/tools/demo/page` | 演示单页（`MetaDemoService.page()`；主页面承载类保留 `MetaDemoService`，为示例工程命名例外） |
 | 3 | GET | `/tools/demo/meta` | 版本 / 端口 / 示例工程标识 |
 | 4 | GET | `/tools/demo/mask/apply?rule=&value=` | 按规则脱敏 |
 | 5 | GET | `/tools/demo/mask/rules` | 内置规则名列表 |
@@ -189,7 +191,7 @@ aifei-tools-demo/
     │       ├── DemoApp.java / DemoAppConfig.java
     │       ├── console/     # 零日志绑定（ConsoleLogFactory）
     │       ├── service/     # 一工具一 Service（10 个）
-    │       └── support/     # DemoDataFiles / IpGeoManager / CaptchaModeHolder
+    │       └── support/     # DemoDataFiles / IpGeoKit / CaptchaModeHolder
     ├── resources/
     │   ├── app-config.txt
     │   └── ipdb/{ip2region_v4.xdb, ip2region_v6.xdb, GeoLite2-City-Test.mmdb, CHECKSUMS.txt}

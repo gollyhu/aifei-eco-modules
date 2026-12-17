@@ -24,6 +24,7 @@ public interface Producer {
     SendResult send(Message message);
 
     /**
+     * <p>直接传 {@code null} 字面量会与 {@link #send(String, String)} 二义而无法编译，需写 {@code (byte[]) null}。</p>
      * @param topic 主题
      * @param payload 字节载荷
      * @return 发送结果
@@ -34,6 +35,7 @@ public interface Producer {
     SendResult send(String topic, byte[] payload);
 
     /**
+     * <p>直接传 {@code null} 字面量会与 {@link #send(String, byte[])} 二义而无法编译，需写 {@code (String) null}。</p>
      * @param topic 主题
      * @param text 文本载荷，以 UTF-8 编码为字节后发送
      * @return 发送结果

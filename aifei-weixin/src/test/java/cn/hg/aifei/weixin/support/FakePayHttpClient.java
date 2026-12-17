@@ -9,7 +9,6 @@ package cn.hg.aifei.weixin.support;
 import cn.hg.aifei.weixin.pay.PayHttpClient;
 import cn.hg.aifei.weixin.pay.core.PayHttpResponse;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -25,8 +24,8 @@ public class FakePayHttpClient implements PayHttpClient {
     public final List<Map<String, String>> getHeaders = new ArrayList<>();
     public final List<Map<String, String>> postHeaders = new ArrayList<>();
 
-    public PayHttpResponse getResponse = new PayHttpResponse(200, new HashMap<String, String>(), "{}");
-    public PayHttpResponse postResponse = new PayHttpResponse(200, new HashMap<String, String>(), "{}");
+    public PayHttpResponse getResponse = new PayHttpResponse(200, "{}");
+    public PayHttpResponse postResponse = new PayHttpResponse(200, "{}");
     public Supplier<PayHttpResponse> getSupplier;
     public Supplier<PayHttpResponse> postSupplier;
 

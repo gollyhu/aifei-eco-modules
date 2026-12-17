@@ -17,8 +17,8 @@ import cn.hg.aifei.tools.captcha.internal.TokenGenerator;
  * 验证码门面：生成答案图片并按 token 一次性校验。
  *
  * <p>默认使用进程内 LRU 存储（TTL 120 秒、容量 10000、最多 5 次失败）；
- * 调用 {@link #enableClusterStore()} 切换为共享缓存以支持多实例校验。
- * 配置方法在生成/校验之前调用生效。</p>
+ * 调用 {@link #enableClusterStore()} 切换为共享缓存以支持多实例校验，该切换为单向（无关闭入口，
+ * 回到进程内存储需重启应用）。配置方法在生成/校验之前调用生效。</p>
  */
 public final class CaptchaKit {
 
@@ -56,8 +56,8 @@ public final class CaptchaKit {
         if (type == null) {
             throw CaptchaErrors.nullArgument("generate", "type");
         }
-        String token = TokenGenerator.newToken();
-        TokenGenerator.Question question = TokenGenerator.newQuestion(type);
+        String token = TokenGenerator.createToken();
+        TokenGenerator.Question question = TokenGenerator.buildQuestion(type);
         byte[] image = ImageGenerator.draw(question.getText());
         long expireAt = System.currentTimeMillis() + ttlSeconds * 1000L;
         store.save(token, question.getAnswer(), expireAt);
@@ -91,46 +91,47 @@ public final class CaptchaKit {
     /**
      * 设置答案有效期。
      *
-     * @param ttl 有效期秒数，须为正数
+     * @param ttlSeconds 有效期秒数，须为正数
      * @throws CaptchaException 非正数
      */
-    public static void setTtlSeconds(int ttl) {
-        if (ttl <= 0) {
-            throw CaptchaErrors.notPositive("ttlSeconds", ttl);
+    public static void setTtlSeconds(int ttlSeconds) {
+        if (ttlSeconds <= 0) {
+            throw CaptchaErrors.notPositive("ttlSeconds", ttlSeconds);
         }
-        ttlSeconds = ttl;
+        CaptchaKit.ttlSeconds = ttlSeconds;
     }
 
     /**
      * 设置进程内 LRU 容量。
      *
-     * @param newCapacity 容量，须为正数
+     * @param capacity 容量，须为正数
      * @throws CaptchaException 非正数
      */
-    public static void setCapacity(int newCapacity) {
-        if (newCapacity <= 0) {
-            throw CaptchaErrors.notPositive("capacity", newCapacity);
+    public static void setCapacity(int capacity) {
+        if (capacity <= 0) {
+            throw CaptchaErrors.notPositive("capacity", capacity);
         }
-        capacity = newCapacity;
+        CaptchaKit.capacity = capacity;
         rebuildStore();
     }
 
     /**
      * 设置单个 token 的失败次数上限。
      *
-     * @param newMaxFailures 上限，须为正数
+     * @param maxFailures 上限，须为正数
      * @throws CaptchaException 非正数
      */
-    public static void setMaxFailures(int newMaxFailures) {
-        if (newMaxFailures <= 0) {
-            throw CaptchaErrors.notPositive("maxFailures", newMaxFailures);
+    public static void setMaxFailures(int maxFailures) {
+        if (maxFailures <= 0) {
+            throw CaptchaErrors.notPositive("maxFailures", maxFailures);
         }
-        maxFailures = newMaxFailures;
+        CaptchaKit.maxFailures = maxFailures;
         rebuildStore();
     }
 
     /**
-     * 切换到共享缓存存储；依赖缺失或未装配时抛可读异常。
+     * 切换到共享缓存存储（单向：开启后无关闭入口，回到进程内存储需重启应用）；
+     * 重复调用保持共享缓存存储，依赖缺失或未装配时抛可读异常。
      *
      * @throws CaptchaException 共享缓存依赖缺失或未装配
      */

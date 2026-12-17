@@ -12,7 +12,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
-import cn.hg.aifei.oss.internal.OssClients;
+import cn.hg.aifei.oss.internal.OssClientManager;
 import cn.hg.aifei.oss.internal.OssConfig;
 import cn.hg.aifei.oss.internal.OssStorageFactory;
 import java.nio.charset.StandardCharsets;
@@ -75,7 +75,7 @@ public class MinioIntegrationTest {
             assertTrue(client.delete(path));
             assertTrue(client.delete(copyPath));
         } finally {
-            OssClients.clear();
+            OssClientManager.clear();
         }
     }
 }

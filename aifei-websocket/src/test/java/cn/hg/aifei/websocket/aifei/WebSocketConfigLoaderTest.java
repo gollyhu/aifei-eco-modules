@@ -38,7 +38,7 @@ public class WebSocketConfigLoaderTest {
         assertEquals(0, config.heartbeatSeconds());
         assertNull(config.codec());
         assertEquals(5000, config.connectTimeoutMillis());
-        assertFalse(config.autoReconnect());
+        assertFalse(config.isAutoReconnect());
         assertEquals(5, config.maxRetries());
         assertEquals(500L, config.initialRetryDelayMillis());
         assertEquals(30000L, config.maxRetryDelayMillis());
@@ -64,7 +64,7 @@ public class WebSocketConfigLoaderTest {
         assertEquals("wss://example.test:8443/ws", config.uri());
         assertEquals(30, config.heartbeatSeconds());
         assertEquals(1500, config.connectTimeoutMillis());
-        assertTrue(config.autoReconnect());
+        assertTrue(config.isAutoReconnect());
         assertEquals(9, config.maxRetries());
         assertEquals(120L, config.initialRetryDelayMillis());
         assertEquals(60000L, config.maxRetryDelayMillis());
@@ -153,7 +153,7 @@ public class WebSocketConfigLoaderTest {
         assertEquals(0, config.port());
         assertEquals("0.0.0.0", config.host());
         assertEquals(0, config.heartbeatSeconds());
-        assertTrue(config.reuseAddress());
+        assertTrue(config.isReuseAddress());
         assertEquals(0, config.sessionIdleTimeoutSeconds());
         assertEquals(-1, config.maxPendingConnections());
     }
@@ -174,7 +174,7 @@ public class WebSocketConfigLoaderTest {
         assertEquals(8080, config.port());
         assertEquals("127.0.0.1", config.host());
         assertEquals(15, config.heartbeatSeconds());
-        assertFalse(config.reuseAddress());
+        assertFalse(config.isReuseAddress());
         assertEquals(120, config.sessionIdleTimeoutSeconds());
         assertEquals(64, config.maxPendingConnections());
     }

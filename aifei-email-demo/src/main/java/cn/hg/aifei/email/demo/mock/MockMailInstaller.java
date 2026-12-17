@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.email.demo.mock;
 
-import cn.hg.aifei.email.internal.smtp.MailMockBridge;
+import cn.hg.aifei.email.internal.smtp.DemoMailMockBridge;
 import java.util.function.Function;
 
 /**
@@ -23,7 +23,7 @@ public final class MockMailInstaller {
      * 安装「每个通道一个 mock 客户端」的构建函数。
      */
     public static void install() {
-        MailMockBridge.installClientFactory(new Function<org.dromara.email.comm.config.MailSmtpConfig,
+        DemoMailMockBridge.installClientFactory(new Function<org.dromara.email.comm.config.MailSmtpConfig,
                 org.dromara.email.api.MailClient>() {
             @Override
             public org.dromara.email.api.MailClient apply(org.dromara.email.comm.config.MailSmtpConfig config) {

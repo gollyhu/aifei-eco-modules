@@ -12,7 +12,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.cache.internal.CacheProvider;
 import cn.hg.aifei.cache.internal.CacheProviderManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,8 +24,6 @@ import java.util.List;
  * 之后即可用 {@code @Inject} 取主缓存。</p>
  */
 public class CachePlugin implements Plugin {
-
-    private final CacheProviderManager providerManager = new CacheProviderManager();
 
     /**
      * 构造期保留的配置引用，解析发生在 {@link #start()}。
@@ -69,7 +67,7 @@ public class CachePlugin implements Plugin {
         try {
             for (String instanceName : instanceNames()) {
                 String prefix = prefixOf(instanceName);
-                CacheProvider provider = providerManager.getProvider(parseType(prop, prefix));
+                CacheProvider provider = CacheProviderManager.getProvider(parseType(prop, prefix));
                 Cache cache = provider.buildCache(instanceName, prefix, prop);
                 CacheManager.register(instanceName, cache);
                 if (cache instanceof AutoCloseable) {
@@ -78,9 +76,9 @@ public class CachePlugin implements Plugin {
             }
             // 主 Cache / 主 Counter 的 @Inject 单例必须在注册之后写入（AopKit 按类型注册、无按名通道）。
             AopKit.get().addSingletonObject(Cache.class,
-                    CacheManager.getCache(Config.MAIN_INSTANCE_NAME));
+                    CacheManager.getCache(CacheConfig.MAIN_INSTANCE_NAME));
             AopKit.get().addSingletonObject(Counter.class,
-                    CacheManager.getCounter(Config.MAIN_INSTANCE_NAME));
+                    CacheManager.getCounter(CacheConfig.MAIN_INSTANCE_NAME));
             created.clear();
             created.addAll(closable);
             started = true;
@@ -120,8 +118,8 @@ public class CachePlugin implements Plugin {
      */
     private List<String> instanceNames() {
         List<String> names = new ArrayList<>();
-        names.add(Config.MAIN_INSTANCE_NAME);
-        names.addAll(Config.parseInstanceNames(prop, Config.NAMES_KEY));
+        names.add(CacheConfig.MAIN_INSTANCE_NAME);
+        names.addAll(CacheConfig.parseInstanceNames(prop, CacheConfig.NAMES_KEY));
         return names;
     }
 
@@ -129,9 +127,9 @@ public class CachePlugin implements Plugin {
      * 由实例名推导其配置键前缀：主缓存为 {@code cache}，扩展实例为 {@code cache.<name>}。
      */
     private static String prefixOf(String instanceName) {
-        return Config.MAIN_INSTANCE_NAME.equals(instanceName)
-                ? Config.ROOT_PREFIX
-                : Config.ROOT_PREFIX + "." + instanceName;
+        return CacheConfig.MAIN_INSTANCE_NAME.equals(instanceName)
+                ? CacheConfig.ROOT_PREFIX
+                : CacheConfig.ROOT_PREFIX + "." + instanceName;
     }
 
     /**
@@ -139,6 +137,6 @@ public class CachePlugin implements Plugin {
      */
     private String parseType(Prop prop, String prefix) {
         String key = prefix + ".type";
-        return Config.requireCacheType(prop, key, providerManager.types());
+        return CacheConfig.requireCacheType(prop, key, CacheProviderManager.supportedTypes());
     }
 }

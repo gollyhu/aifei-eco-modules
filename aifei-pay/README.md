@@ -274,7 +274,7 @@ PayClient pay = PayKit.defaultClient();   // 与 @Inject 注入的是同一个�
 ```java
 // 异步通知：Spring MVC 风格拿 form body 字符串，或自行构造成 Map
 public String handleNotify(String appId, String formBody) {
-    PayNotify notify = PayNotifyKit.verifyAndParse(appId, formBody);  // 失败抛 PayException
+    PayNotify notify = PayNotifyKit.verifyAndParseForm(appId, formBody);  // 失败抛 PayException
     String outTradeNo = notify.outTradeNo();      // 交易幂等键
     String tradeStatus = notify.tradeStatus();    // 如 TRADE_SUCCESS
     String totalAmount = notify.totalAmount();    // 元字符串
@@ -286,7 +286,7 @@ public String handleNotify(String appId, String formBody) {
 boolean ok = PayNotifyKit.verify(appId, paramsMap);
 
 // 同步跳转：把 query string 原样传入
-PayNotify sync = PayNotifyKit.verifyAndParse(appId, request.getQueryString());
+PayNotify sync = PayNotifyKit.verifyAndParseForm(appId, request.getQueryString());
 ```
 
 契约要点：

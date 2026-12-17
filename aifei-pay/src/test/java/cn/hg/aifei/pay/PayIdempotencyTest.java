@@ -43,7 +43,7 @@ public class PayIdempotencyTest {
      * 验签路径的三个文件（报文解析 / 验签器 / 公共验签门面）。
      */
     private static final String[] VERIFY_PATH_FILES = {
-            "src/main/java/cn/hg/aifei/pay/internal/PayVerifier.java",
+            "src/main/java/cn/hg/aifei/pay/internal/AliPayV3Verifier.java",
             "src/main/java/cn/hg/aifei/pay/internal/PayForms.java",
             "src/main/java/cn/hg/aifei/pay/PayNotifyKit.java"
     };

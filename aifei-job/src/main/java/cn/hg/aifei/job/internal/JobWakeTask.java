@@ -89,7 +89,7 @@ final class JobWakeTask implements Runnable {
      * 记一条「提交被拒」的 {@code SKIPPED}：事件时间取原计划触发时刻，先记账再回调（回调内已能观测到本次终态）。
      */
     private void recordSkipped() {
-        JobEvent event = JobEvents.assemble(JobEvent.Phase.SKIPPED, task.name(), plannedTime, null);
+        JobEvent event = JobEvent.of(task.name(), plannedTime, JobEvent.Phase.SKIPPED, null);
         scheduler.store().record(event);
         scheduler.events().dispatch(event);
     }

@@ -28,7 +28,7 @@ public class RedisStreamConfigValidationTest {
     /**
      * 已注册类型集合，取真实注册表，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = new MqProviderManager().types();
+    private static final Set<String> REGISTERED = MqProviderManager.types();
 
     /**
      * Redis Streams：缺 {@code host} 时构造立即抛 {@link MqException}（在创建连接池之前）。

@@ -63,7 +63,7 @@ public final class JobConfig {
     /**
      * 执行层有界队列容量。
      */
-    private final int poolQueue;
+    private final int poolQueueSize;
 
     /**
      * 停机等待上限，单位毫秒。
@@ -75,13 +75,13 @@ public final class JobConfig {
      *
      * @param scanPackages 扫描包
      * @param poolSize 执行层线程数
-     * @param poolQueue 执行层有界队列容量
+     * @param poolQueueSize 执行层有界队列容量
      * @param shutdownTimeoutMillis 停机等待上限，单位毫秒
      */
-    private JobConfig(List<String> scanPackages, int poolSize, int poolQueue, long shutdownTimeoutMillis) {
+    private JobConfig(List<String> scanPackages, int poolSize, int poolQueueSize, long shutdownTimeoutMillis) {
         this.scanPackages = Collections.unmodifiableList(new ArrayList<>(scanPackages));
         this.poolSize = poolSize;
-        this.poolQueue = poolQueue;
+        this.poolQueueSize = poolQueueSize;
         this.shutdownTimeoutMillis = shutdownTimeoutMillis;
     }
 
@@ -128,8 +128,8 @@ public final class JobConfig {
     /**
      * @return 执行层有界队列容量
      */
-    public int poolQueue() {
-        return poolQueue;
+    public int poolQueueSize() {
+        return poolQueueSize;
     }
 
     /**

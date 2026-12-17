@@ -23,7 +23,7 @@ public final class PayErrors {
     /**
      * 未装配 / 已停止的固定消息。
      */
-    public static final String NOT_INSTALLED = "支付客户端未装配或已停止";
+    public static final String NOT_STARTED = "支付客户端未装配或已停止";
 
     /**
      * 从内核报文文本中抽取错误码，如 {@code {"code":"ACQ.TRADE_NOT_EXIST"}}。
@@ -113,12 +113,12 @@ public final class PayErrors {
     }
 
     /**
-     * 未装配 / 已停止。
+     * 未启动（未装配或已停止）。
      *
-     * @return 统一异常，消息固定为 {@link #NOT_INSTALLED}
+     * @return 统一异常，消息固定为 {@link #NOT_STARTED}
      */
-    public static PayException notInstalled() {
-        return new PayException(NOT_INSTALLED);
+    public static PayException notStarted() {
+        return new PayException(NOT_STARTED);
     }
 
     /**

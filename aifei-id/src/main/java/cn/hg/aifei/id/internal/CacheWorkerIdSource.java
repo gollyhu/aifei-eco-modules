@@ -35,7 +35,7 @@ public final class CacheWorkerIdSource implements WorkerIdSource {
     private static final int UNRESOLVED = -1;
 
     /**
-     * 共享计数器，由 {@link CacheAccess#requireSharedCounter()} 提供。
+     * 共享计数器，由 {@link IdDeps#requireSharedCounter()} 提供。
      */
     private final Counter counter;
 

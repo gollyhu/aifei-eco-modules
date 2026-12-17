@@ -8,9 +8,9 @@ package cn.hg.aifei.i18n.internal;
 
 import cn.hg.aifei.i18n.I18nException;
 import cn.hg.aifei.i18n.MessageSource;
-import cn.hg.aifei.i18n.defaultSource.DbSource;
-import cn.hg.aifei.i18n.defaultSource.KvSource;
-import cn.hg.aifei.i18n.defaultSource.PropertiesSource;
+import cn.hg.aifei.i18n.defaultsource.DbSource;
+import cn.hg.aifei.i18n.defaultsource.KvSource;
+import cn.hg.aifei.i18n.defaultsource.PropertiesSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;

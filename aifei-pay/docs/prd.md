@@ -60,7 +60,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 - **IJPay 全支付方式覆盖目标**：公共面、配置、注册表、门禁与测试覆盖 IJPay 提供的所有支付方式；支付宝与微信支付本期完整迁移，其余渠道（QQ / 京东 / 银联 / PayPal / Stripe / 富友 / XPay 等）按适配器逐项补齐。
 - **支付宝能力迁移**：下单（扫码 / H5 / PC）、查单、退款、回调验签（普通公钥 / 公钥证书 / 同步 GET / 异步 POST）迁入支付宝版本适配器；**`type=alipay3` 表示 `IJPay-AliPay-V3`，`type=alipay2` 表示 `IJPay-AliPay` V2**，二者共用公共 API，但配置域与验签核心按版本隔离。
 - **微信支付能力**：以 `wxpay` 通道纳入本模块，由 `IJPay-WxPay` 内核支撑；用户自行选择本模块或 `aifei-weixin`，两者并存、互不依赖。
-- **回调双模型**：`PayNotifyKit.verify` / `verifyAndParse` 为验签门面（依赖插件装配，未装配 / 已停止即失败）；`PayHandler` + `spi.PayNotifyListener` 为可选入站闭环；两者共用同一验签核心，不出现两套验签实现。
+- **回调双模型**：`PayNotifyKit.verify` / `verifyForm` / `verifyAndParse` / `verifyAndParseForm` 为验签门面（依赖插件装配，未装配 / 已停止即失败）；`PayHandler` + `spi.PayNotifyListener` 为可选入站闭环；两者共用同一验签核心，不出现两套验签实现。
 - **依赖与隔离**：IJPay 各渠道构件及其 SDK 传递依赖为 `optional`；公共签名零第三方 / 零框架类型；缺失依赖给可读异常，配置非法启动即失败。
 - **契约验收**：多通道注册 / 默认通道 / 未知通道 / 凭据轮换 / 幂等边界 / 环境切换均有可机械验证的验收标准（§9NoneNone）。
 
@@ -98,7 +98,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 | `R-02` | **下单** | 通过 `PayClient` 的统一下单动作完成各通道支持的下单形态（支付宝扫码 / H5 / PC、微信 JSAPI / Native 等，具体方法由 `design.md` 定稿）；返回公共值对象（不含第三方类型），含拉起或跳转载荷。 |
 | `R-03` | **查单** | 按商户订单号查询交易状态；返回本模块公共值对象，含交易状态、金额、渠道交易号等必要字段；不存在语义由通道适配器收敛为唯一口径。 |
 | `R-04` | **退款** | 按商户订单号 + 商户退款单号 + 金额发起退款；退款单号作为幂等键透传；返回退款结果公共值对象。 |
-| `R-05` | **回调验签** | `PayNotifyKit.verify` / `verifyAndParse` 对已提供报文做验签，结果明确（通过 / 失败），失败不静默；验签不改入参，已装配前提下同一入参多次调用结果一致。 |
+| `R-05` | **回调验签** | `PayNotifyKit.verify` / `verifyForm` / `verifyAndParse` / `verifyAndParseForm` 对已提供报文做验签，结果明确（通过 / 失败），失败不静默；验签不改入参，已装配前提下同一入参多次调用结果一致。 |
 | `R-06` | **凭据轮换** | 各通道配置支持多组验签凭据并存（支付宝公钥 / 证书、微信平台证书等），按通道规则选取；过期 / 未配置凭据验签失败。 |
 | `R-07` | **幂等职责边界** | 模块**不做**通知去重与已处理缓存；须从回调结果透出 `out_trade_no` 等幂等键供业务前置校验；同一报文重复调用验签结果稳定、模块内部不产生副作用。 |
 | `R-08` | **环境切换** | 通过配置切换沙箱与生产（网关 / 凭据）；切换不改业务代码；两套环境互不串用。 |
@@ -106,7 +106,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 | `R-10` | **依赖缺失可读异常** | 未引入所需 IJPay 通道构件时，首次调用抛本模块 `PayException`（含缺失依赖提示），不裸抛 `NoClassDefFoundError` / `ClassNotFoundException`。 |
 | `R-11` | **公共面收敛与依赖纪律** | 根包公共类型精确且由架构门禁断言；公共签名零第三方 / 零框架类型；IJPay 与各渠道 SDK 类型仅在 `internal` 适配层出现。 |
 | `R-12` | **异常语义统一** | 业务调用失败（签名失败 / 接口返回错误 / 验签失败）统一收敛为 `PayException`（含可读消息与 cause）；不向调用方抛 IJPay / SDK 原始异常类型。 |
-| `R-13` | **多通道聚合** | 通道由 `pay.<name>.type` 声明，`PayClients` 维护通道注册表；默认通道由 `pay.default-channel` 指定；未知通道 / 未装配 / 已停止均抛 `PayException`；新增通道不改公共面。 |
+| `R-13` | **多通道聚合** | 通道由 `pay.<name>.type` 声明，`PayChannelManager` 维护通道注册表；默认通道由 `pay.default-channel` 指定；未知通道 / 未装配 / 已停止均抛 `PayException`；新增通道不改公共面。 |
 | `R-14` | **微信支付通道** | 本模块以 `wxpay` 通道纳入 IJPay-WxPay；用户自行选择本模块或 `aifei-weixin`；两者可并存但互不 import、互不共享配置与回调链路。 |
 | `R-15` | **回调闭环与 SPI** | `spi.PayNotifyListener` + `aifei.PayHandler` 为可选入站闭环：按通道读报文 → 调同一验签核心 → 解析为 `PayNotify` → 同步分发监听器 → 按通道写响应；验签失败不分发；模块不做幂等与状态机。 |
 | `R-16` | **支付宝版本矩阵** | 支付宝按内核版本提供显式通道类型：`type=alipay3` 对应 `IJPay-AliPay-V3`，`type=alipay2` 对应 `IJPay-AliPay` V2；两版本共用公共 API，配置域、验签核心、依赖构件与错误码按版本隔离；禁止用无版本含义的 `alipay` 作为支付宝通道类型。 |

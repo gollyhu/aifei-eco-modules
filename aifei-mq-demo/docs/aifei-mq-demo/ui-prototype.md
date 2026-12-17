@@ -169,7 +169,7 @@
 │ │ 只影响当前实例总线（不影响 demoB） │ │ 共 5 条 / 上限 200                               │
 │ │ 影响该实例的所有浏览器会话         │ │ ────────────────────────────────────────────── │
 │ └───────────────────────────────────┘ │ 12:03:11.482  ▼收  aifei.mq.demo.topic         │
-│ Topic [ aifei.mq.demo.topic     ]      │              hello · 5B · PageDemoListener     │
+│ Topic [ aifei.mq.demo.topic     ]      │              hello · 5B · DemoPageListener     │
 │       [ 订阅 ]  [ 取消订阅 ]           │ 12:03:10.901  ▲发  aifei.mq.demo.topic         │
 │ 已订阅主题：                           │              hello · messageId=5   delivered=1  │
 │  [aifei.mq.demo.topic 装配期·不可取消]  │ 12:03:02.117  ▼收  demo.extra                  │

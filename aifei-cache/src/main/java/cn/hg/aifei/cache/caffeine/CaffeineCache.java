@@ -10,9 +10,9 @@ import cn.hg.aifei.cache.CacheKeyMatchType;
 import cn.hg.aifei.cache.Counter;
 import cn.hg.aifei.cache.internal.AbstractCache;
 import cn.hg.aifei.cache.internal.CacheValidator;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.internal.CounterFactory;
-import cn.hg.aifei.cache.internal.KeyRanges;
+import cn.hg.aifei.cache.internal.KeyPaging;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Policy;
 import com.github.benmanes.caffeine.cache.Ticker;
@@ -34,7 +34,7 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
 
     private final Policy.VarExpiration<CaffeineCacheKey, Object> expiration;
 
-    private final CaffeineLocks locks = new CaffeineLocks();
+    private final LockStripes locks = new LockStripes();
 
     /**
      * 曾被写入过的缓存名集合；由 {@code namesLock} 保护。
@@ -51,13 +51,24 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
     private final Ticker ticker;
 
     /**
+     * 使用配置对象上的实例级配置创建缓存：最大条目数取 {@code maxSize}，命名空间、默认 TTL 与
+     * {@code cacheNull} 取该对象的实例配置。
+     *
+     * @param config caffeine 实例配置，不得为 {@code null}
+     */
+    public CaffeineCache(CaffeineConfig config) {
+        this(Objects.requireNonNull(config, "config can not be null").maxSize(),
+                config.namespace(), config.ttl(), config.cacheNull());
+    }
+
+    /**
      * 使用指定容量与默认实例级配置创建缓存。
      *
      * @param maximumSize 最大条目数
      */
     public CaffeineCache(long maximumSize) {
-        this(maximumSize, Ticker.systemTicker(), Config.DEFAULT_NAMESPACE,
-                Config.DEFAULT_TTL, false);
+        this(maximumSize, Ticker.systemTicker(), CacheConfig.DEFAULT_NAMESPACE,
+                CacheConfig.DEFAULT_TTL, false);
     }
 
     /**
@@ -283,7 +294,7 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
 
     /**
      * 返回该缓存名下按 {@code pattern} 筛选并分页后的键，按字典序升序；筛选与分页语义见
-     * {@link KeyRanges#select}。
+     * {@link KeyPaging#page}。
      */
     @Override
     public List<String> keys(String cacheName, int offset, int limit, String pattern,
@@ -298,7 +309,7 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
                 keys.add(cacheKey.key());
             }
         }
-        return KeyRanges.select(keys, offset, limit, pattern, matchType);
+        return KeyPaging.page(keys, offset, limit, pattern, matchType);
     }
 
     /**

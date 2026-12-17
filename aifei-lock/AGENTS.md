@@ -48,8 +48,8 @@
 
 | 规则 | 唯一定义点 |
 | --- | --- |
-| 锁名校验（非空、无空白、≤ 128）与 token 生成 | `internal.LockNames` |
-| 锁所在 `cacheName` 常量（`__LOCK__`） | `internal.LockNames#CACHE_NAME` |
+| 锁名校验（非空、无空白、≤ 128，`requireName`）与 token 生成（`newToken`） | `internal.LockNames` |
+| 锁所在 `cacheName` 常量（`__LOCK__`） | `cache.CacheLockStore#CACHE_NAME` |
 | 异常消息构造与运行期包装规则 | `internal.LockErrors` |
 | 等待间隔、剩余等待收窄、中断恢复 | `LockKit` |
 | 租约下限校验（1ms） | `LockKit`；上限由 cache 的 `requireTtl` 承担 |
@@ -62,7 +62,8 @@
 - **异常 ≠ 丢失**：`LockException` 只表示「结果未知」；只有 `renew()` 返回 `false` 才是「确认丢失」。`release()` 重试安全，不推断锁状态。
 - **等待语义**：`wait > 0` 先立即尝试一次，之后固定 50ms 轮询、单调时钟截止、单次睡眠取 `min(50ms, 剩余)`；被中断返回 `null` 并**恢复中断位**；`wait == 0` 不检查中断位；轮询期间存储故障立即上抛。
 - **`close()` 永不抛**：等价于 `release()` 并吞掉异常，只记 ERROR；需感知释放失败时显式调用 `release()`。
-- **装配**：`LockPlugin` 必须晚于 `CachePlugin`；启动期只做一次无 I/O 的能力查询，失败一律 `IllegalStateException`，不走运行期 `LockException` 包装规则；未装配时取用抛 `IllegalStateException`，**禁止无锁降级**。
+- **`withLock`**：等价于 `tryLock(name, lease)` 成功后执行动作、`finally` 中 `close()`；抢不到返回 `null` 且不执行动作，动作异常原样传播且锁仍释放，加锁阶段存储故障照抛 `LockException`，`action` 为 `null` 抛 `IllegalArgumentException`。
+- **装配**：`LockPlugin` 必须晚于 `CachePlugin`；主缓存实例经 `CacheLockStore.fromMainCache()` 取用；启动期只做一次无 I/O 的能力查询，失败一律 `IllegalStateException`，不走运行期 `LockException` 包装规则；未装配时取用抛 `IllegalStateException`，**禁止无锁降级**。
 - **句柄**：不可变、身份比较、只对应一次持有；测试替身放在 `LockStore` 层（`LockHolder.register(FakeLockStore)`），不 mock `Lock`。
 - **日志**：统一经 `cn.aifei.log.Log`，不引入日志绑定，禁止 `System.err` / `org.slf4j.*`。
 
@@ -85,7 +86,7 @@ mvn test -Dredis.integration=true                         # 含 Redis 集成用�
 mvn test "-Dlock.timing=true"                             # 含离线计时用例
 ```
 
-当前基线：3 个默认运行的测试类（`ArchitectureBoundaryTest` 3 条 / `LockKitTest` 20 条 / `LockPluginTest` 5 条）+ Redis 集成类 5 条 + 离线计时类 1 条，共 34 个用例方法（后两类默认跳过），`mvn clean verify` 实测 0 failure / 0 error。
+当前基线：3 个默认运行的测试类（`ArchitectureBoundaryTest` 7 条 / `LockKitTest` 25 条 / `LockPluginTest` 5 条）+ Redis 集成类 5 条 + 离线计时类 1 条，共 43 个 `@Test` 方法（后两类默认跳过），`mvn clean verify` 实测 `Tests run: 39, Skipped: 2`、0 failure / 0 error。
 
 ## 文档同步要求
 

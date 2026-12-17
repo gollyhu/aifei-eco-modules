@@ -63,6 +63,6 @@ set "CP="
 for /f "usebackq delims=" %%i in ("target\cp.txt") do set "CP=%%i"
 
 echo [2/3] Mode: dashboard (config: app-config-dashboard.txt), start on port %DEMO_PORT%, press Ctrl+C to stop...
-echo [3/3] Main page: http://localhost:%DEMO_PORT%/   state: /demo/state   dashboard: http://localhost:8858
+echo [3/3] Main page: http://localhost:%DEMO_PORT%/   state: /sentinel/demo/state   dashboard: http://localhost:8858
 echo.
 java -Ddemo.config=app-config-dashboard.txt -Dundertow.port=%DEMO_PORT% -Dundertow.host=0.0.0.0 -cp ".\target\classes;%CP%" cn.hg.aifei.sentinel.demo.DemoApp

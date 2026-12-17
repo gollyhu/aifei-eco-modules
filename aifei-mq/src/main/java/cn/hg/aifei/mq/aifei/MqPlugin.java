@@ -14,7 +14,7 @@ import cn.hg.aifei.mq.Producer;
 import cn.hg.aifei.mq.internal.BusConsumer;
 import cn.hg.aifei.mq.internal.BusProducer;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqHolder;
+import cn.hg.aifei.mq.internal.MqInstanceManager;
 import cn.hg.aifei.mq.internal.MqProvider;
 import cn.hg.aifei.mq.internal.MqProviderManager;
 import cn.hg.aifei.mq.internal.MessageBus;
@@ -29,8 +29,6 @@ import java.util.List;
 public class MqPlugin implements Plugin {
 
     private final Prop prop;
-
-    private final MqProviderManager registry = new MqProviderManager();
 
     /** 本次装配建成的全部总线；{@link #start()} 与 {@link #stop()} 据此保持幂等。 */
     private final List<MessageBus> buses = new ArrayList<>();
@@ -64,20 +62,20 @@ public class MqPlugin implements Plugin {
         List<MessageBus> created = new ArrayList<>();
         try {
             for (String instanceName : instanceNames()) {
-                MqConfig config = MqConfig.parse(prop.getProperties(), registry.types(), instanceName);
-                MqProvider provider = registry.getProvider(config.type());
+                MqConfig config = MqConfig.parse(prop.getProperties(), MqProviderManager.types(), instanceName);
+                MqProvider provider = MqProviderManager.getProvider(config.type());
                 MessageBus bus = provider.createBus(config);
                 created.add(bus);
-                MqHolder.register(instanceName, new BusProducer(bus), new BusConsumer(bus));
+                MqInstanceManager.register(instanceName, new BusProducer(bus), new BusConsumer(bus));
             }
             // @Inject 只对应主实例：AopKit 按类型注册、无按名通道，命名实例只能经 ProducerKit / ConsumerKit 取用
-            AopKit.get().addSingletonObject(Producer.class, MqHolder.producer(MqConfig.MAIN_INSTANCE_NAME));
-            AopKit.get().addSingletonObject(Consumer.class, MqHolder.consumer(MqConfig.MAIN_INSTANCE_NAME));
+            AopKit.get().addSingletonObject(Producer.class, MqInstanceManager.producer(MqConfig.MAIN_INSTANCE_NAME));
+            AopKit.get().addSingletonObject(Consumer.class, MqInstanceManager.consumer(MqConfig.MAIN_INSTANCE_NAME));
             buses.clear();
             buses.addAll(created);
             started = true;
         } catch (RuntimeException | Error e) {
-            MqHolder.clear();
+            MqInstanceManager.clear();
             rollback(created, e);
             throw e;
         }
@@ -89,7 +87,7 @@ public class MqPlugin implements Plugin {
         if (!started) {
             return;
         }
-        MqHolder.clear();
+        MqInstanceManager.clear();
         for (MessageBus bus : buses) {
             bus.close();
         }

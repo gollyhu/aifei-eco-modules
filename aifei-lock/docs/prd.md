@@ -58,6 +58,9 @@ public final class LockKit {
 
     /** 有限等待加锁；wait 用尽仍抢不到、或等待期间被中断，返回 null。 */
     public static Lock tryLock(String name, Duration lease, Duration wait);
+
+    /** 持锁执行动作；抢不到锁返回 null 且不执行动作，动作结束 finally 释放锁。 */
+    public static <T> T withLock(String name, Duration lease, Supplier<T> action);
 }
 ```
 
@@ -72,7 +75,9 @@ public final class LockKit {
 
 `close()` 等价于 `release()` 并吞掉 `LockException`：try-with-resources 退出时抛异常会抑制业务真实异常，故永不抛、只记 ERROR；需感知释放失败（告警）时显式调用 `release()` 并自行 try/catch。
 
-**锁名规则**：非空、不含空白、长度 ≤ 128、允许 `:` 分隔；唯一定义点 `internal.LockNames`。**参数校验**：锁名非法、`lease < 1ms`、`wait < 0` → `IllegalArgumentException`，不被包装；租约下限与 cache 的 `requireTtl` 对齐。**`lease` 上限（`Integer.MAX_VALUE` 秒）不在本模块校验**，由 cache 的 `requireTtl` 承担并原样抛 `IllegalArgumentException`（`LockErrors` 原样透传）；本模块只校验下限，以保证「参数错误」早于「装配 / 能力错误」暴露。
+**持锁执行**：`withLock(name, lease, action)` 等价于 `tryLock(name, lease)` 成功后执行 `action`、`finally` 中 `close()`：`action` 的返回值原样返回、异常原样传播且锁仍释放；抢不到锁返回 `null` 且不执行 `action`；加锁阶段存储故障照抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。提供后 `withLock` 是「单独持锁执行一段逻辑」的推荐写法，`tryLock` 保留给需要等待、续期或自行控制释放时机的场景。
+
+**锁名规则**：非空、不含空白、长度 ≤ 128、允许 `:` 分隔；唯一定义点 `internal.LockNames`（校验方法 `requireName`，token 生成 `newToken`）。**参数校验**：锁名非法、`lease < 1ms`、`wait < 0` → `IllegalArgumentException`，不被包装；租约下限与 cache 的 `requireTtl` 对齐。**`lease` 上限（`Integer.MAX_VALUE` 秒）不在本模块校验**，由 cache 的 `requireTtl` 承担并原样抛 `IllegalArgumentException`（`LockErrors` 原样透传）；本模块只校验下限，以保证「参数错误」早于「装配 / 能力错误」暴露。
 
 ### 等待与中断
 
@@ -90,12 +95,12 @@ public final class LockKit {
 ## 四、装配与配置
 
 - **配置键 0**：租约必填、等待显式传，无可调项；`LockPlugin` 无参构造，不设 `lock.enabled`（不想用就不装配）。
-- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例的命名空间下，专用 `cacheName` 常量 `__LOCK__`（保留分区，业务不得读写，尤其不得 `Cache#clear("__LOCK__")`——那会清空全部锁；通过 cache 侧 `requireCacheName` 校验）。不新增 `lock.redis.*` 任何配置。
-- **启动校验 = 能力查询，非白名单**：`CacheLockStore.open()` 通过 aifei-cache 的实例获取 API 取 `__MAIN__` 主缓存实例（固定为无参 `CacheKit.use()`——只返回实例、不设置任何「当前实例」状态，无副作用；`supportsCas()` **不提供门面镜像**，故只能取实例后调实例方法），调其 `supportsCas()`，为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。**本模块不维护后端类型白名单**：cache 未来新增共享后端时，其能力声明自动生效，本模块零改动、无登记义务。`LockPlugin` 不引用 `cn.hg.aifei.cache.*`（门禁①）。
+- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例的命名空间下，专用 `cacheName` 常量 `__LOCK__`（唯一定义点 `cache.CacheLockStore#CACHE_NAME`，保留分区，业务不得读写，尤其不得 `Cache#clear("__LOCK__")`——那会清空全部锁；通过 cache 侧 `requireCacheName` 校验）。不新增 `lock.redis.*` 任何配置。
+- **启动校验 = 能力查询，非白名单**：`CacheLockStore.fromMainCache()` 通过 aifei-cache 的实例获取 API 取 `__MAIN__` 主缓存实例（固定为无参 `CacheKit.use()`——只返回实例、不设置任何「当前实例」状态，无副作用；`supportsCas()` **不提供门面镜像**，故只能取实例后调实例方法），调其 `supportsCas()`，为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。**本模块不维护后端类型白名单**：cache 未来新增共享后端时，其能力声明自动生效，本模块零改动、无登记义务。`LockPlugin` 不引用 `cn.hg.aifei.cache.*`（门禁①）。
 - **能力查询自身无 I/O**：`aifei-cache:1.1.0` 的 `supportsCas()` 是纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性、不发起任何存储命令。因此启动校验不会因存储不可用而失败——存储故障推迟到首次 `tryAcquire`，由第六节的 `LockException` 语义承载（启动期不承担「探活」职责，也不额外建连）。
-- **能力查询失败（防御分支）**：仍保留 —— `supportsCas()` 自身抛 `RuntimeException` 时，`open()` 包装为 `IllegalStateException("lock backend capability check failed")` 并保留 cause，`Error` 不捕获。内置后端不会触发该分支；保留它是为了不把「实例方法抛异常」误当成「后端不支持」，也便于测试替身覆盖。启动期一律用 `IllegalStateException` 表达「不能装配」，消息同样由 `LockErrors` 构造，但不走第六节的 `LockException` 包装规则。
-- **装配顺序**：`LockPlugin` 要求 `aifei-cache` 主实例已注册（`CachePlugin` 先装配并已完成 `start()`）。cache 注册表未初始化或主实例缺失时 `open()` 抛 `IllegalStateException("cache __MAIN__ instance is not initialized")`，cause 保留 cache 侧原始异常——消息由 `LockErrors` 生成、不依赖 cache 的异常文案，故可稳定断言。
-- **未装配**：`LockHolder` 未注册时 `LockKit.tryLock(...)` 抛 `IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.")`。**禁止降级为无锁执行、禁止返回 null**——「模块没启动」不能被误当成「抢锁失败」而重试。
+- **能力查询失败（防御分支）**：仍保留 —— `supportsCas()` 自身抛 `RuntimeException` 时，`fromMainCache()` 包装为 `IllegalStateException("lock backend capability check failed")` 并保留 cause，`Error` 不捕获。内置后端不会触发该分支；保留它是为了不把「实例方法抛异常」误当成「后端不支持」，也便于测试替身覆盖。启动期一律用 `IllegalStateException` 表达「不能装配」，消息同样由 `LockErrors` 构造，但不走第六节的 `LockException` 包装规则。
+- **装配顺序**：`LockPlugin` 要求 `aifei-cache` 主实例已注册（`CachePlugin` 先装配并已完成 `start()`）。cache 注册表未初始化或主实例缺失时 `fromMainCache()` 抛 `IllegalStateException("cache __MAIN__ instance is not initialized")`，cause 保留 cache 侧原始异常——消息由 `LockErrors` 生成、不依赖 cache 的异常文案，故可稳定断言。
+- **未装配**：`LockHolder` 未注册时 `LockKit.tryLock(...)` / `LockKit.withLock(...)` 抛 `IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.")`。**禁止降级为无锁执行、禁止返回 null**——「模块没启动」不能被误当成「抢锁失败」而重试。
 - **内部 SPI**：`internal.LockStore` 三方法——`boolean tryAcquire(String name, String token, Duration lease)` / `boolean release(String name, String token)` / `boolean renew(String name, String token, Duration lease)`；实现为 `cache.CacheLockStore`。**token 由 lock 层（`LockNames.newToken()`）生成后作为入参传入，store 不生成 token**——token 是 CAS 期望值的一部分，生成点必须唯一。
 - **句柄创建**：`Lock` 构造器包私有，`LockKit`（同包）直接构造；`LockHolder` 只负责 `register(LockStore)` / `clear()`（测试注入通道）与运行期实例读取，不做工厂。
 
@@ -167,7 +172,7 @@ static Lock current;  current = LockKit.tryLock(...);          // ✗ 句柄只�
 - **`release()` 也遵守「异常 ≠ 丢失」**：抛 `LockException` 表示「是否删除未知」，不代表锁仍在；重试 `release()` 是安全的（CAS 不会误删他人锁），重试返回 `false` 只表示「本次未删除」——可能第一次其实已删除成功，也可能已过期。
 - **竞争失败与故障必须可区分**：抢不到锁返回 `null` / `false`（DEBUG），存储故障抛 `LockException`（`extends RuntimeException`，公共方法不声明 `throws`）——把故障返回 `false` 会让它被当成「有人持锁」而静默掩盖。
 - **包装规则**（唯一定义点 `internal.LockErrors`）：`IllegalArgumentException` 原样抛；`LockException` 不重复包装；其他 `RuntimeException` 包装并保留 cause；`Error` 不捕获。
-- **消息格式**（英文小写短语 + 操作 + 锁名；由 `internal.LockErrors` 构造）：`lock acquire failed, name: <name>`、`lock release failed, name: <name>`、`lock renew failed, name: <name>`、`lock backend is not a shared store`、`lock backend capability check failed`、`cache __MAIN__ instance is not initialized`、`LockHolder has not been initialized. Add LockPlugin first.`。
+- **消息格式**（英文小写短语 + 操作 + 锁名；由 `internal.LockErrors` 构造）：`lock acquire failed, name: <name>`、`lock release failed, name: <name>`、`lock renew failed, name: <name>`、`lock backend is not a shared store`、`lock backend capability check failed`、`cache __MAIN__ instance is not initialized`、`LockHolder has not been initialized. Add LockPlugin first.`、`action can not be null`。
 
 ### 日志
 
@@ -203,7 +208,8 @@ static Lock current;  current = LockKit.tryLock(...);          // ✗ 句柄只�
 - [ ] **renew() 异常 ≠ 丢失**：`FakeLockStore` 首次抛 `LockException`、随后返回成功时，同一句柄重试 `renew()` 可成功。
 - [ ] **能力校验**：`supportsCas()` 为 `false` 的主缓存实例（caffeine）启动失败，消息含 `lock backend is not a shared store`；无后端类型白名单（cache 新增共享后端时本模块零改动）；启动校验只调一次 `supportsCas()`，不额外建连、不发存储命令（`supportsCas()` 的「无 I/O」由 cache 模块用例钉死，本模块不重复测）。
 - [ ] **启动顺序**：cache 注册表未初始化或主实例缺失时 `LockPlugin.start()` 失败，消息含 `cache __MAIN__ instance is not initialized`；`supportsCas()` 抛 `RuntimeException`（由测试替身触发，内置后端不抛）时消息含 `lock backend capability check failed` 且 `getCause()` 非空。
-- [ ] **未装配**：`LockHolder.clear()` 后 `LockKit.tryLock(...)` 抛 `IllegalStateException`，消息含 `has not been initialized`。
+- [ ] **未装配**：`LockHolder.clear()` 后 `LockKit.tryLock(...)` / `LockKit.withLock(...)` 抛 `IllegalStateException`，消息含 `has not been initialized`。
+- [ ] **持锁执行**：`LockKit.withLock(name, lease, action)` 抢到锁时执行动作并返回其结果、结束即释放；抢不到锁返回 `null` 且不执行动作；动作异常原样传播且锁仍释放；加锁阶段存储故障抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。
 - [ ] 公共面零框架类型、零第三方类型、零 `cn.hg.aifei.cache.*`；`LockException` 继承 `RuntimeException`，方法签名不声明 `throws`；`Lock` 不暴露 `token()` 与 `lease()`。
 - [ ] `pom.xml` 中 aifei-cache 为 optional，README 已声明「消费方须显式引入 `aifei-cache` ≥1.1.0」。
 - [ ] README 含「使用顺序」「反例」「能力声明」「返回值与异常语义」四节，并声明日志经 aifei 框架 `Log`（未装配 `LogFactory` 时按框架既有行为）；`docs/design.md`、`AGENTS.md` 齐备，且 `docs/design.md` 已记录各项设计决策；根 `README.md` 模块总览补充 `aifei-lock` 条目。

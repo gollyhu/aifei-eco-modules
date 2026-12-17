@@ -316,7 +316,7 @@ public class TerminalAccessTest {
                 event.toString().contains("[args omitted]"));
         Assert.assertEquals("cancelled-o-8", inv.getReturnValue());
 
-        AuditKit.record("order.manual", AuditEvent.ActionType.QUERY, "手动埋点", null);
+        AuditKit.record("order.manual", AuditEvent.ActionType.QUERY, "手动埋点", null, null);
         AuditEvent manual = sink.last();
         Assert.assertEquals(2, sink.count());
         Assert.assertNotNull("手动路径同样保留 access 对象", manual.getAccess());

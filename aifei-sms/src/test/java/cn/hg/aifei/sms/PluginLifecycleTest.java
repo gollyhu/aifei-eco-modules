@@ -10,7 +10,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.sms.aifei.SmsPlugin;
 import cn.hg.aifei.sms.internal.DefaultSmsClientProxy;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import cn.hg.aifei.sms.support.MockBlendInstaller;
 import cn.hg.aifei.sms.support.MockSmsBlend;
 import cn.hg.aifei.sms.support.RecordingBlendFactory;
@@ -40,7 +40,7 @@ public class PluginLifecycleTest {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsClients.clear();
+        SmsChannelManager.clear();
         MockBlendInstaller.reset();
     }
 
@@ -49,7 +49,7 @@ public class PluginLifecycleTest {
         installMock();
         plugin = new SmsPlugin(validProp());
         plugin.start();
-        assertTrue(SmsClients.isStarted());
+        assertTrue(SmsChannelManager.isStarted());
         assertTrue(SmsKit.defaultClient().send("13800138000", "SMS_001", null).isSuccess());
     }
 
@@ -96,7 +96,7 @@ public class PluginLifecycleTest {
         assertEquals(1, SmsKit.channels().size());
         plugin.stop();
         plugin.stop();
-        assertTrue(!SmsClients.isStarted());
+        assertTrue(!SmsChannelManager.isStarted());
     }
 
     @Test
@@ -111,7 +111,7 @@ public class PluginLifecycleTest {
         } catch (SmsException e) {
             assertTrue(e.getMessage().contains("sms.aliyun.access-key"));
         }
-        assertTrue("失败后注册表应清空", !SmsClients.isStarted());
+        assertTrue("失败后注册表应清空", !SmsChannelManager.isStarted());
 
         plugin = new SmsPlugin(validProp());
         plugin.start();
@@ -190,7 +190,7 @@ public class PluginLifecycleTest {
         plugin = plugins.get(0);
 
         assertTrue("并发 start 不应抛异常: " + failures, failures.isEmpty());
-        assertTrue("装配状态应已置位", SmsClients.isStarted());
+        assertTrue("装配状态应已置位", SmsChannelManager.isStarted());
         assertTrue("注入单例应为动态委托代理",
                 AopKit.get().getAopFactory().get(SmsClient.class) instanceof DefaultSmsClientProxy);
         assertTrue("并发装配后发送应可用",

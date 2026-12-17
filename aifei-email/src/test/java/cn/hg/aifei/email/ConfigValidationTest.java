@@ -8,10 +8,8 @@ package cn.hg.aifei.email;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
-import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderManager;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
-import cn.hg.aifei.email.support.IsolatedClassLoaders;
 import cn.hg.aifei.email.support.RecordingClientFactory;
 import cn.hg.aifei.email.support.TestProps;
 import java.util.ArrayList;
@@ -28,7 +26,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * 配置校验（异常场景 3 / 4 / 7 / 9 / 13）：实例发现与声明、必填项、整数项、扩展实例名规则、Provider 缺失。
+ * 配置校验（异常场景 3 / 4 / 7 / 9）：实例声明、必填项、整数项、扩展实例名规则。
  *
  * <p>配置解析方法为包内可见，故本类经装配入口间接验证。</p>
  */
@@ -44,8 +42,7 @@ public class ConfigValidationTest {
      */
     @Before
     public void setUp() {
-        MailClients.clear();
-        MailProviderManager.reset();
+        MailChannelManager.clear();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
     }
@@ -55,9 +52,8 @@ public class ConfigValidationTest {
      */
     @After
     public void tearDown() {
-        MailClients.clear();
+        MailChannelManager.clear();
         TestHooks.resetClientFactory();
-        MailProviderManager.reset();
     }
 
     /** 场景 4：空配置缺少主实例必填项。 */
@@ -157,7 +153,7 @@ public class ConfigValidationTest {
     public void acceptsSingleMainWithoutChannelNames() {
         start(TestProps.singleChannel(QQ_SERVER));
 
-        assertEquals("__MAIN__", MailClients.defaultChannelName());
+        assertEquals("__MAIN__", MailChannelManager.defaultChannelName());
         assertEquals(1, MailKit.channels().size());
         assertTrue(MailKit.channels().contains("__MAIN__"));
         assertEquals("__MAIN__", MailKit.defaultClient().channelName());
@@ -189,20 +185,6 @@ public class ConfigValidationTest {
 
         assertEquals(1, MailKit.channels().size());
         assertFalse(MailKit.channels().contains("orphan"));
-    }
-
-    /** 场景 13：Provider 缺失（服务声明资源不可见时真实触发），并断言正常类路径下可发现。 */
-    @Test
-    public void rejectsMissingProvider() {
-        MailProviderManager.setDiscoveryClassLoader(IsolatedClassLoaders.hidingMailProviderServices());
-        assertStartMessage(TestProps.singleChannel(QQ_SERVER),
-                "email: no MailProvider found for type smtp,"
-                        + " check META-INF/services/cn.hg.aifei.email.spi.MailProvider");
-
-        MailProviderManager.reset();
-        assertNotNull("正常类路径下必须能发现 smtp Provider", MailProviderManager.getProvider("smtp"));
-        assertEquals("smtp", MailProviderManager.getProvider("smtp").type());
-        assertFalse("失败后不应留下装配状态", MailClients.isStarted());
     }
 
     /** 未识别键忽略（透传优先）：拼写错误的附加键不影响合法装配。 */
@@ -241,6 +223,6 @@ public class ConfigValidationTest {
         } catch (MailException e) {
             assertEquals(expected, e.getMessage());
         }
-        assertFalse("启动失败后不得留下装配状态", MailClients.isStarted());
+        assertFalse("启动失败后不得留下装配状态", MailChannelManager.isStarted());
     }
 }

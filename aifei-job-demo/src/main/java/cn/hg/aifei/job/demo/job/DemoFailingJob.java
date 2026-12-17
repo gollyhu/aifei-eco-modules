@@ -29,8 +29,8 @@ public class DemoFailingJob {
      * 异常任务体：先留下一条日志，再抛 {@link IllegalStateException}。
      */
     @FixedRate(period = DemoJobCatalog.FAILING_PERIOD_MILLIS)
-    public void boom() {
-        log.info("DemoFailingJob#boom 即将抛出模拟异常");
+    public void failOnce() {
+        log.info("DemoFailingJob#failOnce 即将抛出模拟异常");
         throw new IllegalStateException("模拟下游库存服务连续 3 次超时（本任务每轮必抛）");
     }
 }

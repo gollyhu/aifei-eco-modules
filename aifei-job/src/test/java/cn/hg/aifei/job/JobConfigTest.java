@@ -57,7 +57,7 @@ public class JobConfigTest {
         JobConfig config = JobConfig.parse(props(JobConfig.SCAN_PACKAGES_KEY, "cn.acme.job"));
         assertEquals("pool.size 默认值应为处理器核数",
                 Runtime.getRuntime().availableProcessors(), config.poolSize());
-        assertEquals("pool.queue 默认值应为 256", 256, config.poolQueue());
+        assertEquals("pool.queue 默认值应为 256", 256, config.poolQueueSize());
         assertEquals("shutdown.timeoutMillis 默认值应为 10000", 10000L, config.shutdownTimeoutMillis());
     }
 
@@ -72,7 +72,7 @@ public class JobConfigTest {
         props.setProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, " ");
         JobConfig config = JobConfig.parse(props);
         assertEquals("空白值应按缺省处理", Runtime.getRuntime().availableProcessors(), config.poolSize());
-        assertEquals("空白值应按缺省处理", 256, config.poolQueue());
+        assertEquals("空白值应按缺省处理", 256, config.poolQueueSize());
         assertEquals("空白值应按缺省处理", 10000L, config.shutdownTimeoutMillis());
     }
 
@@ -97,7 +97,7 @@ public class JobConfigTest {
         props.setProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, "0");
         JobConfig config = JobConfig.parse(props);
         assertEquals(4, config.poolSize());
-        assertEquals(64, config.poolQueue());
+        assertEquals(64, config.poolQueueSize());
         assertEquals("shutdown.timeoutMillis 允许为 0（不等待）", 0L, config.shutdownTimeoutMillis());
     }
 

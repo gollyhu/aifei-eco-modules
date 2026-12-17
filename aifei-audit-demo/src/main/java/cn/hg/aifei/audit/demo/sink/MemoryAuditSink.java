@@ -18,7 +18,7 @@ public final class MemoryAuditSink implements AuditSink {
 
     @Override
     public void accept(AuditEvent event) {
-        SinkCounters.get().memory();
+        SinkCounters.get().markMemory();
         EventFeed.get().append(event);
     }
 }

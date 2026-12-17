@@ -84,11 +84,4 @@ public interface WebSocketServer {
      * @throws WebSocketCodecException 编码失败
      */
     void broadcast(Object payload);
-
-    /**
-     * 返回内建传输实现的后端类型自述（固定值，不读配置）。
-     *
-     * @return 后端类型，恒为 {@code "jdk"}
-     */
-    String backendType();
 }

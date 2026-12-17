@@ -7,7 +7,7 @@
 package cn.hg.aifei.mq;
 
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqHolder;
+import cn.hg.aifei.mq.internal.MqInstanceManager;
 
 /**
  * {@link Producer} 的静态门面：不注入也能取到生产者实例，或用静态方法直接向主实例发送。
@@ -35,7 +35,7 @@ public final class ProducerKit {
      * @throws IllegalArgumentException 实例名为空、含非法字符或未注册
      */
     public static Producer use(String instanceName) {
-        return MqHolder.producer(instanceName);
+        return MqInstanceManager.producer(instanceName);
     }
 
     // ─────────── 以下静态方法与 Producer 的同名方法一一对应，一律作用于主实例 ───────────
@@ -52,6 +52,7 @@ public final class ProducerKit {
     }
 
     /**
+     * <p>直接传 {@code null} 字面量会与 {@code send(String, String)} 二义而无法编译，需写 {@code (byte[]) null}。</p>
      * @param topic 主题
      * @param payload 字节载荷
      * @return 发送结果
@@ -64,6 +65,7 @@ public final class ProducerKit {
     }
 
     /**
+     * <p>直接传 {@code null} 字面量会与 {@code send(String, byte[])} 二义而无法编译，需写 {@code (String) null}。</p>
      * @param topic 主题
      * @param text 文本载荷
      * @return 发送结果

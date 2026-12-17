@@ -6,8 +6,8 @@
 
 package cn.hg.aifei.sms;
 
-import cn.hg.aifei.sms.internal.SmsClients;
-import java.util.LinkedHashMap;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -27,7 +27,7 @@ public final class SmsKit {
      * @throws SmsException 未装配 / 已停止
      */
     public static SmsClient defaultClient() {
-        return SmsClients.defaultClient();
+        return SmsChannelManager.defaultClient();
     }
 
     /**
@@ -38,7 +38,7 @@ public final class SmsKit {
      * @throws SmsException 未装配 / 已停止 / 通道不存在
      */
     public static SmsClient use(String channelName) {
-        return SmsClients.use(channelName);
+        return SmsChannelManager.use(channelName);
     }
 
     /**
@@ -48,11 +48,11 @@ public final class SmsKit {
      * @throws SmsException 未装配 / 已停止
      */
     public static Set<String> channels() {
-        return SmsClients.channels();
+        return SmsChannelManager.channels();
     }
 
     /**
-     * 便捷模板化发送，等价于 {@code defaultClient().send(...)}。
+     * 便捷模板化发送（三参形态），等价于 {@code defaultClient().send(phoneNumber, templateId, variables)}。
      *
      * @param phoneNumber 手机号
      * @param templateId  模板 ID
@@ -60,7 +60,19 @@ public final class SmsKit {
      * @return 发送结果
      * @throws SmsException 未装配 / 已停止 / 参数非法 / 厂商错误 / 网络异常
      */
-    public static SmsResult send(String phoneNumber, String templateId, LinkedHashMap<String, String> variables) {
+    public static SmsResult send(String phoneNumber, String templateId, Map<String, String> variables) {
         return defaultClient().send(phoneNumber, templateId, variables);
+    }
+
+    /**
+     * 便捷内容直发（两参形态），等价于 {@code defaultClient().send(phoneNumber, message)}。
+     *
+     * @param phoneNumber 手机号
+     * @param message     发送内容
+     * @return 发送结果
+     * @throws SmsException 未装配 / 已停止 / 参数非法 / 厂商错误 / 网络异常
+     */
+    public static SmsResult send(String phoneNumber, String message) {
+        return defaultClient().send(phoneNumber, message);
     }
 }

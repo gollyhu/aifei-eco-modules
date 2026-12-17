@@ -97,7 +97,7 @@ public final class AuditCollector {
                                     long occurredAt, long startNanos, Throwable businessFailure) {
         AuditConfig config = rt.config();
         String inSummary = config.argsEnabled() || spec.args()
-                ? Truncator.summary(inv.args(), spec.mask(), config.maxLength())
+                ? Truncator.summary(inv.args(), spec.mask(), config.argsMaxLength())
                 : null;
         String outSummary = (config.outEnabled() || spec.out()) && businessFailure == null
                 ? Truncator.out(inv.returnValue(), config.outMaxLength())

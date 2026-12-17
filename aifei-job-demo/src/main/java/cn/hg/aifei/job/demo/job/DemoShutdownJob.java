@@ -42,9 +42,9 @@ public class DemoShutdownJob {
      * 阻塞任务体：最多阻塞 6 秒，每 200 ms 检查一次中断。
      */
     @FixedDelay(delay = DemoJobCatalog.SHUTDOWN_DELAY_MILLIS)
-    public void waiting() {
+    public void blockUntilInterrupted() {
         boolean interrupted = DemoWork.pauseUpTo(BLOCK_MILLIS, SLICE_MILLIS);
-        log.info("DemoShutdownJob#waiting 结束阻塞，最长 " + BLOCK_MILLIS + " ms / 切片 " + SLICE_MILLIS + " ms"
+        log.info("DemoShutdownJob#blockUntilInterrupted 结束阻塞，最长 " + BLOCK_MILLIS + " ms / 切片 " + SLICE_MILLIS + " ms"
                 + (interrupted ? "（收到停机中断，提前收敛）" : ""));
     }
 }

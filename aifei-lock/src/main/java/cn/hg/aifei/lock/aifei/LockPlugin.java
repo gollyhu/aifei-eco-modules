@@ -33,7 +33,7 @@ public class LockPlugin implements Plugin {
         if (started) {
             return;
         }
-        LockHolder.register(CacheLockStore.open());
+        LockHolder.register(CacheLockStore.fromMainCache());
         started = true;
     }
 

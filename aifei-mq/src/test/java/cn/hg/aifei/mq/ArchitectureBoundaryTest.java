@@ -207,7 +207,7 @@ public class ArchitectureBoundaryTest {
             declaredTypes.add(provider.type());
         }
         assertEquals("声明类型集合应与注册表发现结果一致",
-                new LinkedHashSet<>(new MqProviderManager().types()), declaredTypes);
+                new LinkedHashSet<>(MqProviderManager.types()), declaredTypes);
     }
 
     /**

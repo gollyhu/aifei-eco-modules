@@ -11,11 +11,11 @@
 
 ## 2. 测试分层
 
-共 18 个测试类、111 个用例（另有 7 个测试辅助类，不含用例）。
+共 18 个测试类、114 个用例（另有 7 个测试辅助类，不含用例）。
 
 | 层次 | 测试类 | 用例数 |
 | --- | --- | --- |
-| 架构门禁 | `KernelBindingTest` | 4 |
+| 架构门禁 | `KernelBindingTest` | 7 |
 | 协议内核（双入口） | `MsgUtilTest` | 11 |
 | 协议内核（加密 / 签名） | `WxCryptTest` | 7 |
 | 协议内核（消息解析） | `InMsgParserTest` | 5 |
@@ -23,14 +23,14 @@
 | 协议内核（XML 构建与安全解析） | `OutMsgXmlBuilderTest` / `XmlUtilTest` | 4 / 4 |
 | 协议内核（账号 SPI） | `WeixinAccountTest` | 4 |
 | 接入层 | `WeixinHandlerTest` | 7 |
-| Api 客户端 | `ApiCallerTest` | 22 |
+| Api 客户端 | `ApiKitTest` | 22 |
 | Api 客户端（HTTP 实现） | `JdkHttpClientTest` | 4 |
 | 小程序 | `MiniAppApiTest` | 9 |
 | 支付（下单 / 查单 / 关单 / 退款） | `PayApiTest` | 6 |
 | 支付（商户凭据） | `PayMerchantTest` | 4 |
 | 支付（签名） | `PaySignatureTest` | 4 |
 | 支付（回调） | `PayNotifyUtilTest` | 6 |
-| 支付（平台证书） | `PlatformCertManagerTest` | 5 |
+| 支付（平台证书） | `PlatformCertKeySourceTest` | 5 |
 | 支付（GCM） | `AesGcmTest` | 3 |
 
 ## 3. 测试替身
@@ -55,6 +55,9 @@
 | `noSqlReference` | 源码不含 `import java.sql.` |
 | `kernelCoreImportOnlyInAifeiPackage` | 含 `import cn.aifei.core.` 的文件路径必位于 `cn/hg/aifei/weixin/aifei/` |
 | `aifeiBridgePackageExists` | 接入层目录存在且其中含 `WeixinHandler.java` |
+| `rootPublicSurfaceExact` | 根包公共类型精确为 `MsgHandler` / `MsgUtil` / `WxApiConfig` / `WxConsts` |
+| `java8Compatibility` | 源码（去注释）不含 Java 9+ 语法与 API |
+| `testSourcesOfflineOnly` | 测试源码（除门禁自身）不含建连类网络调用；本机回环与占位 URL 放行 |
 
 门禁自带前置校验：源码目录必须存在且扫描结果非空。
 
@@ -74,7 +77,7 @@
 | `handleRejectsInvalidSignatureAndMalformedXml` | 签名错误 → `fail`；畸形 XML → `success` 空回 |
 | `handleSafeModeDecryptsRequestAndEncryptsReply` | 安全模式回包 `MsgSignature` 可验签，解密后 `Content` 正确 |
 | `handleSafeModeRejectsTamperedRequest` | `token` 不匹配 → `fail` |
-| `handleSafeModeAccountEncryptsReplyEvenForPlainRequest` | 账号配置了 `aesKey` 时，明文请求的回复仍加密 |
+| `handleSafeModeAccountEncryptsReplyEvenForPlainRequest` | 账号配置了 `encodingAESKey` 时，明文请求的回复仍加密 |
 
 `WxCryptTest`：
 
@@ -86,7 +89,7 @@
 | `encryptDecryptRoundTripWithEdgeChars` | 边界字符、emoji、`]]>`、空串加解密回原文 |
 | `interopWithOfficialLayout` | 测试侧按官方 AES-CBC 布局构造的密文可被解密 |
 | `appIdMismatchRejected` | `appId` 不一致 → 异常 |
-| `aesKeyLengthValidated` | 合法 key 解码为 32 字节；非法长度 → 异常 |
+| `encodingAESKeyLengthValidated` | 合法 key 解码为 32 字节；非法长度 → 异常 |
 
 | 类 | 用例 | 断言 |
 | --- | --- | --- |
@@ -105,8 +108,8 @@
 | | `rejectsDoctypeToBlockXxe` | DOCTYPE 与外部实体被拒（异常含「XML 解析失败」） |
 | | `rejectsBlankAndMalformedInput` | 空串与畸形 XML 抛异常 |
 | | `xmlBuilderEscapesEverything` | 转义齐全、CDATA 中 `]]>` 正确拆分、`text` 支持数值拼接 |
-| `WeixinAccountTest` | `failFastOnInvalidArguments` | `appId` / `token` 空白、`aesKey` 非 43 字符 → 异常 |
-| | `safeModeDependsOnAesKey` | 无 `aesKey` → 明文模式，有 → 安全模式 |
+| `WeixinAccountTest` | `failFastOnInvalidArguments` | `appId` / `token` 空白、`encodingAESKey` 非 43 字符 → 异常 |
+| | `safeModeDependsOnEncodingAESKey` | 无 `encodingAESKey` → 明文模式，有 → 安全模式 |
 | | `trimsAppIdAndToken` | `appId` / `token` 自动 trim |
 | | `providerReturnsNullForUnknownAppId` | 已知返回同一实例，未知与 `null` → `null` |
 
@@ -122,19 +125,19 @@
 | `postTextMessageRepliesParsableXml` | POST 文本回包可解析，`Content` / `ToUserName` / `FromUserName` 正确 |
 | `nonWeixinPathDelegatesToNextHandler` | 非微信路径交给 `next`，自身不回复 |
 | `prefixBoundaryFallsThrough` | `/weixin`、`/weixinx/...` 均不匹配（前缀边界判定） |
-| `customPrefixAndAccountIdOverrideAreSupported` | 自定义前缀 + 覆写 `accountId` 生效 |
+| `customPrefixAndResolveAppIdOverrideAreSupported` | 自定义前缀 + 覆写 `resolveAppId` 生效 |
 
 ### 4.4 Api 客户端
 
-`ApiCallerTest`（22 个用例）覆盖：
+`ApiKitTest`（22 个用例）覆盖：
 
 - token 注入、缓存命中不重复请求、过期重新获取、`40001` / `42001` 重试**恰好一次**、重试仍失败时保留结果。
 - **并发单飞**：10 线程并发首调只发出一次 token 请求。
 - multipart 字段与文件、POST JSON body、download 字节；二进制内容不被误判为失效 JSON。
 - OAuth2 路径不注入 `access_token`、不触碰 token 缓存。
 - 非 JSON 响应抛 `WxApiException`、传输异常透传、`WxApiConfig` 未装配 fail-fast。
-- `MemoryAccessTokenCache` 过期与 `remove`、URL 拼接与参数编码、`JsTicketApi` 复用同一缓存实例。
-- `appId` / `secret` 重载与账号重载共用同一缓存键。
+- `MemoryTokenCache` 过期与 `remove`、URL 拼接与参数编码、`JsTicketApi` 复用同一缓存实例。
+- 包级 `appId` / `secret` 重载与公共账号重载共用同一缓存键（`ApiKitTest` 同包直测）。
 
 `JdkHttpClientTest`：网络失败（`127.0.0.1:1`）包装为 `WxApiException`；`download` 读超时生效；multipart body 的边界 / 字段名 / 文件名 / 收尾边界正确，空 fields 与 files 时 body 为 `--boundary--`。
 
@@ -146,9 +149,9 @@
 | `code2SessionWithoutUnionidReturnsNull` | 无 `unionid` → `null` |
 | `code2SessionBusinessErrorThrows` | `errcode` 非 0 → 异常含错误码 |
 | `code2SessionMissingSessionKeyThrows` | 缺 `session_key` → 异常 |
-| `subscribeSendPostsWithToken` | 订阅消息 POST 带 token |
+| `sendSubscribeMessagePostsWithToken` | 订阅消息 POST 带 token |
 | `getUserPhoneNumberPostsWithCode` | URL 与 body `{"code":...}` 正确 |
-| `getWxacodeUnlimitReturnsBinary` | 小程序码返回二进制 |
+| `getWxaCodeUnlimitReturnsBinary` | 小程序码返回二进制 |
 | `postDownloadRetriesExactlyOnceAfterTokenInvalid` | `40001` → 清缓存重取 token，重试一次 |
 | `accountValueObjectGuards` | 参数 fail-fast；`toString` 不泄漏 `secret`；`equals` 忽略首尾空格 |
 
@@ -176,7 +179,7 @@
 | | `decryptResourceReturnsPlaintextTransaction` | `resource` 解密为交易明文 |
 | | `verifyAndDecryptThrowsOnBadSignature` | 验签失败抛异常 |
 | | `missingResourceThrows` | 缺 `resource` 抛异常 |
-| `PlatformCertManagerTest` | `downloadsAndDecryptsCertificate` | 下载 + 解密得到公钥，URL 与 `Authorization` 头正确 |
+| `PlatformCertKeySourceTest` | `downloadsAndDecryptsCertificate` | 下载 + 解密得到公钥，URL 与 `Authorization` 头正确 |
 | | `unknownSerialReturnsNullAfterRefresh` | 未知序列号返回 `null`，刷新窗口内不重复下载 |
 | | `refreshEvictsSerialsNoLongerReturned` | 两次刷新返回不同序列号后，旧序列号返回 `null`、新序列号可命中 |
 | | `downloadFailureThrows` | 下载失败（500）抛异常 |
@@ -189,7 +192,7 @@
 
 ```shell
 # 模块根目录（aifei-weixin）执行
-mvn clean verify   # 主验证命令：全部 111 个用例 + 打包，必须 0 failure / 0 error（架构门禁为 surefire 用例，test 阶段即执行）
+mvn clean verify   # 主验证命令：全部 114 个用例 + 打包，必须 0 failure / 0 error（架构门禁为 surefire 用例，test 阶段即执行）
 mvn test           # 快速迭代：仅跑 test 阶段（本模块无 verify 专属门禁）
 ```
 
@@ -202,12 +205,12 @@ mvn test           # 快速迭代：仅跑 test 阶段（本模块无 verify 专
 | 项 | 说明 |
 | --- | --- |
 | 永久素材与图文素材 | `MediaApi.addMaterial` / `addNewsMaterial` 无自动用例 |
-| 模板消息与二维码创建 | `TemplateMsgApi.send`、`QrcodeApi.create`、`QrcodeApi.shortUrl` 无自动用例 |
+| 模板消息与二维码创建 | `TemplateMsgApi.send`、`QrCodeApi.create`、`QrCodeApi.toShortUrl` 无自动用例 |
 | OAuth2 其余接口 | `buildAuthorizeUrl` / `getUserInfo` / `refreshToken` 未覆盖（仅 `getAccessToken` 被间接覆盖） |
 | 支付门面透传与降级分支 | `refund` 的空 `notifyUrl` 分支、错误体非 JSON 的降级分支未覆盖 |
 | `JdkHttpClient` 成功路径 | GET / POST 正常响应与 `postDownload` 传输未覆盖（仅失败、超时与 multipart 拼装） |
 | 真实微信联调 | 首验、消息回调、支付下单与回调需在真实公众号 / 商户环境人工验证 |
-| 多实例 token 共享 | `AccessTokenCache` 共享实现的正确性由消费方环境验证，SDK 只提供接口与内存实现 |
+| 多实例 token 共享 | `TokenCache` 共享实现的正确性由消费方环境验证，SDK 只提供接口与内存实现 |
 
 ## 7. 变更时的测试要求
 

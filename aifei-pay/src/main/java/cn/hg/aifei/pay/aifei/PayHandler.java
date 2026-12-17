@@ -8,6 +8,7 @@ package cn.hg.aifei.pay.aifei;
 
 import cn.hg.aifei.pay.PayException;
 import cn.hg.aifei.pay.PayNotifyKit;
+import cn.hg.aifei.pay.internal.channels.ChannelAcks;
 import cn.hg.aifei.pay.model.PayNotifyRequest;
 import cn.hg.aifei.pay.spi.PayNotify;
 import cn.hg.aifei.pay.spi.PayNotifyListener;
@@ -44,9 +45,9 @@ public final class PayHandler {
             for (PayNotifyListener listener : listeners) {
                 listener.onNotify(notify);
             }
-            io.write(200, success(channel));
+            io.reply(200, ChannelAcks.ack(channel, true));
         } catch (PayException e) {
-            io.write(400, failure(channel));
+            io.reply(400, ChannelAcks.ack(channel, false));
         }
     }
 
@@ -63,13 +64,5 @@ public final class PayHandler {
             return PayNotifyRequest.of(io.headers(), body);
         }
         return PayNotifyRequest.of(io.params());
-    }
-
-    private static String success(String channel) {
-        return "wxpay".equals(channel) ? "{\"code\":\"SUCCESS\",\"message\":\"成功\"}" : "success";
-    }
-
-    private static String failure(String channel) {
-        return "wxpay".equals(channel) ? "{\"code\":\"FAIL\",\"message\":\"失败\"}" : "failure";
     }
 }

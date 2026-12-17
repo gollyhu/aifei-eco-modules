@@ -71,7 +71,7 @@ public class PaySignatureTest {
                 PayTestKeys.MCH_SERIAL, PayTestKeys.API_V3_KEY);
 
         PaySignature.JsapiPayParams params = PaySignature.buildJsapiPayParams(
-                PayTestKeys.APP_ID, merchant, "wx201410272009395522657a690389285100");
+                merchant, PayTestKeys.APP_ID, "wx201410272009395522657a690389285100");
 
         assertEquals(PayTestKeys.APP_ID, params.getAppId());
         assertEquals("prepay_id=wx201410272009395522657a690389285100", params.getPackageValue());
@@ -90,7 +90,7 @@ public class PaySignatureTest {
                 PayTestKeys.MCH_SERIAL, PayTestKeys.API_V3_KEY);
 
         PaySignature.JsapiPayParams params = PaySignature.buildJsapiPayParams(
-                PayTestKeys.APP_ID, merchant, "wx201410272009395522657a690389285100");
+                merchant, PayTestKeys.APP_ID, "wx201410272009395522657a690389285100");
         JSONObject json = JSONObject.parseObject(params.toJson());
 
         Set<String> expected = new HashSet<>(Arrays.asList(

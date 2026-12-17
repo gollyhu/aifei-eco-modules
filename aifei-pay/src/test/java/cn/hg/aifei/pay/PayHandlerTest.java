@@ -156,7 +156,7 @@ public class PayHandlerTest {
         }
 
         @Override
-        public void write(int status, String response) {
+        public void reply(int status, String response) {
             this.status = status;
             this.response = response;
         }

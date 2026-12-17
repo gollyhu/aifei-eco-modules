@@ -30,6 +30,6 @@ public final class AuditMqSubscription implements MessageListener {
 
     @Override
     public void onMessage(Message message) {
-        SinkCounters.get().mqConsumed();
+        SinkCounters.get().markMqConsumed();
     }
 }

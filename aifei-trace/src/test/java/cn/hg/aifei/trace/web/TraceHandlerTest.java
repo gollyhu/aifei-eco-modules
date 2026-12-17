@@ -206,7 +206,7 @@ public class TraceHandlerTest {
     private static class LinkableTraceHandler extends TraceHandler<TestInput, TestOutput> {
 
         LinkableTraceHandler() {
-            super();
+            super(null);
         }
 
         LinkableTraceHandler(TraceIdExtractor<TestInput> extractor) {
@@ -352,27 +352,11 @@ public class TraceHandlerTest {
      */
     @Test
     public void nextNullShouldEndSafely() throws Exception {
-        TraceHandler<TestInput, TestOutput> handler = new TraceHandler<TestInput, TestOutput>();
+        TraceHandler<TestInput, TestOutput> handler = new TraceHandler<TestInput, TestOutput>(null);
 
         handler.handle("/biz", new TestInput(), new TestOutput());
 
         assertNull("请求结束 finally 应清理", TraceKit.getTraceId());
     }
 
-    /**
-     * setExtractor 返回自身支持链式；传 null 等价纯生成模式。
-     */
-    @Test
-    public void setExtractorShouldChainAndNullMeansPureGeneration() throws Exception {
-        LinkableTraceHandler handler = new LinkableTraceHandler();
-        TraceIdExtractor<TestInput> extractor = headerExtractor();
-        assertSame("setExtractor 应返回 this 支持链式", handler, handler.setExtractor(extractor));
-        handler.setExtractor(null);
-
-        RecordingHandler downstream = new RecordingHandler();
-        handler.link(downstream);
-        handler.handle("/biz", new TestInput(), new TestOutput());
-        assertGeneratedId(downstream.capturedTraceId);
-        assertNull("请求结束 finally 应清理", TraceKit.getTraceId());
-    }
 }

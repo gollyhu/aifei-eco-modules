@@ -32,7 +32,7 @@ public final class LockHolder {
      */
     public static void register(LockStore lockStore) {
         if (lockStore == null) {
-            throw LockErrors.nullStore();
+            throw LockErrors.newNullStore();
         }
         store = lockStore;
     }
@@ -53,7 +53,7 @@ public final class LockHolder {
     public static LockStore get() {
         LockStore current = store;
         if (current == null) {
-            throw LockErrors.notInitialized();
+            throw LockErrors.newNotInitialized();
         }
         return current;
     }

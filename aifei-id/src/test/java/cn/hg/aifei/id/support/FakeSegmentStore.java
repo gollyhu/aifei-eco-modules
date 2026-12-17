@@ -83,7 +83,7 @@ public final class FakeSegmentStore implements SegmentStore {
      * @return 段末端（含）
      */
     @Override
-    public long nextSegmentMax(String key, int step, Duration ttl) {
+    public long nextSegment(String key, int step, Duration ttl) {
         calls++;
         lastKey = key;
         lastStep = step;

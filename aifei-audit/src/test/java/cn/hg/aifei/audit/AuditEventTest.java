@@ -58,27 +58,21 @@ public class AuditEventTest {
     }
 
     @Test
-    public void eventExposesAllFieldsThroughGroups() {
+    public void eventExposesAllFieldsThroughFlatGetters() {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("tenant", "T-01");
-        AuditEvent.Identity identity = new AuditEvent.Identity("id-1", 1700000000000L, "trace-1");
-        AuditEvent.Actor actor = new AuditEvent.Actor("alice", "Alice");
-        AuditEvent.ActionInfo actionInfo = new AuditEvent.ActionInfo("order.cancel",
-                AuditEvent.ActionType.DELETE, "demo", "取消订单", "order-9");
-        AuditEvent.Source source = new AuditEvent.Source(
+        AuditEvent event = new AuditEvent("id-1", 1700000000000L, "order.cancel",
+                AuditEvent.ActionType.DELETE, "demo", "取消订单", "alice", "Alice", "order-9",
+                "#0=<masked>", "#0=cancelled", AuditEvent.Result.FAILURE,
+                "java.lang.IllegalStateException", "boom", 7L, "trace-1",
                 new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0", "Windows 11",
                         "demo-device", "1.0.0", "aifei-audit-demo"),
                 new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE, "/audit/demo"),
-                "audit-demo-01");
-        AuditEvent.Outcome outcome = new AuditEvent.Outcome(AuditEvent.Result.FAILURE,
-                "java.lang.IllegalStateException", "boom", 7L);
-        AuditEvent.Params params = new AuditEvent.Params("#0=<masked>", "#0=cancelled");
-        AuditEvent event = new AuditEvent(identity, actor, actionInfo, source, outcome, params,
-                extensions);
+                "audit-demo-01", extensions);
 
         Assert.assertEquals("id-1", event.getEventId());
         Assert.assertEquals(1700000000000L, event.getOccurredAt());
-        Assert.assertEquals("order.cancel", event.getAction());
+        Assert.assertEquals("order.cancel", event.getActionCode());
         Assert.assertEquals(AuditEvent.ActionType.DELETE, event.getActionType());
         Assert.assertEquals("demo", event.getModule());
         Assert.assertEquals("取消订单", event.getDesc());
@@ -106,53 +100,40 @@ public class AuditEventTest {
     }
 
     /**
-     * 20 个字段取互不相同的值：扁平 getter 与分组 getter 逐项一致，证明委托无错序。
+     * 20 个要素取互不相同的值：每个 getter 返回对应要素，不串位。
      */
     @Test
-    public void flatGettersDelegateToGroups() {
-        AuditEvent.Identity identity = new AuditEvent.Identity("evt-delegate-1", 1700000000123L,
-                "trace-delegate-1");
-        AuditEvent.Actor actor = new AuditEvent.Actor("actor-7", "Actor Seven");
-        AuditEvent.ActionInfo actionInfo = new AuditEvent.ActionInfo("action-code-9",
-                AuditEvent.ActionType.REVOKE, "module-3", "desc-4", "target-5");
-        AuditEvent.Source source = new AuditEvent.Source(
-                new AuditEvent.Terminal("ip-1", "browser-2", "browserVersion-3", "os-4",
-                        "deviceId-5", "appVersion-6", "userAgent-7"),
-                new AuditEvent.Access(AuditEvent.Channel.SCHEDULER, "entry-8"), "instance-6");
-        AuditEvent.Outcome outcome = new AuditEvent.Outcome(AuditEvent.Result.FAILURE, "errorCode-1",
-                "errorMessage-2", 4242L);
-        AuditEvent.Params params = new AuditEvent.Params("inSummary-1", "outSummary-2");
+    public void flatGettersReturnEachElementIndependently() {
+        AuditEvent.Terminal terminal = new AuditEvent.Terminal("ip-1", "browser-2",
+                "browserVersion-3", "os-4", "deviceId-5", "appVersion-6", "userAgent-7");
+        AuditEvent.Access access = new AuditEvent.Access(AuditEvent.Channel.SCHEDULER, "entry-8");
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("extKey-1", "extValue-1");
-        AuditEvent event = new AuditEvent(identity, actor, actionInfo, source, outcome, params,
-                extensions);
+        AuditEvent event = new AuditEvent("evt-delegate-1", 1700000000123L, "action-code-9",
+                AuditEvent.ActionType.REVOKE, "module-3", "desc-4", "actor-7", "Actor Seven",
+                "target-5", "inSummary-1", "outSummary-2", AuditEvent.Result.FAILURE,
+                "errorCode-1", "errorMessage-2", 4242L, "trace-delegate-1", terminal, access,
+                "instance-6", extensions);
 
-        Assert.assertNotNull("identity 分组不得为 null", event.getIdentity());
-        Assert.assertNotNull("actor 分组不得为 null", event.getActor());
-        Assert.assertNotNull("actionInfo 分组不得为 null", event.getActionInfo());
-        Assert.assertNotNull("source 分组不得为 null", event.getSource());
-        Assert.assertNotNull("outcome 分组不得为 null", event.getOutcome());
-        Assert.assertNotNull("params 分组不得为 null", event.getParams());
-
-        Assert.assertEquals(event.getIdentity().getEventId(), event.getEventId());
-        Assert.assertEquals(event.getIdentity().getOccurredAt(), event.getOccurredAt());
-        Assert.assertEquals(event.getIdentity().getTraceId(), event.getTraceId());
-        Assert.assertEquals(event.getActor().getActorId(), event.getActorId());
-        Assert.assertEquals(event.getActor().getActorName(), event.getActorName());
-        Assert.assertEquals(event.getActionInfo().getAction(), event.getAction());
-        Assert.assertEquals(event.getActionInfo().getActionType(), event.getActionType());
-        Assert.assertEquals(event.getActionInfo().getModule(), event.getModule());
-        Assert.assertEquals(event.getActionInfo().getDesc(), event.getDesc());
-        Assert.assertEquals(event.getActionInfo().getTarget(), event.getTarget());
-        Assert.assertEquals(event.getSource().getTerminal(), event.getTerminal());
-        Assert.assertEquals(event.getSource().getAccess(), event.getAccess());
-        Assert.assertEquals(event.getSource().getServerInstance(), event.getServerInstance());
-        Assert.assertEquals(event.getOutcome().getResult(), event.getResult());
-        Assert.assertEquals(event.getOutcome().getErrorCode(), event.getErrorCode());
-        Assert.assertEquals(event.getOutcome().getErrorMessage(), event.getErrorMessage());
-        Assert.assertEquals(event.getOutcome().getElapsedMillis(), event.getElapsedMillis());
-        Assert.assertEquals(event.getParams().getInSummary(), event.getInSummary());
-        Assert.assertEquals(event.getParams().getOutSummary(), event.getOutSummary());
+        Assert.assertEquals("evt-delegate-1", event.getEventId());
+        Assert.assertEquals(1700000000123L, event.getOccurredAt());
+        Assert.assertEquals("action-code-9", event.getActionCode());
+        Assert.assertEquals(AuditEvent.ActionType.REVOKE, event.getActionType());
+        Assert.assertEquals("module-3", event.getModule());
+        Assert.assertEquals("desc-4", event.getDesc());
+        Assert.assertEquals("actor-7", event.getActorId());
+        Assert.assertEquals("Actor Seven", event.getActorName());
+        Assert.assertEquals("target-5", event.getTarget());
+        Assert.assertEquals("inSummary-1", event.getInSummary());
+        Assert.assertEquals("outSummary-2", event.getOutSummary());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, event.getResult());
+        Assert.assertEquals("errorCode-1", event.getErrorCode());
+        Assert.assertEquals("errorMessage-2", event.getErrorMessage());
+        Assert.assertEquals(4242L, event.getElapsedMillis());
+        Assert.assertEquals("trace-delegate-1", event.getTraceId());
+        Assert.assertSame(terminal, event.getTerminal());
+        Assert.assertSame(access, event.getAccess());
+        Assert.assertEquals("instance-6", event.getServerInstance());
         Assert.assertEquals("extValue-1", event.getExtensions().get("extKey-1"));
 
         String text = event.toString();
@@ -162,15 +143,11 @@ public class AuditEventTest {
 
     @Test
     public void eventIsImmutable() throws Exception {
-        AuditEvent event = new AuditEvent(new AuditEvent.Identity("id-2", 1L, null),
-                new AuditEvent.Actor(null, null),
-                new AuditEvent.ActionInfo("a", AuditEvent.ActionType.OTHER, null, null, null),
-                new AuditEvent.Source(null, null, null),
-                new AuditEvent.Outcome(AuditEvent.Result.SUCCESS, null, null, 0L),
-                new AuditEvent.Params(null, null), null);
+        AuditEvent event = event("id-2", "a", AuditEvent.ActionType.OTHER,
+                AuditEvent.Result.SUCCESS);
 
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertEquals("字段数应为 7", 7, fields.length);
+        Assert.assertEquals("字段数应为 20", 20, fields.length);
         for (int i = 0; i < fields.length; i++) {
             Assert.assertTrue("字段必须 final: " + fields[i].getName(), Modifier.isFinal(fields[i].getModifiers()));
         }
@@ -182,49 +159,49 @@ public class AuditEventTest {
             Assert.assertFalse("不得存在 setter: " + name, setter);
         }
 
-        Field actionInfo = AuditEvent.class.getDeclaredField("actionInfo");
+        Field action = AuditEvent.class.getDeclaredField("action");
         boolean blocked;
         try {
-            actionInfo.set(event, new AuditEvent.ActionInfo("tampered",
-                    AuditEvent.ActionType.OTHER, null, null, null));
+            action.set(event, "tampered");
             blocked = false;
         } catch (IllegalAccessException e) {
             blocked = true;
         }
         Assert.assertTrue("反射置值应抛异常（无 setter、字段不可写）", blocked);
+        Assert.assertEquals("a", event.getActionCode());
     }
 
     /**
-     * 6 个分组对象任一为 {@code null} 即拒绝构造，消息含分组字段名。
+     * 必填要素非法即拒绝构造，消息逐字锁定。
      */
     @Test
-    public void nullGroupIsRejected() {
-        AuditEvent.Identity identity = new AuditEvent.Identity("id-3", 1L, null);
-        AuditEvent.Actor actor = new AuditEvent.Actor(null, null);
-        AuditEvent.ActionInfo actionInfo = new AuditEvent.ActionInfo("a",
-                AuditEvent.ActionType.OTHER, null, null, null);
-        AuditEvent.Source source = new AuditEvent.Source(null, null, null);
-        AuditEvent.Outcome outcome = new AuditEvent.Outcome(AuditEvent.Result.SUCCESS, null, null,
-                0L);
-        AuditEvent.Params params = new AuditEvent.Params(null, null);
-
-        assertRejected(null, actor, actionInfo, source, outcome, params, "identity");
-        assertRejected(identity, null, actionInfo, source, outcome, params, "actor");
-        assertRejected(identity, actor, null, source, outcome, params, "actionInfo");
-        assertRejected(identity, actor, actionInfo, null, outcome, params, "source");
-        assertRejected(identity, actor, actionInfo, source, null, params, "outcome");
-        assertRejected(identity, actor, actionInfo, source, outcome, null, "params");
+    public void invalidRequiredElementsAreRejected() {
+        assertRejected(null, "a", AuditEvent.ActionType.OTHER, AuditEvent.Result.SUCCESS,
+                "eventId 不能为空白");
+        assertRejected("   ", "a", AuditEvent.ActionType.OTHER, AuditEvent.Result.SUCCESS,
+                "eventId 不能为空白");
+        assertRejected("id-3", null, AuditEvent.ActionType.OTHER, AuditEvent.Result.SUCCESS,
+                "action 不能为空白");
+        assertRejected("id-3", "  ", AuditEvent.ActionType.OTHER, AuditEvent.Result.SUCCESS,
+                "action 不能为空白");
+        assertRejected("id-3", "a", null, AuditEvent.Result.SUCCESS, "actionType 不能为 null");
+        assertRejected("id-3", "a", AuditEvent.ActionType.OTHER, null, "result 不能为 null");
     }
 
-    private static void assertRejected(AuditEvent.Identity identity, AuditEvent.Actor actor,
-                                       AuditEvent.ActionInfo actionInfo, AuditEvent.Source source,
-                                       AuditEvent.Outcome outcome, AuditEvent.Params params,
-                                       String group) {
+    private static AuditEvent event(String eventId, String action, AuditEvent.ActionType actionType,
+                                    AuditEvent.Result result) {
+        return new AuditEvent(eventId, 1L, action, actionType, null, null, null, null, null,
+                null, null, result, null, null, 0L, null, null, null, null, null);
+    }
+
+    private static void assertRejected(String eventId, String action,
+                                       AuditEvent.ActionType actionType, AuditEvent.Result result,
+                                       String message) {
         try {
-            new AuditEvent(identity, actor, actionInfo, source, outcome, params, null);
-            Assert.fail(group + " 为 null 时应抛 IllegalArgumentException");
+            event(eventId, action, actionType, result);
+            Assert.fail("应抛 IllegalArgumentException: " + message);
         } catch (IllegalArgumentException expected) {
-            Assert.assertEquals(group + " 不能为 null", expected.getMessage());
+            Assert.assertEquals(message, expected.getMessage());
         }
     }
 

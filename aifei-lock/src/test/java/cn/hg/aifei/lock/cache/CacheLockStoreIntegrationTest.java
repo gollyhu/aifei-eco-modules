@@ -20,7 +20,6 @@ import cn.hg.aifei.lock.Lock;
 import cn.hg.aifei.lock.LockKit;
 import cn.hg.aifei.lock.aifei.LockPlugin;
 import cn.hg.aifei.lock.internal.LockHolder;
-import cn.hg.aifei.lock.internal.LockNames;
 import cn.hg.aifei.lock.support.NoopLogFactory;
 import java.time.Duration;
 import org.junit.AfterClass;
@@ -80,7 +79,7 @@ public class CacheLockStoreIntegrationTest {
         cachePlugin = new CachePlugin(prop());
         cachePlugin.start();
         cache = CacheKit.use();
-        cache.put(LockNames.CACHE_NAME, "it:probe", "probe", Duration.ofSeconds(5));
+        cache.put(CacheLockStore.CACHE_NAME, "it:probe", "probe", Duration.ofSeconds(5));
 
         new LockPlugin().start();
     }
@@ -94,7 +93,7 @@ public class CacheLockStoreIntegrationTest {
         if (cachePlugin != null) {
             try {
                 if (cache != null) {
-                    cache.clear(LockNames.CACHE_NAME);
+                    cache.clear(CacheLockStore.CACHE_NAME);
                 }
             } finally {
                 cachePlugin.stop();
@@ -107,7 +106,7 @@ public class CacheLockStoreIntegrationTest {
      */
     @Before
     public void clearLocks() {
-        cache.clear(LockNames.CACHE_NAME);
+        cache.clear(CacheLockStore.CACHE_NAME);
     }
 
     /**
@@ -118,7 +117,7 @@ public class CacheLockStoreIntegrationTest {
         Lock lock = LockKit.tryLock(NAME, Duration.ofSeconds(30));
         assertNotNull(lock);
 
-        Duration ttl = cache.getTtl(LockNames.CACHE_NAME, NAME);
+        Duration ttl = cache.getTtl(CacheLockStore.CACHE_NAME, NAME);
         assertNotNull("租约与加锁须为同一条命令", ttl);
         assertTrue(ttl.toMillis() > 0);
         assertTrue(lock.release());
@@ -152,7 +151,7 @@ public class CacheLockStoreIntegrationTest {
         assertNotNull(current);
 
         assertFalse(expired.release());
-        Duration ttl = cache.getTtl(LockNames.CACHE_NAME, NAME);
+        Duration ttl = cache.getTtl(CacheLockStore.CACHE_NAME, NAME);
         assertNotNull("新持有者的锁不得被删除", ttl);
         assertTrue(current.release());
     }
@@ -167,7 +166,7 @@ public class CacheLockStoreIntegrationTest {
         Thread.sleep(300L);
 
         assertTrue(lock.renew());
-        Duration ttl = cache.getTtl(LockNames.CACHE_NAME, NAME);
+        Duration ttl = cache.getTtl(CacheLockStore.CACHE_NAME, NAME);
         assertNotNull(ttl);
         assertTrue("续期应回到约 800ms，实际 " + ttl, ttl.toMillis() > 300);
         assertTrue(lock.release());
@@ -183,7 +182,7 @@ public class CacheLockStoreIntegrationTest {
         Thread.sleep(300L);
 
         assertFalse(lock.renew());
-        assertNull(cache.getTtl(LockNames.CACHE_NAME, NAME));
+        assertNull(cache.getTtl(CacheLockStore.CACHE_NAME, NAME));
     }
 
     /**

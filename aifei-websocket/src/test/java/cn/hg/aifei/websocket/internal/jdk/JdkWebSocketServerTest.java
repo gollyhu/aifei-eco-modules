@@ -31,9 +31,4 @@ public class JdkWebSocketServerTest extends ServerContractTest {
     protected WebSocketClient newClient(ClientConfig config, ClientListener listener) {
         return WebSocketUtil.createClient(config, listener);
     }
-
-    @Override
-    protected String backendType() {
-        return "jdk";
-    }
 }

@@ -66,7 +66,7 @@ public final class AuditConfig {
 
     private final boolean argsEnabled;
 
-    private final int maxLength;
+    private final int argsMaxLength;
 
     private final boolean outEnabled;
 
@@ -80,13 +80,13 @@ public final class AuditConfig {
 
     private final List<String> scanClasses;
 
-    private AuditConfig(boolean enabled, boolean failFast, boolean argsEnabled, int maxLength,
+    private AuditConfig(boolean enabled, boolean failFast, boolean argsEnabled, int argsMaxLength,
                         boolean outEnabled, int outMaxLength, String module, String instance,
                         List<String> scanPackages, List<String> scanClasses) {
         this.enabled = enabled;
         this.failFast = failFast;
         this.argsEnabled = argsEnabled;
-        this.maxLength = maxLength;
+        this.argsMaxLength = argsMaxLength;
         this.outEnabled = outEnabled;
         this.outMaxLength = outMaxLength;
         this.module = module;
@@ -106,7 +106,7 @@ public final class AuditConfig {
         boolean enabled = parseBoolean(props, ENABLED_KEY, DEFAULT_ENABLED);
         boolean failFast = parseBoolean(props, FAIL_FAST_KEY, DEFAULT_FAIL_FAST);
         boolean argsEnabled = parseBoolean(props, ARGS_ENABLED_KEY, DEFAULT_ARGS_ENABLED);
-        int maxLength = parseNonNegativeInt(props, ARGS_MAX_LENGTH_KEY, DEFAULT_MAX_LENGTH);
+        int argsMaxLength = parseNonNegativeInt(props, ARGS_MAX_LENGTH_KEY, DEFAULT_MAX_LENGTH);
         boolean outEnabled = parseBoolean(props, OUT_ENABLED_KEY, DEFAULT_OUT_ENABLED);
         int outMaxLength = parseNonNegativeInt(props, OUT_MAX_LENGTH_KEY, DEFAULT_MAX_LENGTH);
         String module = normalize(text(props, MODULE_KEY));
@@ -116,7 +116,7 @@ public final class AuditConfig {
         }
         List<String> scanPackages = parseItems(props, SCAN_PACKAGES_KEY, RULE_PACKAGE);
         List<String> scanClasses = parseItems(props, SCAN_CLASSES_KEY, RULE_CLASS);
-        return new AuditConfig(enabled, failFast, argsEnabled, maxLength, outEnabled, outMaxLength,
+        return new AuditConfig(enabled, failFast, argsEnabled, argsMaxLength, outEnabled, outMaxLength,
                 module, instance, scanPackages, scanClasses);
     }
 
@@ -135,8 +135,8 @@ public final class AuditConfig {
     /**
      * @return 入参摘要长度上限
      */
-    public int maxLength() {
-        return maxLength;
+    public int argsMaxLength() {
+        return argsMaxLength;
     }
 
     /**

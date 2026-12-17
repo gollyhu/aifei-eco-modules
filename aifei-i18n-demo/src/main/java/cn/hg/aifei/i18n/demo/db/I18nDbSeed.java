@@ -9,7 +9,7 @@ package cn.hg.aifei.i18n.demo.db;
 import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.DbKit;
 import cn.aifei.util.PropKit;
-import cn.hg.aifei.i18n.defaultSource.PropertiesSource;
+import cn.hg.aifei.i18n.defaultsource.PropertiesSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;

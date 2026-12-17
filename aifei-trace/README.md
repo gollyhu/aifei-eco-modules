@@ -6,7 +6,7 @@
 
 | 能力 | 落点 |
 | --- | --- |
-| **链路上下文**：当前线程持有 traceId / spanId，随取随用 | `TraceKit`（静态门面）+ `TraceContext` |
+| **链路上下文**：当前线程持有 traceId / spanId，随取随用 | `TraceKit`（唯一公共入口，静态门面；包级 `TraceContext` 仅供模块内部持有） |
 | **日志贯通**：任意日志工厂产出的日志自动携带 `[traceId] ` 前缀 | `TraceLog` + `TraceLogFactory` |
 | **Web 入口**：请求进入绑定、请求结束清理，杜绝线程池串号 | `web.TraceHandler` |
 
@@ -35,7 +35,7 @@ public class OrderAppConfig implements AifeiConfig<InputImpl, OutputImpl> {
         settings.setLogFactory(new TraceLogFactory(new Slf4jLogFactory()));
 
         // 主线二：Web 入口——必须第一个 addHandler，才能覆盖全部下游 Handler
-        settings.addHandler(new TraceHandler<InputImpl, OutputImpl>());
+        settings.addHandler(new TraceHandler<InputImpl, OutputImpl>(null));   // 传 null = 纯生成模式
     }
 }
 ```
@@ -154,7 +154,7 @@ TraceKit.setTraceIdGenerator(new OrderCenterIdGenerator());
 TraceKit.setTraceIdGenerator(DefaultTraceIdGenerator.INSTANCE);
 ```
 
-替换实现需满足格式契约（非空、仅 `[0-9a-f]`、固定 32 位小写十六进制），模块不校验产出——格式违例的后果由实现方承担。**建议仅在启动期替换**（运行期替换无锁、不保证原子可见性）。
+替换实现需满足格式契约（非空、仅 `[0-9a-f]`、固定 32 位小写十六进制），模块不校验产出——格式违例的后果由实现方承担。**建议仅在启动期替换**（运行期替换无锁、不保证原子可见性）。`TraceKit.startSpan()` 产出的 SpanId 也来自同一生成器，替换后 TraceId 与 SpanId 同时改用新实现。
 
 ## 6. 注意事项与技术难点
 
@@ -165,7 +165,7 @@ TraceKit.setTraceIdGenerator(DefaultTraceIdGenerator.INSTANCE);
 - **静态资源天然无 TraceId**：静态资源请求不进 Handler 链，无需在 trace 侧排除。
 - **`TraceKit` 无装配生命周期**：不做任何配置直接调用即成立（`getTraceId()` 返回 null、`init()` 直接生成），永不抛「未装配」类异常——与需要先装配再使用的门面形态不同。
 - **spanId 单层**：`startSpan()` 再次调用覆盖旧值，不做 Span 树；不影响 traceId。
-- **TraceHandler 链上位置**：必须第一个 `addHandler`，否则只覆盖到链上其后的 Handler。
+- **TraceHandler 构造与链上位置**：单一构造 `new TraceHandler(extractor)`，extractor 传 `null` 即纯生成模式（不提取上游，直接生成新 TraceId）；必须第一个 `addHandler`，否则只覆盖到链上其后的 Handler。
 - **零第三方依赖**：模块只依赖 aifei 内核（provided）与 junit（test）；日志适配器（Slf4j / Log4j 工厂）由消费方自带，本模块不引入任何日志绑定。
 - **替换生成器产出不校验**：格式契约由接口 javadoc 约定，模块按原值绑定不拦截。
 

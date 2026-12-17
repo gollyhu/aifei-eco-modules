@@ -29,29 +29,12 @@ public class I18nHandler<I extends Input, O extends Output> extends Handler<I, O
     private volatile LocaleExtractor<I> extractor;
 
     /**
-     * 无参构造：不提取请求头，落默认 locale。
-     */
-    public I18nHandler() {
-    }
-
-    /**
-     * 带提取器构造。
+     * 带提取器构造；不提取请求头时传 {@code null}（落默认 locale）。
      *
      * @param extractor 头提取器；{@code null} 等价不提取
      */
     public I18nHandler(LocaleExtractor<I> extractor) {
         this.extractor = extractor;
-    }
-
-    /**
-     * 设置提取器，支持链式调用。
-     *
-     * @param extractor 提取器；{@code null} 等价不提取
-     * @return 自身
-     */
-    public I18nHandler<I, O> setExtractor(LocaleExtractor<I> extractor) {
-        this.extractor = extractor;
-        return this;
     }
 
     @Override

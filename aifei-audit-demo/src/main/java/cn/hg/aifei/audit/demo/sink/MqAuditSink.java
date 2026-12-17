@@ -20,7 +20,7 @@ public final class MqAuditSink implements AuditSink {
 
     @Override
     public void accept(AuditEvent event) {
-        SinkCounters.get().mq();
+        SinkCounters.get().markMq();
         EventFeed.get().append(event);
         ProducerKit.send(AuditMqSubscription.TOPIC, event.toString());
     }

@@ -11,6 +11,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -36,7 +37,7 @@ public class ConsoleLog implements Log {
     /**
      * 最近打印过的日志行（先进先出，越界淘汰最旧）；ConsoleLog 无状态，缓冲为进程级共享。
      */
-    static final ArrayDeque<String> HISTORY = new ArrayDeque<String>(HISTORY_CAPACITY);
+    private static final Deque<String> history = new ArrayDeque<String>(HISTORY_CAPACITY);
 
     private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm:ss.SSS");
 
@@ -57,8 +58,8 @@ public class ConsoleLog implements Log {
      * @return 日志行列表副本，可能为空，不会为 null
      */
     public static List<String> recentLines() {
-        synchronized (HISTORY) {
-            return new ArrayList<String>(HISTORY);
+        synchronized (history) {
+            return new ArrayList<String>(history);
         }
     }
 
@@ -66,8 +67,8 @@ public class ConsoleLog implements Log {
      * 清空缓冲（页面「清空控制台样本」用）。
      */
     public static void clearHistory() {
-        synchronized (HISTORY) {
-            HISTORY.clear();
+        synchronized (history) {
+            history.clear();
         }
     }
 
@@ -272,11 +273,11 @@ public class ConsoleLog implements Log {
             line = line + System.lineSeparator() + stackTraceOf(t);
         }
         System.out.println(line);
-        synchronized (HISTORY) {
-            if (HISTORY.size() >= HISTORY_CAPACITY) {
-                HISTORY.pollFirst();
+        synchronized (history) {
+            if (history.size() >= HISTORY_CAPACITY) {
+                history.pollFirst();
             }
-            HISTORY.addLast(line);
+            history.addLast(line);
         }
     }
 

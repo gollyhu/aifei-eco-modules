@@ -33,13 +33,13 @@ final class AliPayV2PayKernel implements PayKernel {
     public Object precreate(PayAppConfig app, Map<String, Object> bizParams) throws Exception {
         PayDeps.requireV2Kernel();
         AlipayTradePrecreateModel model = new AlipayTradePrecreateModel();
-        model.setOutTradeNo(text(bizParams, IjpayPayKernel.PARAM_OUT_TRADE_NO));
-        model.setTotalAmount(text(bizParams, IjpayPayKernel.PARAM_TOTAL_AMOUNT));
-        model.setSubject(text(bizParams, IjpayPayKernel.PARAM_SUBJECT));
-        model.setProductCode(text(bizParams, IjpayPayKernel.PARAM_PRODUCT_CODE));
+        model.setOutTradeNo(text(bizParams, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
+        model.setTotalAmount(text(bizParams, AliPayV3PayKernel.PARAM_TOTAL_AMOUNT));
+        model.setSubject(text(bizParams, AliPayV3PayKernel.PARAM_SUBJECT));
+        model.setProductCode(text(bizParams, AliPayV3PayKernel.PARAM_PRODUCT_CODE));
         AlipayClient client = clients.client(app.appId());
         return AliPayApi.tradePrecreatePayToResponse(client, Boolean.TRUE, model,
-                text(bizParams, IjpayPayKernel.PARAM_NOTIFY_URL));
+                text(bizParams, AliPayV3PayKernel.PARAM_NOTIFY_URL));
     }
 
     @Override
@@ -48,8 +48,8 @@ final class AliPayV2PayKernel implements PayKernel {
         PayDeps.requireV2Kernel();
         Map<String, Object> content = content(bizParams);
         AlipayClient client = clients.client(app.appId());
-        String returnUrl = text(bizParams, IjpayPayKernel.PARAM_RETURN_URL);
-        String notifyUrl = text(bizParams, IjpayPayKernel.PARAM_NOTIFY_URL);
+        String returnUrl = text(bizParams, AliPayV3PayKernel.PARAM_RETURN_URL);
+        String notifyUrl = text(bizParams, AliPayV3PayKernel.PARAM_NOTIFY_URL);
         if ("alipay.trade.wap.pay".equals(method)) {
             AlipayTradeWapPayModel model = new AlipayTradeWapPayModel();
             fillPage(model, content);
@@ -64,7 +64,7 @@ final class AliPayV2PayKernel implements PayKernel {
     public Object query(PayAppConfig app, Map<String, Object> bizParams) throws Exception {
         PayDeps.requireV2Kernel();
         AlipayTradeQueryModel model = new AlipayTradeQueryModel();
-        model.setOutTradeNo(text(bizParams, IjpayPayKernel.PARAM_OUT_TRADE_NO));
+        model.setOutTradeNo(text(bizParams, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
         return AliPayApi.tradeQueryToResponse(clients.client(app.appId()), Boolean.TRUE, model);
     }
 
@@ -72,31 +72,31 @@ final class AliPayV2PayKernel implements PayKernel {
     public Object refund(PayAppConfig app, Map<String, Object> bizParams) throws Exception {
         PayDeps.requireV2Kernel();
         AlipayTradeRefundModel model = new AlipayTradeRefundModel();
-        model.setOutTradeNo(text(bizParams, IjpayPayKernel.PARAM_OUT_TRADE_NO));
-        model.setOutRequestNo(text(bizParams, IjpayPayKernel.PARAM_OUT_REQUEST_NO));
-        model.setRefundAmount(text(bizParams, IjpayPayKernel.PARAM_REFUND_AMOUNT));
-        model.setRefundReason(text(bizParams, IjpayPayKernel.PARAM_REFUND_REASON));
+        model.setOutTradeNo(text(bizParams, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
+        model.setOutRequestNo(text(bizParams, AliPayV3PayKernel.PARAM_OUT_REQUEST_NO));
+        model.setRefundAmount(text(bizParams, AliPayV3PayKernel.PARAM_REFUND_AMOUNT));
+        model.setRefundReason(text(bizParams, AliPayV3PayKernel.PARAM_REFUND_REASON));
         return AliPayApi.tradeRefundToResponse(clients.client(app.appId()), Boolean.TRUE, model);
     }
 
     private static void fillPage(AlipayTradeWapPayModel model, Map<String, Object> content) {
-        model.setOutTradeNo(text(content, IjpayPayKernel.PARAM_OUT_TRADE_NO));
-        model.setTotalAmount(text(content, IjpayPayKernel.PARAM_TOTAL_AMOUNT));
-        model.setSubject(text(content, IjpayPayKernel.PARAM_SUBJECT));
-        model.setProductCode(text(content, IjpayPayKernel.PARAM_PRODUCT_CODE));
-        model.setQuitUrl(text(content, IjpayPayKernel.PARAM_QUIT_URL));
+        model.setOutTradeNo(text(content, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
+        model.setTotalAmount(text(content, AliPayV3PayKernel.PARAM_TOTAL_AMOUNT));
+        model.setSubject(text(content, AliPayV3PayKernel.PARAM_SUBJECT));
+        model.setProductCode(text(content, AliPayV3PayKernel.PARAM_PRODUCT_CODE));
+        model.setQuitUrl(text(content, AliPayV3PayKernel.PARAM_QUIT_URL));
     }
 
     private static void fillPage(AlipayTradePagePayModel model, Map<String, Object> content) {
-        model.setOutTradeNo(text(content, IjpayPayKernel.PARAM_OUT_TRADE_NO));
-        model.setTotalAmount(text(content, IjpayPayKernel.PARAM_TOTAL_AMOUNT));
-        model.setSubject(text(content, IjpayPayKernel.PARAM_SUBJECT));
-        model.setProductCode(text(content, IjpayPayKernel.PARAM_PRODUCT_CODE));
+        model.setOutTradeNo(text(content, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
+        model.setTotalAmount(text(content, AliPayV3PayKernel.PARAM_TOTAL_AMOUNT));
+        model.setSubject(text(content, AliPayV3PayKernel.PARAM_SUBJECT));
+        model.setProductCode(text(content, AliPayV3PayKernel.PARAM_PRODUCT_CODE));
     }
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> content(Map<String, Object> bizParams) {
-        Object value = bizParams.get(IjpayPayKernel.PARAM_BIZ_CONTENT);
+        Object value = bizParams.get(AliPayV3PayKernel.PARAM_BIZ_CONTENT);
         if (!(value instanceof Map)) {
             throw new IllegalArgumentException("biz_content 缺失");
         }

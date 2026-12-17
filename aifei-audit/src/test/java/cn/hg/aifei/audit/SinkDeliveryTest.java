@@ -98,7 +98,7 @@ public class SinkDeliveryTest {
         inv.invoke();
 
         Assert.assertEquals("无落点：业务返回值不变", "cancelled-o-9", inv.getReturnValue());
-        AuditKit.record("order.batch", "无落点静默");
+        AuditKit.record("order.batch", "无落点静默", null);
         Assert.assertEquals("运行期不重复记日志", 0, RecordingLogFactory.count("warn"));
     }
 
@@ -135,7 +135,7 @@ public class SinkDeliveryTest {
 
         Assert.assertSame("上抛的应是落点异常本身", sinkThrown, caught);
         Assert.assertEquals("事件已先交付落点", 1, sink.count());
-        Assert.assertEquals("order.cancel", sink.first().getAction());
+        Assert.assertEquals("order.cancel", sink.first().getActionCode());
     }
 
     @Test

@@ -47,7 +47,7 @@ classDiagram
         +type() / prefix() / get(String relativeKey) String
         +textValue / stringValue / booleanValue / intValue / longValue / parseLong / requireNonNegative / requirePositive
     }
-    class MqHolder {
+    class MqInstanceManager {
         +static register(String instanceName, Producer, Consumer) / producer(String) / consumer(String) / clear() ...
     }
     class MessageBus {
@@ -78,6 +78,8 @@ classDiagram
         +createBus(MqConfig config) MessageBus
     }
     class MqProviderManager {
+        %% 全静态（状态只在静态索引），私有构造禁止实例化
+
         -static Map~String,MqProvider~ PROVIDERS
         +types() Set~String~
         +getProvider(String type) MqProvider
@@ -86,13 +88,12 @@ classDiagram
     %% ─── aifei-mq-core ｜ aifei：装配接入，框架类型唯一落点 ───
     class MqPlugin {
         -Prop prop
-        -MqProviderManager registry
         -List~MessageBus~ buses
         +start() void
         +stop() void
     }
     %% ─── aifei-mq-memory（稳定后端；type = "memory"，缺省）同步投递 ───
-    class MemoryMqProvider {
+    class MemoryProvider {
         +static final TYPE = MqConfig.DEFAULT_TYPE
         +createBus(MqConfig config) MessageBus
     }
@@ -114,10 +115,10 @@ classDiagram
     MqException --|> RuntimeException
     BusProducer ..|> Producer
     BusConsumer ..|> Consumer
-    ProducerKit ..> MqHolder : 取实例
-    ConsumerKit ..> MqHolder : 取实例
-    MqHolder o-- Producer
-    MqHolder o-- Consumer
+    ProducerKit ..> MqInstanceManager : 取实例
+    ConsumerKit ..> MqInstanceManager : 取实例
+    MqInstanceManager o-- Producer
+    MqInstanceManager o-- Consumer
 
     %% ─── 关系：装配（MqPlugin.start / stop；start 从注册表取 provider 后调其 createBus）───
     MqPlugin ..|> Plugin : 框架接口
@@ -125,7 +126,7 @@ classDiagram
     MqPlugin ..> MqConfig : parse / parseInstanceNames
     MqPlugin ..> BusProducer : new
     MqPlugin ..> BusConsumer : new
-    MqPlugin ..> MqHolder : register / clear
+    MqPlugin ..> MqInstanceManager : register / clear
     MqPlugin ..> MessageBus : close
     MqPlugin ..> AopKit : addSingletonObject（框架，provided）
     MqProviderManager ..> MqProvider : ServiceLoader.load
@@ -135,9 +136,9 @@ classDiagram
     BusConsumer ..> MessageBus : subscribe / unsubscribe
 
     %% ─── 关系：后端实现。逐模块同构，类框由本段关系行给出：XxxProvider（type() + createBus）与 XxxMessageBus（4 方法总线）───
-    MemoryMqProvider ..|> MqProvider
+    MemoryProvider ..|> MqProvider
     MemoryMessageBus ..|> MessageBus
-    MemoryMqProvider ..> MemoryMessageBus : createBus
+    MemoryProvider ..> MemoryMessageBus : createBus
     RocketMqProvider ..|> MqProvider
     RocketMqMessageBus ..|> MessageBus
     RocketMqProvider ..> RocketMqMessageBus : createBus

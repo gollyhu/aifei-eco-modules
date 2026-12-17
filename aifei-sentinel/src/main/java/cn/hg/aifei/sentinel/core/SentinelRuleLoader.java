@@ -41,12 +41,14 @@ import java.util.List;
  *
  * <p>两条路径对「键存在即覆盖」的处理一致：规则 JSON 中某类规则的键值为空数组时，该类规则被清空而不是被忽略；
  * {@link #load(String)} 对缺省的键保留该类规则现状。</p>
+ *
+ * <p>仅限 {@code core} 包内使用：生产调用方只有 {@link SentinelKit}，业务代码不直接引用。</p>
  */
-public final class SentinelRuleLoader {
+final class SentinelRuleLoader {
 
     private static final int DEFAULT_BUF_SIZE = 1024 * 1024;
 
-    public static void load(Path file) {
+    static void load(Path file) {
         try {
             load(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
         } catch (IOException e) {
@@ -54,7 +56,7 @@ public final class SentinelRuleLoader {
         }
     }
 
-    public static void load(ClassLoader classLoader, String resource) {
+    static void load(ClassLoader classLoader, String resource) {
         try (InputStream in = classLoader.getResourceAsStream(resource)) {
             if (in == null) {
                 throw new IllegalStateException("未找到 Sentinel 规则资源: " + resource);
@@ -76,7 +78,7 @@ public final class SentinelRuleLoader {
      * @throws IllegalArgumentException JSON 为 {@code null} / 空白、无法解析为 JSON 对象（含语法错误）；
      *         语法错误时 {@code cause} 为底层解析异常
      */
-    public static void load(String json) {
+    static void load(String json) {
         if (json == null || json.trim().isEmpty()) {
             throw new IllegalArgumentException("Sentinel 规则 JSON 不能为空");
         }
@@ -108,7 +110,7 @@ public final class SentinelRuleLoader {
     }
 
     /** 监听规则文件，文件变化后自动刷新对应规则；返回的数据源须在应用关闭时 close */
-    public static List<FileRefreshableDataSource<?>> watch(Path file, int refreshMs) {
+    static List<FileRefreshableDataSource<?>> watch(Path file, int refreshMs) {
         List<FileRefreshableDataSource<?>> sources = new ArrayList<>(5);
         try {
             FileRefreshableDataSource<List<FlowRule>> flow = createDataSource(file, refreshMs, "flowRules", FlowRule.class);

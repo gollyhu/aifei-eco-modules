@@ -20,16 +20,16 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 
 ## 实测计数
 
-`mvn clean verify` → **`Tests run: 122 / Failures: 0 / Errors: 0 / Skipped: 0`**（JDK 21 编译 target 1.8，主 JAR class major = 52）。
+`mvn clean verify` → **`Tests run: 121 / Failures: 0 / Errors: 0 / Skipped: 0`**（JDK 21 编译 target 1.8，主 JAR class major = 52）。
 
 | 测试类 | 例数 | 类型 |
 | --- | --- | --- |
 | `ArchitectureBoundaryTest` | 15 | 架构门禁（源码文本扫描） |
-| `HttpKitTest` | 4 | 单元（静态门面） |
+| `HttpKitTest` | 3 | 单元（静态门面：`use()` / `exec(HttpRequest)`） |
 | `HttpPluginTest` | 8 | 单元（装配生命周期） |
 | `HttpRequestTest` | 17 | 单元（请求构建器） |
 | `HttpResponseTest` | 8 | 单元（响应值对象） |
-| `internal.DefaultHttpClientTest` | 12 | 单元（编排，伪传输） |
+| `internal.JdkHttpClientTest` | 12 | 单元（编排，伪传输） |
 | `internal.HttpCodecTest` | 7 | 单元（编解码） |
 | `internal.HttpConfigTest` | 11 | 单元（配置域） |
 | `internal.HttpGzipTest` | 5 | 单元（gzip） |
@@ -72,17 +72,17 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 
 ## 测试环境约定
 
-- **超时宽容余量**：connect 侧 `+500ms`，read 侧 `+800ms`（`JdkHttpTransportTest.CONNECT_TOLERANCE_MILLIS` / `READ_TOLERANCE_MILLIS`）；超时用例只做单次等待，**不堆叠 `Thread.sleep`**。
+- **超时宽容余量**：connect 侧 `+500ms`，read 侧 `+800ms`（`JdkHttpTransportTest.CONNECT_TOLERANCE_MILLIS` / `READ_TOLERANCE_MILLIS`），读侧**下界再留 `-50ms`**（`READ_START_TOLERANCE_MILLIS`：JDK 轮询前把剩余超时截断到整毫秒，读超时可能提前不到 1ms 触发，下界仍可区分「未等待就失败」）；超时耗时一律用 `System.nanoTime()` 计时（`currentTimeMillis` 粒度不足在 100ms 边界会误判）；超时用例只做单次等待，**不堆叠 `Thread.sleep`**。
 - **重试间隔**：用例内一律把 `http.retry-interval` 置 `0`，避免秒级等待。
 - **连接拒绝**：用未监听的回环端口 `http://127.0.0.1:1/x` 制造 `ConnectException`，不依赖外部网络。
-- **日志**：模块唯一的记录点是「将重试」时的 `warn`；单测不引入任何日志绑定，故 `DefaultHttpClientTest` / `JdkHttpTransportTest` 在类级换入 `support.NoOpLogFactory`（`LogKit` 可插拔），用例结束还原，避免影响其它测试类。生产环境的日志工厂由应用启动流程装配。
+- **日志**：模块唯一的记录点是「将重试」时的 `warn`；单测不引入任何日志绑定，故 `JdkHttpClientTest` / `JdkHttpTransportTest` 在类级换入 `support.NoOpLogFactory`（`LogKit` 可插拔），用例结束还原，避免影响其它测试类。生产环境的日志工厂由应用启动流程装配。
 - **AC-R-12 的演示域名**：门禁⑩禁止测试源码出现非回环 URL 字面量，故 `api.example.com` 按片段拼接（`"http" + "://" + "api.example.com"`）后交给 `internal.HttpResource` 做纯函数断言，断言值仍是固定字面量 `GET api.example.com/v1/orders`，**不发任何请求**。
 - **AC-R-19 的只读展示**：`HttpPluginTest#shouldNotWriteJvmGlobalProperties` 只读 `System.getProperty(...)` 做前后快照比对，不写任何全局属性。
 
 ## 新增约定
 
 - 新增用例前先读 `docs/design.md` §5（公共面签名）与 §10（AC 映射）；**不得**为让用例通过而放宽门禁或扩大公共面。
-- 真实传输行为放 `internal.JdkHttpTransportTest`（回环端点）；编排行为放 `internal.DefaultHttpClientTest`（伪传输）；纯规则类各自独立成类，不引入 IO。
+- 真实传输行为放 `internal.JdkHttpTransportTest`（回环端点）；编排行为放 `internal.JdkHttpClientTest`（伪传输）；纯规则类各自独立成类，不引入 IO。
 - 断言一律用固定期望值（不引用实现推导结果），异常用例同时断言类型、消息要点与 `getCause()`。
 - 新增端点行为时扩展 `support.LoopbackServer` 的路径分派，不要在用例里内联 `HttpServer`。
 - 每条用例写清覆盖的 AC 编号（类注释或方法注释），保持本文件台账同步。
@@ -141,19 +141,19 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 | `AC-R-01` | `ArchitectureBoundaryTest#publicSurfaceExact` | PASS |
 | `AC-R-02` | `#noThirdPartyReference` / `#frameworkOnlyInBridgePackage` / `#jdkTransportOnlyInInternal` + `dependency:tree` | PASS |
 | `AC-R-03` | `#java8Compatibility` + JAR 21 class 全 major 52 | PASS |
-| `AC-R-04` | `JdkHttpTransportTest#shouldNotRetryByDefault` / `DefaultHttpClientTest#shouldAttemptOnceWithoutRetry` / `HttpRetryTest#shouldAttemptOnceByDefault` + demo retry（attempts=1） | PASS |
-| `AC-R-05` | `JdkHttpTransportTest#shouldRetryServerErrorForIdempotentMethod` / `DefaultHttpClientTest#shouldKeepResourceStableAcrossRetries` + demo retry（attempts=3） | PASS |
+| `AC-R-04` | `JdkHttpTransportTest#shouldNotRetryByDefault` / `JdkHttpClientTest#shouldAttemptOnceWithoutRetry` / `HttpRetryTest#shouldAttemptOnceByDefault` + demo retry（attempts=1） | PASS |
+| `AC-R-05` | `JdkHttpTransportTest#shouldRetryServerErrorForIdempotentMethod` / `JdkHttpClientTest#shouldKeepResourceStableAcrossRetries` + demo retry（attempts=3） | PASS |
 | `AC-R-06` | `HttpRequestTest#shouldRejectRetryForNonIdempotentMethod` / `HttpRetryTest#shouldRejectNonIdempotentMethod`、`#shouldIgnoreRetryTimesForNonIdempotentMethod` / `JdkHttpTransportTest#shouldRejectRetryForPost` | PASS |
 | `AC-R-07` | `JdkHttpTransportTest#shouldFailWhenConnectRefused` | PASS |
 | `AC-R-08` | `JdkHttpTransportTest#shouldFailOnReadTimeout` | PASS |
 | `AC-R-09` | `JdkHttpTransportTest#shouldPreferRequestReadTimeout` / `JdkHttpTransportTimeoutsTest#shouldPreferRequestValues`、`#shouldResolveReadSegmentIndependently` | PASS |
-| `AC-R-10` | `DefaultHttpClientTest#shouldEnterInOrderAndExitInReverse` + demo interceptor trace | PASS |
-| `AC-R-11` | `DefaultHttpClientTest#shouldAbortWhenBeforeThrows` / `JdkHttpTransportTest#shouldNotSendWhenInterceptorThrows` | PASS |
-| `AC-R-12` | `HttpResourceTest#shouldDeriveDefaultResource` / `DefaultHttpClientTest#shouldDeriveDefaultResource` | PASS |
-| `AC-R-13` | `HttpResourceTest#shouldUseExplicitResource` / `DefaultHttpClientTest#shouldUseExplicitResource` / `HttpRequestTest#shouldRecordExplicitResource` | PASS |
-| `AC-R-14` | `JdkHttpTransportTest#shouldKeepResourceStableOnRetry` / `DefaultHttpClientTest#shouldKeepResourceStableAcrossRetries` / `ArchitectureBoundaryTest#resourceDerivationOnlyInHttpResource` | PASS |
+| `AC-R-10` | `JdkHttpClientTest#shouldEnterInOrderAndExitInReverse` + demo interceptor trace | PASS |
+| `AC-R-11` | `JdkHttpClientTest#shouldAbortWhenBeforeThrows` / `JdkHttpTransportTest#shouldNotSendWhenInterceptorThrows` | PASS |
+| `AC-R-12` | `HttpResourceTest#shouldDeriveDefaultResource` / `JdkHttpClientTest#shouldDeriveDefaultResource` | PASS |
+| `AC-R-13` | `HttpResourceTest#shouldUseExplicitResource` / `JdkHttpClientTest#shouldUseExplicitResource` / `HttpRequestTest#shouldRecordExplicitResource` | PASS |
+| `AC-R-14` | `JdkHttpTransportTest#shouldKeepResourceStableOnRetry` / `JdkHttpClientTest#shouldKeepResourceStableAcrossRetries` / `ArchitectureBoundaryTest#resourceDerivationOnlyInHttpResource` | PASS |
 | `AC-R-15` | `JdkHttpTransportTest#shouldFailWhenConnectRefused`、`#shouldFailOnIllegalUrl` / `HttpResourceTest#shouldFailOnIllegalUrl` / `HttpCodecTest#shouldFailOnUnknownCharset` / `HttpResponseTest#shouldFailOnUnknownCharset` | PASS |
-| `AC-R-16` | `JdkHttpTransportTest#shouldReturnNonSuccessResponses` / `DefaultHttpClientTest#shouldNotRetryClientError` / `HttpRetryTest#shouldRetryOnlyOnServerErrorStatus` | PASS |
+| `AC-R-16` | `JdkHttpTransportTest#shouldReturnNonSuccessResponses` / `JdkHttpClientTest#shouldNotRetryClientError` / `HttpRetryTest#shouldRetryOnlyOnServerErrorStatus` | PASS |
 | `AC-R-17` | `HttpPluginTest#shouldRegisterClientSingleton`、`#shouldBeIdempotent`、`#shouldRestartAfterStop` / `HttpKitTest#shouldFailBeforeAssembly`、`#shouldFailAfterClear` | PASS |
 | `AC-R-18` | `HttpConfigTest#shouldRejectZeroConnectTimeout`、`#shouldRejectNegativeReadTimeout`、`#shouldRejectNegativeRetryTimes`、`#shouldRejectZeroMaxResponseBytes` / `HttpPluginTest#shouldFailFastOnInvalidConfig` | PASS |
 | `AC-R-19` | `HttpPluginTest#shouldNotWriteJvmGlobalProperties` / `ArchitectureBoundaryTest#noJvmGlobalPropertyWrite` + demo state 只读展示 | PASS |
@@ -166,7 +166,7 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 | `AC-R-26` | `ArchitectureBoundaryTest#noSqlReference`、`#bridgePackageExists` + `dependency:tree` | PASS |
 
 **用例引用真实性**：AC 表中的 `类名#方法名` 引用逐条在测试源码中命中，无虚构；未被 AC 表引用的用例方法属补充覆盖。
-**断言密度**：13 个测试类 122 个 `@Test`，无空用例类（`support.LoopbackServer` / `support.NoOpLogFactory` / `internal.TransportStub` 为支撑类，不含用例）。
+**断言密度**：13 个测试类 121 个 `@Test`，无空用例类（`support.LoopbackServer` / `support.NoOpLogFactory` / `internal.TransportStub` 为支撑类，不含用例）。
 
 ### 7. Aifei 专属检查清单
 

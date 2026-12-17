@@ -79,9 +79,9 @@ pay.wxpay-main.cert-serial-no = 5Fxxxx
 
 ### V2.4 回调双模型（共存、共用验签核心）
 
-- `PayNotifyKit.verify` / `verifyAndParse`：有状态验签门面（依赖插件装配的通道验签器与默认通道，未装配 / 已停止即失败）、不读 HTTP、不写响应、不调监听器；不改入参、无缓存；返回布尔或 `PayNotify`，失败抛 `PayException`。
-- `PayHandler` + `PayNotifyListener`：可选入站闭环，路径 `/pay/notify/{channel}`；`PayIo` 抽象参数 / header / body 读取与响应写回。流程固定为：读请求 → 构造 `PayNotifyRequest` → 调 `PayNotifyKit.verifyAndParse` → 同步分发监听器 → 按渠道写成功 / 失败应答。
-- 两者**必须**调用同一 `internal.PayVerifier` 核心；源码门禁断言验签实现唯一。
+- `PayNotifyKit.verify` / `verifyAndParse`：有状态验签门面（依赖插件装配的通道验签器与默认通道，未装配 / 已停止即失败）、不读 HTTP、不写响应、不调监听器；不改入参、无缓存；返回布尔或 `PayNotify`，失败抛 `PayException`。显式通道以 `PayNotifyRequest` 入参；默认通道便捷形态为参数表（Map）重载，urlencoded 表单报文另名 `verifyForm` / `verifyAndParseForm`，同名不同参的歧义不再存在。
+- `PayHandler` + `PayNotifyListener`：可选入站闭环，路径 `/pay/notify/{channel}`；`PayIo` 抽象参数 / header / body 读取与响应写回（`reply(status, response)`，与 SMS 的 `SmsIo` 同用 `reply` 写回；差异是支付需按路径中的通道名路由并读取签名相关请求头，故暴露 `path()` / `header(String)` / `headers()`）。流程固定为：读请求 → 构造 `PayNotifyRequest` → 调 `PayNotifyKit.verifyAndParse` → 同步分发监听器 → 按渠道写成功 / 失败应答（应答文本由 `internal.channels.ChannelAcks` 唯一给出）。
+- 两者**必须**调用同一 `internal.PayChannelVerifier` 通道验签器（V3 `internal.AliPayV3Verifier` / V2 `internal.AliPayV2Verifier`）；V3 验签核心唯一，源码门禁断言验签实现只落在登记的适配文件。
 - 模块不做幂等、不做状态机、不落库；`PayNotify` 透出 `outTradeNo` / `outRequestNo` 等幂等键。
 
 ### V2.5 渠道白名单与落地状态
@@ -110,8 +110,8 @@ cn.hg.aifei.pay
 ├── spi: PayNotify / PayNotifyListener
 ├── aifei: PayPlugin / PayHandler / PayIo
 └── internal
-    ├── PayConfig / PayTypes / PayClients / PayErrors / PayMask / PayDeps / PayAmounts / PayTexts / PayResults / PayForms
-    ├── PayVerifier / DefaultPayClient
+    ├── PayConfig / PayTypes / AliPayV3Clients / PayChannelManager / PayErrors / PayMask / PayDeps / PayAmounts / PayTexts / PayResults / PayForms
+    ├── AliPayV3Verifier / AliPayV2Verifier / PayVerifyKeys / DefaultPayClient
     ├── ijpay.alipay.* / ijpay.wxpay.*       支付宝 / 微信渠道适配器（微信本期不实现）
     └── channels/                           七渠道适配器：ChannelConfig / ChannelKernel /
                                             ChannelPayClient / ChannelVerifier / ChannelAdapters
@@ -121,7 +121,7 @@ cn.hg.aifei.pay
 第三方类型（`com.ijpay.*` / `com.stripe.*` / `cn.hutool.*`）只允许出现在 `internal`，公共面零第三方类型。
 七渠道一律通过显式配置 API 构造客户端 / 请求，禁止 `*ApiConfigKit` / 全局 `ThreadLocal` / `CFG_MAP` 等进程级可变状态。
 
-唯一定义点：配置与校验 `PayConfig`；类型白名单与必填键 `PayTypes`；通道注册表 `PayClients`；异常消息 `PayErrors`；脱敏 `PayMask`；依赖探测 `PayDeps`；交易文本校验 `PayTexts`；验签核心 `PayVerifier`；值对象转换 `PayResults`；回调解析 `PayForms`；装配 `PayPlugin`；回调闭环 `PayHandler`。
+唯一定义点：配置与校验 `PayConfig`；类型白名单与必填键 `PayTypes`；通道注册表 `PayChannelManager`；异常消息 `PayErrors`；脱敏 `PayMask`；依赖探测 `PayDeps`；交易文本校验 `PayTexts`；验签核心 `AliPayV3Verifier`；验签凭据选择 `PayVerifyKeys`；回调应答文本 `channels.ChannelAcks`；值对象转换 `PayResults`；回调解析 `PayForms`；装配 `PayPlugin`；回调闭环 `PayHandler`。
 
 ### V2.7 依赖与门禁
 
@@ -144,7 +144,7 @@ cn.hg.aifei.pay
 | --- | --- | --- |
 | 1 | 统一配置装配 | `pay.*` 键名、校验、凭据组、多应用（`internal.PayConfig` / `PayAppConfig` / `PayResource`） |
 | 2 | 统一交易动作 | 扫码 / H5 / PC 下单、查单、退款（`internal.DefaultPayClient`） |
-| 3 | 统一回调验签 | 普通公钥 / 公钥证书、多凭据轮换、同步与异步两类报文（`PayVerifier` / `PayForms`） |
+| 3 | 统一回调验签 | 普通公钥 / 公钥证书、多凭据轮换、同步与异步两类报文（`AliPayV3Verifier` / `AliPayV2Verifier` / `PayVerifyKeys` / `PayForms`） |
 | 4 | 统一类型隔离 | 内核响应 → 自有值对象（`internal.PayResults`）；内核 → `PayException`（`internal.PayErrors`） |
 
 **IJPay 是依赖内核，不是复制代码。** 本模块通过 Maven 构件引入 `com.github.javen205:IJPay-AliPay-V3:3.0.0` 并调用其公开 API；**不复制、不 fork、不改写**其源码。扩展形态为**包装（组合）**，非继承——本设计不依赖 IJPay 的任何可继承扩展点。
@@ -464,7 +464,7 @@ BouncyCastle 强依赖：`AntCertificationUtil` 的静态初始化块执行 `new
 
 > **设计结论**：H5 / PC 下单**不得**走 `AliPayApi.tradeWapPay` / `tradePagePay` 静态方法，必须走 `new GenericExecuteApi(apiClient).pageExecute(AliPayMethodEnum.TRADE_WAP_PAY, httpMethod, bizParams)`，否则多应用会互相覆盖网关与凭据（违反 AC-16）。
 >
-> 同理 `AliPayApiConfigKit`（静态 `ConcurrentHashMap` + `ThreadLocal`）本模块**不使用**：它是进程级可变全局状态，与「配置由装配期一次性装载、调用期只读」的口径冲突，且 `ThreadLocal` 泄漏风险由消费方承担。本模块自建「appId → 不可变 `PayAppConfig` + 缓存的 `ApiClient`/`GenericExecuteApi`」映射（`internal.PayClients`）。
+> 同理 `AliPayApiConfigKit`（静态 `ConcurrentHashMap` + `ThreadLocal`）本模块**不使用**：它是进程级可变全局状态，与「配置由装配期一次性装载、调用期只读」的口径冲突，且 `ThreadLocal` 泄漏风险由消费方承担。本模块自建「appId → 不可变 `PayAppConfig` + 缓存的 `ApiClient`/`GenericExecuteApi`」映射（`internal.AliPayV3Clients`）。
 
 #### 2.4.6 内核抛出的异常类型
 
@@ -491,12 +491,12 @@ BouncyCastle 强依赖：`AntCertificationUtil` 的静态初始化块执行 `new
 | --- | --- | --- |
 | **支付通道客户端 PayClient** | 交易动作视图：`createOrder` / `query` / `refund` / `channelName`；每实例绑定一个通道，默认通道注册为 `@Inject` 单例 | 根包（公共接口） |
 | **门面 PayKit** | 静态取用入口：`defaultClient()` / `use(channelName)` / `channels()` 与两个网关常量；未装配 / 已停止即失败 | 根包（公共） |
-| **验签门面 PayNotifyKit** | 有状态静态门面：`verify`（布尔语义）/ `verifyAndParse`（失败抛异常）；依赖插件装配的通道验签器与默认通道，未装配 / 已停止即失败 | 根包（公共） |
+| **验签门面 PayNotifyKit** | 有状态静态门面：`verify` / `verifyForm`（布尔语义）/ `verifyAndParse` / `verifyAndParseForm`（失败抛异常）；依赖插件装配的通道验签器与默认通道，未装配 / 已停止即失败 | 根包（公共） |
 | **统一异常 PayException** | 全部业务失败的唯一外泄类型（`extends RuntimeException`），携带可选内核错误码 | 根包（公共） |
 | **支付宝应用配置 PayAppConfig** | 单个支付宝 appId 的不可变配置快照，由 `pay.<name>.*` 通道配置映射而来 | `internal`（非承诺） |
 | **配置域 PayConfig** | `pay.*` 键名、默认值、解析、校验、脱敏的唯一定义点 | `internal` |
 | **验签凭据 PayVerifyKey** | 一组验签凭据：`type`（`KEY` / `CERT`）+ `value`（内容）+ `certSn`（证书序列号，可自动计算） | `internal` |
-| **内核边界 PayKernel** | 包级可见接口，抽象内核交易调用；实现按支付宝版本隔离（V3 `IjpayPayKernel` / V2 `AliPayV2PayKernel`）；**仅供单测注入，非扩展点** | `internal` |
+| **内核边界 PayKernel** | 包级可见接口，抽象内核交易调用；实现按支付宝版本隔离（V3 `AliPayV3PayKernel` / V2 `AliPayV2PayKernel`）；**仅供单测注入，非扩展点** | `internal` |
 | **网关环境 env** | `sandbox` / `production`；决定默认网关并校验 `gateway-url` 的 host 一致性 | `internal`（配置） |
 | **同步 / 异步报文** | 同步 `return_url`（GET query string）与异步 `notify_url`（POST 表单）；模块内统一收敛为 `model.PayNotifyRequest`（params / headers / body） | `model` / `internal.PayForms` |
 | **幂等键** | `out_trade_no`（交易）与 `out_request_no`（退款）；模块只透出，不去重 | `spi.PayNotify`（`outTradeNo()` / `outRequestNo()`） |
@@ -535,13 +535,13 @@ aifei-pay/
     │   │   └── PayIo.java                      【接入层】传输桥接
     │   └── internal/                           【非承诺】实现层
     │       ├── PayConfig / PayTypes / PayChannelConfigLoader / PayChannelManager
-    │       ├── PayClients / AliPayV2Clients / DefaultPayClient / UnimplementedPayClient
-    │       ├── PayVerifier / AliPayV2Verifier / AliPayChannelVerifier / PayChannelVerifier
-    │       ├── PayDeps / PayErrors / PayMask / PayAmounts / PayResults / PayForms
-    │       ├── PayAppConfig / PayVerifyKey / PayResource / PayKernel / IjpayPayKernel / PayHolder
+    │       ├── AliPayV3Clients / AliPayV2Clients / DefaultPayClient / UnimplementedPayClient
+    │       ├── AliPayV3Verifier / AliPayV2Verifier / PayChannelVerifier / UnimplementedPayVerifier
+    │       ├── PayVerifyKeys / PayDeps / PayErrors / PayMask / PayAmounts / PayResults / PayForms
+    │       ├── PayAppConfig / PayVerifyKey / PayResource / PayKernel / AliPayV3PayKernel / AliPayV2PayKernel
     │       └── channels/                      七渠道适配器：ChannelConfig / ChannelConfigLoader /
     │                                          ChannelAdapters / ChannelKernel / ChannelPayClient /
-    │                                          ChannelResponses / ChannelVerifier
+    │                                          ChannelResponses / ChannelAcks / ChannelVerifier
     │                                          + Qq / Jd / UnionPay / PayPal / Stripe / FuiYou / XPay Kernel
     └── test/java/cn/hg/aifei/pay/              测试源码
 ```
@@ -619,13 +619,13 @@ public final class PayNotifyKit {
 
     public static boolean verify(String merchantId, Map<String, String> params);
 
-    public static boolean verify(String merchantId, String formBody);
+    public static boolean verifyForm(String merchantId, String formBody);
 
     public static PayNotify verifyAndParse(String channelName, String merchantId, PayNotifyRequest request);
 
     public static PayNotify verifyAndParse(String merchantId, Map<String, String> params);
 
-    public static PayNotify verifyAndParse(String merchantId, String formBody);
+    public static PayNotify verifyAndParseForm(String merchantId, String formBody);
 }
 ```
 
@@ -636,9 +636,9 @@ public final class PayNotifyKit {
 | 不改入参 / 无缓存 | 不修改入参 `Map`（内部经 `PayForms.copy` 防御性拷贝）；不写缓存、不产生副作用；已装配前提下同一入参重复调用结果恒等（AC-14） |
 | `verify(...)` | 返回 `true` / `false`；入参非法（`request` 为 `null`，或其参数与报文体均为空）抛 `PayException` |
 | `verifyAndParse(...)` | 验签失败 → `PayException`（消息不含报文内容与凭据）；成功返回 `spi.PayNotify` |
-| `channelName` 重载 | 显式指定通道；未指定时用默认通道（`PayKit.defaultClient().channelName()`） |
+| `channelName` 重载 | 显式指定通道（`PayNotifyRequest` 入参）；未指定时用默认通道（`PayKit.defaultClient().channelName()`） |
 | `merchantId` | 通道内商户 / 应用标识，可为 `null`（由通道验签器自行回退） |
-| `formBody` 重载 | 按 `application/x-www-form-urlencoded` 解析（UTF-8），唯一解析点 `internal.PayForms`（AC-12） |
+| `verifyForm` / `verifyAndParseForm` | urlencoded 表单报文入参：按 `application/x-www-form-urlencoded` 解析（UTF-8），唯一解析点 `internal.PayForms`（AC-12）；与参数表形态 `verify(merchantId, Map)` / `verifyAndParse(merchantId, Map)` 分开命名，消除同名不同类型歧义 |
 | 载荷与幂等键 | `PayNotify` 透出 `type` / `outTradeNo` / `outRequestNo` / `tradeStatus` / `totalAmount` / `rawBody` / `params`；模块不做幂等、不做状态机 |
 | 未装配 | `PayException`（同 `PayKit.defaultClient()`） |
 
@@ -1040,7 +1040,7 @@ public final class PayDeps {
     private static final String BC_PROVIDER = "org.bouncycastle.jce.provider.BouncyCastleProvider";
 
     /** 交易动作前调用：探测 IJPay 与支付宝 SDK。 */
-    public static void requireKernel() { /* Class.forName(name, false, cl) + 失败转 PayErrors.missing(...) */ }
+    public static void requireV3Kernel() { /* Class.forName(name, false, cl) + 失败转 PayErrors.missing(...) */ }
 
     /** 证书模式装配期调用：额外探测 BouncyCastle。 */
     public static void requireBouncyCastle() { /* 同上 */ }
@@ -1050,7 +1050,7 @@ public final class PayDeps {
 要点：
 1. `Class.forName(name, false, loader)`——**只加载不初始化**，避免触发目标类的静态初始化副作用。
 2. 捕获 `ClassNotFoundException` 与 `NoClassDefFoundError` 两种（后者在依赖存在但传递依赖缺失时出现），统一转 `PayException`。
-3. 探测点：`DefaultPayClient` 每个公共方法入口（`requireKernel()`）、`PayVerifier` 每次验签入口（`requireKernel()`）、证书模式配置装载期（`requireBouncyCastle()`）。
+3. 探测点：`DefaultPayClient` 每个公共方法入口（V3 走 `requireV3Kernel()` / V2 走 `requireV2Kernel()`）、`AliPayV3Verifier` 每次验签入口（`requireV3Kernel()`）、`AliPayV2Verifier` 每次验签入口（`requireV2Kernel()`）、证书模式配置装载期（`requireBouncyCastle()`）。
 4. 消息含**缺失的坐标与补齐提示**（§6.6 模板），不含堆栈。
 
 ### 8.4 日志与全局状态纪律
@@ -1087,7 +1087,7 @@ sequenceDiagram
         Plugin->>Types: 校验 type 白名单
         alt alipay3 / alipay2
             Plugin->>Deps: requireV3Kernel() / requireV2Kernel()
-            Plugin->>Plugin: 预建 PayClients / AliPayV2Clients + DefaultPayClient
+            Plugin->>Plugin: 预建 AliPayV3Clients / AliPayV2Clients + DefaultPayClient
         else wxpay
             Plugin->>Reg: register(UnimplementedPayClient, UnimplementedPayVerifier)
         else 七渠道
@@ -1116,7 +1116,7 @@ sequenceDiagram
     participant Client as PayClient
     participant Reg as internal.PayChannelManager
     participant Impl as DefaultPayClient / ChannelPayClient
-    participant Ker as 通道内核（IjpayPayKernel / XxxKernel）
+    participant Ker as 通道内核（AliPayV3PayKernel / XxxKernel）
     participant Res as internal.PayResults / ChannelResponses
 
     Biz->>Client: createOrder(merchantId, outTradeNo, amountFen, subject, payType, returnUrl, notifyUrl, options)
@@ -1167,7 +1167,7 @@ sequenceDiagram
 ```
 配置(Properties) ──PayChannelConfigLoader──> List<ChannelSpec>
         │
-        ├─ alipay3/alipay2 ──PayConfig──> PayClients / AliPayV2Clients ──> DefaultPayClient ──> PayResults ──> model/*
+        ├─ alipay3/alipay2 ──PayConfig──> AliPayV3Clients / AliPayV2Clients ──> DefaultPayClient ──> PayResults ──> model/*
         ├─ wxpay ──> UnimplementedPayClient（交易动作报「适配器未落地」）
         └─ 七渠道 ──ChannelConfigLoader──> ChannelAdapters ──> ChannelPayClient ──> ChannelResponses ──> model/*
                      │
@@ -1187,7 +1187,7 @@ sequenceDiagram
 | **G-01** | `g01PublicSurfaceExact` | 根包 `cn/hg/aifei/pay/` **直接子 `.java` 文件集合精确等于** `{PayClient.java, PayKit.java, PayNotifyKit.java, PayException.java}`（数量 4，集合相等），且 4 个类型 `Modifier.isPublic`；**并**断言 `model/` 子包集合精确等于 `{PayOrderResult.java, PayQueryResult.java, PayNotifyRequest.java, PayRefundResult.java}`、`spi/` 子包集合精确等于 `{PayNotify.java, PayNotifyListener.java}`，且 `PayOrderResult$Channel` / `PayOrderResult$PayloadType` / `PayNotify$Type` 为 public 嵌套枚举 | AC-03 |
 | **G-02** | `g02NoThirdPartyInPublicSurface` | 根包、`model/` 与 `spi/` 包的**全部**源码文件不得出现 `import com.ijpay.` / `import com.alipay.` / `import com.alibaba.fastjson` / `import cn.aifei.`（含 `static import`）；且这两个包内不得出现 `extends com.ijpay` / `extends com.alipay` / `implements com.ijpay` / `implements com.alipay` | AC-04 |
 | **G-03** | `g03NoSqlAndNoOtherChannels` | ① 全模块 `src/main/java` 无 `import java.sql.`；② 无 `cn.aifei.weixin` 代码引用（与 `aifei-weixin` 零依赖）；③ 无 `IJPay-Servlet-` 构件引用。七渠道（QQ / 京东 / 银联 / PayPal / Stripe / 富友 / XPay）引用已允许，由 G-04 白名单约束 | AC-20 |
-| **G-04** | `g04LayerBoundary` | ① `cn.aifei.*` 只允许出现在 `aifei/` 包；例外登记表（文件 → 允许前缀）精确等于 `{internal/PayErrors.java -> cn.aifei.log., internal/PayVerifier.java -> cn.aifei.log.}`，多一条少一条都失败；② `com.ijpay.*` 只允许出现在 `internal` 白名单登记的 12 个文件（`IjpayPayKernel` / `PayClients` / `AliPayV2Clients` / `AliPayV2PayKernel` / `channels/ChannelResponses` / `channels/QqKernel` / `channels/JdKernel` / `channels/UnionPayKernel` / `channels/PayPalKernel` / `channels/StripeKernel` / `channels/FuiYouKernel` / `channels/XPayKernel`）；③ `com.alipay.*` 只允许出现在 `internal` 白名单登记的 7 个文件（`IjpayPayKernel` / `PayClients` / `PayVerifyKey` / `PayVerifier` / `AliPayV2Clients` / `AliPayV2PayKernel` / `AliPayV2Verifier`）；④ `com.stripe.*` 仅 `channels/StripeKernel.java`，`cn.hutool.*` 仅 `channels/ChannelResponses.java` 与 `channels/FuiYouKernel.java`；⑤ `internal/` 之外不得出现第三方 import | AC-04 |
+| **G-04** | `g04LayerBoundary` | ① `cn.aifei.*` 只允许出现在 `aifei/` 包；例外登记表（文件 → 允许前缀）精确等于 `{internal/PayErrors.java -> cn.aifei.log., internal/AliPayV3Verifier.java -> cn.aifei.log.}`，多一条少一条都失败；② `com.ijpay.*` 只允许出现在 `internal` 白名单登记的 12 个文件（`AliPayV3PayKernel` / `AliPayV3Clients` / `AliPayV2Clients` / `AliPayV2PayKernel` / `channels/ChannelResponses` / `channels/QqKernel` / `channels/JdKernel` / `channels/UnionPayKernel` / `channels/PayPalKernel` / `channels/StripeKernel` / `channels/FuiYouKernel` / `channels/XPayKernel`）；③ `com.alipay.*` 只允许出现在 `internal` 白名单登记的 7 个文件（`AliPayV3PayKernel` / `AliPayV3Clients` / `PayVerifyKey` / `AliPayV3Verifier` / `AliPayV2Clients` / `AliPayV2PayKernel` / `AliPayV2Verifier`）；④ `com.stripe.*` 仅 `channels/StripeKernel.java`，`cn.hutool.*` 仅 `channels/ChannelResponses.java` 与 `channels/FuiYouKernel.java`；⑤ `internal/` 之外不得出现第三方 import | AC-04 |
 | **G-05** | `g05Java8AndBytecode` | ① 主 JAR 产物（`target/classes`）全部 `.class` 的 `major_version` **等于 52**（含嵌套类型，无豁免）；② 源码不得出现 `List.of(` / `Map.of(` / `Set.of(` / `record ` / `var ` / `"""` / `sealed ` / `instanceof * [A-Za-z]` 模式匹配；③ 源码不得出现 `extends com.ijpay.` / `extends com.alipay.`（组合非继承，Q4） | AC-02（部分） |
 | **G-06** | `g06DependencyDiscipline` | ① `pom.xml` 的 `<dependencies>` 直接依赖集合精确等于 18 项：{cn.aifei:aifei(provided), com.github.javen205:IJPay-AliPay-V3(optional), com.alipay.sdk:alipay-sdk-java-v3(optional), com.github.javen205:IJPay-AliPay(optional), com.alipay.sdk:alipay-sdk-java(optional), com.alibaba:fastjson(optional), com.squareup.okhttp3:okhttp(optional), org.dom4j:dom4j(optional), org.bouncycastle:bcprov-jdk18on(optional), com.github.javen205:IJPay-QQ(optional), com.github.javen205:IJPay-JDPay(optional), com.github.javen205:IJPay-UnionPay(optional), com.github.javen205:IJPay-PayPal(optional), com.github.javen205:IJPay-Stripe(optional), com.stripe:stripe-java(optional), com.github.javen205:IJPay-FuiYou(optional), com.github.javen205:IJPay-XPay(optional), junit:junit(test)}；② 无任何日志门面/绑定直接依赖（`slf4j` / `logback` / `log4j` / `commons-logging` / `tinylog` / `log4j2`）；③ V2 / V3 SDK 与各渠道 SDK 的六个 exclusion 精确存在 | AC-19 |
 | 附加 ① | `a01NoContainerArtifacts` | 模块目录内不存在容器化产物：文件名（大小写不敏感）不得为 `Dockerfile` / `docker-compose*` / `*.dockerfile`，且不得存在 `k8s/` `kubernetes/` `helm/` `charts/` 目录；`src/main/java` 内不得出现 `public static void main(String[]` | 项目硬约束 |
@@ -1214,16 +1214,16 @@ sequenceDiagram
 | `AC-03` | R-11 公共面 | §5.1 包结构 | `G-01` | 根包 4 类型集合精确相等 + `model` 包 4 类型集合精确相等 + 嵌套枚举 public |
 | `AC-04` | R-11 / §7.3 零第三方类型 | §6 全部签名 | `G-02` + `G-04` | 根包与 `model` 包零第三方/框架 import；第三方类型只在 `internal` 的 4 个指定文件 |
 | `AC-05` | R-01 配置非法 | `internal/PayConfig` + `internal/PayMask` + `internal/PayErrors` | `PayConfigTest`、`PayErrorsTest` | §7.2 六条校验各一条失败用例；消息含键名、凭据键值为 `***`；失败无半装配态 |
-| `AC-06` | R-02 下单 | `DefaultPayClient#createOrder` + `IjpayPayKernel` + `PayResults#toOrderResult` | `PayOrderTest`（伪内核） | 返回 `payloadType=QRCODE` 且 `payload` 非空；无第三方类型 |
-| `AC-07` | R-02 H5/PC 下单 | `DefaultPayClient#createOrder`（`payType=WAP/PAGE`）+ `IjpayPayKernel` + `PayConfig(KEY_PAGE_HTTP_METHOD)` | `PayOrderTest` | 返回 `URL` 或 `FORM` 载荷；缺回调地址 / `amountFen<=0` 抛 `PayException` / `IllegalArgumentException` |
-| `AC-08` | R-03 查单 | `#query` + `IjpayPayKernel#query` + `PayResults#toQueryResult` | `PayQueryTest` | **口径唯一：不存在订单抛 `PayException`，`code()` = `ACQ.TRADE_NOT_EXIST`**（不返回「空结果」形态） |
-| `AC-09` | R-04 退款 | `#refund` + `IjpayPayKernel#refund` + `PayResults#toRefundResult` | `PayRefundTest` | 同 `outRequestNo` 两次调用透传值一致（模块不去重），`PayRefundResult.outRequestNo()` 回显 |
-| `AC-10` | R-05 公钥验签 | `internal/PayVerifier`（`KEY` 凭据）+ `AntCertificationUtil` 不介入 | `PayVerifyKeyTest` | 固定向量通过；篡改字段失败且 `verify()` 返回 `false` / `verifyAndParse()` 抛 `PayException` |
-| `AC-11` | R-05 证书验签 | `internal/PayVerifier`（`CERT` 凭据 + `certSn` 匹配） | `PayVerifyCertTest` | 序列号匹配通过；不匹配失败 |
-| `AC-12` | R-05 同步/异步 | `internal/PayForms`（唯一解析点）+ `PayNotifyKit` 的 `Map` / `String` 两条入参路径 | `PayVerifyFormTest` | GET query 形态与 POST form 形态各自通过；解析路径唯一（`grep` 断言 `URLDecoder` 只在本文件） |
-| `AC-13` | R-06 证书轮换 | `internal/PayAppConfig#verifyKeys`（有序列表）+ `internal/PayVerifier`（任一通过即通过） | `PayVerifyKeyTest`、`PayVerifyCertTest` | 新旧并存均通过；仅配新凭据时旧签名失败 |
+| `AC-06` | R-02 下单 | `DefaultPayClient#createOrder` + `AliPayV3PayKernel` + `PayResults#toOrderResult` | `PayOrderTest`（伪内核） | 返回 `payloadType=QRCODE` 且 `payload` 非空；无第三方类型 |
+| `AC-07` | R-02 H5/PC 下单 | `DefaultPayClient#createOrder`（`payType=WAP/PAGE`）+ `AliPayV3PayKernel` + `PayConfig(KEY_PAGE_HTTP_METHOD)` | `PayOrderTest` | 返回 `URL` 或 `FORM` 载荷；缺回调地址 / `amountFen<=0` 抛 `PayException` / `IllegalArgumentException` |
+| `AC-08` | R-03 查单 | `#query` + `AliPayV3PayKernel#query` + `PayResults#toQueryResult` | `PayQueryTest` | **口径唯一：不存在订单抛 `PayException`，`code()` = `ACQ.TRADE_NOT_EXIST`**（不返回「空结果」形态） |
+| `AC-09` | R-04 退款 | `#refund` + `AliPayV3PayKernel#refund` + `PayResults#toRefundResult` | `PayRefundTest` | 同 `outRequestNo` 两次调用透传值一致（模块不去重），`PayRefundResult.outRequestNo()` 回显 |
+| `AC-10` | R-05 公钥验签 | `internal/AliPayV3Verifier`（`KEY` 凭据）+ `AntCertificationUtil` 不介入 | `PayVerifyKeyTest` | 固定向量通过；篡改字段失败且 `verify()` 返回 `false` / `verifyAndParse()` 抛 `PayException` |
+| `AC-11` | R-05 证书验签 | `internal/AliPayV3Verifier`（`CERT` 凭据 + `certSn` 匹配） | `PayVerifyCertTest` | 序列号匹配通过；不匹配失败 |
+| `AC-12` | R-05 同步/异步 | `internal/PayForms`（唯一解析点）+ `PayNotifyKit` 的参数表（`Map`）/ 表单报文（`verifyForm` / `verifyAndParseForm`）两条入参路径 | `PayVerifyFormTest` | GET query 形态与 POST form 形态各自通过；解析路径唯一（`grep` 断言 `URLDecoder` 只在本文件） |
+| `AC-13` | R-06 证书轮换 | `internal/PayAppConfig#verifyKeys`（有序列表）+ `internal/AliPayV3Verifier` / `internal/AliPayV2Verifier`（任一通过即通过） | `PayVerifyKeyTest`、`PayVerifyCertTest` | 新旧并存均通过；仅配新凭据时旧签名失败 |
 | `AC-14` | R-07 幂等边界 | `spi.PayNotify`（`outTradeNo()` / `outRequestNo()`）+ `PayForms#copy` | `PayIdempotencyTest` | N 次结果一致；入参 `Map` 未被修改；源码扫描无 `Cache`/去重容器 |
-| `AC-15` | R-08 环境切换 | `internal/PayConfig`（`env` + `gateway-url` host 一致校验）+ `internal/PayClients`（`setBasePath`） | `PayEnvTest`、`PayConfigTest` | 沙箱/生产分别指向对应网关（伪内核断言 `PayAppConfig.gatewayUrl`）；`gateway-url` host 与 `env` 不一致 → 启动失败；限制声明见 §14 |
+| `AC-15` | R-08 环境切换 | `internal/PayConfig`（`env` + `gateway-url` host 一致校验）+ `internal/AliPayV3Clients`（`setBasePath`） | `PayEnvTest`、`PayConfigTest` | 沙箱/生产分别指向对应网关（伪内核断言 `PayAppConfig.gatewayUrl`）；`gateway-url` host 与 `env` 不一致 → 启动失败；限制声明见 §14 |
 | `AC-16` | R-09 多商户 / 多通道 | `PayConfig`（`Map<appId, PayAppConfig>`）+ `PayChannelManager`（多通道）+ 各方法 `merchantId` 首参 | `PayMultiAppTest` | 两通道各自使用对应配置与 `merchantId`、互不串扰；未配置通道默认商户时抛 `PayException` |
 | `AC-17` | R-10 依赖缺失 | `internal/PayDeps`（唯一 `Class.forName` 点） | `PayDepsTest` | 隔离类加载器模拟缺失 → `PayException`，消息含缺失坐标；无裸 `NoClassDefFoundError` |
 | `AC-18` | R-12 异常收敛 | `internal/PayErrors`（唯一构造点）+ `DefaultPayClient` 的 `catch` 收口 | `PayErrorsTest` | 调用方只收到 `PayException`；`code()` 与 `cause` 可见；无 `com.alipay.v3.ApiException` 出现在 `catch` 之外 |
@@ -1248,12 +1248,14 @@ sequenceDiagram
 | 分 ↔ 元字符串换算、金额正数校验 | `internal/PayAmounts` |
 | 凭据文本读取（`@file:` / 内联） | `internal/PayResource` |
 | 证书序列号计算与公钥提取 | `internal/PayVerifyKey` |
-| `ApiClient` / `GenericExecuteApi` 构建与缓存 | `internal/PayClients` |
-| 内核调用（IJPay / SDK 交易 API 出现点） | `internal/IjpayPayKernel` |
+| `ApiClient` / `GenericExecuteApi` 构建与缓存 | `internal/AliPayV3Clients` |
+| 内核调用（IJPay / SDK 交易 API 出现点） | `internal/AliPayV3PayKernel` |
+| 验签凭据选择（V3 / V2 共用） | `internal/PayVerifyKeys` |
+| 回调应答文本（成功 / 失败，按通道） | `internal/channels/ChannelAcks` |
 | 内核响应 → 公共值对象转换 | `internal/PayResults` |
 | urlencoded 解析与 `Map` 防御性拷贝 | `internal/PayForms` |
-| 验签（`AlipaySignature` 出现点） | `internal/PayVerifier` |
-| `cn.aifei.log.Log` 记录点 | `internal/PayErrors`、`internal/PayVerifier`（仅此两处） |
+| 验签（`AlipaySignature` 出现点） | `internal/AliPayV3Verifier`、`internal/AliPayV2Verifier` |
+| `cn.aifei.log.Log` 记录点 | `internal/PayErrors`、`internal/AliPayV3Verifier`（仅此两处） |
 | 装配顺序与容器注册 | `aifei/PayPlugin` |
 
 ### 13.2 命名约定
@@ -1264,7 +1266,7 @@ sequenceDiagram
 | 公共静态门面 | `XxxKit`（有状态门面，委托 `PayChannelManager`）→ `PayKit` / `PayNotifyKit`；本模块**不提供** `AliPayUtil` |
 | 公共异常 | `XxxException` → `PayException` |
 | 值对象 | `Pay` 前缀 + 语义名 + `Result` / `Request`（`PayOrderResult` / `PayQueryResult` / `PayRefundResult` / `PayNotifyRequest`）；验签结果为 `spi.PayNotify` |
-| 内部件 | 无 `XxxImpl` 后缀；唯一实现用语义名（`DefaultPayClient` / `IjpayPayKernel`） |
+| 内部件 | 无 `XxxImpl` 后缀；唯一实现用语义名（`DefaultPayClient` / `AliPayV3PayKernel`）；同一能力的 V2 / V3 实现以 `AliPayV2*` / `AliPayV3*` 对齐（`Clients` / `PayKernel` / `Verifier`） |
 | 常量 | 全大写 + 下划线；`KEY_` 前缀为配置键名，`DEFAULT_` 前缀为默认值 |
 | 枚举值 | 全大写（`QRCODE` / `WAP` / `PAGE` / `KEY` / `CERT` / `TRADE` / `REFUND`） |
 | getter 风格 | 实例方法名即字段名（`outTradeNo()` 而非 `getOutTradeNo()`），与 `aifei-http` 一致；`of(...)` 为唯一公共工厂 |

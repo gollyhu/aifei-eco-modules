@@ -32,12 +32,12 @@ plugins.add(new HttpPlugin(prop)
         .addInterceptor(new MetricsInterceptor()));
 ```
 
-装配完成后：`@Inject HttpClient` 取到单例；静态上下文（工具方法 / 脚本）用 `HttpKit`。
+装配完成后：`@Inject HttpClient` 取到单例；静态上下文（工具方法 / 脚本）用 `HttpKit`：`use()` 取同一实例、`exec(HttpRequest)` 发送请求。
 
 ```java
 public class OrderService {
 
-    @Inject HttpClient http;                       // 与 HttpKit.client() 是同一个对象
+    @Inject HttpClient http;                       // 与 HttpKit.use() 是同一个对象
 
     public String detail(String id) {
         HttpResponse response = http.exec(HttpRequest.get("https://api.example.com/v1/orders")
@@ -60,8 +60,8 @@ public class OrderService {
 | --- | --- |
 | 请求构造 | `HttpRequest.get/post/put/delete/head(url)` 或 `of(method, url)`；`query` / `header`（覆盖）/ `addHeader`（多值）/ `contentType` / `body(String)` / `body(byte[])` / `resource` |
 | 逐请求覆盖 | `connectTimeout(ms)` / `readTimeout(ms)` / `retry(times[, intervalMillis])` |
-| 发送 | `HttpClient#exec(HttpRequest)` / `HttpKit.exec(...)` 与 5 个便捷方法 |
-| 响应 | `statusCode()` / `header(name)`（大小写不敏感）/ `headers(name)`（多值）/ `bodyAsString()` / `bodyAsBytes()` / `elapsedMillis()` / `attempts()` |
+| 发送 | `HttpClient#exec(HttpRequest)` / `HttpKit.exec(HttpRequest)`（静态门面取实例用 `HttpKit.use()`） |
+| 响应 | `statusCode()` / `header(name)`（大小写不敏感）/ `headerValues(name)`（多值）/ `bodyAsString()` / `bodyAsBytes()` / `elapsedMillis()` / `attempts()` |
 | 拦截器 | 实现 `HttpInterceptor`：`before(HttpAttempt)` 必写、`after(HttpAttempt)` 选写（默认空） |
 | 资源名 | 默认 `METHOD host path`（去 query、含非默认端口）；`resource(...)` 可完全覆盖 |
 

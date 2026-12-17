@@ -12,7 +12,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 **范式归属**：发送侧采用**聚合门面 + 适配层隔离**（对齐 `aifei-oss` 的 X File Storage 范式：一套接口聚合多后端、公共面隔离第三方、Plugin + Prop 装配期）；回执侧参考 `aifei-weixin` 的 Handler 接入模式与验签先例；`aifei-excel` / `aifei-trace` 的「无 Plugin 门面型」不适用（sms4j 需从 `sms.*` Prop 读配置构建 `SmsBlend`，有装配期，不是随取随用）。
 
-**关键设计约束**：① **装配范式冲突**——sms4j 原生提供 SpringBoot / Solon starter，aifei 用 Plugin + Prop（非 Spring 非 Solon），故只引 sms4j 核心、用 `SmsPlugin(Prop)` 在 `start()` 内解析 `sms.*` 并编程式构建 `SmsBlend`，禁引 starter（对齐 `aifei-oss` 不引 x-file-storage-spring）；② **公共面零第三方类型**——`SmsBlend` / `SmsFactory` 只在 `internal` 适配层可见，公共签名零第三方 / 零框架类型（对齐 `aifei-oss` 隔离 X File Storage、`aifei-excel` 隔离 EasyExcel）；③ **依赖策略**——sms4j 为 `optional`、阻断传递，缺失时 `start()` 抛可读 `SmsException`（对齐 `aifei-excel` 的 `ExcelDeps` 先例），若改 `compile` 须先在根约束登记例外；④ **异步线程池**——公共面只提供同步发送，sms4j 内置线程池不启用 / 不暴露，异步由消费方自行包装（对齐 `aifei-mq` 同步投递、`aifei-audit` 零线程池）；⑤ **回执 / 回调**——接入层 Handler 供消费方注册、验签是安全底线（阿里云验签首期落地）、落库与幂等由消费方承担；⑥ **公共面精确数量**——根包精确 5 类、`spi` 精确 2 类，门禁按文件名集合精确相等断言。
+**关键设计约束**：① **装配范式冲突**——sms4j 原生提供 SpringBoot / Solon starter，aifei 用 Plugin + Prop（非 Spring 非 Solon），故只引 sms4j 核心、用 `SmsPlugin(Prop)` 在 `start()` 内解析 `sms.*` 并编程式构建 `SmsBlend`，禁引 starter（对齐 `aifei-oss` 不引 x-file-storage-spring）；② **公共面零第三方类型**——`SmsBlend` / `SmsFactory` 只在 `internal` 适配层可见，公共签名零第三方 / 零框架类型（对齐 `aifei-oss` 隔离 X File Storage、`aifei-excel` 隔离 EasyExcel）；③ **依赖策略**——sms4j 为 `optional`、阻断传递，缺失时 `start()` 抛可读 `SmsException`（对齐 `aifei-excel` 的 `ExcelDeps` 先例），若改 `compile` 须先在根约束登记例外；④ **异步线程池**——公共面只提供同步发送，sms4j 内置线程池不启用 / 不暴露，异步由消费方自行包装（对齐 `aifei-mq` 同步投递、`aifei-audit` 零线程池）；⑤ **回执 / 回调**——接入层 Handler 供消费方注册、验签是安全底线（阿里云验签首期落地）、落库与幂等由消费方承担；⑥ **公共面精确数量**——根包精确 4 类、`spi` 精确 2 类，门禁按文件名集合精确相等断言。
 
 ## 2. 用户故事
 
@@ -48,7 +48,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 | 包 | 定稿类型 | 数量 | 性质 |
 | --- | --- | --- | --- |
-| 根包 `cn.hg.aifei.sms` | `SmsClient`（发送门面接口）/ `SmsKit`（静态门面）/ `SmsMessage`（发送消息值对象）/ `SmsResult`（发送结果值对象）/ `SmsException`（统一异常） | **精确 5** | 公共承诺 API |
+| 根包 `cn.hg.aifei.sms` | `SmsClient`（发送门面接口）/ `SmsKit`（静态门面）/ `SmsResult`（发送结果值对象）/ `SmsException`（统一异常） | **精确 4** | 公共承诺 API |
 | `cn.hg.aifei.sms.spi` | `SmsReceiptListener`（回执监听器）/ `SmsReceipt`（回执内容值对象） | **精确 2** | 公共承诺 API（消费方实现 / 读取回执） |
 | `cn.hg.aifei.sms.aifei` | `SmsPlugin` / `SmsHandler` | 2 | 接入构件，**非承诺 API**，不计入根包数量 |
 | `cn.hg.aifei.sms.internal`（含 `internal.sms4j`） | 配置解析、通道工厂、`SmsBlend` 包装、依赖探测、异常构造、回执验签 | 不计数 | 非承诺实现层，唯一允许引用 `org.dromara.sms4j.*` |
@@ -60,7 +60,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 **R-01 · 模板化发送（AC-01 / AC-03）**
 
 - Given：已按 `sms.*` 配置阿里云通道并完成 `SmsPlugin.start()` 装配；已通过 `SmsKit.use(channel)` 或 `@Inject SmsClient` 取得实例；底层 `SmsBlend` 以 mock 注入（**不真实发短信**）。
-- When：调用发送，传入手机号、模板 ID 与模板变量（由 `SmsMessage` 承载）。
+- When：调用发送，传入手机号、模板 ID 与模板变量（变量为 `Map<String,String>`）。
 - Then：同步阻塞至厂商返回，成功返回 `SmsResult`（含发送状态与厂商流水号 / 回执 ID）；厂商返回错误时抛可读 `SmsException`。
 - AC-03 附加：Given 已配置通道 A 且业务发送代码不变；When 仅改 `sms.*` 配置（厂商类型 + 厂商配置项）切换到通道 B；Then 仍能成功发送——验证「换厂商只改配置、业务代码零改动」这一核心价值主张。
 
@@ -169,7 +169,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 - `SmsPlugin(Prop)`（`cn.hg.aifei.sms.aifei`）：装配入口，构造期持 `Prop`，`start()` 解析 `sms.*` 并构建 `SmsBlend`；配置非法启动即失败，需先装配才能使用 `SmsKit`。
 - `SmsHandler`（`cn.hg.aifei.sms.aifei`，预估名）：回执接收入口，供消费方注册到 `settings.addHandler(...)`，注册顺序敏感（对齐 `WeixinHandler` 须注册在 `FrontHandler` 之前）。
 - `SmsReceiptListener`（`cn.hg.aifei.sms.spi`）：回执监听器 SPI，消费方实现以接收解析后的回执。
-- `SmsMessage` / `SmsResult` / `SmsException`（根包，数量为预估）：消息、结果值对象与统一异常；逐字签名由 `design.md` 定稿。
+- `SmsResult` / `SmsException`（根包，数量为预估）：结果值对象与统一异常；逐字签名由 `design.md` 定稿。
 
 **`aifei-sms-demo` 演示页面（单页、离线零外网、端口 18180）：**
 
@@ -184,7 +184,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 ## 6. 非功能要求
 
-**基线（仓库纪律硬约束）**：Java 8 双约束（class major 52，禁 Java 8+ 语法与 API）；公共 API 实现无关（公共签名只出现 JDK 类型 + 本模块类型）；`aifei-all` 为 `provided`（不传递、消费方自带）；sms4j 为 `optional`；根包公共类型精确 5 + `spi` 精确 2；命名遵循 Kit / Client 口径；零存储（禁 `java.sql.*`、不依赖 `aifei-db`）；零日志绑定（禁 slf4j / logback / log4j 实现绑定，test scope 同样禁）；文档四件套 + demo 齐备；配置键名解析、通道类型映射、异常消息措辞、依赖探测各只有一个定义点；门禁不得放宽或绕过。
+**基线（仓库纪律硬约束）**：Java 8 双约束（class major 52，禁 Java 8+ 语法与 API）；公共 API 实现无关（公共签名只出现 JDK 类型 + 本模块类型）；`aifei-all` 为 `provided`（不传递、消费方自带）；sms4j 为 `optional`；根包公共类型精确 4 + `spi` 精确 2；命名遵循 Kit / Client 口径；零存储（禁 `java.sql.*`、不依赖 `aifei-db`）；零日志绑定（禁 slf4j / logback / log4j 实现绑定，test scope 同样禁）；文档四件套 + demo 齐备；配置键名解析、通道类型映射、异常消息措辞、依赖探测各只有一个定义点；门禁不得放宽或绕过。
 
 - **技术路线**：基于 sms4j v3.3.6 二次封装，引入核心并仅在 `internal` 适配层隔离 `org.dromara.sms4j.*`；禁 starter / solon plugin；**不得以自研等价顶替**。（对齐 AC-09）
 - **Java 8 双约束**：`source` / `target` = `1.8`，class major 52，禁用 Java 8 之后语法与 API。（AC-12）

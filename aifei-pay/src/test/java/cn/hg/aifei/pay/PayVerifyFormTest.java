@@ -69,9 +69,9 @@ public class PayVerifyFormTest {
         Map<String, String> params = signedTradeNotify(PayTestCrypto.KEY_PAIR_OLD);
         String queryString = encode(params);
 
-        assertTrue("同步返回的 query string 应验签通过", PayNotifyKit.verify(APP, queryString));
+        assertTrue("同步返回的 query string 应验签通过", PayNotifyKit.verifyForm(APP, queryString));
 
-        PayNotify result = PayNotifyKit.verifyAndParse(APP, queryString);
+        PayNotify result = PayNotifyKit.verifyAndParseForm(APP, queryString);
         assertEquals("应解析出商户订单号", "T2026010100001", result.outTradeNo());
         assertEquals("应解析出交易状态", "TRADE_SUCCESS", result.tradeStatus());
     }
@@ -87,7 +87,7 @@ public class PayVerifyFormTest {
         params.put("sign_type", "RSA2");
 
         assertTrue("异步通知的 form body 应验签通过",
-                PayNotifyKit.verify(APP, encode(params)));
+                PayNotifyKit.verifyForm(APP, encode(params)));
     }
 
     /**
@@ -100,7 +100,7 @@ public class PayVerifyFormTest {
         Map<String, String> params = signedTradeNotify(PayTestCrypto.KEY_PAIR_OLD);
         String encoded = encode(params);
 
-        PayNotify fromBody = PayNotifyKit.verifyAndParse(APP, encoded);
+        PayNotify fromBody = PayNotifyKit.verifyAndParseForm(APP, encoded);
         PayNotify fromMap = PayNotifyKit.verifyAndParse(APP, params);
 
         assertEquals(fromMap.outTradeNo(), fromBody.outTradeNo());
@@ -122,9 +122,9 @@ public class PayVerifyFormTest {
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_OLD);
         String encoded = encode(params);
 
-        assertTrue("转义后的报文应先解码再验签", PayNotifyKit.verify(APP, encoded));
+        assertTrue("转义后的报文应先解码再验签", PayNotifyKit.verifyForm(APP, encoded));
 
-        PayNotify result = PayNotifyKit.verifyAndParse(APP, encoded);
+        PayNotify result = PayNotifyKit.verifyAndParseForm(APP, encoded);
         assertEquals("解析结果应还原中文与空格", "测试订单 含空格&符号=等号", result.params().get("subject"));
     }
 
@@ -138,7 +138,7 @@ public class PayVerifyFormTest {
         Map<String, String> params = signedTradeNotify(PayTestCrypto.KEY_PAIR_OLD);
         String tampered = encode(params).replace("TRADE_SUCCESS", "TRADE_FINISHED");
 
-        assertFalse("被篡改的表单报文必须验签失败", PayNotifyKit.verify(APP, tampered));
+        assertFalse("被篡改的表单报文必须验签失败", PayNotifyKit.verifyForm(APP, tampered));
     }
 
     /**
@@ -147,7 +147,7 @@ public class PayVerifyFormTest {
     @Test
     public void shouldRejectMalformedFormBody() {
         assertThrows(IllegalArgumentException.class,
-                () -> PayNotifyKit.verify(APP, "out_trade_no=%zz&sign=abc"));
+                () -> PayNotifyKit.verifyForm(APP, "out_trade_no=%zz&sign=abc"));
     }
 
     /**
@@ -156,7 +156,7 @@ public class PayVerifyFormTest {
     @Test
     public void shouldThrowWhenFormBodyNull() {
         PayException e = assertThrows(PayException.class,
-                () -> PayNotifyKit.verify(APP, (String) null));
+                () -> PayNotifyKit.verifyForm(APP, null));
 
         assertTrue("消息应为验签失败：" + e.getMessage(), e.getMessage().contains("验签失败"));
     }

@@ -6,7 +6,7 @@
 
 ## 开发前提
 
-- **改代码前必读 `docs/design.md`**（尤其 §5 的 8 类型逐字签名、§7 的行为契约与异常语义表、§10 的门禁 10 例）。需求与设计冲突时，**先改设计决策再改代码**。
+- **改代码前必读 `docs/design.md`**（尤其 §5 的 7 个公共类型 + 包级 `TraceContext` 逐字签名、§7 的行为契约与异常语义表、§10 的门禁 10 例）。需求与设计冲突时，**先改设计决策再改代码**。
 - 未经设计决策，不得自行确定契约类行为（空值语义、异常类型与消息、生成格式、提取失败处置、前缀形态等），也不得新增或扩大公共 API 面。
 
 ## 硬性约束
@@ -24,9 +24,9 @@
 
 ### 公共面收敛（不得放宽）
 
-- 根包 `cn.hg.aifei.trace` **精确 6 个公共类型**：`TraceKit` / `TraceContext` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`；`cn.hg.aifei.trace.web` **精确 2 个**：`TraceHandler` / `TraceIdExtractor`。**不得增删、不得改名**；新增/变更须先改 `docs/design.md` §5 并过设计决策。
+- 根包 `cn.hg.aifei.trace` **精确 5 个公共类型**：`TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`；同包另有包级可见的 `TraceContext`（非公共面，只由同包 `TraceKit` / `TraceLog` 访问）。`cn.hg.aifei.trace.web` **精确 2 个**：`TraceHandler` / `TraceIdExtractor`。**不得增删、不得改名**；新增/变更须先改 `docs/design.md` §5 并过设计决策。
 - **公共面框架类型例外（已登记，根 `AGENTS.md`「已登记的公共面框架类型例外」清单）**：`TraceLog` / `TraceLogFactory` 签名暴露 `cn.aifei.log.Log` / `LogFactory`（仅限根包这两个文件）；`web.TraceHandler` / `web.TraceIdExtractor` 暴露 `cn.aifei.core.Handler` / `Input` / `Output`（仅限 web 包这两个文件）。除这两组外，公共面**零第三方类型**。新增例外必须先在根 `AGENTS.md` 登记并改 `docs/design.md` §5，再改门禁 ②。
-- **无 internal 包**：8 公共类型即全部实现（对 aifei-http 范式的有意偏离，见 design.md §5）；不得引入任何隐藏实现类。
+- **无 internal 包**：7 个公共类型 + 包级 `TraceContext` 即全部实现（对 aifei-http 范式的有意偏离，见 design.md §5）；不得引入任何隐藏实现类。
 - `TraceKit` 是 Kit 判据的**显式命名例外**：无装配生命周期、任何时刻调用成立、永不抛「未装配」异常（对齐官方 LogKit / TraceKit 形态）；不得据此把其它需要装配的类型照此命名。
 - 生成器契约（非空、仅 `[0-9a-f]`、固定 32 位小写十六进制）由 `TraceIdGenerator` javadoc 声明，**模块运行期不校验产出**（决策 7）。
 
@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | ① | `noThirdPartyReference` | 每条 `import` 必须以 `java.` / `javax.` / `cn.aifei.` / `cn.hg.aifei.trace.` 开头（本模块**零第三方**，无放行包） |
 | ② | `frameworkScopeRules` | `import cn.aifei.core.*` 只允许出现在 `web` 包；`import cn.aifei.log.*` 只允许出现在根包且不得出现在 `web` 包；其余任何 `cn.aifei.*` 框架包一律失败 |
-| ③ | `publicSurfaceExact` | 根包**直接子文件**精确 **6** 个且文件名集合精确相等；`web` 直接子文件精确 **2** 个且集合精确相等 |
+| ③ | `publicSurfaceExact` | 根包**直接子文件**精确 **6** 个：其中 `public` 声明的公共类型精确 **5** 个且集合精确相等，包级类型精确为 `TraceContext.java`；`web` 直接子文件精确 **2** 个且集合精确相等 |
 | ④ | `noSqlReference` | 全模块不得出现 `import java.sql.` |
 | ⑤ | `noJvmGlobalPropertyWrite` | 不得出现 `System.setProperty` / `System.getProperties().put` / `System.setErr` / `System.setOut` |
 | ⑥ | `threadLocalOnlyInTraceContext` | `ThreadLocal` 字面量只允许出现在 `TraceContext.java` |

@@ -40,11 +40,11 @@ public final class SmtpMappers {
     /**
      * 本模块消息 → 内核消息（含附件落盘与模板读取）。
      *
-     * @param message 本模块消息（调用方已校验非空与互斥）
+     * @param message 本模块消息（构建期已校验非空与 HTML 内容 / 模板名互斥）
      * @return 映射结果（内核消息 + 本次产生的临时文件清单）
      * @throws MailException 附件写入临时文件失败、HTML 模板在 classpath 上不存在
      */
-    public static MappedMessage toSms4jMessage(MailMessage message) {
+    public static MappedMessage toMappedMessage(MailMessage message) {
         List<Path> tempFiles = new ArrayList<Path>();
         try {
             org.dromara.email.comm.entity.MailMessage.MailsBuilder builder =
@@ -95,7 +95,7 @@ public final class SmtpMappers {
 
     private static void applyHtml(MailMessage message,
                                   org.dromara.email.comm.entity.MailMessage.MailsBuilder builder) {
-        String template = message.getHtmlTemplate();
+        String template = message.getHtmlTemplateName();
         if (notBlank(template)) {
             builder.html(readTemplate(template));
             if (!message.getTemplateVariables().isEmpty()) {

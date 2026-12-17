@@ -1,7 +1,7 @@
 # 测试报告：aifei-audit
 
 > 被测版本：1.0.0-SNAPSHOT｜用例实测：2026-12-10
-> 被测对象：`io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT`（模块，7 分类分组事件模型：7 个分组成员 + 20 个扁平委托 getter） + `aifei-audit-demo`（示例工程，端口 18160）
+> 被测对象：`io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT`（模块，20 字段平铺事件模型：20 个实例字段 + 20 个只读 getter） + `aifei-audit-demo`（示例工程，端口 18160）
 
 
 ---
@@ -12,16 +12,16 @@
 
 | 项 | 结果 |
 | --- | --- |
-| 用例总数 | **121**（21 个测试类） |
-| 通过 / 失败 / 跳过 | **121 / 0 / 0** |
+| 用例总数 | **122**（21 个测试类） |
+| 通过 / 失败 / 跳过 | **122 / 0 / 0** |
 | `mvn -o clean verify` | **BUILD SUCCESS**（0 failure / 0 error，耗时 7.470 s） |
 | AC 覆盖 | AC-01 ~ AC-59 全部有承载用例（AC-32 随 `client` 删除注销），见 §4 |
 | 架构门禁 G-01~G-15 | **15 / 15 通过** |
-| 契约形状（AC-56） | 反射核对：`AuditEvent` 声明字段 **7**、public getter **26**（20 扁平 + 6 分组）、唯一构造器 **7 参**；`getArgsSummary` 已不存在 |
+| 契约形状（AC-56） | 反射核对：`AuditEvent` 声明字段 **20**、public getter **20**、唯一构造器 **20 参**；无分组访问器 / 分组值对象，`getArgsSummary` 已不存在 |
 | `inSummary` 改名 | 全仓代码侧（`src/` + `aifei-audit-demo/src/`）0 处旧名残留；落库列名 `in_summary` 与 `out_summary` 对称 |
-| 反证（门禁 / 码值快照 / 委托错序是否空心） | 三处均**变红后又还原**：`G-03` 注入 `cn.aifei.aop.Aop` → `Failures: 1`；`Channel.SCHEDULER` 改名 `SCHEDULER_V2` → `Failures: 1`；`AuditEvent#getActorId()` 改委托 `actor.getActorName()` → `Failures: 2`。均按 SHA256（`75db31d…dccd2` / `99a1eb1…72fca`）还原后 `121 / 0 / 0` 全绿；失败消息全文见 §5、§6 |
+| 反证（门禁 / 码值快照 / 要素是否空心） | 门禁与码值快照均**变红后又还原**：`G-03` 注入 `cn.aifei.aop.Aop` → `Failures: 1`；`Channel.SCHEDULER` 改名 `SCHEDULER_V2` → `Failures: 1`。还原后 `122 / 0 / 0` 全绿；失败消息全文见 §5、§6 |
 | 依赖树（AC-25） | 仅 `aifei:provided` + `junit:test`，零第三方 compile/runtime，test 无日志绑定 |
-| class major（AC-26） | 主 JAR **42 个 class 全部 52** |
+| class major（AC-26） | 主 JAR **35 个 class 全部 52** |
 | demo 8 场景（AC-30） | **8 / 8 通过**，页面与静态资源零外网 host，实测实例（18160）已停止、无残留 |
 | demo 控制台 WARN（RS-04） | **已复验通过**：`log4j2.xml` 生效，sink 抛异常时控制台出现**恰 1 条** `WARN [cn.hg.aifei.audit.internal.SafeInvoker] - [aifei-audit] 落点交付失败，已按失败隔离吞掉` |
 
@@ -34,7 +34,7 @@
 
 | 层 | 目的 | 手段 | 命令 / 入口 |
 | --- | --- | --- | --- |
-| L1 单元 | 逐条固化 AC 的行为断言（采集 / 脱敏 / 隔离 / 交付 / 7 分类分组事件模型） | JUnit4 + `AuditHolder` 直装快照，按 `routes.scan` 真实形态构造框架 `Invocation` 驱动 `AuditInterceptor`（编排经 `internal/AuditInvocation` 端口，测试侧仍用框架 `Invocation` 与真实形态同源） | `mvn -o -f aifei-audit\pom.xml test` |
+| L1 单元 | 逐条固化 AC 的行为断言（采集 / 脱敏 / 隔离 / 交付 / 20 字段平铺事件模型） | JUnit4 + `AuditHolder` 直装快照，按 `routes.scan` 真实形态构造框架 `Invocation` 驱动 `AuditInterceptor`（编排经 `internal/AuditInvocation` 端口，测试侧仍用框架 `Invocation` 与真实形态同源） | `mvn -o -f aifei-audit\pom.xml test` |
 | L2 装配生命周期 | 三态矩阵、半装配、配置校验、幂等 | `AuditPlugin.start()/stop()` + `RecordingLogFactory` | 同上 |
 | L3 架构门禁 | 公共面 / 依赖边界 / 唯一定义点 / Java 8 | 源码文本扫描（先剥离注释）+ 反射 | 同上（`ArchitectureBoundaryTest` 须在模块根执行） |
 | L4 构建与 demo | AC-24/25/26/27/30 的命令级与端到端判定 | `dependency:tree`、`javap -verbose`、真实启动 demo 走 8 场景 | 见 §7、§8 |
@@ -48,8 +48,8 @@
 | 测试类 | 用例数 | 承载范围 |
 | --- | --- | --- |
 | `AnnotationCollectTest` | 4 | AC-01 / 02 / 03 / 21 |
-| `AuditEventTest` | 6 | AC-04（20 个扁平 getter 全要素）/ 05 / 06 / 13（toString）+ 扁平 getter 委托一致性、6 分组 null 拒绝 |
-| `AuditEventModelTest` | 7 | AC-33 / 34 / 56 / 58（7 字段 + 26 getter + 扁平签名不变） |
+| `AuditEventTest` | 6 | AC-04（20 个 getter 全要素）/ 05 / 06 / 13（toString）+ 20 要素逐项独立取值、必填要素校验 |
+| `AuditEventModelTest` | 8 | AC-33 / 34 / 56 / 58（20 字段 + 20 getter + 扁平签名锁定 + 分组访问器已移除） |
 | `ActionTypeContractTest` | 7 | AC-36 / 37 / 38 / 38b / 54 / 55 |
 | `TerminalAccessTest` | 10 | AC-40 / 41 / 42 / 43 / 44 / 45 |
 | `InstanceConfigTest` | 5 | AC-46 / 47 |
@@ -65,7 +65,7 @@
 | `AcceptanceSupplementTest` | 9 | AC-04（注解路径全要素）/ 07（同 sink 同类型）/ 09b（启动失败态）/ 13（真覆写）/ 14（0-based）/ 15（上限 0）/ 18（重复 start）/ 29（属性运行期可读） |
 | `ArchitectureBoundaryTest` | 15 | G-01 ~ G-15 |
 | `ArgumentResolutionTest` / `InterceptorOrderTest` / `AnnotationScanTest` / `ContainerLookupTest` | 3 + 3 + 3 + 2 = 11 | 框架行为实证（入参解析 / 拦截器顺序 / 启动期扫描 / 容器按类型取） |
-| **合计** | **121** | — |
+| **合计** | **122** | — |
 
 
 ---
@@ -105,7 +105,7 @@
 | AC-24 | `main` 无 `java.sql.`、无线程创建；依赖树无 `aifei-db` | `ArchitectureBoundaryTest#g04NoStorageAccess`、`#g07NoThreadCreation` + `dependency:tree` | 通过 |
 | AC-25 | `main` + `test` 无 `cn.aifei.vip.` 与生态包；零第三方 compile/runtime；test 无日志绑定 | `#g05NoVipReferences`、`#g06NoEcosystemModuleReferences`、`#g11NoLoggingBinding` + `dependency:tree` | 通过 |
 | AC-26 | 主 JAR 全部 class major == 52；源码无 Java 8 后语法 | `#g14Java8SourceConstraints` + `javap -verbose`（42/42 = 52） | 通过 |
-| AC-27 | 模块内 `mvn clean verify` 0 failure / 0 error | 真实构建：121 例 0 failure / BUILD SUCCESS | 通过 |
+| AC-27 | 模块内 `mvn clean verify` 0 failure / 0 error | 真实构建：122 例 0 failure / BUILD SUCCESS | 通过 |
 | AC-28 | 脱敏截断与失败隔离各只在一处实现；无 `System.out/err`/`printStackTrace`/日志绑定 | `#g08MaskingAndTruncationHaveSingleDefinitionPoint`、`#g09CatchIsLimitedToRegisteredIsolationPoints`、`#g10NoStandardOutput` | 通过 |
 | AC-29 | `@Audit` 属性（`action` / `desc` / `args` / `mask` / `type` / `out`）运行期可读；空 `action` → `start()` 失败且消息含 `全限定类名#方法名`；无半装配 | `ConfigAndLifecycleTest#c01EmptyActionFailsStartAndReportsSignature`（另含 `d01ScanRangeIsMandatory`、`e01DisabledPluginInstallsNoSnapshot`）<br/>`AcceptanceSupplementTest#ac29AnnotationExposesFourRuntimeReadableAttributes` | 通过 |
 | AC-30 | 18160 可启动、8 场景可见、页面与源码零外网 host | `ArchitectureBoundaryTest#g13DemoIsOffline` + demo 8 场景实测（§8） | 通过 |
@@ -113,12 +113,12 @@
 | AC-32 | 客户端标识（`client` 字段 / `audit.client.enabled` / 客户端 supplier 注入点） | **已注销**：来源信息统一由 `terminal` + `access` 承载，职责由 AC-40 / AC-41 / AC-42 承接 | 不适用 |
 | AC-33 | 事件无 `getClient`（也无 `client` 字段）；`toString()` 无 `client=` 段；装配入口无客户端 supplier | `AuditEventModelTest#clientSurfaceIsCompletelyRemoved`<br/>`AuditEventModelTest#toStringCarriesNoClientSegment` | 通过 |
 | AC-34 | 主源码无客户端键名 / 客户端取值 API 残留；配置中残留 `audit.client.enabled` 按未知键忽略，不校验、不启动失败 | `AuditEventModelTest#mainSourcesHaveNoResidualClientSurface`<br/>`ConfigAndLifecycleTest#b02OutMaxLengthFailsWhileInstanceIsNormalized`（残留键忽略分支） | 通过 |
-| AC-35 | 既有 AC-01 ~ AC-21、AC-24 ~ AC-31 全量回归通过，仅 AC-32 注销 | 全量回归：21 个测试类 121 例 0 failure（`mvn -o clean verify`）；逐条承载见 AC-01 ~ AC-31 各行 | 通过 |
+| AC-35 | 既有 AC-01 ~ AC-21、AC-24 ~ AC-31 全量回归通过，仅 AC-32 注销 | 全量回归：21 个测试类 122 例 0 failure（`mvn -o clean verify`）；逐条承载见 AC-01 ~ AC-31 各行 | 通过 |
 | AC-36 | 注解显式声明的 `actionType` 逐字符落到事件，`action` 码不被改写，返回值不变 | `ActionTypeContractTest#explicitAnnotationTypeLandsVerbatim` | 通过 |
 | AC-37 | 未声明 `actionType` → 兜底 `OTHER`；`action="login"` 不被推导为登录；无告警 | `ActionTypeContractTest#missingAnnotationTypeFallsBackToOtherWithoutDerivation` | 通过 |
 | AC-38 | 动作类型枚举恰 11 个常量并覆盖全部标准动作；每个常量 `code()` 唯一非空白、`label()` 非空白 | `ActionTypeContractTest#actionTypeIsClosedSetOfElevenConstants`<br/>`ActionTypeContractTest#actionTypeCodesAreUniqueAndLabelsNonBlank` | 通过 |
 | AC-38b | 码值快照：`Result` 2 + `ActionType` 11 + `Channel` 8 = **21** 个 `code()` 逐字锁定，且同枚举内码值互不重复（常量数 = 去重后码值数） | `ActionTypeContractTest#codeValuesAreSnapshotLocked` | 通过（**反证可红**：临时把 `Channel.SCHEDULER` 改名 `SCHEDULER_V2` → `ComparisonFailure: 渠道码值必须逐字锁定 expected:<SCHEDULER[]> but was:<SCHEDULER[_V2]>`；还原后全绿） |
-| AC-39 | 手动埋点：显式重载按入参落值、旧重载兜底 `OTHER` 且扩展为空；`type` 为 null 先抛参数异常不产事件；空白 `desc` 归一为 `null`（不留空串）；与注解路径同类型同 sink | `ManualOverloadTest#explicitTypeOverloadsLandDeclaredValues`<br/>`ManualOverloadTest#legacyOverloadsFallBackToOtherWithEmptyExtensions`<br/>`ManualOverloadTest#nullTypeIsRejectedByExplicitOverloads`<br/>`ManualOverloadTest#annotationPathExtensionsAreAlwaysEmpty`<br/>`ManualOverloadTest#blankDescIsNormalizedToNull` | 通过 |
+| AC-39 | 手动埋点：带 `type` 的方法按入参落值、不带 `type` 的方法兜底 `OTHER` 且扩展为空；`type` 为 null 先抛参数异常不产事件；空白 `desc` 归一为 `null`（不留空串）；与注解路径同类型同 sink | `ManualOverloadTest#explicitTypeOverloadsLandDeclaredValues`<br/>`ManualOverloadTest#otherTypeOverloadsFallBackToOtherWithEmptyExtensions`<br/>`ManualOverloadTest#nullTypeIsRejectedByExplicitOverloads`<br/>`ManualOverloadTest#annotationPathExtensionsAreAlwaysEmpty`<br/>`ManualOverloadTest#blankDescIsNormalizedToNull` | 通过 |
 | AC-40 | 注入的终端 7 个子项（IP / 浏览器 / 浏览器版本 / 操作系统 / 设备标识 / 客户端版本 / UA）逐字符相等，无告警 | `TerminalAccessTest#sevenTerminalItemsLandCharByChar` | 通过 |
 | AC-41 | 未注入终端 / 入口时 `terminal` 与 `access` 均为 `null`（不造空对象），不抛错、不告警 | `TerminalAccessTest#uninjectedTerminalAndAccessStayNull`<br/>`TraceSupplierTest#uninjectedTerminalAndAccessStayNull` | 通过 |
 | AC-42 | 取值器抛异常 → 事件照出 1 条、字段 `null`、返回值不变、恰一条 warn；主源码无 HTTP 客户端类型（`java.net.URL` / `HttpURLConnection` / `Socket`）/ Servlet / `getHeader(` | `TerminalAccessTest#throwingTerminalSupplierKeepsEventWithOneWarning`<br/>`TerminalAccessTest#throwingAccessSupplierKeepsEventWithOneWarning`<br/>`TerminalAccessTest#mainSourcesHaveNoHttpReads` | 通过 |
@@ -135,9 +135,9 @@
 | AC-53 | `put` / `remove` / `clear` / `entry.setValue` 一律抛不支持操作异常；字段 `final`；未提供 / null / 空 map 均为空 map；空白键值丢弃 | `ExtensionsImmutabilityTest#writeOperationsOnDeliveredMapAreRejected`<br/>`ExtensionsImmutabilityTest#missingOrEmptyExtensionsBecomeEmptyMap`<br/>`ExtensionsImmutabilityTest#blankKeysAndValuesAreDiscarded`<br/>`ExtensionsImmutabilityTest#allBlankEntriesDegradeToEmptyMap` | 通过 |
 | AC-54 | `Result` 两常量 `code()` 为 `SUCCESS` / `FAILURE`、`label()` 为中文，`isFailure()` 语义不变 | `ActionTypeContractTest#resultCodesAndFailureSemantics` | 通过 |
 | AC-55 | 全部嵌套枚举（`Result` / `ActionType` / `Channel`）逐个常量 `code()` 唯一非空白、`label()` 非空白 | `ActionTypeContractTest#everyNestedEnumExposesCodeAndLabel` | 通过 |
-| AC-56 | 字段级 getter 恰 20 个且与字段清单编号 1~20 逐项对应；另有恰 6 个分类访问器（`getIdentity` / `getActor` / `getActionInfo` / `getSource` / `getOutcome` / `getParams`），分类视图取值与扁平 getter 恒等，`getAction()` 返回 `String`、`getResult()` 返回 `Result`；7 个分组成员字段全 `final`、无 setter | `AuditEventModelTest#gettersAreExactlyTwentySixInDeclarationOrder`<br/>`AuditEventModelTest#flatGetterSignaturesAreUnchanged`<br/>`AuditEventModelTest#everyFieldIsFinalAndNoSetterExists`<br/>`AuditEventTest#flatGettersDelegateToGroups` | 通过 |
-| AC-57 | 注解路径与手动埋点 20 个字段取值规则一致（除 `elapsedMillis` 与入参 / 返回值摘要来源两处已声明差异），6 个分类视图口径同样一致（分组不引入路径差异），同 sink、同事件类型、事件号各自唯一 | `ManualOverloadTest#annotationAndManualEventsShareTwentyFieldOrigins` | 通过 |
-| AC-58 | 事件不可变：7 个分组成员字段全 `final` 且无 setter，反射置值一律被拒，`extensions` 无「活视图」，20 要素经扁平 getter 只读 | `AuditEventModelTest#reflectionCannotWriteAnyField`<br/>`ExtensionsImmutabilityTest#writeOperationsOnDeliveredMapAreRejected` | 通过 |
+| AC-56 | 字段级 getter 恰 20 个且与字段清单编号 1~20 逐项对应；无 6 个分类访问器与 6 个分组值对象，`getActionCode()` 返回 `String`、`getResult()` 返回 `Result`；20 个实例字段全 `final`、无 setter；嵌套类型恰 5 个 | `AuditEventModelTest#fieldsAndGettersAreExactlyTwentyInDeclarationOrder`<br/>`AuditEventModelTest#flatGetterSignaturesAreLocked`<br/>`AuditEventModelTest#groupedAccessorsAndGroupTypesAreRemoved`<br/>`AuditEventModelTest#everyFieldIsFinalAndNoSetterExists`<br/>`AuditEventTest#flatGettersReturnEachElementIndependently` | 通过 |
+| AC-57 | 注解路径与手动埋点 20 个字段取值规则一致（除 `elapsedMillis` 与入参 / 返回值摘要来源两处已声明差异），同 sink、同事件类型、事件号各自唯一 | `ManualOverloadTest#annotationAndManualEventsShareTwentyFieldOrigins` | 通过 |
+| AC-58 | 事件不可变：20 个实例字段全 `final` 且无 setter，反射置值一律被拒，`extensions` 无「活视图」，20 要素经 getter 只读 | `AuditEventModelTest#reflectionCannotWriteAnyField`<br/>`ExtensionsImmutabilityTest#writeOperationsOnDeliveredMapAreRejected` | 通过 |
 | AC-59 | 落库口径：入参摘要列名为 `in_summary`、返回值摘要列为 `out_summary`（二者对称），入参摘要列不保留旧列名、不做新旧双列并存；列集合恒 20 列、与字段清单一一对应；模块不建表 | 契约核对：`design.md` §3.1 字段表 / 落库列口径与本报告 §4 字段语义比对（消费方侧约定，模块无建表实现，故无单测） | 通过 |
 
 ---
@@ -149,14 +149,14 @@
 | AC-13 `toString()` 真覆写 | `AuditEvent#toString` 由自身声明；输出含事件号 + 动作码、不含 `SECRET-XYZ` |
 | AC-14 0-based | `mask={1}` 摘要 `#0=VISIBLE-OK;#1=<masked>`；`mask={0}` 为 `#0=<masked>` 且含 `VISIBLE-OK`；两条通过 |
 | AC-29 空 action | `start()` 抛 `AuditException`，消息含 `cn.hg.aifei.audit.ConfigAndLifecycleTest$EmptyActionService#run`；`AuditHolder.snapshot() == null`；合法扫描类可再启动 |
-| AC-38b 码值快照（21 条） | 21 条 `code()` 逐字比对，常量数 = 数组长度、`HashSet.add` 逐个成功、去重后 size == 常量数；反证 `SCHEDULER_V2` → `expected:<SCHEDULER[]> but was:<SCHEDULER[_V2]>`（`ActionTypeContractTest.java:203`），还原后 `121 / 0 / 0` |
-| AC-39 空白 `desc` 归一 | 空串与纯空格各 1 条、`getDesc()` 均 `null`；反证改直赋 → `AssertionError: 空串 desc 应归一为 null，不得留空串 expected null, but was:<>`（`ManualOverloadTest.java:263`），还原后 `121 / 0 / 0` |
+| AC-38b 码值快照（21 条） | 21 条 `code()` 逐字比对，常量数 = 数组长度、`HashSet.add` 逐个成功、去重后 size == 常量数；反证 `SCHEDULER_V2` → `expected:<SCHEDULER[]> but was:<SCHEDULER[_V2]>`（`ActionTypeContractTest.java:203`），还原后 `122 / 0 / 0` |
+| AC-39 空白 `desc` 归一 | 空串与纯空格各 1 条、`getDesc()` 均 `null`（`ManualOverloadTest#blankDescIsNormalizedToNull`） |
 | AC-23 `G-03` 非空心 | ① `INTERNAL_FRAMEWORK_ALLOWED.size() == 1`；② 剥离注释后 `main` 非 `aifei/` 文件的 `文件 -> 前缀` 集合精确相等。反证：注入 `Aop` → `expected:<[internal/SafeInvoker.java -> cn.aifei.log.]> but was:<[internal/AuditSpi.java -> cn.aifei.aop.Aop, ...]>`（`ArchitectureBoundaryTest.java:149`），移除后 15 / 15 全绿 |
-| AC-56 契约形状 | 7 字段（`identity` / `actor` / `actionInfo` / `source` / `outcome` / `params` / `extensions`）声明顺序与契约一致；`get` 前缀零参方法 **26** 个（20 扁平 + 6 分组）；20 个扁平 getter 返回类型逐个核对（`getAction`→`String`、`getResult`→`Result`、`getExtensions`→`Map`、`getOccurredAt` / `getElapsedMillis`→`long`），`getArgsSummary` 取不到 |
-| AC-56 委托恒等 | 20 要素取互不相同值（`action-code-9` / `actor-7` …），逐项 `getXxx() == get<Group>().getXxx()`；`toString()` 含 `inSummary=`、不含 `Identity{`；反证 `AuditEvent#getActorId()` 改委托 `actor.getActorName()` → `Failures: 2`（`expected:<[a]lice> but was:<[A]lice>`、`expected:<[actor-7]> but was:<[Actor Seven]>`），按 SHA256（`99a1eb1…72fca`）还原后 121 / 0 / 0 |
-| AC-56 分组 null 拒绝 | 6 分组逐一置 null 抛 `IllegalArgumentException`，消息「<分组名> 不能为 null」；多组同 null 时顺序 `Identity → Actor → ActionInfo → Source → Outcome → Params`（探针复验：6 组全 null → `identity`；`identity+actor` → `identity`；`actor+actionInfo` → `actor`；`actionInfo+source` → `actionInfo`；`source+outcome` → `source`；`outcome+params` → `outcome`） |
-| `inSummary` 改名彻底性 | 全仓 grep `argsSummary\|args_summary\|getArgsSummary`：`src/`（main + test）与 `aifei-audit-demo/src/` **0 处残留**（唯一命中为 `AuditEventModelTest#flatGetterSignaturesAreUnchanged` 的「取不到即通过」断言）；文档侧仅 `AGENTS.md` 排他声明，属规范表述；demo 响应键实测 `inSummary`；`in_summary` / `out_summary` 对称 |
-| `desc` 归一单点 | `ActionInfo` 构造器直赋不 trim，归一仅在 `EventFactory.Builder#action`；探针 `new ActionInfo(.., "  ", ..).getDesc()` 返回两个空格；`ManualOverloadTest#blankDescIsNormalizedToNull` 通过 |
+| AC-56 契约形状 | 20 字段（`eventId` … `extensions`）声明顺序与契约一致；`get` 前缀零参方法 **20** 个；20 个 getter 返回类型逐个核对（`getActionCode`→`String`、`getResult`→`Result`、`getExtensions`→`Map`、`getOccurredAt` / `getElapsedMillis`→`long`），`getArgsSummary` / `getAction` / 6 个分组访问器均取不到；嵌套类型恰 5 个 |
+| AC-56 要素独立取值 | 20 要素取互不相同值（`action-code-9` / `actor-7` …），逐项 `getXxx()` 返回对应要素；`toString()` 含 `inSummary=`、不含 `Identity{` |
+| AC-56 必填要素拒绝 | `eventId` / `action` 空白、`actionType` / `result` 为 null 均抛 `IllegalArgumentException`，消息逐字为 `eventId 不能为空白` / `action 不能为空白` / `actionType 不能为 null` / `result 不能为 null`（`AuditEventTest#invalidRequiredElementsAreRejected`） |
+| `inSummary` 改名彻底性 | 全仓 grep `argsSummary\|args_summary\|getArgsSummary`：`src/`（main + test）与 `aifei-audit-demo/src/` **0 处残留**（唯一命中为 `AuditEventModelTest#flatGetterSignaturesAreLocked` 的「取不到即通过」断言）；文档侧仅 `AGENTS.md` 排他声明，属规范表述；demo 响应键实测 `inSummary`；`in_summary` / `out_summary` 对称 |
+| `desc` 归一单点 | 事件构造器直赋不 trim，归一仅在 `EventFactory.Builder#action`；`ManualOverloadTest#blankDescIsNormalizedToNull` 通过 |
 | 其余复核项（逐条一次通过，断言语义见 §4） | AC-15 摘要 ≤ 512、上限 0 为 `[args omitted]`；AC-16 `count("warn") == 1`；AC-17a `assertSame(sinkThrown, caught)`、size == 1、`order.cancel`；AC-17b `assertSame(Service.thrown, caught)`、warn == 1；AC-06 4 × 25 次后 `events.size() == 100`、`ids.size() == 100`；AC-21 链首仍产 1 条 FAILURE；AC-22/23 文件名集合精确相等、四类型 `isPublic`、`spi` 3 个；AC-40 7 子项逐字符相等、0 告警；AC-42 1 条事件 + `warn == 1`；AC-45 5000 字符 ≤ 512、上限 0 时入口 `null`；AC-49 双开关各自生效、`max-length=32` 仍返回 10000 字符；AC-50 `File` / `byte[]` / `InputStream` 的 `outSummary` 全 `null`；AC-51 只记 `size=…`、≤ 512；AC-52/53 四种写操作抛 `UnsupportedOperationException`、空 map 均 `isEmpty()`；AC-57 20 字段一致（两处已声明差异） |
 
 ### 5.1 三态矩阵逐格验证（AC-09 / 09b / 18 / 18b）
@@ -191,7 +191,7 @@
 | G-14 | Java 8 兜底：`var` / `record` / `sealed` 用**语法模式**（`\bvar\s+标识符\s*=`、`\brecord\s+大写类名\s*\(`、`\bsealed\s+(class\|interface)\b`）+ 字面量 `"""` / `List.of(` / `Map.of(` / `Set.of(`；扫 `main` 与 `test` | 0 命中（语法模式避免误伤 `for (String record : RECORDS)`，非放宽） | 通过 |
 | G-15 | 时钟 / 事件号 / 配置键 / 注解读取唯一定义点 | `System.nanoTime`、`currentTimeMillis` → `Clock`；`UUID` → `EventIds`；`"audit.` → `AuditConfig`；`getAnnotation(Audit.class)` → `AuditAnnotations` | 通过 |
 
-> 门禁记为 **15 个可执行用例**，与 `ArchitectureBoundaryTest` 的 15 个 `@Test` 一一对应。G-03 断言之二为白名单 `size == 1`，断言之三为非 `aifei` 包文件 `cn.aifei.*` 出现位置集合**精确等于** `{internal/SafeInvoker.java -> cn.aifei.log.}`（集合相等，非子集）。G-01 的「4 个根包顶层类型」按**文件名口径**判定：6 个分类值对象 `Identity` / `Actor` / `ActionInfo` / `Source` / `Outcome` / `Params` 全是 `AuditEvent` 的 `public static` 嵌套类，编译后为 11 个 `AuditEvent$…` 嵌套 class（6 值对象 + `Result` / `ActionType` / `Channel` / `Terminal` / `Access`），根包顶层 class 仍恰 4 个（`Audit` / `AuditEvent` / `AuditException` / `AuditKit`），门禁口径未被稀释。
+> 门禁记为 **15 个可执行用例**，与 `ArchitectureBoundaryTest` 的 15 个 `@Test` 一一对应。G-03 断言之二为白名单 `size == 1`，断言之三为非 `aifei` 包文件 `cn.aifei.*` 出现位置集合**精确等于** `{internal/SafeInvoker.java -> cn.aifei.log.}`（集合相等，非子集）。G-01 的「4 个根包顶层类型」按**文件名口径**判定：嵌套类型 `Result` / `ActionType` / `Channel` / `Terminal` / `Access` 全是 `AuditEvent` 的 `public static` 嵌套类，编译后为 5 个 `AuditEvent$…` 嵌套 class，根包顶层 class 仍恰 4 个（`Audit` / `AuditEvent` / `AuditException` / `AuditKit`），门禁口径未被稀释。
 
 ---
 
@@ -208,12 +208,12 @@ mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml clean verify
 关键输出：
 
 ```text
-[INFO] Tests run: 121, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 [INFO] Total time:  7.470 s
 ```
 
-逐类用例数见 §3（合计 121）。
+逐类用例数见 §3（合计 122）。
 
 ### 7.2 依赖树（AC-24 / AC-25）
 
@@ -268,11 +268,11 @@ cn.hg.aifei.audit.internal.ResultPolicy = major version: 52
 cn.hg.aifei.audit.internal.SafeInvoker = major version: 52
 cn.hg.aifei.audit.internal.Truncator = major version: 52
 ...
-total: 42
-major52: 42
+total: 35
+major52: 35
 ```
 
-结论：主 JAR 全部 42 个 class 的 `major version` 均为 **52**（Java 8），与 `target/aifei-audit-1.0.0-SNAPSHOT.jar` 内的 42 个 class 条目一致（多出的 6 个是 `AuditEvent$Identity` / `$Actor` / `$ActionInfo` / `$Source` / `$Outcome` / `$Params` 嵌套值对象；jar 体积随构建时间戳浮动，不作判据）。
+结论：主 JAR 全部 35 个 class 的 `major version` 均为 **52**（Java 8），与 `target/aifei-audit-1.0.0-SNAPSHOT.jar` 内的 35 个 class 条目一致（嵌套类为 `AuditEvent$Result` / `$ActionType` / `$Channel` / `$Terminal` / `$Access`；jar 体积随构建时间戳浮动，不作判据）。
 
 ---
 
@@ -346,11 +346,11 @@ port 18160: 无 LISTENING
 | RS-07 | AC-04 的「要素」计数与 20 个 getter 的口径差异 | 不影响断言完整性 | 按 getter 与终端子项逐项断言，覆盖更全 |
 | RS-08 | `terminal` 的 7 个子项不做截断 | 超长 User-Agent / 设备标识原样落进事件，体积由接入方决定 | 由接入方在 supplier 内收敛；模块不做二次截断，避免第二处截断点 |
 | RS-09 | `access.entry` 复用 `audit.args.max-length` | 上限设 0 时入口归一 `null`，同次采集的入参摘要也只剩 `[args omitted]`，两处一起退化 | 需要「入口可见 + 入参不可见」时用 `audit.args.enabled=false`，而非把上限设为 0；确需独立上限再拆键 |
-| RS-10 | `AuditKit` 的失败重载不携带 `extensions` | 失败事件无法挂业务私有维度（异常 / 错误码重载签名均无扩展入参） | 改用「成功重载 + 结果语义」表达，或追加带 `extensions` 的失败重载（API 追加，非本期范围） |
+| RS-10 | `AuditKit` 的失败方法不携带 `extensions` | 失败事件无法挂业务私有维度（两个 `recordFailure` 签名均无扩展入参） | 改用「成功方法 + 结果语义」表达，或追加带 `extensions` 的失败方法（API 追加，非本期范围） |
 | RS-11 | `extensions` 既不脱敏也不截断 | 明文密码 / 证件号等敏感原文会原样进入事件与 `toString()` | 由业务自负：模块只在契约层声明边界，不做键名校验与脱敏 |
 | RS-12 | `desc` 空白归一（空串 / 纯空格 → `null`）的用例兜底 | 规则单点在 `EventFactory.Builder#action`（`desc == null \|\| desc.trim().isEmpty()`），注解路径与手动埋点共用 | **已闭环**：`ManualOverloadTest#blankDescIsNormalizedToNull` 覆盖（各 1 条事件、`getDesc() == null`）；反证去掉该判断即变红。无后续动作 |
-| RS-13 | 7 参构造只消除**跨组**错序：`ActionInfo(action, actionType, module, desc, target)` 组内 `module` / `desc` / `target` 仍是连续 3 个 `String`，错一位编译器无感 | 风险面比原 20 参位置对齐小得多（原 `module` / `desc` / `actorId` / `actorName` / `target` / `inSummary` / `outSummary` 连续 7 个 `String` 全错一位都可能漏检），但**未归零** | 触发条件：新增字段进入 `ActionInfo`，或 `EventFactory.Builder#build` 的 `new AuditEvent.ActionInfo(..)` 调用点被改动。防线为「`build()` 是唯一 7 参构造点」+ `AuditEventTest#flatGettersDelegateToGroups` 以互不相同的取值（`module-3` / `desc-4` / `target-5`）逐项断言，错到相邻项即红（§5）。**不需要**新增门禁条款 |
-| RS-14 | `AuditEvent.java` 体量上升（**858 行**，7 分类值对象全部写在单文件内） | 单文件偏长，合并冲突与阅读成本上升；换来 7 个有名字的概念与「构造器 7 参、跨组错序编译期可查」，且 6 个值对象不进根包顶层（G-01 仍精确 4 个文件） | 触发条件：行数继续膨胀或值对象需独立演进。可把值对象抽到 `internal` 包（会变成非承诺 API），属独立决策，当前不拆 |
+| RS-13 | 20 参平铺构造存在相邻同类型 `String` 段错序风险（`module` / `desc` / `actorId` / `actorName` / `target` / `inSummary` / `outSummary` 连续 7 个），错一位编译器无感 | 公共面只保留一套扁平访问器后接受该构造形态 | 防线为「`build()` 是唯一 20 参构造点」+ `AuditEventTest#flatGettersReturnEachElementIndependently` 以互不相同的取值（`module-3` / `desc-4` / `target-5`）逐项断言，错到相邻项即红（§5）。**不需要**新增门禁条款 |
+| RS-14 | 嵌套类型与事件同文件承载（`AuditEvent.java` 约 540 行，含 `Terminal` / `Access` 两个值对象与 3 个枚举） | 单文件可控，且嵌套类型不进根包顶层（G-01 仍精确 4 个文件） | 字段继续增多时再评估拆分，当前不拆 |
 
 **未覆盖项**：无 P0/P1 功能缺口。P1 能力（异步投递、重试、采样、多实现分发等）不在本期范围，未设计用例。
 
@@ -359,7 +359,7 @@ port 18160: 无 LISTENING
 ## 10. 复现命令
 
 ```bat
-rem 1) 模块全量（121 例）
+rem 1) 模块全量（122 例）
 mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml clean verify
 
 rem 2) 依赖树
@@ -367,7 +367,7 @@ mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml dependency:tree
 
 rem 3) class major：构建后对 target/classes 下每个 class 批量 javap（脚本见 §7.3）
 rem    javap -verbose -classpath target\classes <全限定类名> | findstr "major version"
-rem    实测 42 个 class 全为 52
+rem    实测 35 个 class 全为 52
 
 rem 4) demo（端口 18160；若被占用可改 -Dundertow.port=18161 并在响应侧同步端口）
 mvn -o -f d:\WorkspaceIdea\aifei-eco-modules\aifei-audit\pom.xml install

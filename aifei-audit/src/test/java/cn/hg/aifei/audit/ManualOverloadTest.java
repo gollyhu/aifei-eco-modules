@@ -26,7 +26,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 手动埋点重载用例：旧重载兜底 {@code OTHER}、显式重载按入参落值、两条路径 20 字段同源。
+ * 手动埋点用例：默认类型重载兜底 {@code OTHER}、显式重载按入参落值、两条路径 20 字段同源。
  */
 public class ManualOverloadTest {
 
@@ -67,25 +67,25 @@ public class ManualOverloadTest {
     }
 
     /**
-     * 4 个旧重载的动作类型恒 {@code OTHER}、扩展恒空。
+     * 2 个不带 {@code type} 的重载动作类型恒 {@code OTHER}、扩展恒空。
      */
     @Test
-    public void legacyOverloadsFallBackToOtherWithEmptyExtensions() {
+    public void otherTypeOverloadsFallBackToOtherWithEmptyExtensions() {
         CountingSink sink = new CountingSink();
         AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditKit.record("legacy.a", "旧重载 A");
-        AuditKit.record("legacy.b", "旧重载 B", "target-b");
-        AuditKit.recordFailure("legacy.c", "旧重载 C", null, new IllegalStateException("boom-c"));
-        AuditKit.recordFailure("legacy.d", "旧重载 D", null, "E-500", "业务码失败");
+        AuditKit.record("legacy.a", "默认类型 A", null);
+        AuditKit.record("legacy.b", "默认类型 B", "target-b");
+        AuditKit.recordFailure("legacy.c", "默认类型 C", null,
+                new IllegalStateException("boom-c"));
 
-        Assert.assertEquals(4, sink.count());
+        Assert.assertEquals(3, sink.count());
         List<AuditEvent> events = sink.events();
         for (int i = 0; i < events.size(); i++) {
-            Assert.assertEquals("旧重载动作类型应兜底 OTHER: " + events.get(i).getAction(),
+            Assert.assertEquals("默认类型重载动作类型应兜底 OTHER: " + events.get(i).getActionCode(),
                     AuditEvent.ActionType.OTHER, events.get(i).getActionType());
-            Assert.assertNotNull("旧重载扩展应为空 map（非 null）", events.get(i).getExtensions());
-            Assert.assertTrue("旧重载扩展应为空", events.get(i).getExtensions().isEmpty());
+            Assert.assertNotNull("默认类型重载扩展应为空 map（非 null）", events.get(i).getExtensions());
+            Assert.assertTrue("默认类型重载扩展应为空", events.get(i).getExtensions().isEmpty());
         }
 
         Assert.assertEquals("target-b", events.get(1).getTarget());
@@ -93,13 +93,10 @@ public class ManualOverloadTest {
         Assert.assertTrue("错误码取异常类全名: " + events.get(2).getErrorCode(),
                 events.get(2).getErrorCode().contains("IllegalStateException"));
         Assert.assertEquals("boom-c", events.get(2).getErrorMessage());
-        Assert.assertTrue("错误码重载应产出失败事件", events.get(3).getResult().isFailure());
-        Assert.assertEquals("E-500", events.get(3).getErrorCode());
-        Assert.assertEquals("业务码失败", events.get(3).getErrorMessage());
     }
 
     /**
-     * 显式重载的动作类型、扩展、错误码按入参落值。
+     * 2 个带 {@code type} 的重载按入参落动作类型、扩展与错误码。
      */
     @Test
     public void explicitTypeOverloadsLandDeclaredValues() {
@@ -109,11 +106,11 @@ public class ManualOverloadTest {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("tenant", "T-01");
 
-        AuditKit.record("order.cancel", AuditEvent.ActionType.DELETE, "取消订单", "order-9");
+        AuditKit.record("order.cancel", AuditEvent.ActionType.DELETE, "取消订单", "order-9", null);
         AuditKit.record("order.create", AuditEvent.ActionType.CREATE, "创建订单", "order-8",
                 extensions);
         AuditKit.recordFailure("order.export", AuditEvent.ActionType.EXPORT, "导出失败", null,
-                new IllegalStateException("export-boom"));
+                "E-500", "导出异常");
         AuditKit.recordFailure("order.grant", AuditEvent.ActionType.GRANT, "授权失败", null,
                 "E-403", "无权限");
 
@@ -124,14 +121,15 @@ public class ManualOverloadTest {
         Assert.assertEquals("order-9", events.get(0).getTarget());
         Assert.assertTrue("显式成功重载应为成功", !events.get(0).getResult().isFailure());
         Assert.assertTrue("未提供扩展应为空", events.get(0).getExtensions().isEmpty());
+        Assert.assertNull("成功事件无错误码", events.get(0).getErrorCode());
 
         Assert.assertEquals(AuditEvent.ActionType.CREATE, events.get(1).getActionType());
         Assert.assertEquals("T-01", events.get(1).getExtensions().get("tenant"));
 
         Assert.assertEquals(AuditEvent.ActionType.EXPORT, events.get(2).getActionType());
         Assert.assertTrue(events.get(2).getResult().isFailure());
-        Assert.assertTrue(events.get(2).getErrorCode().contains("IllegalStateException"));
-        Assert.assertEquals("export-boom", events.get(2).getErrorMessage());
+        Assert.assertEquals("E-500", events.get(2).getErrorCode());
+        Assert.assertEquals("导出异常", events.get(2).getErrorMessage());
 
         Assert.assertEquals(AuditEvent.ActionType.GRANT, events.get(3).getActionType());
         Assert.assertTrue(events.get(3).getResult().isFailure());
@@ -149,19 +147,13 @@ public class ManualOverloadTest {
 
         int rejected = 0;
         try {
-            AuditKit.record("order.null-type", (AuditEvent.ActionType) null, "描述", null, null);
-        } catch (IllegalArgumentException expected) {
-            rejected++;
-        }
-        try {
             AuditKit.record("order.null-type", (AuditEvent.ActionType) null, "描述", null,
                     new LinkedHashMap<String, String>());
         } catch (IllegalArgumentException expected) {
             rejected++;
         }
         try {
-            AuditKit.recordFailure("order.null-type", (AuditEvent.ActionType) null, "描述", null,
-                    new IllegalStateException("boom"));
+            AuditKit.record("order.null-type", (AuditEvent.ActionType) null, "描述", null, null);
         } catch (IllegalArgumentException expected) {
             rejected++;
         }
@@ -171,8 +163,14 @@ public class ManualOverloadTest {
         } catch (IllegalArgumentException expected) {
             rejected++;
         }
+        try {
+            AuditKit.recordFailure("order.null-type", (AuditEvent.ActionType) null, "描述", null,
+                    (String) null, (String) null);
+        } catch (IllegalArgumentException expected) {
+            rejected++;
+        }
 
-        Assert.assertEquals("4 个显式重载都应拒绝 null 类型", 4, rejected);
+        Assert.assertEquals("显式重载都应拒绝 null 类型", 4, rejected);
         Assert.assertEquals("参数校验失败不得产事件", 0, sink.count());
     }
 
@@ -208,7 +206,7 @@ public class ManualOverloadTest {
 
         AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-9"},
                 new AuditInterceptor()).invoke();
-        AuditKit.record("order.cancel", AuditEvent.ActionType.DELETE, "取消订单", null);
+        AuditKit.record("order.cancel", AuditEvent.ActionType.DELETE, "取消订单", null, null);
 
         Assert.assertEquals("两条路径落到同一落点", 2, sink.count());
         List<AuditEvent> events = sink.events();
@@ -219,7 +217,7 @@ public class ManualOverloadTest {
         Assert.assertEquals(AuditEvent.class, manual.getClass());
         Assert.assertNotSame("事件号必须各自唯一", annotated.getEventId(), manual.getEventId());
 
-        Assert.assertEquals(annotated.getAction(), manual.getAction());
+        Assert.assertEquals(annotated.getActionCode(), manual.getActionCode());
         Assert.assertEquals("actionType 同源", annotated.getActionType(), manual.getActionType());
         Assert.assertEquals(annotated.getModule(), manual.getModule());
         Assert.assertEquals(annotated.getDesc(), manual.getDesc());
@@ -256,8 +254,8 @@ public class ManualOverloadTest {
         CountingSink sink = new CountingSink();
         AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditKit.record("blank.empty", "");
-        AuditKit.record("blank.spaces", "   ");
+        AuditKit.record("blank.empty", "", null);
+        AuditKit.record("blank.spaces", "   ", null);
 
         Assert.assertEquals("两条空白 desc 均应产事件", 2, sink.count());
         Assert.assertNull("空串 desc 应归一为 null，不得留空串",

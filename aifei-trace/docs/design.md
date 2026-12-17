@@ -26,10 +26,10 @@ aifei 生态缺少**请求链路贯穿能力**：一次请求跨 Handler → Ser
 
 | # | 纪律 |
 | --- | --- |
-| 1 | **根包公共 API 精确 6 个类型**：`TraceKit` / `TraceContext` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`；**`web` 包精确 2 个**：`TraceHandler` / `TraceIdExtractor`。**不得增删、不得改名**；变更须先改本文 §5 并过设计决策 |
+| 1 | **根包公共 API 精确 5 个类型**：`TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`（另有包级可见的 `TraceContext`，非公共面）；**`web` 包精确 2 个**：`TraceHandler` / `TraceIdExtractor`。**不得增删、不得改名**；变更须先改本文 §5 并过设计决策 |
 | 2 | 公共面出现 `cn.aifei.log.Log` / `LogFactory`（TraceLog / TraceLogFactory 签名）与 `cn.aifei.core.Handler` / `Input` / `Output`（web 包签名）属**框架类型例外**；除这两组外，公共面**零第三方类型** |
 | 3 | **零第三方依赖**：pom 只有 `cn.aifei:aifei`（`provided`）+ `junit`（`test`）；**不声明 `cn.aifei:aifei-log`**（其 `Log` / `LogFactory` 接口定义在框架内核 `cn.aifei:aifei`，随 `aifei` 提供，已核实本地仓库 1.1.2 内含 `cn/aifei/log/{Log,LogFactory,LogKit}.class`） |
-| 4 | **无 internal 包**：全模块 8 公共类型即全部实现，是对 aifei-http 范式（根包公共 + internal 实现）的**有意偏离** |
+| 4 | **无 internal 包**：全模块 7 个公共类型 + 1 个包级持有器 `TraceContext` 即全部实现，是对 aifei-http 范式（根包公共 + internal 实现）的**有意偏离** |
 | 5 | 每类规则只有一个定义点（§6.4），实现类不得复制 |
 | 6 | Java 8 语法与 API 双约束；主 JAR class major = 52 |
 
@@ -57,9 +57,9 @@ aifei 生态缺少**请求链路贯穿能力**：一次请求跨 Handler → Ser
 
 ---
 
-## 5. 公共 API 契约（根包精确 6 + web 包精确 2）
+## 5. 公共 API 契约（根包公共精确 5 + 包级 1 + web 包精确 2）
 
-根包 `cn.hg.aifei.trace` 与子包 `cn.hg.aifei.trace.web` 共 **8 个公共类型**，为本节与门禁 `EXPECTED_ROOT_TYPES` / `EXPECTED_WEB_TYPES` 的**唯一事实来源**。逐字签名如下（`static` 与否、返回类型、异常声明均不得改动）。
+根包 `cn.hg.aifei.trace` 与子包 `cn.hg.aifei.trace.web` 共 **7 个公共类型**（根包 5 + web 2）；根包另有 1 个包级可见的上下文持有器 `TraceContext`（不属公共 API，业务只经 `TraceKit` 访问）。本节与门禁 `EXPECTED_ROOT_TYPES` / `EXPECTED_WEB_TYPES` 为**唯一事实来源**。逐字签名如下（`static` 与否、返回类型、异常声明均不得改动）。
 
 ### 5.1 `TraceKit`（公共静态门面，`final`）
 
@@ -98,20 +98,20 @@ public final class TraceKit {
 - **命名例外**：本类无装配生命周期、任何时刻调用成立，属 Kit 命名例外；**永不抛「未装配」类异常**。
 - 内部持有 `static TraceIdGenerator idGenerator`（**包级可见、非 final**，官方同形态）：字段本身是 internal 细节，唯一写入点是 `setTraceIdGenerator`，**不得升为 public**。
 
-### 5.2 `TraceContext`（公共上下文持有器，`final`）
+### 5.2 `TraceContext`（包级上下文持有器，`final`，非公共面）
 
 ```java
-public final class TraceContext {
+final class TraceContext {
 
-    public static String getTraceId();
+    static String getTraceId();
 
-    public static String getSpanId();
+    static String getSpanId();
 
-    public static void setTraceId(String traceId);
+    static void setTraceId(String traceId);
 
-    public static void setSpanId(String spanId);
+    static void setSpanId(String spanId);
 
-    public static void clear();
+    static void clear();
 }
 ```
 
@@ -124,7 +124,7 @@ public final class TraceContext {
 
 - **全模块 ThreadLocal 唯一持有点**（门禁 ⑥ 断言）：两个字段 `private static final ThreadLocal<String> traceIdTL` / `spanIdTL`。
 - **普通 `ThreadLocal`，刻意不用 `InheritableThreadLocal`**：防线程池复用线程导致 TraceId 串号；跨线程传播须业务手动（§8.3）。
-- 与 `TraceKit` 的分工：TraceContext 是**原始持有器**（只做 set/get/remove，零业务语义）；TraceKit 是**语义门面**（trim、回退、生成）。业务日常只用 TraceKit。
+- 与 `TraceKit` 的分工：TraceContext 是**原始持有器**（只做 set/get/remove，零业务语义）；TraceKit 是**语义门面**（trim、回退、生成），也是链路上下文唯一的公共入口。业务日常只用 TraceKit；`TraceContext` 包级可见，只由同包 `TraceKit` / `TraceLog` 与同包测试访问。
 
 ### 5.3 `TraceIdGenerator`（公共接口）
 
@@ -137,6 +137,7 @@ public interface TraceIdGenerator {
 
 - **契约**（javadoc 强约束，模块运行期不校验）：返回值**非空**、全局趋势唯一、仅含 `[0-9a-f]`、**固定 32 位**小写十六进制——保证日志检索与展示格式对齐。
 - 唯一方法无参数；实现应无状态或自行保证线程安全（默认实现无状态）。
+- `TraceKit.init` 产出的 TraceId 与 `TraceKit.startSpan` 产出的 SpanId 均由同一生成器生成，替换实现同时影响两种标识（格式契约相同）。
 
 ### 5.4 `DefaultTraceIdGenerator`（公共默认实现，单例）
 
@@ -224,11 +225,7 @@ public class TraceLogFactory implements LogFactory {
 ```java
 public class TraceHandler<I extends Input, O extends Output> extends Handler<I, O> {
 
-    public TraceHandler();
-
     public TraceHandler(TraceIdExtractor<I> extractor);
-
-    public TraceHandler<I, O> setExtractor(TraceIdExtractor<I> extractor);
 
     @Override
     public void handle(String path, I input, O output) throws Exception;
@@ -238,7 +235,7 @@ public class TraceHandler<I extends Input, O extends Output> extends Handler<I, 
 | 项 | 契约 |
 | --- | --- |
 | 泛型 | `<I extends Input, O extends Output>` 保留（必须与 `Handler<I,O>` 对齐才能 override `handle`）；`TraceIdExtractor` 只保留 `I`（提取只读 Input，与 O 无关，官方同形态） |
-| 构造 | 无参 = **纯生成模式**（不提取，直接生成新 TraceId）；带 extractor = 提取模式；`setExtractor` 返回 `this` 支持链式，传 `null` 等价纯生成模式 |
+| 构造 | 单一构造 `TraceHandler(TraceIdExtractor<I> extractor)`，extractor 为 `final` 字段：传 `null` = **纯生成模式**（不提取，直接生成新 TraceId）；传提取器 = 提取模式 |
 | `handle` 执行序 | ① extractor 非 null 时调 `extractor.extract(input)`；② `TraceKit.init(traceId)` 绑定（含回退语义）；③ `next != null` 时透传下游；④ **finally 中 `TraceKit.clear()`** |
 | extractor 异常 | **吞掉并回退为生成新 TraceId**——任何路径下 trace 失败不影响业务请求 |
 | 下游异常 | **原样向上传播**（不捕获、不包装）；finally 照常清理 |
@@ -264,7 +261,7 @@ public interface TraceIdExtractor<I extends Input> {
 
 「根包公共类型」= `src/main/java/cn/hg/aifei/trace/` 目录**直接子级的 `.java` 文件**（不含子包）：
 
-`TraceKit.java` / `TraceContext.java` / `TraceIdGenerator.java` / `DefaultTraceIdGenerator.java` / `TraceLog.java` / `TraceLogFactory.java` —— **精确 6 个**。
+`TraceKit.java` / `TraceIdGenerator.java` / `DefaultTraceIdGenerator.java` / `TraceLog.java` / `TraceLogFactory.java` —— **精确 5 个公共类型**；同目录另有包级可见的 `TraceContext.java`（根包直接子文件共 6 个）。
 
 「web 包公共类型」= `src/main/java/cn/hg/aifei/trace/web/` 目录**直接子级 `.java` 文件**：`TraceHandler.java` / `TraceIdExtractor.java` —— **精确 2 个**。
 
@@ -273,7 +270,7 @@ public interface TraceIdExtractor<I extends Input> {
 | 类型 | 形态 | 命名依据（仓库根 `AGENTS.md`「命名约定」+ 本设计决策） |
 | --- | --- | --- |
 | `TraceKit` | `public final` + 私有构造 + 全 `static` | **有状态门面**（操作 ThreadLocal 上下文与可替换生成器）；「无装配生命周期」属显式命名例外（对齐官方 LogKit / TraceKit 门面形态与冻结术语） |
-| `TraceContext` | `public final` + 私有构造 + 全 `static` | 上下文**持有器**名词；官方同名，非 Kit/Util 语义（无装配、无业务语义，纯存取） |
+| `TraceContext` | 包级 `final` + 私有构造 + 全 `static` | 上下文**持有器**名词；官方同名，非 Kit/Util 语义（无装配、无业务语义，纯存取）；降为包级使 `TraceKit` 成为唯一公共入口 |
 | `TraceIdGenerator` | `public interface` | 策略接口名词性后缀 `-Generator` |
 | `DefaultTraceIdGenerator` | `public class implements TraceIdGenerator` | 实现类冠实现前缀 `Default`（仓库惯例） |
 | `TraceLog` / `TraceLogFactory` | `public class implements cn.aifei.log.Log / LogFactory` | 装饰器：被装饰类型名 + 前缀（对齐官方与 aifei-log 的 `Slf4jLog` / `Slf4jLogFactory` 命名法） |
@@ -287,7 +284,7 @@ public interface TraceIdExtractor<I extends Input> {
 ### 6.1 包结构与依赖方向
 
 ```text
-cn.hg.aifei.trace          根包：6 公共类型（上下文 + 门面 + 生成策略 + 日志桥接）
+cn.hg.aifei.trace          根包：5 公共类型 + 1 个包级持有器（门面 + 生成策略 + 日志桥接；包级 TraceContext 仅同包可见）
 cn.hg.aifei.trace.web      接入包：2 公共类型（Handler 链接入）
 
 依赖方向（门禁 ② 强制）：
@@ -423,7 +420,7 @@ classDiagram
     }
 
     class TraceContext {
-        <<final, 全 static>>
+        <<final, 包级, 全 static>>
         -ThreadLocal~String~ traceIdTL
         -ThreadLocal~String~ spanIdTL
         +getTraceId()$ String
@@ -469,9 +466,7 @@ classDiagram
     class TraceHandler {
         <<web, extends cn.aifei.core.Handler>>
         -TraceIdExtractor~I~ extractor
-        +TraceHandler()
         +TraceHandler(TraceIdExtractor~I~)
-        +setExtractor(TraceIdExtractor~I~) TraceHandler
         +handle(String, I, O) void
     }
 
@@ -514,7 +509,7 @@ classDiagram
     TraceIdExtractor ..> Input : 泛型约束 I extends Input
 ```
 
-> 类图事实要点：8 个公共类型 + 4 个框架类型（`Log` / `LogFactory` / `Handler` / `Input`，均属框架类型例外）。**没有** Plugin / internal / SPI / 配置类；`TraceLog` 与 `TraceLogFactory` 是纯无状态装饰器，`TraceContext` 是唯一的可变全局状态（ThreadLocal）。
+> 类图事实要点：7 个公共类型 + 1 个包级持有器（`TraceContext`）+ 4 个框架类型（`Log` / `LogFactory` / `Handler` / `Input`，均属框架类型例外）。**没有** Plugin / internal / SPI / 配置类；`TraceLog` 与 `TraceLogFactory` 是纯无状态装饰器，`TraceContext` 是唯一的可变全局状态（ThreadLocal）。
 
 ### 9.2 时序图 ①：一次请求经 TraceHandler 绑定 → 业务 → 清理（提取成功路径）
 
@@ -614,11 +609,14 @@ private static final Path    SOURCE_ROOT      = Paths.get("src/main/java");
 private static final Path    TEST_ROOT        = Paths.get("src/test/java");
 private static final String  ROOT_PACKAGE     = "cn/hg/aifei/trace/";
 private static final String  WEB_PACKAGE      = "cn/hg/aifei/trace/web/";
-private static final int     EXPECTED_PUBLIC_TYPES = 6;
+private static final int     EXPECTED_PUBLIC_TYPES = 5;
+private static final int     EXPECTED_ROOT_FILES   = 6;
 private static final int     EXPECTED_WEB_TYPES    = 2;
 private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
-        "TraceKit.java", "TraceContext.java", "TraceIdGenerator.java",
+        "TraceKit.java", "TraceIdGenerator.java",
         "DefaultTraceIdGenerator.java", "TraceLog.java", "TraceLogFactory.java"));
+private static final Set<String> EXPECTED_PACKAGE_PRIVATE_TYPES = new LinkedHashSet<>(Arrays.asList(
+        "TraceContext.java"));
 private static final Set<String> EXPECTED_WEB_TYPES_SET = new LinkedHashSet<>(Arrays.asList(
         "TraceHandler.java", "TraceIdExtractor.java"));
 ```
@@ -629,7 +627,7 @@ private static final Set<String> EXPECTED_WEB_TYPES_SET = new LinkedHashSet<>(Ar
 | --- | --- | --- | --- |
 | ① | `noThirdPartyReference` | 每个 `.java` 的每条 `import` 必须以 `java.` / `javax.` / `cn.aifei.` / `cn.hg.aifei.trace.` 之一开头（本模块**零第三方**，无放行包） | 第三方依赖蔓延 |
 | ② | `frameworkScopeRules` | `import cn.aifei.core.*` → 文件路径必须含 `WEB_PACKAGE`；`import cn.aifei.log.*` → 文件路径必须含 `ROOT_PACKAGE` **且**不含 `WEB_PACKAGE`；`import cn.aifei.*` 其余任何框架包（`plugin` / `aop` / `util` / `core` 之外的）→ 一律失败 | 框架类型例外被滥用 / Plugin 被偷引 |
-| ③ | `publicSurfaceExact` | 根包直接子文件数**精确等于 6** 且文件名集合**精确等于** `EXPECTED_ROOT_TYPES`；`web` 直接子文件数**精确等于 2** 且等于 `EXPECTED_WEB_TYPES_SET` | 同名替换 / 悄悄增删公共类型 |
+| ③ | `publicSurfaceExact` | 根包直接子文件数**精确等于 6**，其中以 `public` 声明的公共类型**精确等于 5** 个且集合等于 `EXPECTED_ROOT_TYPES`、包级类型集合等于 `EXPECTED_PACKAGE_PRIVATE_TYPES`（`TraceContext.java`）；`web` 直接子文件数**精确等于 2** 且等于 `EXPECTED_WEB_TYPES_SET` | 同名替换 / 悄悄增删公共类型 / 公共面意外扩大 |
 | ④ | `noSqlReference` | 全模块任何 `.java` 不得出现 `import java.sql.` | 零 DB 底线 |
 | ⑤ | `noJvmGlobalPropertyWrite` | 不得出现 `System.setProperty` / `System.getProperties().put` / `System.setErr` / `System.setOut` | JVM 全局状态写改 |
 | ⑥ | `threadLocalOnlyInTraceContext` | `ThreadLocal` 字面量只允许出现在 `TraceContext.java`（上下文持有单点）；其余任何文件出现即失败 | ThreadLocal 被复制到别处造成第二状态源 |
@@ -681,7 +679,7 @@ mvn dependency:tree                                  # 断言：仅 aifei(provid
 
 | # | 判定条件 | 验证通道 |
 | --- | --- | --- |
-| AC-01 | 根包顶层 public 类型集合恰等于 6 个、web 包恰等于 2 个 | 门禁 **③ `publicSurfaceExact`**（数量 + 文件名集合精确相等） |
+| AC-01 | 根包顶层 public 类型集合恰等于 5 个（`TraceContext` 为包级可见）、web 包恰等于 2 个 | 门禁 **③ `publicSurfaceExact`**（数量 + 文件名集合精确相等 + 包级类型集合） |
 | AC-02 | 除 `aifei`（provided）外零第三方依赖；`mvn dependency:tree` 仅两节点 | `dependency:tree` + 门禁 **①** + **②** |
 | AC-03 | 全部 class major = 52；无 Java 8 后语法 / API | pom（source/target 1.8）+ 门禁 **⑧** + 构建后 `javap -verbose` 批量断言 |
 | AC-04 | `init(null/空白)` 回退生成；`init(" abc ")` 绑定 `"abc"`；返回值恒为最终生效 traceId | `TraceKitTest` |
@@ -700,4 +698,4 @@ mvn dependency:tree                                  # 断言：仅 aifei(provid
 
 ---
 
-> **一句话总览**：`io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` 单模块 —— 对齐官方 8 公共类型（`TraceKit` / `TraceContext` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory` + `web.TraceHandler` / `web.TraceIdExtractor`），无 Plugin、无配置、无 internal、无异常体系；ThreadLocal 上下文唯一持有、UUID 生成唯一算法、前缀拼装唯一定义；日志经 `TraceLogFactory` 装饰任意 LogFactory 贯通，Web 经 `TraceHandler` 绑定/清理；跨模块传播 v1 不做，手动传递指引进 README。
+> **一句话总览**：`io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` 单模块 —— 7 个公共类型（`TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory` + `web.TraceHandler` / `web.TraceIdExtractor`）加包级持有的 `TraceContext`，无 Plugin、无配置、无 internal、无异常体系；ThreadLocal 上下文唯一持有、UUID 生成唯一算法、前缀拼装唯一定义；日志经 `TraceLogFactory` 装饰任意 LogFactory 贯通，Web 经 `TraceHandler` 绑定/清理；跨模块传播 v1 不做，手动传递指引进 README。

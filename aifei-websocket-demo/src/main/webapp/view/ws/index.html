@@ -31,7 +31,7 @@
         <section class="topbar-seg seg-demo"
                  :style="{ opacity: demo.reachable ? 1 : 0.5 }"
                  :title="demo.errorTitle">
-            <div class="seg-title">demo 状态（/ws/demo/state）</div>
+            <div class="seg-title">demo 状态（/websocket/demo/state）</div>
             <div class="metrics">
                 <span class="metric"><span class="metric-k">clientState</span><span class="metric-v">{{ demo.clientState }}</span></span>
                 <span class="metric"><span class="metric-k">serverStarted</span><span class="metric-v">{{ demo.serverStarted }}</span></span>
@@ -186,7 +186,7 @@
 
             <section class="doc-sec">
                 <h3>demo 侧与本页侧状态的区别</h3>
-                <p>信息栏左段是<strong>本页浏览器连接</strong>的状态与计数；右段是<strong>demo 进程内部</strong>那对客户端/服务端的状态（每 2s 从 <code>/ws/demo/state</code> 拉取）。两者是两条独立连接，本页的连接变化不会改变 demo 侧指标，反之亦然。</p>
+                <p>信息栏左段是<strong>本页浏览器连接</strong>的状态与计数；右段是<strong>demo 进程内部</strong>那对客户端/服务端的状态（每 2s 从 <code>/websocket/demo/state</code> 拉取）。两者是两条独立连接，本页的连接变化不会改变 demo 侧指标，反之亦然。</p>
             </section>
 
             <section class="doc-sec">
@@ -202,15 +202,15 @@
                     <tr><th>端点</th><th>用途</th></tr>
                     </thead>
                     <tbody>
-                    <tr><td><code>/ws/demo/state</code></td><td>现场快照（本页右段指标就来自它）</td></tr>
-                    <tr><td><code>/ws/demo/log</code></td><td>只取 demo 事件日志（最新在前，上限 200）</td></tr>
-                    <tr><td><code>/ws/demo/log/clear</code></td><td>清空 demo 事件日志</td></tr>
-                    <tr><td><code>/ws/demo/echo/send?text=hello</code></td><td>经 <strong>demo 客户端</strong>发送，服务端回声</td></tr>
-                    <tr><td><code>/ws/demo/broadcast?text=notice</code></td><td>服务端向全部会话广播</td></tr>
-                    <tr><td><code>/ws/demo/server/stop</code></td><td>停掉 demo WS 服务端（demo 客户端随即断线并自动重连）</td></tr>
-                    <tr><td><code>/ws/demo/server/start</code></td><td>重启 demo WS 服务端（demo 客户端自动回到 OPEN）</td></tr>
-                    <tr><td><code>/ws/demo/client/connect</code></td><td>手动建连（仅 demo 客户端 <code>CLOSED</code> 时可用）</td></tr>
-                    <tr><td><code>/ws/demo/client/disconnect</code></td><td>手动关闭 demo 客户端（之后不再自动重连）</td></tr>
+                    <tr><td><code>/websocket/demo/state</code></td><td>现场快照（本页右段指标就来自它）</td></tr>
+                    <tr><td><code>/websocket/demo/log</code></td><td>只取 demo 事件日志（最新在前，上限 200）</td></tr>
+                    <tr><td><code>/websocket/demo/log/clear</code></td><td>清空 demo 事件日志</td></tr>
+                    <tr><td><code>/websocket/demo/echo/send?text=hello</code></td><td>经 <strong>demo 客户端</strong>发送，服务端回声</td></tr>
+                    <tr><td><code>/websocket/demo/broadcast?text=notice</code></td><td>服务端向全部会话广播</td></tr>
+                    <tr><td><code>/websocket/demo/server/stop</code></td><td>停掉 demo WS 服务端（demo 客户端随即断线并自动重连）</td></tr>
+                    <tr><td><code>/websocket/demo/server/start</code></td><td>重启 demo WS 服务端（demo 客户端自动回到 OPEN）</td></tr>
+                    <tr><td><code>/websocket/demo/client/connect</code></td><td>手动建连（仅 demo 客户端 <code>CLOSED</code> 时可用）</td></tr>
+                    <tr><td><code>/websocket/demo/client/disconnect</code></td><td>手动关闭 demo 客户端（之后不再自动重连）</td></tr>
                     </tbody>
                 </table>
                 <p class="doc-note">说明：这 9 个端点的操作入口<strong>不进入页面五区</strong>（功能范围已锁定），仅在此以文字速查形式给出。</p>

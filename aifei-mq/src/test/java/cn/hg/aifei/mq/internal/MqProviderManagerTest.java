@@ -49,13 +49,12 @@ public class MqProviderManagerTest {
         assertEquals("beta", indexed.get("beta").type());
         assertFalse(indexed.containsKey("gamma"));
 
-        MqProviderManager registry = new MqProviderManager();
-        for (String type : registry.types()) {
+        for (String type : MqProviderManager.types()) {
             assertNotNull("类型不得为空", type);
-            assertEquals("types() 中的每个类型都应能取到同类型 provider", type, registry.getProvider(type).type());
+            assertEquals("types() 中的每个类型都应能取到同类型 provider", type, MqProviderManager.getProvider(type).type());
         }
         assertThrows("types() 不得被外部修改", UnsupportedOperationException.class,
-                () -> registry.types().add("gamma"));
+                () -> MqProviderManager.types().add("gamma"));
     }
 
     /**
@@ -80,9 +79,8 @@ public class MqProviderManagerTest {
      */
     @Test
     public void shouldFailWithoutLeakingCredentialsWhenTypeMissing() {
-        MqProviderManager registry = new MqProviderManager();
 
-        MqException fromRegistry = assertThrows(MqException.class, () -> registry.getProvider("nosuch"));
+        MqException fromRegistry = assertThrows(MqException.class, () -> MqProviderManager.getProvider("nosuch"));
         assertTrue("消息应含 mq.type=nosuch，实际：" + fromRegistry.getMessage(),
                 fromRegistry.getMessage().contains("mq.type=nosuch"));
         assertTrue("消息应提示排查取值与客户端依赖，实际：" + fromRegistry.getMessage(),

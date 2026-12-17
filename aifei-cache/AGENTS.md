@@ -27,9 +27,9 @@
 
 - `CaffeineCache` / `RedisCache`、`CaffeineCounter` / `RedisCounter` 必须遵循**共同的契约底线**（公共类型、关键行为与异常分类保持一致）；
 - 未经设计决策，不得自行确定空值语义、过期语义、序列化格式、异常类型或 key 规则。
-- **名字与命名空间不得含 `:`**（名字 = `cacheName` / `counterName`）：它是物理 key 的分段符，进入名字会造成层级歧义。名字违规时写路径抛 `IllegalArgumentException`、读路径按未命中处理；`namespace` 违规时在配置解析期（`Config.resolveNamespace`）直接失败，不进入读 / 写路径。`key` 不受此限。它与实例名的既有合法性规则同源，判定只在 `internal.CacheValidator` 一处。
+- **名字与命名空间不得含 `:`**（名字 = `cacheName` / `counterName`）：它是物理 key 的分段符，进入名字会造成层级歧义。名字违规时写路径抛 `IllegalArgumentException`、读路径按未命中处理；`namespace` 违规时在配置解析期（`CacheConfig.resolveNamespace`）直接失败，不进入读 / 写路径。`key` 不受此限。它与实例名的既有合法性规则同源，判定只在 `internal.CacheValidator` 一处。
 - TTL 上限为 `Integer.MAX_VALUE` 秒，超限不截断、直接抛 `IllegalArgumentException`。
-- 以下都属**数据格式**，发布后不得更改：哨兵类型 `internal.NullValue` 的包名与枚举名、`internal.Config` 的 `COUNTER_KEY_PREFIX` / `CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME`、物理 key 格式、`FuryRedisValueCodec` 的 5 个 builder 参数（含 `requireClassRegistration(false)`）。
+- 以下都属**数据格式**，发布后不得更改：哨兵类型 `internal.NullValue` 的包名与枚举名、`internal.CacheConfig` 的 `COUNTER_KEY_PREFIX` / `CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME`、物理 key 格式、`FuryRedisValueCodec` 的 5 个 builder 参数（含 `requireClassRegistration(false)`）。
 - 不得把 `FuryRedisValueCodec` 的 `requireClassRegistration` 改成 `true` —— 实测会改变写入字节格式，破坏存量数据与滚动升级期的混合读取。
 - 配置解析与校验一律在 `CachePlugin.start()` 内完成：构造函数只保留 `Prop` 引用，不解析、不校验、不创建实例。
 - **条件操作（1.1.0）**：`removeIfEquals` / `expireIfEquals` 必须是「一次原子操作」，jedis 侧为单条 Lua 脚本；比较对象是**存储原始字节**，`expectedValue` 经本实例 codec 序列化后与 `GET` 结果比较，不在比较前解码。`eval` **只能用二进制重载** `eval(byte[], List<byte[]>, List<byte[]>)` —— 脚本、key、期望值全部按字节传递，禁止 `eval(String, List<String>, List<String>)`、禁止任何 `String` 中转（Fury 字节含非 UTF-8 序列与 `\u0000`，字符串往返后比较恒不相等，锁释放会永久失效）。返回值语义：`true` = 动作已执行，`false` = 确定的「未发生」（不存在 / 已过期 / 值不匹配），**绝不表达存储故障**（故障抛运行时异常）；不支持的后端抛 `UnsupportedOperationException`，且**参数校验先于能力检查**。`supportsCas()` 是无 I/O 的纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性。
@@ -37,17 +37,17 @@
 ### 唯一定义点（每类规则只有一处）
 
 - **接口参数校验**（缓存名 / 计数名 / 键 / TTL / 步长 / 值）与命名空间校验：`internal.CacheValidator`。校验规则不得在实现类里复制。
-- **配置域与框架级常量**（配置键名、配置项校验、实例名与 `cache.names`、通用字段解析、键空间保留名与保留前缀）：`internal.Config`。
+- **配置域与框架级常量**（配置键名、配置项校验、实例名与 `cache.names`、通用字段解析、键空间保留名与保留前缀）：`internal.CacheConfig`。
 - **jedis 配置键的分段与拼装**：`redis.RedisConfig` 的 `JEDIS_KEY_SEGMENT` + `jedisKey(prefix, relativeKey)`。读取侧（`RedisCacheProvider`）与报错侧（`RedisConfig` 的 setter，经重写的 `configKey`）都必须走它，不得手写 `"jedis"` 字面量；caffeine 的键分段随其 provider 一处书写，同样不得复制。
 - **缓存物理 key 拼装与哨兵编解码**：`internal.AbstractCache`；**计数物理 key 拼装**：`internal.AbstractCounter`。两者都**不经公共接口暴露**：`Cache` / `Counter` 不声明任何 `static` 方法，也不声明任何常量。
-- **计数物理 key 的格式**属数据格式（`namespace:COUNTER:counterName:key`，保留前缀常量是 `internal.Config.COUNTER_KEY_PREFIX`）；但**计数名称集合（`counterNames()`）的登记与 `clear(counterName)` 的遍历没有跨实现定义点** —— 两后端的存储载体不同，一律留在实现类，不得下沉到 `internal.AbstractCounter`。
+- **计数物理 key 的格式**属数据格式（`namespace:COUNTER:counterName:key`，保留前缀常量是 `internal.CacheConfig.COUNTER_KEY_PREFIX`）；但**计数名称集合（`counterNames()`）的登记与 `clear(counterName)` 的遍历没有跨实现定义点** —— 两后端的存储载体不同，一律留在实现类，不得下沉到 `internal.AbstractCounter`。
 - **启动期排他判定的唯一名**：能力接口 `internal.UniqueNameAware`（实现即声明「我所在存储的身份」，不实现即不参与排他）。`CacheManager.register` 据此按「唯一名 + `namespace`」判重，冲突抛 `IllegalArgumentException`；不得把判据简化成只看 `namespace` 或 `type`。jedis 的取值定义点是 `redis.RedisConfig#uniqueName()`，实现类只做转发。
 - **Fury 反序列化白名单**：唯一定义点在 `redis.FuryRedisValueCodec`，拒绝项先于放行项判定，框架自身类型（哨兵 `NullValue`）与**数组维度**在类内登记，业务类型由根级 `cache.jedis.allowedPackages` 声明。数组只放行**维度**、不放开**元素**：元素类仍逐个走白名单，不得为「修数组」而放宽拒绝项，也不得让数组形态绕过元素判定。
-- **后端扩展点**：`internal.CacheProvider` + `internal.CacheProviderManager` + `internal.AbstractCacheProvider`。新增后端 = 新增 provider 实现 + 在管理器静态初始化里登记一行，不得回头改 `CachePlugin` 的装配逻辑；类型白名单由 `CacheProviderManager#types()` 派生。
+- **后端扩展点**：`internal.CacheProvider` + `internal.CacheProviderManager` + `internal.AbstractCacheProvider`。新增后端 = 新增 provider 实现 + 在管理器静态初始化里登记一行，不得回头改 `CachePlugin` 的装配逻辑；类型白名单由 `CacheProviderManager#supportedTypes()` 派生。`CacheProviderManager` 为纯静态工具类（私有构造），`CachePlugin` 不持有管理器字段。
 - **回源单飞的登记与「回源 + 回写」**：`internal.SingleFlight`，登记键取自 `AbstractCache.physicalKey`；实现类不得自行维护在途状态或复制该流程。
-- **`keys` 的筛选、排序与分页**：`internal.KeyRanges`（按业务 key 匹配、字典序排序、offset/limit 分页），两后端实现共用，不得各自复制。
+- **`keys` 的筛选、排序与分页**：`internal.KeyPaging`（按业务 key 匹配、字典序排序、offset/limit 分页），两后端实现共用，不得各自复制。
 - **条件操作的期望值字节装配**：`RedisCache` 内的包私有装配方法（返回 `byte[]`，两处 CAS 共用）是唯一定义点，不得在方法体内再写一份序列化或经字符串转换。2 条 Lua 脚本常量分别留在 `RedisCache` 内（`private static final String`），不抽公共常量类。
-- **`CacheProvider` 实现必须无状态**：不得声明实例字段保存解析结果，配置在 `buildCache(instanceName, prefix, prop)` 内经 `buildConfig(cfg, prefix, prop)` 现读现用；配置对象是本实例的瞬时对象，不得存进 provider 字段、不得跨阶段传递。装配共用逻辑走 `AbstractCacheProvider#initConfig`；**缓存实例由各子类在自己的 `buildCache` 内创建**，基类不提供实例创建钩子。
+- **`CacheProvider` 实现必须无状态**：不得声明实例字段保存解析结果，配置在 `buildCache(instanceName, prefix, prop)` 内经 `buildConfig(cfg, prefix, prop)` 现读现用；配置对象是本实例的瞬时对象，不得存进 provider 字段、不得跨阶段传递。装配共用逻辑走 `AbstractCacheProvider#assembleConfig`；**缓存实例由各子类在自己的 `buildCache` 内创建**，基类不提供实例创建钩子。
 
 ## 注释规范
 

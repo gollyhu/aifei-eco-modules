@@ -109,7 +109,7 @@ public final class JobScheduler {
         this.log = Log.get(JobScheduler.class);
         this.wake = newWakeExecutor();
         this.pool = new ThreadPoolExecutor(config.poolSize(), config.poolSize(), 0L, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<Runnable>(config.poolQueue()),
+                new ArrayBlockingQueue<Runnable>(config.poolQueueSize()),
                 new JobThreadFactory(WORKER_THREAD_NAME_PREFIX, true),
                 new ThreadPoolExecutor.AbortPolicy());
     }
@@ -286,7 +286,7 @@ public final class JobScheduler {
             JobRunner runner = (JobRunner) dropped;
             long plannedTime = runner.plannedTime();
             long eventTime = plannedTime > 0L ? plannedTime : System.currentTimeMillis();
-            JobEvent event = JobEvents.assemble(JobEvent.Phase.SKIPPED, runner.task().name(), eventTime, null);
+            JobEvent event = JobEvent.of(runner.task().name(), eventTime, JobEvent.Phase.SKIPPED, null);
             store.record(event);
             events.dispatch(event);
         }

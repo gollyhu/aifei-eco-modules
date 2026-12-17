@@ -8,7 +8,7 @@ package cn.hg.aifei.sms;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import cn.hg.aifei.sms.internal.SmsErrors;
 import cn.hg.aifei.sms.internal.sms4j.SmsMappers;
 import cn.hg.aifei.sms.support.MockBlendInstaller;
@@ -36,7 +36,7 @@ public class ExceptionContractTest {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsClients.clear();
+        SmsChannelManager.clear();
         MockBlendInstaller.reset();
     }
 

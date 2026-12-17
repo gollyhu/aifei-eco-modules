@@ -22,7 +22,7 @@ stop-demo.bat         :: 按端口 18170 结束进程，Windows
 
 | 端点 | 说明 |
 | --- | --- |
-| `GET /i18n/demo/page?lang=xx` | 演示主页面（真实 Enjoy 渲染），`lang` 可选（首屏落 `i18n.defaultLocale=zh-CN`） |
+| `GET /i18n/demo/page?lang=xx` | 演示主页面（`I18nDemoService.page(In)`，真实 Enjoy 渲染），`lang` 可选（首屏落 `i18n.defaultLocale=zh-CN`）；14 个示例工程中唯一返回 `Out`（附页面 model）的主页面端点 |
 | `GET /i18n/demo/bundle?locale=xx` | 语言包四字段 JSON（`locale`/`localeName`/`dir`/`messages`），前端控件文案来源 |
 | `GET /i18n/demo/rtl` | RTL iframe 页，模板顶部 `#lang('ar-SA')` → `#i18n(key)` → `#dir()` |
 | `GET /i18n/demo/money?locale=xx&amount=yy` | `FormatKit.formatCurrency(locale, amount, currencyCode)`，符号/小数位由 JDK 产出（英文显美元符，不写死） |

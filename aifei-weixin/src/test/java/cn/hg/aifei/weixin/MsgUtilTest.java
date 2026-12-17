@@ -195,7 +195,7 @@ public class MsgUtilTest {
 
     @Test
     public void handleSafeModeAccountEncryptsReplyEvenForPlainRequest() {
-        // 兼容模式：请求明文但账号配置了 aesKey，回复仍为加密报文（微信两种模式均接受）
+        // 兼容模式：请求明文但账号配置了 encodingAESKey，回复仍为加密报文（微信两种模式均接受）
         FakeWeixinIo io = signedIo(textXml("hi"));
         String response = MsgUtil.handle(io, null, safeAccount, echoHandler());
         assertTrue(response.contains("<Encrypt><![CDATA["));

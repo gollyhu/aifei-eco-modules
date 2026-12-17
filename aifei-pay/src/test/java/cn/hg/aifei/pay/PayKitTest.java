@@ -28,7 +28,7 @@ import org.junit.Test;
  */
 public class PayKitTest {
 
-    private static final String NOT_INSTALLED = "支付客户端未装配或已停止";
+    private static final String NOT_STARTED = "支付客户端未装配或已停止";
     private static final String CHANNEL = "alipay3";
 
     private final PayClient client = new UnsupportedPayClient();
@@ -46,7 +46,7 @@ public class PayKitTest {
     @Test
     public void shouldThrowWhenNotInstalled() {
         PayException e = assertThrows(PayException.class, PayKit::defaultClient);
-        assertEquals(NOT_INSTALLED, e.getMessage());
+        assertEquals(NOT_STARTED, e.getMessage());
     }
 
     @Test
@@ -72,7 +72,7 @@ public class PayKitTest {
         PayChannelManager.clear();
 
         PayException e = assertThrows(PayException.class, PayKit::defaultClient);
-        assertEquals(NOT_INSTALLED, e.getMessage());
+        assertEquals(NOT_STARTED, e.getMessage());
     }
 
     @Test

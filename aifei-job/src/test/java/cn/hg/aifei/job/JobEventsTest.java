@@ -203,12 +203,12 @@ public class JobEventsTest {
     // ------------------------------------------------------------------ 装配
 
     /**
-     * {@code assemble} 按入参装配事件，且每次都是新实例。
+     * {@code JobEvent.of} 按入参装配事件，且每次都是新实例。
      */
     @Test
-    public void assembleBuildsNewEventEachTime() {
-        JobEvent first = JobEvents.assemble(JobEvent.Phase.SKIPPED, TASK_B, TIME, null);
-        JobEvent second = JobEvents.assemble(JobEvent.Phase.SKIPPED, TASK_B, TIME, null);
+    public void ofBuildsNewEventEachTime() {
+        JobEvent first = JobEvent.of(TASK_B, TIME, JobEvent.Phase.SKIPPED, null);
+        JobEvent second = JobEvent.of(TASK_B, TIME, JobEvent.Phase.SKIPPED, null);
         assertEquals("任务名应原样保留", TASK_B, first.taskName());
         assertEquals("触发时间应原样保留", TIME, first.triggerTime());
         assertSame("阶段应原样保留", JobEvent.Phase.SKIPPED, first.phase());

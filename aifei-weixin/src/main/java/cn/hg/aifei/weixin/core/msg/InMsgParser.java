@@ -120,7 +120,7 @@ public class InMsgParser {
                 break;
             }
             case WxConsts.EventType.UNSUBSCRIBE:
-                ret = new InUnFollowEvent();
+                ret = new InUnfollowEvent();
                 break;
             case WxConsts.EventType.SCAN: {
                 InQrCodeEvent e = new InQrCodeEvent();
@@ -167,8 +167,8 @@ public class InMsgParser {
                     e.setFromKfAccount(data.get("FromKfAccount"));
                     e.setToKfAccount(data.get("ToKfAccount"));
                     ret = e;
-                } else if (WxConsts.isVerifyEvent(event)) {
-                    ret = new InVerifyEvent();
+                } else if (WxConsts.isCertificationEvent(event)) {
+                    ret = new InCertificationEvent();
                 } else {
                     return null;
                 }

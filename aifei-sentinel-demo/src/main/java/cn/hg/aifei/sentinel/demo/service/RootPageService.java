@@ -9,7 +9,7 @@ package cn.hg.aifei.sentinel.demo.service;
 import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 
-/** 根路径入口：把 {@code /} 引导至演示主页面 {@code /demo/page}。 */
+/** 根路径入口：把 {@code /} 引导至演示主页面 {@code /sentinel/demo/page}。 */
 @Path("/")
 public class RootPageService {
     public Out index() {

@@ -15,7 +15,7 @@ package cn.hg.aifei.i18n;
  *
  * <p>消息措辞见统一逐字表，各抛出点按表实现，不在本类之外另写口径。</p>
  */
-public class I18nException extends RuntimeException {
+public final class I18nException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 

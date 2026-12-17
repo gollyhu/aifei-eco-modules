@@ -19,10 +19,10 @@ import cn.hg.aifei.mq.SendResult;
 import cn.hg.aifei.mq.demo.DemoAppConfig;
 import cn.hg.aifei.mq.demo.mq.DemoMessageLog;
 import cn.hg.aifei.mq.demo.mq.DemoSubscriptions;
-import cn.hg.aifei.mq.demo.mq.E2DispatchTable;
-import cn.hg.aifei.mq.demo.mq.E2Topics;
+import cn.hg.aifei.mq.demo.mq.DemoEventDispatchTable;
+import cn.hg.aifei.mq.demo.mq.DemoEventTopics;
 import cn.hg.aifei.mq.demo.mq.MqInstanceCatalog;
-import cn.hg.aifei.mq.demo.mq.PageDemoListener;
+import cn.hg.aifei.mq.demo.mq.DemoPageListener;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -190,34 +190,34 @@ public class MqDemoService {
      * 发送一条 E2 事件：topic 只表达业务域，事件类型放在 payload 内。
      *
      * <p>参数口径与既有 {@code topic} / {@code text} 一致：空串取缺省、仅空白算非法。{@code delivered} 为本次
-     * 发送期间 {@link E2DispatchTable#totalReceived()} 的增量（同步投递下即 E2 侧回调次数），{@code hitCount}
+     * 发送期间 {@link DemoEventDispatchTable#totalReceived()} 的增量（同步投递下即 E2 侧回调次数），{@code hitCount}
      * 为该域该类型的累计命中数。</p>
      *
      * @param instance 实例名；缺省为主实例
-     * @param domain 业务域 topic；缺省为 {@link E2Topics#DEFAULT_DOMAIN}
+     * @param domain 业务域 topic；缺省为 {@link DemoEventTopics#DEFAULT_DOMAIN}
      * @param type 事件类型；缺省为该域首个类型
-     * @param bizId 业务字段值；缺省为 {@link E2Topics#DEFAULT_BIZ_ID}
+     * @param bizId 业务字段值；缺省为 {@link DemoEventTopics#DEFAULT_BIZ_ID}
      * @return 发送结果；参数非法为 {@code 10001}，其它异常为 {@code 90000}
      */
     @Path("event/send")
     public Out eventSend(@Para(name = "instance", defaultValue = MqInstanceCatalog.MAIN) String instance,
-                         @Para(name = "domain", defaultValue = E2Topics.DEFAULT_DOMAIN) String domain,
+                         @Para(name = "domain", defaultValue = DemoEventTopics.DEFAULT_DOMAIN) String domain,
                          @Para(name = "type", defaultValue = "") String type,
-                         @Para(name = "bizId", defaultValue = E2Topics.DEFAULT_BIZ_ID) String bizId) {
+                         @Para(name = "bizId", defaultValue = DemoEventTopics.DEFAULT_BIZ_ID) String bizId) {
         MqInstanceCatalog.Instance it = MqInstanceCatalog.resolve(instance);
         if (!it.ok()) {
             return it.toOut();
         }
-        String domainName = isEmpty(domain) ? E2Topics.DEFAULT_DOMAIN : domain;
+        String domainName = isEmpty(domain) ? DemoEventTopics.DEFAULT_DOMAIN : domain;
         if (domainName.trim().isEmpty()) {
             return Out.fail(OutCode.INVALID_PARAM).msg("domain 不能为空");
         }
-        if (!E2Topics.isDomain(domainName)) {
+        if (!DemoEventTopics.isDomain(domainName)) {
             return Out.fail(OutCode.INVALID_PARAM)
-                    .msg("未知业务域: " + domainName + "，可用业务域: " + E2Topics.all());
+                    .msg("未知业务域: " + domainName + "，可用业务域: " + DemoEventTopics.all());
         }
-        List<String> types = E2Topics.typesOf(domainName);
-        String typeName = isEmpty(type) ? E2Topics.defaultTypeOf(domainName) : type;
+        List<String> types = DemoEventTopics.typesOf(domainName);
+        String typeName = isEmpty(type) ? DemoEventTopics.defaultTypeOf(domainName) : type;
         if (typeName.trim().isEmpty()) {
             return Out.fail(OutCode.INVALID_PARAM).msg("type 不能为空");
         }
@@ -225,12 +225,12 @@ public class MqDemoService {
             return Out.fail(OutCode.INVALID_PARAM)
                     .msg("未知事件类型: " + typeName + "，可用类型(" + domainName + "): " + types);
         }
-        String bizIdValue = isEmpty(bizId) ? E2Topics.DEFAULT_BIZ_ID : bizId;
+        String bizIdValue = isEmpty(bizId) ? DemoEventTopics.DEFAULT_BIZ_ID : bizId;
         if (bizIdValue.trim().isEmpty()) {
             return Out.fail(OutCode.INVALID_PARAM).msg("bizId 不能为空");
         }
-        String payload = E2Topics.buildPayload(typeName, bizIdValue);
-        E2DispatchTable table = E2DispatchTable.of(it.instanceName());
+        String payload = DemoEventTopics.buildPayload(typeName, bizIdValue);
+        DemoEventDispatchTable table = DemoEventDispatchTable.of(it.instanceName());
         long before = table.totalReceived();
         SendResult result;
         try {
@@ -245,7 +245,7 @@ public class MqDemoService {
         data.put("domain", domainName);
         data.put("type", typeName);
         data.put("bizId", bizIdValue);
-        data.put("version", E2Topics.VERSION);
+        data.put("version", DemoEventTopics.VERSION);
         data.put("payload", payload);
         data.put("payloadSize", payload.getBytes(StandardCharsets.UTF_8).length);
         data.put("messageId", result.messageId());
@@ -270,7 +270,7 @@ public class MqDemoService {
         try {
             Map<String, Object> data = new LinkedHashMap<String, Object>();
             data.put("instance", it.instanceName());
-            putDispatch(data, E2DispatchTable.of(it.instanceName()));
+            putDispatch(data, DemoEventDispatchTable.of(it.instanceName()));
             return Out.ok().data(data);
         } catch (RuntimeException e) {
             return Out.fail("读取分发统计失败: " + describe(e));
@@ -284,13 +284,13 @@ public class MqDemoService {
      * @return 清空后的分发统计（全 0）；参数非法为 {@code 10001}，其它异常为 {@code 90000}
      */
     @Path("event/dispatch/clear")
-    public Out clearEventDispatch(@Para(name = "instance", defaultValue = MqInstanceCatalog.MAIN) String instance) {
+    public Out clearEventStats(@Para(name = "instance", defaultValue = MqInstanceCatalog.MAIN) String instance) {
         MqInstanceCatalog.Instance it = MqInstanceCatalog.resolve(instance);
         if (!it.ok()) {
             return it.toOut();
         }
         try {
-            E2DispatchTable table = E2DispatchTable.of(it.instanceName());
+            DemoEventDispatchTable table = DemoEventDispatchTable.of(it.instanceName());
             table.clear();
             Map<String, Object> data = new LinkedHashMap<String, Object>();
             data.put("instance", it.instanceName());
@@ -362,13 +362,13 @@ public class MqDemoService {
             putSubscriptions(data, instanceName);
             return Out.ok("该主题已订阅（本页）").data(data);
         }
-        MessageListener listener = new PageDemoListener(instanceName);
+        MessageListener listener = new DemoPageListener(instanceName);
         try {
             it.consumer().subscribe(topic, listener);
         } catch (RuntimeException e) {
             return Out.fail("订阅失败: " + describe(e));
         }
-        DemoSubscriptions.attachPage(instanceName, topic, PageDemoListener.NAME, listener);
+        DemoSubscriptions.attachPage(instanceName, topic, DemoPageListener.NAME, listener);
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("instance", instanceName);
@@ -490,17 +490,17 @@ public class MqDemoService {
      * @param data 响应数据
      * @param table 该实例的分发统计分片
      */
-    private void putDispatch(Map<String, Object> data, E2DispatchTable table) {
-        List<String> domains = E2Topics.all();
+    private void putDispatch(Map<String, Object> data, DemoEventDispatchTable table) {
+        List<String> domains = DemoEventTopics.all();
         Map<String, List<String>> typeOptions = new LinkedHashMap<String, List<String>>();
         for (String domain : domains) {
-            typeOptions.put(domain, E2Topics.typesOf(domain));
+            typeOptions.put(domain, DemoEventTopics.typesOf(domain));
         }
         List<Map<String, Object>> rows = table.rows();
         data.put("domainTopics", domains);
         data.put("typeOptions", typeOptions);
-        data.put("defaultDomain", E2Topics.DEFAULT_DOMAIN);
-        data.put("defaultType", E2Topics.defaultTypeOf(E2Topics.DEFAULT_DOMAIN));
+        data.put("defaultDomain", DemoEventTopics.DEFAULT_DOMAIN);
+        data.put("defaultType", DemoEventTopics.defaultTypeOf(DemoEventTopics.DEFAULT_DOMAIN));
         data.put("totalReceived", table.totalReceived());
         data.put("unknownCount", table.unknownCount());
         data.put("lastPayload", table.lastPayload());

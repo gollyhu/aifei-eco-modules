@@ -26,7 +26,7 @@ public final class SaTokenConfigLoader {
      * @return 构建完成的配置对象
      * @throws IllegalArgumentException prop 为空，或某项取值格式非法
      */
-    public static SaTokenConfig load(Prop prop) {
+    public static SaTokenConfig parse(Prop prop) {
         if (prop == null) {
             throw new IllegalArgumentException("prop can not be null.");
         }

@@ -12,7 +12,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.sms.SmsClient;
 import cn.hg.aifei.sms.internal.DefaultSmsClientProxy;
 import cn.hg.aifei.sms.internal.SmsChannelConfig;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import cn.hg.aifei.sms.internal.SmsErrors;
 import cn.hg.aifei.sms.internal.sms4j.SmsBlendFactory;
 import cn.hg.aifei.sms.internal.sms4j.SmsDeps;
@@ -56,10 +56,10 @@ public final class SmsPlugin implements Plugin {
             String defaultChannel = SmsConfigLoader.defaultChannel(prop, configs);
             Map<String, SmsClient> clients = SmsBlendFactory.buildClients(configs);
             for (SmsChannelConfig config : configs) {
-                SmsClients.register(config.getName(), clients.get(config.getName()), config);
+                SmsChannelManager.register(config.getName(), clients.get(config.getName()), config);
             }
-            SmsClients.registerDefault(defaultChannel);
-            SmsClients.setStarted(true);
+            SmsChannelManager.registerDefault(defaultChannel);
+            SmsChannelManager.setStarted(true);
             if (!singletonRegistered) {
                 // 框架无注销单例的公开 API 且 addSingletonObject 不幂等：生命周期内只注册一次（代理不缓存客户端）。
                 // 标志为类级静态、方法锁为实例锁，故用类级双检避免多插件实例并发装配时重复注册。
@@ -72,7 +72,7 @@ public final class SmsPlugin implements Plugin {
             }
             started = true;
         } catch (RuntimeException | Error e) {
-            SmsClients.clear();
+            SmsChannelManager.clear();
             throw e;
         }
     }
@@ -82,7 +82,7 @@ public final class SmsPlugin implements Plugin {
         if (!started) {
             return;
         }
-        SmsClients.clear();
+        SmsChannelManager.clear();
         started = false;
     }
 }

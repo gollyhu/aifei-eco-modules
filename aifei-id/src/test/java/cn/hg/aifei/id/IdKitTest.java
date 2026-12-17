@@ -141,10 +141,10 @@ public class IdKitTest {
     public void pluginStartIsIdempotent() {
         plugin = new IdPlugin(prop("id.workerId", "1"));
         plugin.start();
-        IdGenerator installed = IdHolder.get();
+        IdGenerator installed = IdHolder.snapshot();
         long first = IdKit.nextId();
         plugin.start();
-        assertSame("重复启动不得替换生成器", installed, IdHolder.get());
+        assertSame("重复启动不得替换生成器", installed, IdHolder.snapshot());
         assertTrue("同一实例必须继续严格递增", IdKit.nextId() > first);
     }
 

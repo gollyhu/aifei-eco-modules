@@ -114,7 +114,7 @@ public class RocketMqMessageBusContractTest extends MessageBusContractTest {
         properties.setProperty("mq.rocketmq.consumer-group", "aifeimq_consumer_" + instanceId);
 
         MessageBus created = new RocketMqMessageBus(MqConfig.parse(properties,
-                new MqProviderManager().types(), MqConfig.MAIN_INSTANCE_NAME));
+                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

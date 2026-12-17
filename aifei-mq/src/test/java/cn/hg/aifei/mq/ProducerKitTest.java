@@ -12,7 +12,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqHolder;
+import cn.hg.aifei.mq.internal.MqInstanceManager;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -32,7 +32,7 @@ public class ProducerKitTest {
      */
     @Before
     public void setUp() {
-        MqHolder.clear();
+        MqInstanceManager.clear();
     }
 
     /**
@@ -40,7 +40,7 @@ public class ProducerKitTest {
      */
     @After
     public void tearDown() {
-        MqHolder.clear();
+        MqInstanceManager.clear();
     }
 
     /**
@@ -70,7 +70,7 @@ public class ProducerKitTest {
      */
     @Test
     public void shouldRejectIllegalOrUnknownInstanceName() {
-        MqHolder.register(MqConfig.MAIN_INSTANCE_NAME, new RecordingProducer(), new RecordingConsumer());
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new RecordingProducer(), new RecordingConsumer());
 
         assertThrows(IllegalArgumentException.class, () -> ProducerKit.use("payments"));
         assertThrows(IllegalArgumentException.class, () -> ProducerKit.use(null));
@@ -86,8 +86,8 @@ public class ProducerKitTest {
     public void shouldForwardToRegisteredInstances() {
         RecordingProducer main = new RecordingProducer();
         RecordingProducer named = new RecordingProducer();
-        MqHolder.register(MqConfig.MAIN_INSTANCE_NAME, main, new RecordingConsumer());
-        MqHolder.register(NAMED, named, new RecordingConsumer());
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, main, new RecordingConsumer());
+        MqInstanceManager.register(NAMED, named, new RecordingConsumer());
 
         SendResult textResult = ProducerKit.send("t1", "hello");
         assertEquals("t1", main.topic);

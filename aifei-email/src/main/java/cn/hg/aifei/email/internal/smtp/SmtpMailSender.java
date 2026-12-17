@@ -10,20 +10,22 @@ import cn.hg.aifei.email.MailClient;
 import cn.hg.aifei.email.MailException;
 import cn.hg.aifei.email.MailMessage;
 import cn.hg.aifei.email.MailResult;
-import cn.hg.aifei.email.internal.MailClients;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import cn.hg.aifei.email.internal.MailErrors;
 import java.io.IOException;
 import javax.mail.MessagingException;
 
 /**
- * {@link MailClient} 的发送实现（适配层）：参数校验 → 装配状态校验 → 消息映射 → 调用内核发送 →
+ * {@link MailClient} 的发送实现（适配层）：消息非空校验 → 装配状态校验 → 消息映射 → 调用内核发送 →
  * 结果与异常翻译，并在 {@code finally} 按本次映射的临时文件清单清理。
+ *
+ * <p>收件人 / 主题 / HTML 内容与模板名互斥已在 {@code MailMessage.Builder#build()} 构建期校验，
+ * 本类不重复校验。</p>
  *
  * <p>无可变字段，可并发调用；内核客户端的线程安全由内核保证，模块不额外加锁。</p>
  */
 public final class SmtpMailSender implements MailClient {
 
-    private static final String SUCCESS_MESSAGE = "sent";
     private static final int MAX_CAUSE_DEPTH = 16;
 
     private final String channelName;
@@ -41,25 +43,22 @@ public final class SmtpMailSender implements MailClient {
     /**
      * {@inheritDoc}
      *
-     * @throws MailException 消息为空、HTML 内容与模板互斥、插件未启动或已停止、附件 IO 失败、
-     *                       模板不存在、SMTP 返回错误、网络异常
+     * @throws MailException 消息为空、插件未启动或已停止、附件 IO 失败、模板不存在、
+     *                       SMTP 返回错误、网络异常
      */
     @Override
     public MailResult send(MailMessage message) {
         if (message == null) {
             throw MailErrors.messageNull();
         }
-        if (notBlank(message.getHtmlContent()) && notBlank(message.getHtmlTemplate())) {
-            throw MailErrors.mutuallyExclusiveHtml();
-        }
-        if (!MailClients.isStarted()) {
+        if (!MailChannelManager.isStarted()) {
             throw MailErrors.notStarted();
         }
         MappedMessage mapped = null;
         try {
-            mapped = SmtpMappers.toSms4jMessage(message);
+            mapped = SmtpMappers.toMappedMessage(message);
             delegate.send(mapped.getMessage());
-            return new MailResult(channelName, true, SUCCESS_MESSAGE);
+            return new MailResult(channelName);
         } catch (RuntimeException e) {
             if (e instanceof MailException) {
                 throw e;
@@ -118,9 +117,5 @@ public final class SmtpMailSender implements MailClient {
             }
         }
         return hasNetworkCause(error.getCause(), depth + 1);
-    }
-
-    private static boolean notBlank(String value) {
-        return value != null && !value.trim().isEmpty();
     }
 }

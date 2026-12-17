@@ -18,7 +18,7 @@ import com.alibaba.fastjson2.JSON;
 public class TemplateMsgApi {
 
     public static ApiResult send(WeixinAccount account, Object payload) {
-        return ApiCaller.post(account, "cgi-bin/message/template/send", JSON.toJSONString(payload));
+        return ApiKit.post(account, "cgi-bin/message/template/send", JSON.toJSONString(payload));
     }
 
     private TemplateMsgApi() {

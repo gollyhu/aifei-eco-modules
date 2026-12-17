@@ -238,7 +238,7 @@ public class OutSummaryTest {
         Assert.assertEquals("三类各产 1 条事件", 3, sink.count());
         List<AuditEvent> events = sink.events();
         for (int i = 0; i < events.size(); i++) {
-            Assert.assertNull("文件 / 二进制 / 流不得记录内容: " + events.get(i).getAction(),
+            Assert.assertNull("文件 / 二进制 / 流不得记录内容: " + events.get(i).getActionCode(),
                     events.get(i).getOutSummary());
         }
         Assert.assertTrue("文件返回值应原样返回", fileCall.getReturnValue() instanceof File);

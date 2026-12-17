@@ -40,7 +40,7 @@
 - **5 秒限制**：回调链路禁止同步调用 Api。
 - **幂等**：SDK 不做去重，`MsgHandler` 与支付回调的幂等由消费方承担——不得在 SDK 内引入隐式去重（会影响多实例语义）。
 - **注册顺序**：`WeixinHandler` 必须注册在 `FrontHandler` 之前，该约束由消费方测试守护，SDK 侧不得通过在 `handle` 内做兜底渲染来"兼容"错误顺序。
-- **敏感脱敏**：`WeixinAccount` / `MiniAppAccount` / `Code2Session` / `PayMerchant` 的 `toString` 不得输出 `secret` / `aesKey` / `apiV3Key` / 私钥 / `sessionKey`；新增值对象沿用该规则。
+- **敏感脱敏**：`WeixinAccount` / `MiniAppAccount` / `Code2SessionResult` / `PayMerchant` 的 `toString` 不得输出 `secret` / `encodingAESKey` / `apiV3Key` / 私钥 / `sessionKey`；新增值对象沿用该规则。
 - **超时与重试**：`JdkHttpClient` 与 `JdkPayHttpClient` 默认连接 5000 ms、读取 10000 ms，并关闭重定向；token 失效（`40001` / `42001`）只允许重试**一次**；支付链路不自动重试。
 - **token 语义**：缓存过期时间 = 现在 + `expires_in`（默认 7200 秒）− 5 分钟；缓存键为 `appId`；并发取 token 必须按 appId 分段锁单飞。
 - **异步/同步边界**：`MsgUtil` 不得捕获 `Error`，不得吞掉 `WxApiException` 之外的类型语义；异常降级只允许发生在 `MsgUtil` 的既定分支上。
@@ -59,17 +59,17 @@
 ### 唯一定义点（每类规则只有一处）
 
 - **AES-256-CBC 加解密**：`core.encrypt.WxCrypt`（`MsgUtil.encrypt/decrypt` 只做转发）。
-- **SHA-1 签名与摘要**：`core.encrypt.Sha1Util`（`MsgUtil.checkSignature` 只做参数选择与比较）。
+- **SHA-1 签名与摘要**：`core.encrypt.Sha1Util`（`MsgUtil.isSignatureValid` 只做参数选择与比较）。
 - **随机串**：`core.encrypt.RandomUtil`。
 - **XXE 安全解析特征**：`core.util.XmlUtil`（安全特性集中一处，不得在别处另建解析器）。
 - **XML 文本转义与 CDATA 拆分**：`core.util.XmlBuilder`。
-- **接收消息 / 事件类型判定与解析**：`core.msg.InMsgParser` + `WxConsts.isCustomEvent` / `isVerifyEvent`。
+- **接收消息 / 事件类型判定与解析**：`core.msg.InMsgParser` + `WxConsts.isCustomEvent` / `isCertificationEvent`。
 - **被动回复渲染**：`core.msg.OutMsgXmlBuilder`。
 - **业务分发**：`MsgHandler.process`（钩子顺序即类型判定顺序）。
 - **协议字面量**：`WxConsts`（不得在业务类内散落 `"text"`、`"subscribe"` 等字符串）。
-- **token 获取、注入、失效重试、并发单飞**：`core.api.ApiCaller`；各 `XxxApi` 只拼路径与报文。
+- **token 获取、注入、失效重试、并发单飞**：`core.api.ApiKit`；各 `XxxApi` 只拼路径与报文。
 - **HTTP 传输**：公众号 `core.http.JdkHttpClient`、支付 `pay.JdkPayHttpClient`；非 2xx 的处理策略分别固定在这两个类。
-- **支付签名与 `Authorization`**：`pay.core.PaySignature`；**支付验签**：`pay.core.PayVerifier`；**GCM 解密**：`pay.core.AesGcm`；**平台证书**：`pay.core.PlatformCertManager`；**回调验签 + 解密编排**：`pay.PayNotifyUtil`。
+- **支付签名与 `Authorization`**：`pay.core.PaySignature`；**支付验签**：`pay.core.PayVerifier`；**GCM 解密**：`pay.core.AesGcm`；**平台证书**：`pay.core.PlatformCertKeySource`；**回调验签 + 解密编排**：`pay.PayNotifyUtil`。
 - **回调路由与 GET/POST 分流**：`WeixinHandler`（不得把分流下沉到 `MsgUtil`）。
 
 ### 注释规范

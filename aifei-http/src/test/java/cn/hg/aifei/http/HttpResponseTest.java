@@ -41,7 +41,7 @@ public class HttpResponseTest {
         body[0] = 9;
         headers.put("X-Late", Collections.singletonList("x"));
 
-        assertEquals(Collections.singletonList("a=1"), response.headers("Set-Cookie"));
+        assertEquals(Collections.singletonList("a=1"), response.headerValues("Set-Cookie"));
         assertEquals(1, response.bodyAsBytes()[0]);
         assertNull(response.header("X-Late"));
     }
@@ -76,10 +76,10 @@ public class HttpResponseTest {
         HttpResponse response = HttpResponse.of(200, headers, new byte[0], 0L, 1);
 
         assertEquals("text/plain; charset=UTF-8", response.header("content-type"));
-        assertEquals(2, response.headers("SET-COOKIE").size());
-        assertEquals(Collections.singletonList("b=2"), response.headers("set-cookie").subList(1, 2));
+        assertEquals(2, response.headerValues("SET-COOKIE").size());
+        assertEquals(Collections.singletonList("b=2"), response.headerValues("set-cookie").subList(1, 2));
         assertNull(response.header("X-Missing"));
-        assertTrue(response.headers("X-Missing").isEmpty());
+        assertTrue(response.headerValues("X-Missing").isEmpty());
         assertNull(response.header(null));
     }
 
@@ -123,7 +123,7 @@ public class HttpResponseTest {
         HttpResponse response = HttpResponse.of(200, headers, null, 0L, 1);
 
         assertEquals(1, response.headers().size());
-        assertTrue(response.headers("X-A").isEmpty());
+        assertTrue(response.headerValues("X-A").isEmpty());
         assertEquals(0, response.bodyAsBytes().length);
         assertEquals("", response.bodyAsString());
     }

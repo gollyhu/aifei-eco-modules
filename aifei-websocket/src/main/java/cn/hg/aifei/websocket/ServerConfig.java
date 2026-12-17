@@ -87,7 +87,7 @@ public final class ServerConfig extends WebSocketConfig {
      *
      * @return 允许地址复用时 {@code true}
      */
-    public boolean reuseAddress() {
+    public boolean isReuseAddress() {
         return reuseAddress;
     }
 
@@ -141,6 +141,31 @@ public final class ServerConfig extends WebSocketConfig {
      */
     public ServerConfig setMaxPendingConnections(int maxPendingConnections) {
         this.maxPendingConnections = WebSocketValidator.requireMaxPendingConnections(maxPendingConnections);
+        return this;
+    }
+
+    /**
+     * 设置消息编解码器。
+     *
+     * @param codec 消息编解码器；可为 {@code null}，表示不使用对象编解码
+     * @return 本配置对象
+     */
+    @Override
+    public ServerConfig setCodec(MessageCodec codec) {
+        super.setCodec(codec);
+        return this;
+    }
+
+    /**
+     * 设置心跳间隔（秒）。
+     *
+     * @param seconds 心跳间隔（秒）；{@code 0} 表示禁用
+     * @return 本配置对象
+     * @throws IllegalArgumentException {@code seconds} 超出 {@code [0, 2147483]}
+     */
+    @Override
+    public ServerConfig setHeartbeatSeconds(int seconds) {
+        super.setHeartbeatSeconds(seconds);
         return this;
     }
 }

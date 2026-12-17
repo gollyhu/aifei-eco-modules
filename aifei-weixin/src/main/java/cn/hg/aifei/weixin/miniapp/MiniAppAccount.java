@@ -9,7 +9,7 @@ package cn.hg.aifei.weixin.miniapp;
 import java.util.Objects;
 
 /**
- * 小程序账号凭据（不可变值对象）。小程序无消息回调 token/aesKey，仅 appId + secret。
+ * 小程序账号凭据（不可变值对象）。小程序无消息回调 token / encodingAESKey，仅 appId + secret。
  */
 public class MiniAppAccount {
 

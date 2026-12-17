@@ -10,7 +10,6 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.pay.PayClient;
-import cn.hg.aifei.pay.internal.AliPayChannelVerifier;
 import cn.hg.aifei.pay.internal.AliPayV2Clients;
 import cn.hg.aifei.pay.internal.AliPayV2Verifier;
 import cn.hg.aifei.pay.internal.DefaultPayClient;
@@ -19,11 +18,11 @@ import cn.hg.aifei.pay.internal.channels.ChannelConfig;
 import cn.hg.aifei.pay.internal.channels.ChannelConfigLoader;
 import cn.hg.aifei.pay.internal.PayChannelConfigLoader;
 import cn.hg.aifei.pay.internal.PayChannelManager;
-import cn.hg.aifei.pay.internal.PayClients;
+import cn.hg.aifei.pay.internal.AliPayV3Clients;
 import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.internal.PayDeps;
 import cn.hg.aifei.pay.internal.PayTypes;
-import cn.hg.aifei.pay.internal.PayVerifier;
+import cn.hg.aifei.pay.internal.AliPayV3Verifier;
 import cn.hg.aifei.pay.internal.UnimplementedPayClient;
 import cn.hg.aifei.pay.internal.UnimplementedPayVerifier;
 import java.util.List;
@@ -97,10 +96,10 @@ public class PayPlugin implements Plugin {
         if (config.certMode()) {
             PayDeps.requireBouncyCastle();
         }
-        PayClients clients = new PayClients(config);
+        AliPayV3Clients clients = new AliPayV3Clients(config);
         clients.preload();
         PayChannelManager.register(spec.name(), DefaultPayClient.create(config, clients, spec.name()),
-                new AliPayChannelVerifier(new PayVerifier(config.apps())));
+                new AliPayV3Verifier(config.apps()));
     }
 
     private static void registerAlipay2(PayChannelConfigLoader.ChannelSpec spec, Properties properties) {

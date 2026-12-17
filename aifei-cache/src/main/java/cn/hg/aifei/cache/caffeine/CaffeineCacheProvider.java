@@ -9,12 +9,12 @@ package cn.hg.aifei.cache.caffeine;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.internal.AbstractCacheProvider;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 
 /**
  * Caffeine 后端的装配 provider：解析配置并构造 {@link CaffeineCache}。
  *
- * <p>配置项读取只做语法解析（{@link Config#optionalLong} 等），未配置的项不覆盖
+ * <p>配置项读取只做语法解析（{@link CacheConfig#optionalLong} 等），未配置的项不覆盖
  * {@link CaffeineConfig} 的字段缺省值。</p>
  */
 public class CaffeineCacheProvider extends AbstractCacheProvider<CaffeineConfig> {
@@ -31,13 +31,13 @@ public class CaffeineCacheProvider extends AbstractCacheProvider<CaffeineConfig>
 
     @Override
     public Cache buildCache(String instanceName, String prefix, Prop prop) {
-        CaffeineConfig cfg = this.initConfig(new CaffeineConfig(), instanceName, prefix, prop);
+        CaffeineConfig cfg = this.assembleConfig(new CaffeineConfig(), instanceName, prefix, prop);
 
-        return new CaffeineCache(cfg.maxSize(), cfg.namespace(), cfg.ttl(), cfg.cacheNull());
+        return new CaffeineCache(cfg);
     }
 
     @Override
     protected CaffeineConfig buildConfig(CaffeineConfig cfg, String prefix, Prop prop) {
-        return cfg.maxSize(Config.optionalLong(prop, prefix + ".caffeine.maxSize"));
+        return cfg.maxSize(CacheConfig.optionalLong(prop, prefix + ".caffeine.maxSize"));
     }
 }

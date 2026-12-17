@@ -9,6 +9,8 @@ package cn.hg.aifei.trace;
 /**
  * TraceId 生成策略接口，可通过 TraceKit.setTraceIdGenerator(...) 替换默认实现。
  *
+ * <p>{@code TraceKit.init} 的 TraceId 与 {@code TraceKit.startSpan} 的 SpanId 均由同一生成器产出，两种标识共用下方格式契约。</p>
+ *
  * <p>generate() 的格式契约（javadoc 强约束，模块运行期不校验产出，替换方自担）：</p>
  * <ol>
  *   <li>返回值非空，不得返回 null；</li>
@@ -21,7 +23,7 @@ package cn.hg.aifei.trace;
 public interface TraceIdGenerator {
 
     /**
-     * 生成一个新 TraceId。
+     * 生成一个新 TraceId（同一方法也用于生成 SpanId）。
      *
      * <p>契约：返回值非空、全局趋势唯一、仅含 [0-9a-f]、固定 32 位小写十六进制；
      * 违反格式契约的行为不被模块拦截，属实现方自身缺陷。</p>

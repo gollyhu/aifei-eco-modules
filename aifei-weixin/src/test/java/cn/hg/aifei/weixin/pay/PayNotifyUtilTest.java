@@ -11,6 +11,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import cn.hg.aifei.weixin.WxConsts;
 import cn.hg.aifei.weixin.common.WxApiException;
 import cn.hg.aifei.weixin.support.PayTestKeys;
 import java.nio.charset.StandardCharsets;
@@ -106,10 +107,10 @@ public class PayNotifyUtilTest {
 
     private Map<String, String> headers(String timestamp, String nonce, String signature, String serial) {
         Map<String, String> headers = new HashMap<>();
-        headers.put(PayNotifyUtil.HEADER_TIMESTAMP, timestamp);
-        headers.put(PayNotifyUtil.HEADER_NONCE, nonce);
-        headers.put(PayNotifyUtil.HEADER_SIGNATURE, signature);
-        headers.put(PayNotifyUtil.HEADER_SERIAL, serial);
+        headers.put(WxConsts.PayHeader.TIMESTAMP, timestamp);
+        headers.put(WxConsts.PayHeader.NONCE, nonce);
+        headers.put(WxConsts.PayHeader.SIGNATURE, signature);
+        headers.put(WxConsts.PayHeader.SERIAL, serial);
         return headers;
     }
 

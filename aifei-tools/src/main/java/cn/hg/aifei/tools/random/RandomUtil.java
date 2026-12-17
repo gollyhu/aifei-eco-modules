@@ -30,9 +30,9 @@ public final class RandomUtil {
     }
 
     /**
-     * 生成 32 字节安全随机令牌，输出无填充的 Base64URL 字符串（43 字符）。
+     * 生成随机令牌：取 32 字节安全随机源，输出无填充的 Base64URL 字符串（43 字符）。
      *
-     * @return 43 字符的 Base64URL 令牌，不含等号填充
+     * @return 43 字符的 Base64URL 随机令牌，不含等号填充
      */
     public static String token() {
         return RandomEngine.token();

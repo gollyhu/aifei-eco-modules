@@ -62,12 +62,13 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
     private volatile boolean closed;
 
     /**
-     * 使用默认实例级配置连接 Redis。
+     * 使用配置对象上的实例级配置连接 Redis：命名空间、默认 TTL 与 {@code cacheNull} 取该对象的实例配置。
      *
-     * @param config Redis 连接配置
+     * @param config Redis 连接配置，不得为 {@code null}
      */
     public RedisCache(RedisConfig config) {
-        this(config, Config.DEFAULT_NAMESPACE, Config.DEFAULT_TTL, false);
+        this(Objects.requireNonNull(config, "config can not be null"),
+                config.namespace(), config.ttl(), config.cacheNull());
     }
 
     /**
@@ -269,7 +270,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
 
     /**
      * 返回该缓存名下按 {@code pattern} 筛选并分页后的键，按字典序升序。匹配条件先下推为 SCAN
-     * 的 glob 以缩小收集范围，收集后再做精确筛选与分页，语义见 {@link KeyRanges#select}。
+     * 的 glob 以缩小收集范围，收集后再做精确筛选与分页，语义见 {@link KeyPaging#page}。
      */
     @Override
     public List<String> keys(String cacheName, int offset, int limit, String pattern,
@@ -291,7 +292,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
             }
             cursor = page.getCursorAsBytes();
         } while (!page.isCompleteIteration());
-        return KeyRanges.select(keys, offset, limit, pattern, matchType);
+        return KeyPaging.page(keys, offset, limit, pattern, matchType);
     }
 
     /**
@@ -348,7 +349,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
      * 生成 {@code cacheNames()} 内部集合的固定 key；必须包含命名空间。
      */
     private String cacheNamesKey() {
-        return namespace + ":" + Config.CACHE_NAMES_NAME;
+        return namespace + ":" + CacheConfig.CACHE_NAMES_NAME;
     }
 
     /**

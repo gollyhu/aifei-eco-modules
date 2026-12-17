@@ -75,7 +75,7 @@ public final class ExcelWriterAdapter {
      *
      * @param rows 数据行
      */
-    public void appendRows(List<?> rows) {
+    public void writeRows(List<?> rows) {
         if (closed) {
             throw ExcelErrors.writerFinished();
         }

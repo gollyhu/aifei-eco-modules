@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -48,6 +49,12 @@ public class JdkHttpTransportTest {
      * 超时用例的宽容余量：读侧。
      */
     private static final long READ_TOLERANCE_MILLIS = 800L;
+
+    /**
+     * 超时用例的宽容余量：读侧下界。JDK 套接字轮询前把剩余超时截断到整毫秒，读超时可能提前不到 1ms 触发，
+     * 留 50ms 余量仍可区分「未等待就失败」。
+     */
+    private static final long READ_START_TOLERANCE_MILLIS = 50L;
 
     /**
      * 未被监听的回环端口（连接立即被拒绝）。
@@ -144,17 +151,17 @@ public class JdkHttpTransportTest {
     }
 
     /**
-     * 读超时 → {@link HttpException}，耗时至少达到读超时。
+     * 读超时 → {@link HttpException}，耗时落在读超时附近。
      */
     @Test
     public void shouldFailOnReadTimeout() {
         HttpRequest request = HttpRequest.get(server.url("/delay?ms=600")).readTimeout(100);
-        long start = System.currentTimeMillis();
+        long start = System.nanoTime();
 
         assertThrows(HttpException.class, () -> client(config()).exec(request));
 
-        long elapsed = System.currentTimeMillis() - start;
-        assertTrue("耗时应达到读超时，实际 " + elapsed, elapsed >= 100L);
+        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue("耗时应达到读超时，实际 " + elapsed, elapsed >= 100L - READ_START_TOLERANCE_MILLIS);
         assertTrue("耗时应受限，实际 " + elapsed, elapsed <= 100L + READ_TOLERANCE_MILLIS);
     }
 
@@ -269,7 +276,7 @@ public class JdkHttpTransportTest {
 
         assertEquals(200, response.statusCode());
         assertNotNull("头查找应大小写不敏感", response.header("content-type"));
-        assertEquals(Arrays.asList("a=1", "b=2"), response.headers("SET-COOKIE"));
+        assertEquals(Arrays.asList("a=1", "b=2"), response.headerValues("SET-COOKIE"));
         assertEquals("x=1", response.bodyAsString());
         assertTrue("耗时应非负", response.elapsedMillis() >= 0L);
         assertEquals(1, response.attempts());
@@ -356,8 +363,8 @@ public class JdkHttpTransportTest {
      * @param interceptors 拦截器
      * @return 客户端
      */
-    private static DefaultHttpClient client(HttpConfig config, HttpInterceptor... interceptors) {
-        return new DefaultHttpClient(config, Arrays.asList(interceptors));
+    private static JdkHttpClient client(HttpConfig config, HttpInterceptor... interceptors) {
+        return new JdkHttpClient(config, Arrays.asList(interceptors));
     }
 
     /**

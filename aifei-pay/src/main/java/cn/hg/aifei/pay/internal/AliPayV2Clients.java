@@ -48,7 +48,7 @@ public final class AliPayV2Clients {
                 .setCharset(app.charset())
                 .setSignType(app.signType());
         try {
-            if (app.isCertMode()) {
+            if (app.certMode()) {
                 apiConfig.setCertModel(true)
                         .setAppCertContent(app.appCert())
                         .setAliPayCertContent(verifyContent(app, true))

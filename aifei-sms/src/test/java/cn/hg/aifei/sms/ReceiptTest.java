@@ -9,10 +9,11 @@ package cn.hg.aifei.sms;
 import cn.aifei.core.Input;
 import cn.aifei.core.Output;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.sms.aifei.HandlerProbe;
 import cn.hg.aifei.sms.aifei.SmsHandler;
 import cn.hg.aifei.sms.aifei.SmsIo;
 import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import cn.hg.aifei.sms.spi.SmsReceipt;
 import cn.hg.aifei.sms.support.MockBlendInstaller;
 import cn.hg.aifei.sms.support.MockSmsBlend;
@@ -73,7 +74,7 @@ public class ReceiptTest {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsClients.clear();
+        SmsChannelManager.clear();
         MockBlendInstaller.reset();
     }
 
@@ -115,7 +116,7 @@ public class ReceiptTest {
         options.put("access-key", "ak");
         options.put("secret-key", "sk");
         options.put("signature", "sig");
-        SmsClients.register("aliyun", SmsKit.use("aliyun"),
+        SmsChannelManager.register("aliyun", SmsKit.use("aliyun"),
                 new cn.hg.aifei.sms.internal.SmsChannelConfig("aliyun", "alibaba", "sms.aliyun.type", options));
         io.params = signedParams();
         io.body = "raw";
@@ -142,7 +143,7 @@ public class ReceiptTest {
         handler.handle("/sms/callback/aliyun", null, null);
         assertEquals(500, io.status);
         assertEquals("{\"Status\":\"FAIL\"}", io.json);
-        assertNotNull(handler.lastListenerError());
+        assertNotNull(HandlerProbe.lastListenerError(handler));
     }
 
     @Test

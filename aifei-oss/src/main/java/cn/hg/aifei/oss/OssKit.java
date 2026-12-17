@@ -6,15 +6,15 @@
 
 package cn.hg.aifei.oss;
 
-import cn.hg.aifei.oss.internal.OssClients;
+import cn.hg.aifei.oss.internal.OssClientManager;
 import java.util.Set;
 
 /**
  * {@link OssClient} 的静态门面：不注入也能取到客户端，或按平台标识取用指定平台。
  *
  * <p>「默认平台」由配置项 {@code oss.default-platform} 指定，应用启动后即存在，也正是 {@code @Inject
- * OssClient} 注入的对象。多平台共存时用 {@link #use(String)} 按平台标识取；取到的是应用启动时装配好的同一
- * 个对象，可以放心存下来反复使用。</p>
+ * OssClient} 注入的对象：无参 {@link #use()} 取默认平台，{@link #use(String)} 按平台标识取命名平台。取到的是
+ * 应用启动时装配好的同一个对象，可以放心存下来反复使用。</p>
  *
  * <p><b>异常口径（有意差异）</b>：本门面在「尚未装配」与「平台标识未知」两种情形下<b>统一</b>抛
  * {@link OssException}，以便调用方用同一类型兜住全部失败场景；这与部分既有模块分别抛
@@ -34,8 +34,8 @@ public final class OssKit {
      * @return 默认平台的客户端
      * @throws OssException 尚未装配，或默认平台尚未注册
      */
-    public static OssClient defaultClient() {
-        return OssClients.defaultClient();
+    public static OssClient use() {
+        return OssClientManager.defaultClient();
     }
 
     /**
@@ -46,7 +46,7 @@ public final class OssKit {
      * @throws OssException 尚未装配，或平台标识未知
      */
     public static OssClient use(String platformName) {
-        return OssClients.get(platformName);
+        return OssClientManager.get(platformName);
     }
 
     /**
@@ -57,6 +57,6 @@ public final class OssKit {
      * @return 已注册平台标识集合；尚未装配时为空集合
      */
     public static Set<String> platforms() {
-        return OssClients.platforms();
+        return OssClientManager.platforms();
     }
 }

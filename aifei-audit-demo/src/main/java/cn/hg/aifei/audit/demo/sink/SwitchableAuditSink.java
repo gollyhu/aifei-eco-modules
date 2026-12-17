@@ -86,7 +86,7 @@ public final class SwitchableAuditSink implements AuditSink {
 
     @Override
     public void accept(AuditEvent event) {
-        SinkCounters.get().delivered();
+        SinkCounters.get().markDelivered();
         if (failMode) {
             throw new IllegalStateException("demo-sink-failure");
         }
@@ -111,14 +111,17 @@ public final class SwitchableAuditSink implements AuditSink {
         return current;
     }
 
-    public boolean failMode() {
+    /**
+     * @return 是否处于失败注入模式
+     */
+    public boolean isFailMode() {
         return failMode;
     }
 
     /**
      * @param on 打开后每次交付先抛异常，用于演示失败隔离
      */
-    public void failMode(boolean on) {
+    public void setFailMode(boolean on) {
         this.failMode = on;
     }
 }

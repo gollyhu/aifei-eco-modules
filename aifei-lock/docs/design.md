@@ -72,6 +72,7 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 
 - 立即尝试：`tryLock(name, lease)`。成功构造句柄，抢不到返回 `null`。
 - 有限等待：`tryLock(name, lease, wait)`。`wait > 0` 时**先立即尝试一次**（不睡眠），失败后按固定 50ms 间隔轮询，无退避、无抖动、无配置。
+- 持锁执行：`withLock(name, lease, action)`。等价于 `tryLock(name, lease)` 成功后执行 `action`、`finally` 中 `close()`：`action` 的返回值原样返回、异常原样传播且锁仍释放；抢不到锁返回 `null` 且不执行 `action`；加锁阶段存储故障照抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。
 - 单次睡眠取 `min(50ms, 剩余等待)`；截止时间用单调时钟（`System.nanoTime()`），否则 `wait < 50ms` 会睡过窗口、系统时钟回拨会多等。
 - `token` 由 `LockNames.newToken()` 生成后作为入参传给存储层；存储层不得自行生成（CAS 期望值的一部分，生成点唯一）。
 - 句柄在 `tryAcquire` 返回 `true` 之后才构造；构造过程不执行 I/O、不抛受检异常。唯一可能的失败是 `Error`（如 OOM），此时不做补偿释放——锁由租约自然过期兜底，避免在 `Error` 路径上再做一次 I/O。
@@ -114,18 +115,19 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 - `lock backend capability check failed`
 - `cache __MAIN__ instance is not initialized`
 - `LockHolder has not been initialized. Add LockPlugin first.`
+- `action can not be null`
 
 日志统一经 `cn.aifei.log.Log`（`Log.get(本类.class)`），不引入任何日志绑定，禁止 `System.err` / `org.slf4j.*` / 自建通道。记录口径：`release()` / `renew()` 的 `true` 与 `false` 记 DEBUG，存储故障记 ERROR 并带 cause 堆栈，`close()` 吞掉的异常记 ERROR（由 `release()` 完成的那条）。日志文案中的锁名一律取自句柄 `name()`。上述 ERROR 口径仅适用于 `release()` / `renew()` / `close()`：`tryLock()` / `acquire()` 路径的存储故障按包装规则抛 `LockException`，**不记 ERROR**。理由：加锁失败时锁未建立、无持有状态需要清理，由调用方重试或租约自然过期兜底，影响小于释放 / 续期失败，不构成需要告警的事件；而 `release()` / `renew()` 失败可能意味着持锁泄漏或锁已丢失，须以 ERROR 留痕。
 
 ### 4.6 装配与启动校验
 
 - **配置键 0**：租约必填、等待显式传；`LockPlugin` 无参构造，不设 `lock.enabled`。
-- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例命名空间下的专用 `cacheName` `__LOCK__`（保留分区，业务不得读写，尤其不得 `clear("__LOCK__")`）。不新增任何 `lock.*` 配置。
-- **启动校验 = 能力查询，非白名单**：`CacheLockStore.open()` 用无参 `CacheKit.use()` 取 `__MAIN__` 主缓存实例，调其 `supportsCas()`；为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。本模块不维护后端类型白名单：cache 新增共享后端时能力声明自动生效，本模块零改动。
+- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例命名空间下的专用 `cacheName` `__LOCK__`（保留分区，业务不得读写，尤其不得 `clear("__LOCK__")`；唯一定义点 `CacheLockStore#CACHE_NAME`）。不新增任何 `lock.*` 配置。
+- **启动校验 = 能力查询，非白名单**：`CacheLockStore.fromMainCache()` 用无参 `CacheKit.use()` 取 `__MAIN__` 主缓存实例，调其 `supportsCas()`；为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。本模块不维护后端类型白名单：cache 新增共享后端时能力声明自动生效，本模块零改动。
 - **能力查询自身无 I/O**：启动校验不探活、不建连、不发存储命令；存储故障推迟到首次 `tryAcquire`。
 - **能力查询失败（防御分支）**：`supportsCas()` 自身抛 `RuntimeException` 时包装为 `IllegalStateException("lock backend capability check failed")` 并保留 cause，`Error` 不捕获。内置后端不会触发该分支；保留它是为了不把「实例方法抛异常」误当成「后端不支持」。
-- **装配顺序**：要求 `CachePlugin` 先装配并已 `start()`。cache 注册表未初始化或主实例缺失时 `open()` 抛 `IllegalStateException("cache __MAIN__ instance is not initialized")`，cause 保留 cache 侧原始异常。
-- **未装配**：`LockHolder` 未注册时 `LockKit.tryLock(...)` 抛 `IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.")`。**禁止降级为无锁执行、禁止返回 null**。
+- **装配顺序**：要求 `CachePlugin` 先装配并已 `start()`。cache 注册表未初始化或主实例缺失时 `fromMainCache()` 抛 `IllegalStateException("cache __MAIN__ instance is not initialized")`，cause 保留 cache 侧原始异常。
+- **未装配**：`LockHolder` 未注册时 `LockKit.tryLock(...)` / `LockKit.withLock(...)` 抛 `IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.")`。**禁止降级为无锁执行、禁止返回 null**。
 - **内部 SPI**：`internal.LockStore` 三方法（`tryAcquire` / `release` / `renew`，均显式传 token），实现为 `cache.CacheLockStore`。`LockHolder` 只负责 `register(LockStore)` / `clear()` 与运行期读取，不做工厂。
 - **句柄创建**：`Lock` 构造器包私有，`LockKit`（同包）直接构造。
 
@@ -137,7 +139,7 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 
 | 项 | 取值 | 说明 |
 | --- | --- | --- |
-| 锁所在缓存名 | `__LOCK__` | 主缓存实例命名空间下的保留分区，唯一定义点 `internal.LockNames#CACHE_NAME` |
+| 锁所在缓存名 | `__LOCK__` | 主缓存实例命名空间下的保留分区，唯一定义点 `cache.CacheLockStore#CACHE_NAME` |
 | 锁键（cache key） | 锁名本身 | 允许 `:`，故物理键表现为 `namespace:__LOCK__:order:pay:1` |
 | 锁值（cache value） | UUID 字符串 | 一次持有一个 token，释放与续期的 CAS 期望值 |
 | CAS 比较 | 序列化后字节 | cache 侧按字节比较，token 为 `String` 时字节确定性成立 |
@@ -152,8 +154,8 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 - 集成测试默认关闭（`-Dredis.integration=true` 开启），一旦开启连不上 Redis 必须失败，不得静默跳过。
 - **计时用例默认关闭**（`-Dlock.timing=true` 开启）：`wait = 10ms`、总耗时 ≤ 35ms 的断言对 CI 抖动敏感，与 Redis 集成测试同策略，本地 / 离线环境执行。
 - 测试须先装配日志工厂：非集成用例在 `@BeforeClass` 调 `LogKit.get().setLogFactory(...)` 装配 Noop 实现，否则 `Log.get(...)` 路径失败；测试替身不引入任何日志绑定依赖。
-- 用例清单：`ArchitectureBoundaryTest`（3 条门禁）、`LockKitTest`（20 条契约）、`LockPluginTest`（5 条启动校验）、`CacheLockStoreIntegrationTest`（5 条，默认跳过）、`LockTimingOfflineTest`（1 条，默认跳过）。
-- **surefire 统计口径**：集成类以 `@BeforeClass` Assume、计时类以 `@Before` Assume 跳过整类，故 surefire-reports 中两类各记 1 条 `Skipped`（`Tests run: 30, Skipped: 2`，实际执行 28 条）；这与按 `@Test` 方法计的「跳过 6 例」（5 集成 + 1 计时）是同一事实的两种口径，勿混读。
+- 用例清单：`ArchitectureBoundaryTest`（7 条门禁）、`LockKitTest`（25 条契约）、`LockPluginTest`（5 条启动校验）、`CacheLockStoreIntegrationTest`（5 条，默认跳过）、`LockTimingOfflineTest`（1 条，默认跳过）。
+- **surefire 统计口径**：集成类以 `@BeforeClass` Assume、计时类以 `@Before` Assume 跳过整类，故 surefire-reports 中两类各记 1 条 `Skipped`（`Tests run: 39, Skipped: 2`，实际执行 37 条）；这与按 `@Test` 方法计的「跳过 6 例」（5 集成 + 1 计时）是同一事实的两种口径，勿混读。
 
 未覆盖项与人工验证：
 
@@ -180,4 +182,5 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 | 能力校验 | `LockPluginTest#startFailsForNonSharedBackend` / `#capabilityCheckedOnceAndStoppedClearsHolder` |
 | 启动顺序 | `LockPluginTest#startFailsWithoutMainCacheInstance` / `#startFailsWhenMainInstanceMissing` / `#startWrapsCapabilityFailure` |
 | 未装配 | `LockKitTest#notInitializedThrows` |
+| 持锁执行 | `LockKitTest#withLockRunsActionAndReleases` / `#withLockSkipsActionWhenNotAcquired` / `#withLockPropagatesActionFailureAndReleases` / `#withLockSwallowsReleaseFailureAndPropagatesAcquireFailure` / `#withLockValidatesArguments` |
 | 包边界与公共面 | `ArchitectureBoundaryTest` 三条门禁 |

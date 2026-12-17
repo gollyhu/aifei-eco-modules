@@ -12,13 +12,14 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import cn.hg.aifei.oss.internal.OssClients;
+import cn.hg.aifei.oss.internal.OssClientManager;
 import cn.hg.aifei.oss.internal.OssConfig;
 import cn.hg.aifei.oss.internal.OssStorageFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,11 +54,13 @@ public class LocalStorageTest {
 
             OssFileInfo loaded = client.getFileInfo(path);
             assertEquals(path, loaded.getPath());
+            assertEquals("对象大小应与上传字节数一致", content.length, loaded.getSize());
+            assertTrue("下载对象大小应为 -1 或实际字节数", object.getSize() == -1L || object.getSize() == content.length);
 
             assertTrue("删除应成功", client.delete(path));
             assertFalse("删除后应不存在", client.exists(path));
         } finally {
-            OssClients.clear();
+            OssClientManager.clear();
             deleteRecursively(baseDir);
         }
     }
@@ -78,7 +81,7 @@ public class LocalStorageTest {
             assertTrue("目标对象应存在", client.exists("upload/demo/b.txt"));
             assertArrayEquals(content, client.download("upload/demo/b.txt").bytes());
         } finally {
-            OssClients.clear();
+            OssClientManager.clear();
             deleteRecursively(baseDir);
         }
     }
@@ -98,7 +101,7 @@ public class LocalStorageTest {
             assertTrue("删除为幂等：对象不存在也返回 true", client.delete("nope/missing.txt"));
             assertTrue("列举空目录应返回空列表", client.listFiles("nope/empty").isEmpty());
         } finally {
-            OssClients.clear();
+            OssClientManager.clear();
             deleteRecursively(baseDir);
         }
     }
@@ -116,7 +119,7 @@ public class LocalStorageTest {
 
             assertArrayEquals("已存在时不应覆盖", first, client.download("keep/a.txt").bytes());
         } finally {
-            OssClients.clear();
+            OssClientManager.clear();
             deleteRecursively(baseDir);
         }
     }
@@ -134,8 +137,43 @@ public class LocalStorageTest {
             assertFalse("分页列举应返回对象", page.getFiles().isEmpty());
             assertNotNull("子目录列表不应为 null", page.getDirectories());
         } finally {
-            OssClients.clear();
+            OssClientManager.clear();
             deleteRecursively(baseDir);
+        }
+    }
+
+    /**
+     * 跨平台复制：参数序为「源对象路径、目标平台标识、目标对象路径」，与同平台 copy 的源→目标顺序一致。
+     */
+    @Test
+    public void copyToCrossPlatformUsesSourceThenDestPlatformOrder() throws IOException {
+        Path sourceDir = Files.createTempDirectory("aifei-oss-test-src");
+        Path destDir = Files.createTempDirectory("aifei-oss-test-dst");
+        try {
+            Map<String, String> sourceOptions = new LinkedHashMap<String, String>();
+            sourceOptions.put("base-path", sourceDir.toAbsolutePath().toString());
+            sourceOptions.put("domain", "http://localhost/files/");
+            Map<String, String> destOptions = new LinkedHashMap<String, String>();
+            destOptions.put("base-path", destDir.toAbsolutePath().toString());
+            destOptions.put("domain", "http://localhost/files/");
+            List<OssConfig> configs = Arrays.asList(
+                    new OssConfig("src-1", "local-plus", sourceOptions),
+                    new OssConfig("dst-2", "local-plus", destOptions));
+            Map<String, OssClient> clients = OssStorageFactory.buildClients("src-1", configs);
+            OssClient source = clients.get("src-1");
+            OssClient target = clients.get("dst-2");
+            byte[] content = "cross copy".getBytes(StandardCharsets.UTF_8);
+            source.upload(content, "upload/src/a.txt", "text/plain");
+
+            assertTrue("跨平台复制应成功", source.copyTo("upload/src/a.txt", "dst-2", "upload/dst/b.txt"));
+            assertTrue("目标平台应存在目标对象", target.exists("upload/dst/b.txt"));
+            assertArrayEquals(content, target.download("upload/dst/b.txt").bytes());
+            assertEquals("目标对象大小应与源内容一致", content.length,
+                    target.getFileInfo("upload/dst/b.txt").getSize());
+        } finally {
+            OssClientManager.clear();
+            deleteRecursively(sourceDir);
+            deleteRecursively(destDir);
         }
     }
 

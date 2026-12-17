@@ -17,7 +17,7 @@ import cn.aifei.log.LogKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.CounterKit;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.id.aifei.IdPlugin;
 import cn.hg.aifei.id.internal.IdHolder;
 import cn.hg.aifei.id.internal.IdNames;
@@ -189,16 +189,16 @@ public class IdPluginTest {
     @Test
     public void startIsIdempotentWithoutReacquiringWorkerId() {
         FakeCounter counter = new FakeCounter();
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
 
         plugin = new IdPlugin(prop("id.worker.source", "cache", "id.state.ttlMillis", "60000"));
         plugin.start();
 
-        IdGenerator installed = IdHolder.get();
+        IdGenerator installed = IdHolder.snapshot();
         long first = IdKit.nextId();
         plugin.start();
 
-        assertSame("重复启动不得替换生成器", installed, IdHolder.get());
+        assertSame("重复启动不得替换生成器", installed, IdHolder.snapshot());
         assertEquals("重复启动不得重新取号", 1L,
                 counter.valueOf(IdNames.CACHE_NAME, IdNames.WORKER_COUNTER_KEY));
         assertTrue("同一实例必须继续严格递增", IdKit.nextId() > first);
@@ -276,7 +276,7 @@ public class IdPluginTest {
         FakeCounter counter = new FakeCounter();
         counter.increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.WORKER_COUNTER_KEY, 1025L,
                 Duration.ofMillis(ttlMillis));
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
 
         plugin = new IdPlugin(prop("id.worker.source", "cache",
                 "id.state.ttlMillis", String.valueOf(ttlMillis)));
@@ -413,7 +413,7 @@ public class IdPluginTest {
      */
     @Test
     public void notSharedBackendFailsWithMessageH() {
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.notShared(new FakeCounter()));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.notShared(new FakeCounter()));
 
         assertStartFailsWith(prop("id.worker.source", "cache"), MESSAGE_H);
         assertNotInstalled();

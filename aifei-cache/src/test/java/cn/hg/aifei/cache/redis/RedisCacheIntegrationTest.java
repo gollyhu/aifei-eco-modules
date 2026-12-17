@@ -12,7 +12,7 @@ import cn.hg.aifei.cache.Counter;
 import cn.hg.aifei.cache.elementvalue.ElementValue;
 import cn.hg.aifei.cache.internal.AbstractCache;
 import cn.hg.aifei.cache.internal.AbstractCounter;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.internal.UniqueNameAware;
 import java.net.URI;
 import java.time.Duration;
@@ -77,8 +77,8 @@ public class RedisCacheIntegrationTest {
         raw = RedisClient.create(URI.create(REDIS_URI));
         assertEquals("PONG", raw.ping());
 
-        cacheA = new RedisCache(config(), namespaceA, Config.DEFAULT_TTL, false);
-        cacheB = new RedisCache(config(), namespaceB, Config.DEFAULT_TTL, false);
+        cacheA = new RedisCache(config(), namespaceA, CacheConfig.DEFAULT_TTL, false);
+        cacheB = new RedisCache(config(), namespaceB, CacheConfig.DEFAULT_TTL, false);
     }
 
     /**
@@ -176,7 +176,7 @@ public class RedisCacheIntegrationTest {
      */
     @Test
     public void shouldCacheNullWhenEnabled() {
-        RedisCache nullCache = new RedisCache(config(), namespaceA, Config.DEFAULT_TTL, true);
+        RedisCache nullCache = new RedisCache(config(), namespaceA, CacheConfig.DEFAULT_TTL, true);
         try {
             nullCache.put("user", "1", null, Duration.ofSeconds(60));
             assertNull(nullCache.get("user", "1"));
@@ -301,7 +301,7 @@ public class RedisCacheIntegrationTest {
      */
     @Test
     public void shouldOverlapWhenNamespaceIdentical() {
-        RedisCache peer = new RedisCache(config(), namespaceA, Config.DEFAULT_TTL, false);
+        RedisCache peer = new RedisCache(config(), namespaceA, CacheConfig.DEFAULT_TTL, false);
         try {
             cacheA.put("user", "1", "from-a", Duration.ofSeconds(60));
             peer.put("user", "1", "from-b", Duration.ofSeconds(60));
@@ -453,7 +453,7 @@ public class RedisCacheIntegrationTest {
         assertTrue(cacheA.cacheNames().contains("order"));
 
         // 同 namespace 的另一个实例能看到同一集合，包含 clear 造成的移除
-        RedisCache peer = new RedisCache(config(), namespaceA, Config.DEFAULT_TTL, false);
+        RedisCache peer = new RedisCache(config(), namespaceA, CacheConfig.DEFAULT_TTL, false);
         try {
             assertTrue(peer.cacheNames().contains("order"));
             assertFalse("移除对同 namespace 的其它实例同样可见", peer.cacheNames().contains("user"));
@@ -472,7 +472,7 @@ public class RedisCacheIntegrationTest {
     public void shouldShareCounterNamesAcrossInstances() {
         Counter counterA = cacheA.createCounter();
         assertEquals("派生计数器继承同源缓存的默认 TTL",
-                Duration.ofMillis(Config.DEFAULT_TTL), counterA.ttl());
+                Duration.ofMillis(CacheConfig.DEFAULT_TTL), counterA.ttl());
         assertEquals(1L, counterA.increase("visits", "u1", 1L, Duration.ofSeconds(60)));
         counterA.increase("visits", "u2", 1L, Duration.ofSeconds(60));
         assertEquals(new LinkedHashSet<>(Arrays.asList("visits")), counterA.counterNames());
@@ -482,7 +482,7 @@ public class RedisCacheIntegrationTest {
                 new LinkedHashSet<>(Arrays.asList("visits")), counterA.counterNames());
 
         // 名称集合与计数数值都在 Redis 上，同 namespace 的另一个实例能看到
-        RedisCache peer = new RedisCache(config(), namespaceA, Config.DEFAULT_TTL, false);
+        RedisCache peer = new RedisCache(config(), namespaceA, CacheConfig.DEFAULT_TTL, false);
         try {
             Counter peerCounter = peer.createCounter();
             assertTrue(peerCounter.counterNames().contains("visits"));
@@ -564,7 +564,7 @@ public class RedisCacheIntegrationTest {
 
         String key = AbstractCounter.physicalKey(namespaceA, "visits", "u1");
         assertEquals("计数 key 必须使用保留前缀",
-                Config.COUNTER_KEY_PREFIX + "visits:u1",
+                CacheConfig.COUNTER_KEY_PREFIX + "visits:u1",
                 key.substring(namespaceA.length() + 1));
 
         assertEquals(1L, counter.increase("visits", "u1", 1L, Duration.ofSeconds(60)));
@@ -609,7 +609,7 @@ public class RedisCacheIntegrationTest {
     public void shouldWorkWithResp3() {
         RedisCache resp3;
         try {
-            resp3 = new RedisCache(config().resp3(), namespaceA, Config.DEFAULT_TTL, false);
+            resp3 = new RedisCache(config().resp3(), namespaceA, CacheConfig.DEFAULT_TTL, false);
             resp3.put("user", "1", "tom", Duration.ofSeconds(60));
         } catch (JedisException e) {
             Assume.assumeTrue("Redis server does not support RESP3 (HELLO): " + e,
@@ -674,7 +674,7 @@ public class RedisCacheIntegrationTest {
     @Test
     public void shouldExposeUniqueNameFromConfig() {
         RedisConfig cfg = config();
-        RedisCache cache = new RedisCache(cfg, namespaceA, Config.DEFAULT_TTL, false);
+        RedisCache cache = new RedisCache(cfg, namespaceA, CacheConfig.DEFAULT_TTL, false);
         try {
             assertTrue(cache instanceof UniqueNameAware);
             assertEquals(cfg.uniqueName(), cache.uniqueName());

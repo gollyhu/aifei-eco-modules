@@ -18,7 +18,7 @@ import cn.aifei.aop.AopFactory;
 import cn.aifei.aop.AopKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.mq.aifei.MqPlugin;
-import cn.hg.aifei.mq.internal.MqHolder;
+import cn.hg.aifei.mq.internal.MqInstanceManager;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +54,7 @@ public class MqPluginTest {
     public void replaceAopFactory() {
         previousFactory = AopKit.get().getAopFactory();
         AopKit.get().setAopFactory(new AopFactory());
-        MqHolder.clear();
+        MqInstanceManager.clear();
         plugin = null;
     }
 
@@ -66,7 +66,7 @@ public class MqPluginTest {
         if (plugin != null) {
             plugin.stop();
         }
-        MqHolder.clear();
+        MqInstanceManager.clear();
         AopKit.get().setAopFactory(previousFactory);
     }
 
@@ -316,7 +316,7 @@ public class MqPluginTest {
     /**
      * 在读取指定配置键的那一刻捕获当前主实例生产视图的配置源。
      *
-     * <p>捕获发生在 {@code MqConfig.parse} 读取该键时，此刻主实例已登记在 {@code MqHolder} 中；只捕获一次。
+     * <p>捕获发生在 {@code MqConfig.parse} 读取该键时，此刻主实例已登记在 {@code MqInstanceManager} 中；只捕获一次。
      * 借此可在装配失败、登记被清除之后仍持有「失败前已建总线」的视图，用于直接观测其是否已关闭。</p>
      */
     private static final class CapturingProp extends Prop {
@@ -354,7 +354,7 @@ public class MqPluginTest {
     }
 
     /**
-     * 配置项容器：读取触发键时从 {@code MqHolder} 抓取当前主实例生产视图，只抓取一次。
+     * 配置项容器：读取触发键时从 {@code MqInstanceManager} 抓取当前主实例生产视图，只抓取一次。
      */
     private static final class CapturingProperties extends Properties {
 

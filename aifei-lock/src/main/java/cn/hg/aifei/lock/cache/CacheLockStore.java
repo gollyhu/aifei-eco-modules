@@ -9,7 +9,6 @@ package cn.hg.aifei.lock.cache;
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.CacheKit;
 import cn.hg.aifei.lock.internal.LockErrors;
-import cn.hg.aifei.lock.internal.LockNames;
 import cn.hg.aifei.lock.internal.LockStore;
 import java.time.Duration;
 
@@ -20,6 +19,11 @@ import java.time.Duration;
  * {@code NoClassDefFoundError}（早于 {@code LockPlugin} 启动校验）。</p>
  */
 public final class CacheLockStore implements LockStore {
+
+    /**
+     * 锁键所在缓存名：保留分区，业务不得读写；清空它等于清空全部锁。
+     */
+    public static final String CACHE_NAME = "__LOCK__";
 
     /**
      * 锁所在的主缓存实例。
@@ -44,23 +48,23 @@ public final class CacheLockStore implements LockStore {
      * @return 锁存储实现
      * @throws IllegalStateException 主缓存实例取不到、能力查询自身抛异常，或后端不是共享存储
      */
-    public static CacheLockStore open() {
+    public static CacheLockStore fromMainCache() {
         Cache cache;
         try {
             cache = CacheKit.use();
         } catch (RuntimeException e) {
-            throw LockErrors.mainInstanceNotInitialized(e);
+            throw LockErrors.newMainInstanceNotInitialized(e);
         }
 
         boolean supportsCas;
         try {
             supportsCas = cache.supportsCas();
         } catch (RuntimeException e) {
-            throw LockErrors.capabilityCheckFailed(e);
+            throw LockErrors.newCapabilityCheckFailed(e);
         }
 
         if (!supportsCas) {
-            throw LockErrors.notSharedStore();
+            throw LockErrors.newNotSharedStore();
         }
         return new CacheLockStore(cache);
     }
@@ -70,7 +74,7 @@ public final class CacheLockStore implements LockStore {
      */
     @Override
     public boolean tryAcquire(String name, String token, Duration lease) {
-        return cache.putIfAbsent(LockNames.CACHE_NAME, name, token, lease);
+        return cache.putIfAbsent(CACHE_NAME, name, token, lease);
     }
 
     /**
@@ -78,7 +82,7 @@ public final class CacheLockStore implements LockStore {
      */
     @Override
     public boolean release(String name, String token) {
-        return cache.removeIfEquals(LockNames.CACHE_NAME, name, token);
+        return cache.removeIfEquals(CACHE_NAME, name, token);
     }
 
     /**
@@ -86,6 +90,6 @@ public final class CacheLockStore implements LockStore {
      */
     @Override
     public boolean renew(String name, String token, Duration lease) {
-        return cache.expireIfEquals(LockNames.CACHE_NAME, name, token, lease);
+        return cache.expireIfEquals(CACHE_NAME, name, token, lease);
     }
 }

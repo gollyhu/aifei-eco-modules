@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.cache.caffeine;
 
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.CacheTestUtil.FakeTicker;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -37,7 +37,7 @@ public class CaffeineConcurrencyRegressionTest {
      */
     @Test
     public void shouldNotLoseUpdatesOnConcurrentIncrease() throws Exception {
-        CaffeineCounter counter = new CaffeineCounter(100_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE);
+        CaffeineCounter counter = new CaffeineCounter(100_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE);
 
         parallel(WORKERS, worker ->
                 repeat(ROUNDS, round -> counter.increase(COUNTER, "k", 1L, Duration.ofMinutes(5))));
@@ -51,7 +51,7 @@ public class CaffeineConcurrencyRegressionTest {
      */
     @Test
     public void shouldKeepRemoveAndIncreaseOrdering() throws Exception {
-        CaffeineCounter counter = new CaffeineCounter(100_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE);
+        CaffeineCounter counter = new CaffeineCounter(100_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE);
 
         parallel(WORKERS, worker -> {
             if (worker % 2 == 0) {
@@ -74,7 +74,7 @@ public class CaffeineConcurrencyRegressionTest {
     @Test
     public void shouldNotResurrectExpiredEntryUnderConcurrency() throws Exception {
         FakeTicker ticker = new FakeTicker();
-        CaffeineCache cache = new CaffeineCache(100_000L, ticker, Config.DEFAULT_NAMESPACE, 1_000L, false);
+        CaffeineCache cache = new CaffeineCache(100_000L, ticker, CacheConfig.DEFAULT_NAMESPACE, 1_000L, false);
         cache.put("user", "1", "tom", Duration.ofMillis(10));
 
         // 先让条目过期，再开始并发观察

@@ -16,6 +16,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import cn.aifei.log.LogKit;
+import cn.hg.aifei.lock.cache.CacheLockStore;
 import cn.hg.aifei.lock.internal.LockHolder;
 import cn.hg.aifei.lock.internal.LockNames;
 import cn.hg.aifei.lock.support.FakeLockStore;
@@ -354,13 +355,89 @@ public class LockKitTest {
     }
 
     /**
+     * 抢到锁后执行动作并返回其结果，动作结束即释放锁。
+     */
+    @Test
+    public void withLockRunsActionAndReleases() {
+        assertEquals("ok", LockKit.withLock(NAME, LEASE, () -> "ok"));
+        assertNotNull("动作结束必须释放锁，可立即再次加锁", LockKit.tryLock(NAME, LEASE));
+    }
+
+    /**
+     * 抢不到锁时返回 {@code null} 且不执行动作。
+     */
+    @Test
+    public void withLockSkipsActionWhenNotAcquired() {
+        assertNotNull(LockKit.tryLock(NAME, LEASE));
+        AtomicBoolean ran = new AtomicBoolean();
+        assertNull(LockKit.withLock(NAME, LEASE, () -> {
+            ran.set(true);
+            return "unexpected";
+        }));
+        assertFalse("抢不到锁不得执行动作", ran.get());
+    }
+
+    /**
+     * 动作抛出的异常原样传播，且锁仍被释放。
+     */
+    @Test
+    public void withLockPropagatesActionFailureAndReleases() {
+        IllegalStateException failure = new IllegalStateException("boom");
+        try {
+            LockKit.withLock(NAME, LEASE, () -> {
+                throw failure;
+            });
+            fail("动作异常必须原样传播");
+        } catch (IllegalStateException e) {
+            assertSame(failure, e);
+        }
+        assertNotNull("动作异常后锁必须释放", LockKit.tryLock(NAME, LEASE));
+    }
+
+    /**
+     * 释放异常被吞掉，不覆盖动作的返回值；加锁阶段存储故障照抛 {@link LockException}。
+     */
+    @Test
+    public void withLockSwallowsReleaseFailureAndPropagatesAcquireFailure() {
+        store.failNextRelease(new RuntimeException("timeout"));
+        assertEquals("ok", LockKit.withLock(NAME, LEASE, () -> "ok"));
+
+        RuntimeException failure = new RuntimeException("redis down");
+        store.failNextAcquire(failure);
+        try {
+            LockKit.withLock(NAME, LEASE, () -> "unexpected");
+            fail("存储故障必须抛 LockException");
+        } catch (LockException e) {
+            assertSame(failure, e.getCause());
+        }
+    }
+
+    /**
+     * 动作不得为 {@code null}，参数校验先于装配检查，未装配抛 {@link IllegalStateException}。
+     */
+    @Test
+    public void withLockValidatesArguments() {
+        assertIllegalArgument(() -> LockKit.withLock(NAME, LEASE, null));
+        assertIllegalArgument(() -> LockKit.withLock(null, LEASE, () -> "ok"));
+        assertIllegalArgument(() -> LockKit.withLock(NAME, Duration.ofNanos(999999), () -> "ok"));
+        assertIllegalArgument(() -> LockKit.withLock("a b", LEASE, () -> "ok"));
+        LockHolder.clear();
+        try {
+            LockKit.withLock(NAME, LEASE, () -> "ok");
+            fail("未装配必须抛 IllegalStateException");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("has not been initialized"));
+        }
+    }
+
+    /**
      * 锁分区名须通过 cache 的缓存名校验：不含分段符，且本身是合法锁名。
      */
     @Test
     public void lockPartitionNameIsAcceptedByCache() {
         assertFalse("锁分区名含 ':' 会被 cache 侧 requireCacheName 拒绝",
-                LockNames.CACHE_NAME.contains(":"));
-        assertEquals(LockNames.CACHE_NAME, LockNames.requireValid(LockNames.CACHE_NAME));
+                CacheLockStore.CACHE_NAME.contains(":"));
+        assertEquals(CacheLockStore.CACHE_NAME, LockNames.requireName(CacheLockStore.CACHE_NAME));
     }
 
     /**

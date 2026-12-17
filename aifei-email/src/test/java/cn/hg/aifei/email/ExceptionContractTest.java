@@ -8,9 +8,8 @@ package cn.hg.aifei.email;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
-import cn.hg.aifei.email.internal.MailClients;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import cn.hg.aifei.email.internal.MailErrors;
-import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.IsolatedClassLoaders;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -51,8 +50,7 @@ public class ExceptionContractTest {
      */
     @Before
     public void setUp() {
-        MailClients.clear();
-        MailProviderManager.reset();
+        MailChannelManager.clear();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
         prop = TestProps.singleChannel(QQ_SERVER);
@@ -68,9 +66,8 @@ public class ExceptionContractTest {
         if (plugin != null) {
             plugin.stop();
         }
-        MailClients.clear();
+        MailChannelManager.clear();
         TestHooks.resetClientFactory();
-        MailProviderManager.reset();
     }
 
     /** 场景 1：发送消息为空。 */
@@ -302,42 +299,31 @@ public class ExceptionContractTest {
         assertNoThirdPartyTypeName(exception.getMessage());
     }
 
-    /** 场景 12：HTML 内容串与模板名互斥。 */
+    /** 场景 12：HTML 内容串与模板名互斥（构建期校验，不进入发送期）。 */
     @Test
     public void scenario12MutuallyExclusiveHtml() {
-        final MailMessage message = MailMessage.builder()
-                .to("x@qq.test")
-                .subject("conflict")
-                .htmlContent("<b>x</b>")
-                .htmlTemplate("notice.html")
-                .build();
-
-        assertMessage("email: htmlContent and htmlTemplate are mutually exclusive", new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(message);
-            }
-        });
-        assertEquals("互斥校验应在发送前拦截，不调用内核", 0, factory.requireClientFor(QQ_SERVER).count());
-    }
-
-    /** 场景 13：找不到通道 Provider。 */
-    @Test
-    public void scenario13ProviderMissing() {
-        MailProviderManager.setDiscoveryClassLoader(IsolatedClassLoaders.hidingMailProviderServices());
-        assertStartMessage(TestProps.singleChannel(QQ_SERVER),
-                "email: no MailProvider found for type smtp,"
-                        + " check META-INF/services/cn.hg.aifei.email.spi.MailProvider");
+        try {
+            MailMessage.builder()
+                    .to("x@qq.test")
+                    .subject("conflict")
+                    .htmlContent("<b>x</b>")
+                    .htmlTemplateName("notice.html")
+                    .build();
+            fail("HTML 内容串与模板名同时非空时构建必须失败");
+        } catch (MailException e) {
+            assertEquals("email: htmlContent and htmlTemplateName are mutually exclusive", e.getMessage());
+        }
+        assertEquals("互斥校验应在构建期拦截，不调用内核", 0, factory.requireClientFor(QQ_SERVER).count());
     }
 
     /**
-     * 场景 14：附件临时文件写入失败的逐字消息与原因保留。
+     * 场景 13：附件临时文件写入失败的逐字消息与原因保留。
      *
      * <p>覆盖层级说明：真实 IO 失败依赖 {@code java.io.tmpdir} 与临时目录静态缓存，在共享测试 JVM 中不可靠重放，
      * 故此处直接断言消息工厂的逐字措辞与 cause 保留；附件正路的落盘 / 清理由 {@code SendContractTest} 实测覆盖。</p>
      */
     @Test
-    public void scenario14AttachmentWriteFailureMessage() {
+    public void scenario13AttachmentWriteFailureMessage() {
         IOException cause = new IOException("No space left on device");
         MailException exception = MailErrors.attachmentWriteFailed("a.txt", cause);
 
@@ -347,13 +333,13 @@ public class ExceptionContractTest {
         assertNoThirdPartyTypeName(exception.getMessage());
     }
 
-    /** 场景 15：HTML 模板在 classpath 上不存在。 */
+    /** 场景 14：HTML 模板在 classpath 上不存在。 */
     @Test
-    public void scenario15HtmlTemplateNotFound() {
+    public void scenario14HtmlTemplateNotFound() {
         final MailMessage message = MailMessage.builder()
                 .to("x@qq.test")
                 .subject("missing template")
-                .htmlTemplate("no-such-template.html")
+                .htmlTemplateName("no-such-template.html")
                 .build();
 
         assertMessage("email: html template not found: no-such-template.html on classpath template/",
@@ -366,9 +352,9 @@ public class ExceptionContractTest {
         assertEquals("模板缺失时不得调用内核", 0, factory.requireClientFor(QQ_SERVER).count());
     }
 
-    /** 场景 16：装配期构建客户端失败（包装内核构建异常的 cause）。 */
+    /** 场景 15：装配期构建客户端失败（包装内核构建异常的 cause）。 */
     @Test
-    public void scenario16BuildClientFailed() {
+    public void scenario15BuildClientFailed() {
         plugin.stop();
         final MessagingException root = new MessagingException("boom");
         TestHooks.installClientFactory(new java.util.function.Function<
@@ -387,7 +373,7 @@ public class ExceptionContractTest {
             assertTrue("原因应为内核构建异常", e.getCause() instanceof MessagingException);
             assertNoThirdPartyTypeName(e.getMessage());
         }
-        assertFalse("构建失败后不得留下装配状态", MailClients.isStarted());
+        assertFalse("构建失败后不得留下装配状态", MailChannelManager.isStarted());
     }
 
     /** 表外消息（经批准）：装配入口配置源为空。 */
@@ -417,7 +403,6 @@ public class ExceptionContractTest {
             MailErrors.smtpError("qq", new MessagingException("boom")).getMessage(),
             MailErrors.networkError("qq", new SocketException("boom")).getMessage(),
             MailErrors.mutuallyExclusiveHtml().getMessage(),
-            MailErrors.providerMissing("smtp").getMessage(),
             MailErrors.attachmentWriteFailed("a.txt", new IOException("boom")).getMessage(),
             MailErrors.htmlTemplateNotFound("t.html").getMessage(),
             MailErrors.buildClientFailed("qq", new MessagingException("boom")).getMessage()

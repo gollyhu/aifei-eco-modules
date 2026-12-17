@@ -18,7 +18,7 @@ public final class ConsoleAuditSink implements AuditSink {
 
     @Override
     public void accept(AuditEvent event) {
-        SinkCounters.get().console();
+        SinkCounters.get().markConsole();
         EventFeed.get().append(event);
         System.out.println("[aifei-audit-demo][console-sink] " + event);
     }

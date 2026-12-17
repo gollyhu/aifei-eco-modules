@@ -16,7 +16,7 @@
     // ---- 常量 ----
     var MAIN_INSTANCE = "__MAIN__";
     var DEFAULT_TOPIC = "aifei.mq.demo.topic";      // 与 DemoAppConfig.DEMO_TOPIC 一致
-    var E2_DEFAULT_BIZ_ID = "A1001";                // 与 E2Topics.DEFAULT_BIZ_ID 一致
+    var E2_DEFAULT_BIZ_ID = "A1001";                // 与 DemoEventTopics.DEFAULT_BIZ_ID 一致
     var POLL_NORMAL = 2000;
     var POLL_SLOW = 5000;
     var SLOW_AFTER_FAILS = 3;

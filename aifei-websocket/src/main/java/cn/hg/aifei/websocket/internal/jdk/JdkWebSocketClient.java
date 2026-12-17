@@ -15,7 +15,6 @@ import cn.hg.aifei.websocket.WebSocketConnectionException;
 import cn.hg.aifei.websocket.internal.Backoff;
 import cn.hg.aifei.websocket.internal.ListenerGuard;
 import cn.hg.aifei.websocket.internal.MessageCodecs;
-import cn.hg.aifei.websocket.internal.WebSocketBackend;
 import cn.hg.aifei.websocket.internal.WebSocketValidator;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -202,11 +201,6 @@ public final class JdkWebSocketClient implements WebSocketClient {
         return current == null ? null : current.remoteAddress();
     }
 
-    @Override
-    public String backendType() {
-        return WebSocketBackend.TYPE;
-    }
-
     /** 连接事件入口：握手成功时 CONNECTING → OPEN；非 CONNECTING 的迟到回调静默忽略。 */
     void handleOpen() {
         synchronized (lock) {
@@ -319,7 +313,7 @@ public final class JdkWebSocketClient implements WebSocketClient {
         int attempt = 0;
         long delayMillis = 0L;
         synchronized (lock) {
-            if (userClosed || !config.autoReconnect()) {
+            if (userClosed || !config.isAutoReconnect()) {
                 return;
             }
             if (reconnectAttempt >= config.maxRetries()) {

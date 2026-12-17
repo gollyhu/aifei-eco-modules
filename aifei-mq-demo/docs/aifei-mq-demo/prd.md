@@ -119,7 +119,7 @@
 | 默认值 | `__MAIN__`（主实例，配置走根级 `mq.*`）—— **不带参数即旧行为，向后兼容** |
 | 合法值 | `__MAIN__` + `mq.names` 声明的命名实例名（`demoA`、`demoB`、`demoC`） |
 | 非法值 | 未注册名 / 空串 / 含 `.`、`=`、`:` 或空白 → `code=10001`，`msg` 含「未知实例」+ 可用实例清单 |
-| 未装配 | MQ 未装配完成（`MqHolder` 未初始化）→ `code=90000` |
+| 未装配 | MQ 未装配完成（`MqInstanceManager` 未初始化）→ `code=90000` |
 | 可见性 | 每实例独立总线：同 topic 名在 `demoA` 与 `demoB` 上互不可见、互不投递；若不同实例指向同一外部 broker，同一 topic 仍可能同时被两端收到 |
 
 ### 5.3 页面路由（静态层）
@@ -145,8 +145,8 @@
 | 主实例登记名恒为 `__MAIN__`，属保留名，不需在 `mq.names` 声明 | `MqConfig.MAIN_INSTANCE_NAME` | 入口页固定 1 张主实例卡 |
 | `mq.names` 逗号分隔，逐项去空白；空项/非法字符/保留名（`type`、`names`）/重名即**启动失败** | `MqConfig.parseInstanceNames` | `demoA,demoB,demoC` 合法；配置错则应用起不来，页面无「部分实例」状态 |
 | 命名实例前缀为 `mq.<name>`，类型键 `mq.<name>.type`，未配置时默认为 `memory` | `MqConfig.parse` / `prefixOf` | 当前 `__MAIN__` = `memory`、`demoA` = `mqtt`、`demoB` = `redisstream`、`demoC` = `mqtt5`；类型显式写出便于演示 |
-| `MqPlugin` 的实例名清单方法 `instanceNames()` 是 **private**，`MqHolder` **不提供枚举 API** | `MqPlugin` / `MqHolder` | demo 侧要列实例，只能**自己重解析 `mq.names`**（`MqConfig.parseInstanceNames(p.getProperties(), MqConfig.NAMES_KEY)`）再拼 `__MAIN__` |
-| `ConsumerKit.use(name)` 按名取实例，未注册抛 `IllegalArgumentException`，未初始化抛 `IllegalStateException` | `ConsumerKit` / `MqHolder.lookup` | `ready` 判定可直接以「能否取到 producer/consumer」为依据 |
+| `MqPlugin` 的实例名清单方法 `instanceNames()` 是 **private**，`MqInstanceManager` **不提供枚举 API** | `MqPlugin` / `MqInstanceManager` | demo 侧要列实例，只能**自己重解析 `mq.names`**（`MqConfig.parseInstanceNames(p.getProperties(), MqConfig.NAMES_KEY)`）再拼 `__MAIN__` |
+| `ConsumerKit.use(name)` 按名取实例，未注册抛 `IllegalArgumentException`，未初始化抛 `IllegalStateException` | `ConsumerKit` / `MqInstanceManager.lookup` | `ready` 判定可直接以「能否取到 producer/consumer」为依据 |
 | 每实例独立 `MemoryMessageBus`（各自的 `subscriptions` 与 `messageId` 自增） | `MemoryMessageBus` / `MqPlugin.start` | 「按实例隔离」**在库层**成立（`start()` 内逐实例 `createBus`）；demo 侧 `DemoMessageLog` 已按实例分片（见 §4），记录/计数按实例隔离；订阅登记见 `DemoSubscriptions` |
 | `MessageBus` 只有 `producer()` / `consumer()` / `close()`，**无法枚举主题或订阅者** | `MessageBus` | 页面的「已订阅主题 chip 列表」**只能由 demo 侧自维护**（含装配期订阅），不能从库查 |
 | `Consumer.unsubscribe(topic, listener)` 需传 listener **实例身份**；重复取消/取消未登记订阅为静默 no-op | `Consumer` | 取消订阅端点必须能取回登记时的 listener 实例 |

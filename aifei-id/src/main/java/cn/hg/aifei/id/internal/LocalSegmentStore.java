@@ -37,7 +37,7 @@ public final class LocalSegmentStore implements SegmentStore {
      * @return 新号段末端（含），号段即 {@code [返回值 - step + 1, 返回值]}
      */
     @Override
-    public long nextSegmentMax(String key, int step, Duration ttl) {
+    public long nextSegment(String key, int step, Duration ttl) {
         return counters.merge(key, (long) step, (previous, increment) -> previous + increment);
     }
 }

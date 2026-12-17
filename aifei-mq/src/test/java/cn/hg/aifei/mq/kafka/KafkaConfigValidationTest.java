@@ -28,7 +28,7 @@ public class KafkaConfigValidationTest {
     /**
      * 已注册类型集合，取真实注册表，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = new MqProviderManager().types();
+    private static final Set<String> REGISTERED = MqProviderManager.types();
 
     /**
      * Kafka：缺 {@code bootstrap-servers} 时构造立即抛 {@link MqException}（在创建生产者客户端之前）。

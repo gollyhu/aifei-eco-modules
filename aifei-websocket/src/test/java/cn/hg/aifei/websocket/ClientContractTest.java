@@ -64,14 +64,7 @@ public abstract class ClientContractTest {
     protected abstract WebSocketServer newServer(ServerConfig config, ServerListener listener);
 
     /**
-     * 返回被测后端的类型标识，用于断言 {@code backendType()}。
-     *
-     * @return 后端类型，如 {@code "jdk"}
-     */
-    protected abstract String backendType();
-
-    /**
-     * 初始态为 {@code CLOSED}，未连接时远端地址为 {@code null}，后端类型自述正确。
+     * 初始态为 {@code CLOSED}，未连接时远端地址为 {@code null}。
      */
     @Test
     public void shouldStartClosedWithoutConnection() {
@@ -80,7 +73,6 @@ public abstract class ClientContractTest {
             assertSame(ConnectionState.CLOSED, client.state());
             assertFalse(client.isOpen());
             assertNull(client.remoteAddress());
-            assertEquals(backendType(), client.backendType());
         } finally {
             client.close();
         }

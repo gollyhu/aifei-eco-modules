@@ -276,7 +276,7 @@ public class JobStoreTest {
         Set<String> names = JobStore.installedNames();
         assertEquals("再次安装应覆盖既有安装", 1, names.size());
         assertTrue("覆盖后应只剩 SECOND，实际：" + names, names.contains(SECOND));
-        Map<String, JobEvent> state = JobStore.installedState();
+        Map<String, JobEvent> state = JobStore.installedSnapshot();
         assertEquals("覆盖后状态记录应来自新安装", 1, state.size());
         assertTrue("覆盖后状态记录应含 SECOND", state.containsKey(SECOND));
     }
@@ -288,7 +288,7 @@ public class JobStoreTest {
     public void installEmptyStoreIsAllowed() {
         JobStore.install(new JobStore(null));
         assertTrue("空任务表安装后 names() 应为空", JobStore.installedNames().isEmpty());
-        assertTrue("空任务表安装后 state() 应为空", JobStore.installedState().isEmpty());
+        assertTrue("空任务表安装后 snapshot() 应为空", JobStore.installedSnapshot().isEmpty());
     }
 
     // ------------------------------------------------------------------ 清除幂等
@@ -303,7 +303,7 @@ public class JobStoreTest {
         JobStore.clear();
         JobStore.clear();
         assertTrue("多次清除后 names() 应为空", JobStore.installedNames().isEmpty());
-        assertTrue("多次清除后 state() 应为空", JobStore.installedState().isEmpty());
+        assertTrue("多次清除后 snapshot() 应为空", JobStore.installedSnapshot().isEmpty());
     }
 
     /**
@@ -313,7 +313,7 @@ public class JobStoreTest {
     public void clearBeforeInstallIsSafe() {
         JobStore.clear();
         assertTrue("未安装即清除后 names() 应为空", JobStore.installedNames().isEmpty());
-        assertTrue("未安装即清除后 state() 应为空", JobStore.installedState().isEmpty());
+        assertTrue("未安装即清除后 snapshot() 应为空", JobStore.installedSnapshot().isEmpty());
     }
 
     // ------------------------------------------------------------------ 并发只读
@@ -339,7 +339,7 @@ public class JobStoreTest {
                             start.await();
                             for (int round = 0; round < READER_ROUNDS; round++) {
                                 JobStore.installedNames();
-                                JobStore.installedState();
+                                JobStore.installedSnapshot();
                             }
                         } catch (Throwable t) {
                             failures.add(t);

@@ -110,7 +110,7 @@ public final class HttpResponse {
      * @return 首个取值；不存在时返回 {@code null}
      */
     public String header(String name) {
-        List<String> values = headers(name);
+        List<String> values = headerValues(name);
         return values.isEmpty() ? null : values.get(0);
     }
 
@@ -120,7 +120,7 @@ public final class HttpResponse {
      * @param name 头名
      * @return 取值列表；不存在时返回空列表（非 {@code null}）
      */
-    public List<String> headers(String name) {
+    public List<String> headerValues(String name) {
         return HttpHeaders.values(headers, name);
     }
 

@@ -48,12 +48,12 @@ public class OssDemoService {
     }
 
     /**
-     * 可视化演示页入口。
+     * 可视化演示页入口：由 Enjoy 从 {@code webapp/view/oss/demo/index.html} 渲染。
      *
-     * @return 模板路径
+     * @return 模板路径，必须以 {@code /} 开头
      */
-    @Path("index")
-    public String index() {
+    @Path("page")
+    public String page() {
         return "/oss/demo/index.html";
     }
 
@@ -151,10 +151,10 @@ public class OssDemoService {
      * @param marker   上一页游标
      * @return 分页结果
      */
-    @Path("page")
-    public Out page(@Para(name = "path", defaultValue = "demo") String path,
-                    @Para(name = "maxFiles", defaultValue = "2") int maxFiles,
-                    @Para(name = "marker", defaultValue = "") String marker) {
+    @Path("listPage")
+    public Out listPage(@Para(name = "path", defaultValue = "demo") String path,
+                        @Para(name = "maxFiles", defaultValue = "2") int maxFiles,
+                        @Para(name = "marker", defaultValue = "") String marker) {
         try {
             OssPage page = client.listFiles(path, maxFiles, marker.isEmpty() ? null : marker);
             List<Map<String, Object>> files = new ArrayList<Map<String, Object>>();

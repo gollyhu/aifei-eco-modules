@@ -12,6 +12,7 @@ import cn.aifei.eco.arch.Out;
 import cn.aifei.json.Json;
 import cn.aifei.util.StrUtil;
 import cn.hg.aifei.http.demo.DemoAppConfig;
+import cn.hg.aifei.http.demo.DemoRuntimeConfig;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.HeaderMap;
 import io.undertow.util.Headers;
@@ -119,7 +120,7 @@ public class EchoHandler extends Handler<In, Out> {
         if (redirect) {
             // 指回自身且不带 failFirst / gzip，即便客户端跟随也只会拿到一次干净 200
             status = 302;
-            location = DemoAppConfig.echoUrl() + "?redirected=1&status=200";
+            location = DemoRuntimeConfig.echoUrl() + "?redirected=1&status=200";
         } else if (failFirst > 0 && attemptNo <= failFirst) {
             status = 503;
         }

@@ -180,5 +180,5 @@ mvn test -Dtest=PayVerifyCertTest
   2. 交易动作一律通过 `PayKernelStub` 隔离，不得发起真实请求；
   3. 验签向量一律由 `PayTestCrypto` 现场签名，不得入库真实凭据；
   4. 触碰 warn 路径（内核失败、验签失败）的用例必须换入 `NoOpLogFactory`；
-  5. 涉及 `PayHolder` 的用例要在 `@After` 调 `PayTestEnv.clear()`，避免跨类污染。
+  5. 涉及 `PayChannelManager` 装配态的用例要在 `@After` 调 `PayTestEnv.clear()`，避免跨类污染。
 - **口径变更**：任何「放宽断言」都必须先改 `docs/design.md` 对应章节并过设计决策，不得只改测试。

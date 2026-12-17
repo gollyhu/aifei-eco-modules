@@ -6,7 +6,6 @@
 
 package cn.hg.aifei.email;
 
-import cn.hg.aifei.email.spi.MailProvider;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -34,7 +33,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * 公共面契约：根包精确 5 类型、spi 精确 1 类型、门面形态、签名零第三方 / 零框架类型、
+ * 公共面契约：根包精确 5 类型、门面形态、签名零第三方 / 零框架类型、
  * 值对象不可变与附件字节防御性复制。
  */
 public class PublicApiContractTest {
@@ -42,7 +41,6 @@ public class PublicApiContractTest {
     private static final String MODULE_PACKAGE_PREFIX = "cn.hg.aifei.email.";
     private static final Set<String> ROOT_TYPES = new LinkedHashSet<String>(Arrays.asList(
             "MailClient.java", "MailKit.java", "MailMessage.java", "MailResult.java", "MailException.java"));
-    private static final Set<String> SPI_TYPES = new LinkedHashSet<String>(Arrays.asList("MailProvider.java"));
 
     /** 根包顶层类型精确 5 个（文件名集合精确相等）。 */
     @Test
@@ -50,14 +48,6 @@ public class PublicApiContractTest {
         Set<String> names = typeNames("src/main/java/cn/hg/aifei/email");
         assertEquals("根包公共类型数量必须为 5", 5, names.size());
         assertEquals("根包公共类型集合必须精确相等", ROOT_TYPES, names);
-    }
-
-    /** spi 包顶层类型精确 1 个。 */
-    @Test
-    public void spiPackageHasExactlyOneType() throws IOException {
-        Set<String> names = typeNames("src/main/java/cn/hg/aifei/email/spi");
-        assertEquals("spi 公共类型数量必须为 1", 1, names.size());
-        assertEquals("spi 公共类型集合必须精确相等", SPI_TYPES, names);
     }
 
     /** 发送门面为接口，仅两个方法且不声明受检异常。 */
@@ -109,21 +99,22 @@ public class PublicApiContractTest {
         assertSameType(nested[0], builderMethod().getReturnType());
     }
 
-    /** 结果值对象为 final 且字段不可变。 */
+    /** 结果值对象为 final，仅承载通道标识且字段不可变。 */
     @Test
     public void mailResultIsImmutableValueObject() {
         assertTrue(Modifier.isFinal(MailResult.class.getModifiers()));
-        MailResult result = new MailResult("qq", true, "sent");
+        MailResult result = new MailResult("qq");
         assertEquals("qq", result.getChannelName());
-        assertTrue(result.isSuccess());
-        assertEquals("sent", result.getMessage());
+        int fields = 0;
         for (java.lang.reflect.Field field : MailResult.class.getDeclaredFields()) {
             if (field.isSynthetic()) {
                 continue;
             }
+            fields++;
             assertTrue("字段必须私有 final: " + field.getName(),
                     Modifier.isPrivate(field.getModifiers()) && Modifier.isFinal(field.getModifiers()));
         }
+        assertEquals("结果对象只保留通道标识一个字段", 1, fields);
     }
 
     /** 统一异常为 final 且非受检。 */
@@ -134,27 +125,12 @@ public class PublicApiContractTest {
         assertFalse("不得为受检异常", Exception.class.equals(MailException.class.getSuperclass()));
     }
 
-    /** spi 为接口，两个方法且签名只用 JDK 与本模块类型。 */
-    @Test
-    public void mailProviderSpiShape() {
-        assertTrue(MailProvider.class.isInterface());
-        assertEquals(new LinkedHashSet<String>(Arrays.asList("type", "createClient")),
-                methodNames(MailProvider.class));
-        for (Method method : MailProvider.class.getDeclaredMethods()) {
-            assertNoCheckedExceptions(MailProvider.class.getName(), method);
-            assertAllowedType(method.getGenericReturnType());
-            for (Type parameterType : method.getGenericParameterTypes()) {
-                assertAllowedType(parameterType);
-            }
-        }
-    }
-
-    /** 根包 + spi 全部公共方法（含 Builder）签名零第三方 / 零框架类型、零受检异常。 */
+    /** 根包全部公共方法（含 Builder）签名零第三方 / 零框架类型、零受检异常。 */
     @Test
     public void publicSignaturesUseOnlyJdkAndModuleTypes() {
         List<Class<?>> types = new ArrayList<Class<?>>(Arrays.asList(
                 MailClient.class, MailKit.class, MailMessage.class, MailResult.class, MailException.class,
-                MailProvider.class, MailMessage.Builder.class));
+                MailMessage.Builder.class));
         for (Class<?> type : types) {
             for (Method method : type.getDeclaredMethods()) {
                 if (!Modifier.isPublic(method.getModifiers())) {
@@ -213,7 +189,7 @@ public class PublicApiContractTest {
                 message.getAttachments().get("a.txt"));
     }
 
-    /** Builder 拒绝非法消息：收件人与主题在构建期校验。 */
+    /** Builder 拒绝非法消息：收件人、主题与 HTML 内容 / 模板名互斥均在构建期校验。 */
     @Test
     public void builderRejectsInvalidMessages() {
         try {
@@ -227,6 +203,13 @@ public class PublicApiContractTest {
             fail("主题为空白时必须拒绝");
         } catch (MailException e) {
             assertEquals("email: subject must not be blank", e.getMessage());
+        }
+        try {
+            MailMessage.builder().to("a@qq.test").subject("conflict")
+                    .htmlContent("<b>x</b>").htmlTemplateName("notice.html").build();
+            fail("HTML 内容串与模板名同时非空时必须拒绝");
+        } catch (MailException e) {
+            assertEquals("email: htmlContent and htmlTemplateName are mutually exclusive", e.getMessage());
         }
     }
 

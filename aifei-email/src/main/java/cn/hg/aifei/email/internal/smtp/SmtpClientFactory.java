@@ -17,14 +17,19 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * 客户端构建唯一装配点：原始配置项 → 内核配置对象 → 内核客户端 → 模块发送实现。
+ * SMTP 客户端构建唯一装配点，兼两职责：
+ * <ol>
+ *   <li><b>配置键名与默认值唯一定义点</b>：kebab-case 配置键名（{@code smtp-server} 等）与缺省默认值常量
+ *       只在本类声明；配置解析方（{@code EmailConfigLoader}）复用同一组常量做必填校验与默认值填充，
+ *       键名与默认值不在两处各写一份；</li>
+ *   <li><b>SMTP 客户端构建</b>：原始配置项 → 内核配置对象 → 内核客户端 → 模块发送实现
+ *       （{@link SmtpMailSender}）。</li>
+ * </ol>
  *
  * <p>默认经内核编程式构建 API 生成客户端（无静态注册表副作用，停止时无需清理内核全局状态）；
  * 包级注入点 {@link #setClientFactory(Function)} 供测试与示例工程注入模拟客户端，不进入公共面。
- * 本类返回模块 {@link MailClient}，使内核客户端类型不出适配层。</p>
- *
- * <p>kebab-case 配置键名与默认值的唯一定义点也在本类：配置解析方（{@code EmailConfigLoader}）
- * 复用同一组常量做必填校验与默认值填充，键名与默认值不在两处各写一份。</p>
+ * 装配入口 {@code EmailPlugin.start()} 直接调用 {@link #create(String, Map)} 构建每个通道的客户端
+ * （首期唯一通道类型为 SMTP，无 Provider 发现层）。本类返回模块 {@link MailClient}，使内核客户端类型不出适配层。</p>
  */
 public final class SmtpClientFactory {
 

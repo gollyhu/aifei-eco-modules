@@ -37,49 +37,49 @@ public final class DemoJobCatalog {
     public static final long CRON_STEP_MILLIS = 5000L;
 
     /**
-     * {@link DemoFixedRateJob#poll} 的 period（毫秒）；注解与本目录共用同一常量，避免两处节拍漂移。
+     * {@link DemoFixedRateJob#refreshStatus} 的 period（毫秒）；注解与本目录共用同一常量，避免两处节拍漂移。
      */
     public static final long FIXED_RATE_PERIOD_MILLIS = 3000L;
 
     /**
-     * {@link DemoFixedRateJob#poll} 的 initialDelay（毫秒）。
+     * {@link DemoFixedRateJob#refreshStatus} 的 initialDelay（毫秒）。
      */
     public static final long FIXED_RATE_INITIAL_DELAY_MILLIS = 2000L;
 
     /**
-     * {@link DemoFixedDelayJob#flush} 的 delay（毫秒）。
+     * {@link DemoFixedDelayJob#flushPending} 的 delay（毫秒）。
      */
     public static final long FIXED_DELAY_BEAT_MILLIS = 5000L;
 
     /**
-     * {@link DemoFailingJob#boom} 的 period（毫秒）。
+     * {@link DemoFailingJob#failOnce} 的 period（毫秒）。
      */
     public static final long FAILING_PERIOD_MILLIS = 4000L;
 
     /**
-     * {@link DemoSlowJob#slow} 的 period（毫秒）；任务体耗时 4000 ms 大于它，故每轮记 SKIPPED。
+     * {@link DemoSlowJob#runSlow} 的 period（毫秒）；任务体耗时 4000 ms 大于它，故每轮记 SKIPPED。
      */
     public static final long SLOW_PERIOD_MILLIS = 2000L;
 
     /**
-     * {@link DemoShutdownJob#waiting} 的 delay（毫秒）。
+     * {@link DemoShutdownJob#blockUntilInterrupted} 的 delay（毫秒）。
      */
     public static final long SHUTDOWN_DELAY_MILLIS = 3000L;
 
     /**
      * 全部演示任务（顺序即页面表格顺序）。
      */
-    private static final List<Task> TASKS = Collections.unmodifiableList(Arrays.asList(
-            Task.cron(DemoCronJob.class, "tick", "每 5 秒到点触发（cron 表达式自身定义触发点）"),
-            Task.fixedRate(DemoFixedRateJob.class, "poll", "固定频率：以上次开始为基准（首次延迟 2 秒）",
+    private static final List<Entry> TASKS = Collections.unmodifiableList(Arrays.asList(
+            Entry.cron(DemoCronJob.class, "tick", "每 5 秒到点触发（cron 表达式自身定义触发点）"),
+            Entry.fixedRate(DemoFixedRateJob.class, "refreshStatus", "固定频率：以上次开始为基准（首次延迟 2 秒）",
                     FIXED_RATE_PERIOD_MILLIS, FIXED_RATE_INITIAL_DELAY_MILLIS),
-            Task.fixedDelay(DemoFixedDelayJob.class, "flush", "固定延迟：以上次结束为基准",
+            Entry.fixedDelay(DemoFixedDelayJob.class, "flushPending", "固定延迟：以上次结束为基准",
                     FIXED_DELAY_BEAT_MILLIS, 0L),
-            Task.fixedRate(DemoFailingJob.class, "boom", "必抛异常：演示异常就地隔离，不影响其他任务",
+            Entry.fixedRate(DemoFailingJob.class, "failOnce", "必抛异常：演示异常就地隔离，不影响其他任务",
                     FAILING_PERIOD_MILLIS, 0L),
-            Task.fixedRate(DemoSlowJob.class, "slow", "任务体耗时 4 秒 > 节拍 2 秒：演示 fixedRate 超时记 SKIPPED",
+            Entry.fixedRate(DemoSlowJob.class, "runSlow", "任务体耗时 4 秒 > 节拍 2 秒：演示 fixedRate 超时记 SKIPPED",
                     SLOW_PERIOD_MILLIS, 0L),
-            Task.fixedDelay(DemoShutdownJob.class, "waiting", "长阻塞任务：演示停机「等待在途 → 超时中断」",
+            Entry.fixedDelay(DemoShutdownJob.class, "blockUntilInterrupted", "长阻塞任务：演示停机「等待在途 → 超时中断」",
                     SHUTDOWN_DELAY_MILLIS, 0L)));
 
     /**
@@ -91,7 +91,7 @@ public final class DemoJobCatalog {
     /**
      * @return 全部演示任务（不可变、顺序固定）
      */
-    public static List<Task> all() {
+    public static List<Entry> all() {
         return TASKS;
     }
 
@@ -101,11 +101,11 @@ public final class DemoJobCatalog {
      * @param taskName 任务名（类全名#方法名）
      * @return 任务元数据；未登记的任务返回 {@code null}
      */
-    public static Task of(String taskName) {
+    public static Entry of(String taskName) {
         if (taskName == null) {
             return null;
         }
-        for (Task task : TASKS) {
+        for (Entry task : TASKS) {
             if (taskName.equals(task.taskName())) {
                 return task;
             }
@@ -118,7 +118,7 @@ public final class DemoJobCatalog {
      */
     public static List<String> taskNames() {
         List<String> names = new ArrayList<String>(TASKS.size());
-        for (Task task : TASKS) {
+        for (Entry task : TASKS) {
             names.add(task.taskName());
         }
         return names;
@@ -148,7 +148,7 @@ public final class DemoJobCatalog {
     /**
      * 一个演示任务的元数据（不可变）。
      */
-    public static final class Task {
+    public static final class Entry {
 
         /**
          * 任务名：类全名#方法名。
@@ -190,7 +190,7 @@ public final class DemoJobCatalog {
          * @param initialDelay 首次延迟（毫秒）
          * @param expression cron 表达式原文，非 cron 任务传 {@code null}
          */
-        private Task(String name, String biz, Mode mode, long beat, long initialDelay, String expression) {
+        private Entry(String name, String biz, Mode mode, long beat, long initialDelay, String expression) {
             this.name = name;
             this.biz = biz;
             this.mode = mode;
@@ -207,8 +207,8 @@ public final class DemoJobCatalog {
          * @param biz 业务说明
          * @return 任务元数据
          */
-        static Task cron(Class<?> jobClass, String method, String biz) {
-            return new Task(jobClass.getName() + "#" + method, biz, Mode.CRON,
+        static Entry cron(Class<?> jobClass, String method, String biz) {
+            return new Entry(jobClass.getName() + "#" + method, biz, Mode.CRON,
                     CRON_STEP_MILLIS, 0L, CRON_EXPRESSION);
         }
 
@@ -222,8 +222,8 @@ public final class DemoJobCatalog {
          * @param initialDelay 首次延迟（毫秒）
          * @return 任务元数据
          */
-        static Task fixedRate(Class<?> jobClass, String method, String biz, long period, long initialDelay) {
-            return new Task(jobClass.getName() + "#" + method, biz, Mode.FIXED_RATE, period, initialDelay, null);
+        static Entry fixedRate(Class<?> jobClass, String method, String biz, long period, long initialDelay) {
+            return new Entry(jobClass.getName() + "#" + method, biz, Mode.FIXED_RATE, period, initialDelay, null);
         }
 
         /**
@@ -236,8 +236,8 @@ public final class DemoJobCatalog {
          * @param initialDelay 首次延迟（毫秒）
          * @return 任务元数据
          */
-        static Task fixedDelay(Class<?> jobClass, String method, String biz, long delay, long initialDelay) {
-            return new Task(jobClass.getName() + "#" + method, biz, Mode.FIXED_DELAY, delay, initialDelay, null);
+        static Entry fixedDelay(Class<?> jobClass, String method, String biz, long delay, long initialDelay) {
+            return new Entry(jobClass.getName() + "#" + method, biz, Mode.FIXED_DELAY, delay, initialDelay, null);
         }
 
         /**

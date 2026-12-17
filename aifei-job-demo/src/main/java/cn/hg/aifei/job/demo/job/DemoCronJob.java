@@ -28,11 +28,11 @@ public class DemoCronJob {
     /**
      * 每 5 秒触发一次，任务体只做一次日志记录（微秒级返回，不影响其他任务的到点唤醒）。
      *
-     * @param started 本次触发的 STARTED 快照
+     * @param started 本次触发的 STARTED 快照；为 {@code null} 时回退当前时刻
      */
     @Cron(DemoJobCatalog.CRON_EXPRESSION)
     public void tick(JobEvent started) {
         long triggerTime = started == null ? System.currentTimeMillis() : started.triggerTime();
-        log.info("DemoCronJob#tick 到点触发，triggerTime = " + DemoFormats.clockText(triggerTime));
+        log.info("DemoCronJob#tick 到点触发，triggerTime = " + DemoFormatsUtil.clockText(triggerTime));
     }
 }

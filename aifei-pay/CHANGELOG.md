@@ -5,6 +5,15 @@
 
 ---
 
+## [1.0.0-SNAPSHOT] - 2026-12-17（命名规范化：表单便捷方法独立命名）
+
+**破坏性变更**：`PayNotifyKit` 的 urlencoded 表单便捷方法更名为 `verifyForm` / `verifyAndParseForm`；`aifei.PayIo#write` 更名为 `reply`（参数序不变）。
+
+- `PayNotifyKit` 原 `verify(String merchantId, String formBody)` 与 `verify(String merchantId, Map<String,String> params)` 同名不同参，调用方需强转消歧；表单形态改用独立动词 `verifyForm` / `verifyAndParseForm`，默认通道参数表形态仍为 `verify` / `verifyAndParse`，显式通道三参签名不变。
+- `PayHandler` 按通道写回的成功 / 失败应答文本收敛到唯一应答定义点，`wxpay` 的 JSON 应答与其余通道的 `success` / `failure` 文本逐字不变；`PayIo#write` 统一改为 `reply`（与 `SmsIo#reply` 用词一致）。
+- 公共面仍为根包 4 类型、`model` 4 类型、`spi` 2 类型；`PayKit.GATEWAY_SANDBOX` / `GATEWAY_PRODUCTION` 名称与取值不变，javadoc 明确其为支付宝网关。
+- 内部实现清理：删除零引用 `PayHolder`，通道装配状态由 `PayChannelManager` 单一持有；V3 / V2 适配器命名对齐为 `AliPayV3Clients` / `AliPayV3PayKernel` / `AliPayV3Verifier` 与 `AliPayV2Clients` / `AliPayV2PayKernel` / `AliPayV2Verifier`，V3 验签器直接实现通道验签契约；V2 / V3 凭据选择收敛到 `PayVerifyKeys.candidates` 单点；删除 `requireKernel()` 别名（统一 `requireV3Kernel()`）与零调用 `isStarted()`；`isCertMode()` 统一为 `certMode()`；未启动异常方法统一为 `notStarted()`（消息逐字不变）。
+
 ## [1.0.0-SNAPSHOT] - 2026-11-27（命名合规：验签门面更名）
 
 **破坏性变更**：回调验签公共类型 `PayNotifyUtil` 更名为 `PayNotifyKit`，方法与行为不变。

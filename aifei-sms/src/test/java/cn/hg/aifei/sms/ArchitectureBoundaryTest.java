@@ -43,10 +43,10 @@ public class ArchitectureBoundaryTest {
     private static final String ADAPTER_PACKAGE = "cn/hg/aifei/sms/internal/";
     private static final String SMS4J_PACKAGE = "cn/hg/aifei/sms/internal/sms4j/";
 
-    private static final int EXPECTED_ROOT_TYPES = 5;
+    private static final int EXPECTED_ROOT_TYPES = 4;
     private static final int EXPECTED_SPI_TYPES = 2;
     private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
-            "SmsClient.java", "SmsKit.java", "SmsMessage.java", "SmsResult.java", "SmsException.java"));
+            "SmsClient.java", "SmsKit.java", "SmsResult.java", "SmsException.java"));
     private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
             "SmsReceiptListener.java", "SmsReceipt.java"));
 
@@ -114,7 +114,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑤ 根包精确 5、spi 精确 2，文件名集合精确相等。 */
+    /** ⑤ 根包精确 4、spi 精确 2，文件名集合精确相等。 */
     @Test
     public void publicSurfaceExact() throws IOException {
         Set<String> rootNames = new LinkedHashSet<String>();
@@ -128,7 +128,7 @@ public class ArchitectureBoundaryTest {
                 spiNames.add(file.getFileName().toString());
             }
         }
-        assertEquals("根包公共类型数量必须为 5", EXPECTED_ROOT_TYPES, rootNames.size());
+        assertEquals("根包公共类型数量必须为 4", EXPECTED_ROOT_TYPES, rootNames.size());
         assertEquals("根包公共类型集合必须精确相等", EXPECTED_ROOT_TYPES_SET, rootNames);
         assertEquals("spi 公共类型数量必须为 2", EXPECTED_SPI_TYPES, spiNames.size());
         assertEquals("spi 公共类型集合必须精确相等", EXPECTED_SPI_TYPES_SET, spiNames);

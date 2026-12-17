@@ -31,13 +31,19 @@ public final class CacheProviderManager {
     }
 
     /**
+     * 禁止创建工具类实例。
+     */
+    private CacheProviderManager() {
+    }
+
+    /**
      * 取指定类型复用的无状态 provider；调用方应紧接着调 {@link CacheProvider#buildCache}。
      */
-    public CacheProvider getProvider(String type) {
+    public static CacheProvider getProvider(String type) {
         CacheProvider provider = PROVIDERS.get(type);
         if (provider == null) {
             throw new IllegalArgumentException(
-                    "unsupported cache type: " + type + ", supported types: " + types()
+                    "unsupported cache type: " + type + ", supported types: " + supportedTypes()
             );
         }
         return provider;
@@ -46,7 +52,7 @@ public final class CacheProviderManager {
     /**
      * 返回已注册的类型集合，供配置校验的类型白名单派生使用。
      */
-    public Set<String> types() {
+    public static Set<String> supportedTypes() {
         return Collections.unmodifiableSet(PROVIDERS.keySet());
     }
 }

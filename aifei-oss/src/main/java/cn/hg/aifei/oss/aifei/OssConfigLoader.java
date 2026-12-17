@@ -36,7 +36,7 @@ import java.util.TreeSet;
  *
  * <p>本类属非承诺 API：位于接入层，供装配入口使用，消费方不得引用。</p>
  */
-public final class OssConfigLoader {
+final class OssConfigLoader {
 
     /**
      * 配置前缀，与既有 {@code cache.*} / {@code websocket.*} 对齐。
@@ -74,7 +74,7 @@ public final class OssConfigLoader {
      * @return 全部平台配置（只读），顺序为平台标识字典序
      * @throws OssException {@code prop} 为 {@code null}，未声明任何平台，或某平台缺少/含空白类型
      */
-    public static List<OssConfig> load(Prop prop) {
+    static List<OssConfig> load(Prop prop) {
         requireProp(prop);
         Properties properties = prop.getProperties();
 
@@ -104,7 +104,7 @@ public final class OssConfigLoader {
      * @throws OssException {@code prop} 为 {@code null}，{@code configs} 为空，多平台时缺少
      *         {@code oss.default-platform}，或该键指向未声明的平台
      */
-    public static String defaultPlatform(Prop prop, List<OssConfig> configs) {
+    static String defaultPlatform(Prop prop, List<OssConfig> configs) {
         requireProp(prop);
         if (configs == null || configs.isEmpty()) {
             throw new OssException("no oss platform configured, declare at least one '" + PREFIX + "<name>"

@@ -59,14 +59,6 @@ public class XmlBuilder {
         return this;
     }
 
-    /**
-     * 追加已构建好的片段
-     */
-    public XmlBuilder raw(String fragment) {
-        sb.append(fragment);
-        return this;
-    }
-
     public String build() {
         return sb.toString() + "</xml>";
     }

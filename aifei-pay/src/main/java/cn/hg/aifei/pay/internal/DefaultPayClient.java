@@ -105,11 +105,11 @@ public final class DefaultPayClient implements PayClient {
      * @param channelName 通道标识
      * @return 交易客户端
      */
-    public static DefaultPayClient create(PayConfig config, PayClients clients, String channelName) {
+    public static DefaultPayClient create(PayConfig config, AliPayV3Clients clients, String channelName) {
         if (clients == null) {
             throw new IllegalArgumentException("clients 不能为 null");
         }
-        return new DefaultPayClient(config, new IjpayPayKernel(clients), channelName, false);
+        return new DefaultPayClient(config, new AliPayV3PayKernel(clients), channelName, false);
     }
 
     /**
@@ -170,11 +170,11 @@ public final class DefaultPayClient implements PayClient {
         String notify = callback(app.notifyUrl(), notifyUrl, PayConfig.KEY_NOTIFY_URL, "precreate");
 
         Map<String, Object> bizParams = new LinkedHashMap<>();
-        bizParams.put(IjpayPayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
-        bizParams.put(IjpayPayKernel.PARAM_TOTAL_AMOUNT, PayAmounts.fenToYuan(amountFen));
-        bizParams.put(IjpayPayKernel.PARAM_SUBJECT, subject.trim());
-        bizParams.put(IjpayPayKernel.PARAM_NOTIFY_URL, notify);
-        bizParams.put(IjpayPayKernel.PARAM_PRODUCT_CODE, PRODUCT_CODE_FACE_TO_FACE);
+        bizParams.put(AliPayV3PayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
+        bizParams.put(AliPayV3PayKernel.PARAM_TOTAL_AMOUNT, PayAmounts.fenToYuan(amountFen));
+        bizParams.put(AliPayV3PayKernel.PARAM_SUBJECT, subject.trim());
+        bizParams.put(AliPayV3PayKernel.PARAM_NOTIFY_URL, notify);
+        bizParams.put(AliPayV3PayKernel.PARAM_PRODUCT_CODE, PRODUCT_CODE_FACE_TO_FACE);
 
         Object response;
         try {
@@ -214,7 +214,7 @@ public final class DefaultPayClient implements PayClient {
         PayAppConfig app = config.resolve(appId);
 
         Map<String, Object> bizParams = new LinkedHashMap<>();
-        bizParams.put(IjpayPayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
+        bizParams.put(AliPayV3PayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
 
         Object response;
         try {
@@ -238,11 +238,11 @@ public final class DefaultPayClient implements PayClient {
         PayAppConfig app = config.resolve(appId);
 
         Map<String, Object> bizParams = new LinkedHashMap<>();
-        bizParams.put(IjpayPayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
-        bizParams.put(IjpayPayKernel.PARAM_OUT_REQUEST_NO, outRequestNo.trim());
-        bizParams.put(IjpayPayKernel.PARAM_REFUND_AMOUNT, PayAmounts.fenToYuan(refundFen));
+        bizParams.put(AliPayV3PayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
+        bizParams.put(AliPayV3PayKernel.PARAM_OUT_REQUEST_NO, outRequestNo.trim());
+        bizParams.put(AliPayV3PayKernel.PARAM_REFUND_AMOUNT, PayAmounts.fenToYuan(refundFen));
         if (!PayConfig.isBlank(refundReason)) {
-            bizParams.put(IjpayPayKernel.PARAM_REFUND_REASON, refundReason.trim());
+            bizParams.put(AliPayV3PayKernel.PARAM_REFUND_REASON, refundReason.trim());
         }
 
         Object response;
@@ -284,16 +284,16 @@ public final class DefaultPayClient implements PayClient {
         String sync = callback(app.returnUrl(), returnUrl, PayConfig.KEY_RETURN_URL, action);
 
         Map<String, Object> bizContent = new LinkedHashMap<>();
-        bizContent.put(IjpayPayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
-        bizContent.put(IjpayPayKernel.PARAM_TOTAL_AMOUNT, PayAmounts.fenToYuan(amountFen));
-        bizContent.put(IjpayPayKernel.PARAM_SUBJECT, subject.trim());
-        bizContent.put(IjpayPayKernel.PARAM_PRODUCT_CODE, productCode);
-        bizContent.put(IjpayPayKernel.PARAM_QUIT_URL, sync);
+        bizContent.put(AliPayV3PayKernel.PARAM_OUT_TRADE_NO, outTradeNo.trim());
+        bizContent.put(AliPayV3PayKernel.PARAM_TOTAL_AMOUNT, PayAmounts.fenToYuan(amountFen));
+        bizContent.put(AliPayV3PayKernel.PARAM_SUBJECT, subject.trim());
+        bizContent.put(AliPayV3PayKernel.PARAM_PRODUCT_CODE, productCode);
+        bizContent.put(AliPayV3PayKernel.PARAM_QUIT_URL, sync);
 
         Map<String, Object> bizParams = new LinkedHashMap<>();
-        bizParams.put(IjpayPayKernel.PARAM_BIZ_CONTENT, bizContent);
-        bizParams.put(IjpayPayKernel.PARAM_RETURN_URL, sync);
-        bizParams.put(IjpayPayKernel.PARAM_NOTIFY_URL, notify);
+        bizParams.put(AliPayV3PayKernel.PARAM_BIZ_CONTENT, bizContent);
+        bizParams.put(AliPayV3PayKernel.PARAM_RETURN_URL, sync);
+        bizParams.put(AliPayV3PayKernel.PARAM_NOTIFY_URL, notify);
 
         String payload;
         try {

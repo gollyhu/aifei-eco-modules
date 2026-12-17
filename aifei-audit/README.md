@@ -46,7 +46,7 @@ public final class MyAuditSink implements AuditSink {
     @Override
     public void accept(AuditEvent event) {
         // 同步、同线程直写：这里只打一行，落库请自行缓冲，不要在方法内做阻塞 IO
-        log.info("[audit] " + event.getEventId() + " " + event.getAction()
+        log.info("[audit] " + event.getEventId() + " " + event.getActionCode()
                 + " " + event.getResult().code() + " ms=" + event.getElapsedMillis());
     }
 }
@@ -106,19 +106,32 @@ public final class MyJudge implements AuditResultJudge {
 
 ## 3. 事件
 
-`AuditEvent` 有 20 个只读要素（全 `final`、无 setter），按 7 类归为 6 个不可变值对象加一个兜底扩展；下表行序即要素声明顺序。全部要素都有同名扁平 getter（`getEventId()` … `getExtensions()`），另有 6 个分组访问器，两套取值恒一致。
+`AuditEvent` 有 20 个只读要素（全 `final`、无 setter），平铺为 20 个实例字段与 20 个一一对应的 getter，不设分组访问器与分组值对象；下表行序即字段声明顺序（也是唯一全参构造器的参数顺序）。
 
-| 分组 | 要素 | 访问器 |
+| # | 要素 | 访问器 |
 | --- | --- | --- |
-| `Identity` | 事件号、发生时刻、`traceId` | `getIdentity()` |
-| `Actor` | 操作人 id / 名 | `getActor()` |
-| `ActionInfo` | 动作码、动作类型、业务模块、描述、目标对象 | `getActionInfo()` |
-| `Source` | 来源终端、访问入口、服务端实例标识 | `getSource()` |
-| `Outcome` | 结果、错误码、错误消息、耗时 | `getOutcome()` |
-| `Params` | 入参摘要（`inSummary`）、返回值摘要 | `getParams()` |
-| （平铺） | `extensions` 业务私有扩展 | `getExtensions()` |
+| 1 | 事件号 | `getEventId()` |
+| 2 | 发生时刻（epoch 毫秒） | `getOccurredAt()` |
+| 3 | 动作码 | `getActionCode()` |
+| 4 | 动作类型 | `getActionType()` |
+| 5 | 业务模块 | `getModule()` |
+| 6 | 描述 | `getDesc()` |
+| 7 | 操作人 id | `getActorId()` |
+| 8 | 操作人名 | `getActorName()` |
+| 9 | 目标对象 | `getTarget()` |
+| 10 | 入参摘要（`inSummary`） | `getInSummary()` |
+| 11 | 返回值摘要（`outSummary`） | `getOutSummary()` |
+| 12 | 结果 | `getResult()` |
+| 13 | 错误码 | `getErrorCode()` |
+| 14 | 错误消息 | `getErrorMessage()` |
+| 15 | 耗时毫秒 | `getElapsedMillis()` |
+| 16 | `traceId` | `getTraceId()` |
+| 17 | 来源终端 | `getTerminal()` |
+| 18 | 访问入口 | `getAccess()` |
+| 19 | 服务端实例标识 | `getServerInstance()` |
+| 20 | 业务私有扩展 `extensions` | `getExtensions()` |
 
-上列类型与 `Result` / `ActionType` / `Channel` / `Terminal` / `Access` 均为 `AuditEvent` 的嵌套类型。
+`Result` / `ActionType` / `Channel` / `Terminal` / `Access` 均为 `AuditEvent` 的嵌套类型。
 
 - 动作码 `action` 必填且不得空白；`type` 缺省兜底 `OTHER`、**不由 `action` 推导**。事件号模块内唯一（不承诺跨实例全局唯一），发生时刻取动作**开始**时刻，耗时为单调时钟差且不含采集与落点自身耗时
 - 结果：业务异常即失败；正常返回时可由 `AuditResultJudge` 判为失败（错误码固定 `BUSINESS_CODE_FAILURE`）。返回值摘要仅在开关开启且业务未失败时有值，文件 / 二进制 / 流不记内容，集合 / Map / 数组只记规模（如 `String[size=1000]`），其余取 `String.valueOf` 后按上限截断
@@ -138,7 +151,7 @@ plugins.add(new AuditPlugin(prop)
 
 各子项由接入方从自己的请求上下文 / 请求头取值（上例的 `ip()` / `browser()` 即此类取值）；取值器抛异常时该字段为 `null` 并记一条模块告警。
 
-> **消费方不得自行 `new AuditEvent(...)`。** 7 参全参构造器为 `public` 只是 Java 跨包可见性的硬约束，并非兼容性承诺。自行构造会绕过 `EventFactory`，事件号与发生时刻不再受模块管控（可能为空、为 `0` 或重复），破坏「事件号模块内唯一」与「动作开始时刻 + 单调耗时」的语义。事件只能经 `@Audit` 或 `AuditKit` 产生。
+> **消费方不得自行 `new AuditEvent(...)`。** 20 参全参构造器为 `public` 只是 Java 跨包可见性的硬约束，并非兼容性承诺。自行构造会绕过 `EventFactory`，事件号与发生时刻不再受模块管控（可能为空、为 `0` 或重复），破坏「事件号模块内唯一」与「动作开始时刻 + 单调耗时」的语义。事件只能经 `@Audit` 或 `AuditKit` 产生。
 
 ## 4. 落点契约（必读）
 
@@ -157,9 +170,14 @@ AuditKit.recordFailure("order.batch", "批量任务项", "order-1", error);
 java.util.Map<String, String> ext = new java.util.HashMap<String, String>();
 ext.put("tenant", "T-01");
 AuditKit.record("order.import", AuditEvent.ActionType.IMPORT, "批量导入", "order-1", ext);
+
+AuditKit.recordFailure("order.export", AuditEvent.ActionType.EXPORT, "导出失败", "order-1",
+        "E-500", "导出服务不可用");
 ```
 
-共同点：同一事件类型、同一落点、同一隔离策略。差异：① 不带入参摘要；② **不携带返回值摘要（`outSummary` 恒为 `null`）**；③ 耗时恒 `0`；④ 目标对象只能由调用方给出；⑤ `actionType` 由显式重载给出，旧重载恒 `OTHER`；⑥ 业务异常须由调用方自己捕获后再埋。
+`AuditKit` 公共面 4 个方法，参数序统一为 `(action, type, desc, target, ...)`：`record(action, desc, target)`、`record(action, type, desc, target, extensions)`、`recordFailure(action, desc, target, error)`、`recordFailure(action, type, desc, target, errorCode, errorMessage)`；不带 `type` 的两个方法动作类型恒 `OTHER`。
+
+共同点：同一事件类型、同一落点、同一隔离策略。差异：① 不带入参摘要；② **不携带返回值摘要（`outSummary` 恒为 `null`）**；③ 耗时恒 `0`；④ 目标对象只能由调用方给出；⑤ `actionType` 由带 `type` 的方法显式给出，不带 `type` 的方法恒 `OTHER`；⑥ 业务异常须由调用方自己捕获后再埋。
 
 ## 6. 三态语义（实现者不得混淆）
 

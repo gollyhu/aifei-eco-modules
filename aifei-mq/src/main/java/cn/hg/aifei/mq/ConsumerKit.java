@@ -7,7 +7,7 @@
 package cn.hg.aifei.mq;
 
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqHolder;
+import cn.hg.aifei.mq.internal.MqInstanceManager;
 
 /**
  * {@link Consumer} 的静态门面：不注入也能取到消费者实例，或用静态方法直接在主实例上订阅与取消订阅。
@@ -35,7 +35,7 @@ public final class ConsumerKit {
      * @throws IllegalArgumentException 实例名为空、含非法字符或未注册
      */
     public static Consumer use(String instanceName) {
-        return MqHolder.consumer(instanceName);
+        return MqInstanceManager.consumer(instanceName);
     }
 
     // ─────────── 以下静态方法与 Consumer 的同名方法一一对应，一律作用于主实例 ───────────

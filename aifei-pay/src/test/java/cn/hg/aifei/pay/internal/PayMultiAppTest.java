@@ -165,7 +165,7 @@ public class PayMultiAppTest {
      */
     @Test
     public void shouldBuildIsolatedSdkClientPerApplication() {
-        PayClients clients = new PayClients(config);
+        AliPayV3Clients clients = new AliPayV3Clients(config);
 
         ApiClient clientA = clients.apiClient(APP_A);
         ApiClient clientB = clients.apiClient(APP_B);
@@ -183,7 +183,7 @@ public class PayMultiAppTest {
      */
     @Test
     public void shouldBuildIsolatedPageApiPerApplication() {
-        PayClients clients = new PayClients(config);
+        AliPayV3Clients clients = new AliPayV3Clients(config);
 
         assertNotSame("不同应用的页面接口实例必须不同",
                 clients.pageApi(APP_A), clients.pageApi(APP_B));

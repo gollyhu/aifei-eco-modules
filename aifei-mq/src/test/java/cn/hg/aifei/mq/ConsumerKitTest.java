@@ -11,7 +11,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqHolder;
+import cn.hg.aifei.mq.internal.MqInstanceManager;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -31,7 +31,7 @@ public class ConsumerKitTest {
      */
     @Before
     public void setUp() {
-        MqHolder.clear();
+        MqInstanceManager.clear();
     }
 
     /**
@@ -39,7 +39,7 @@ public class ConsumerKitTest {
      */
     @After
     public void tearDown() {
-        MqHolder.clear();
+        MqInstanceManager.clear();
     }
 
     /**
@@ -70,7 +70,7 @@ public class ConsumerKitTest {
      */
     @Test
     public void shouldRejectIllegalOrUnknownInstanceName() {
-        MqHolder.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), new RecordingConsumer());
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), new RecordingConsumer());
 
         assertThrows(IllegalArgumentException.class, () -> ConsumerKit.use("payments"));
         assertThrows(IllegalArgumentException.class, () -> ConsumerKit.use(null));
@@ -86,8 +86,8 @@ public class ConsumerKitTest {
     public void shouldForwardToRegisteredInstances() {
         RecordingConsumer main = new RecordingConsumer();
         RecordingConsumer named = new RecordingConsumer();
-        MqHolder.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), main);
-        MqHolder.register(NAMED, new StubProducer(), named);
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), main);
+        MqInstanceManager.register(NAMED, new StubProducer(), named);
 
         MessageListener listener = received -> {
         };

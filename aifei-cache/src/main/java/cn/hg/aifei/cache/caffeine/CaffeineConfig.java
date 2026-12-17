@@ -6,15 +6,15 @@
 
 package cn.hg.aifei.cache.caffeine;
 
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 
 /**
  * caffeine 后端的实例级配置。
  *
- * <p>取值校验的归属见 {@link Config}：可选数值项遇 {@code null} 表示未配置，不赋值、保持字段缺省。
+ * <p>取值校验的归属见 {@link CacheConfig}：可选数值项遇 {@code null} 表示未配置，不赋值、保持字段缺省。
  * {@code maxSize} 的取值下限由 {@code CaffeineCache} 的构造函数校验。</p>
  */
-public class CaffeineConfig extends Config {
+public class CaffeineConfig extends CacheConfig {
 
     /**
      * {@code caffeine.maxSize} 的缺省值。

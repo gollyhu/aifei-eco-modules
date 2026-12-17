@@ -8,7 +8,7 @@ package cn.hg.aifei.cache.redis;
 
 import cn.hg.aifei.cache.internal.AbstractCounter;
 import cn.hg.aifei.cache.internal.CacheValidator;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.exceptions.JedisDataException;
 import redis.clients.jedis.params.ScanParams;
@@ -75,7 +75,7 @@ public class RedisCounter extends AbstractCounter {
      */
     @Override
     public Long get(String counterName, String key) {
-        if (CacheValidator.isInvalidCounterNameAndKey(counterName, key)) {
+        if (!CacheValidator.isValidCounterNameAndKey(counterName, key)) {
             return null;
         }
         String redisKey = counterKey(counterName, key);
@@ -130,7 +130,7 @@ public class RedisCounter extends AbstractCounter {
      */
     @Override
     public void remove(String counterName, String key) {
-        if (CacheValidator.isInvalidCounterNameAndKey(counterName, key)) {
+        if (!CacheValidator.isValidCounterNameAndKey(counterName, key)) {
             return;
         }
         client.del(counterKey(counterName, key));
@@ -207,17 +207,17 @@ public class RedisCounter extends AbstractCounter {
      * 生成 {@code counterNames()} 内部集合的固定 key；必须包含命名空间。
      */
     private String counterNamesKey() {
-        return namespace + ":" + Config.COUNTER_NAMES_NAME;
+        return namespace + ":" + CacheConfig.COUNTER_NAMES_NAME;
     }
 
     /**
      * 生成清理计数时使用的 Redis glob 匹配模式。
      *
-     * <p>对 {@code namespace + ":" + Config.COUNTER_KEY_PREFIX + counterName} 整体转义；冒号不是 glob
-     * 特殊字符，无需转义。名称集合 key 不含 {@code Config.COUNTER_KEY_PREFIX}，不会被本模式命中。</p>
+     * <p>对 {@code namespace + ":" + CacheConfig.COUNTER_KEY_PREFIX + counterName} 整体转义；冒号不是 glob
+     * 特殊字符，无需转义。名称集合 key 不含 {@code CacheConfig.COUNTER_KEY_PREFIX}，不会被本模式命中。</p>
      */
     private byte[] counterPattern(String counterName) {
-        return bytes(escapeRedisGlob(namespace + ":" + Config.COUNTER_KEY_PREFIX + counterName) + ":*");
+        return bytes(escapeRedisGlob(namespace + ":" + CacheConfig.COUNTER_KEY_PREFIX + counterName) + ":*");
     }
 
     /**

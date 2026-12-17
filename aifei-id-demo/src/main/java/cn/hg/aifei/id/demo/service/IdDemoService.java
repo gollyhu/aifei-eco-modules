@@ -8,7 +8,7 @@ package cn.hg.aifei.id.demo.service;
 
 import cn.aifei.core.Path;
 import cn.hg.aifei.id.IdKit;
-import cn.hg.aifei.id.demo.DemoAppConfig;
+import cn.hg.aifei.id.demo.DemoRuntimeConfig;
 import cn.aifei.eco.arch.Out;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -184,7 +184,7 @@ public class IdDemoService {
     @Path("segment")
     public Out segment(Integer size) {
         int total = normalize(size, DEFAULT_SEGMENT_SIZE);
-        int step = DemoAppConfig.segmentStep();
+        int step = DemoRuntimeConfig.segmentStep();
         if (step < 1) {
             step = 1;
         }
@@ -239,15 +239,15 @@ public class IdDemoService {
         }
 
         // workerId / workerSource 只对雪花策略有意义；号段策略下模块不读这两个键，故置 null（JSON 中省略该键）
-        boolean snowflake = "snowflake".equals(DemoAppConfig.strategy());
+        boolean snowflake = "snowflake".equals(DemoRuntimeConfig.strategy());
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("installed", installed);
-        data.put("strategy", DemoAppConfig.strategy());
-        data.put("workerSource", snowflake ? DemoAppConfig.workerSource() : null);
-        data.put("workerId", snowflake ? DemoAppConfig.workerId() : null);
-        data.put("segmentStore", DemoAppConfig.segmentStore());
-        data.put("step", DemoAppConfig.segmentStep());
+        data.put("strategy", DemoRuntimeConfig.strategy());
+        data.put("workerSource", snowflake ? DemoRuntimeConfig.workerSource() : null);
+        data.put("workerId", snowflake ? DemoRuntimeConfig.workerId() : null);
+        data.put("segmentStore", DemoRuntimeConfig.segmentStore());
+        data.put("step", DemoRuntimeConfig.segmentStep());
         return Out.ok().data(data);
     }
 

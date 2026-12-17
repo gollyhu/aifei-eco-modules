@@ -109,9 +109,9 @@ public class HttpPluginTest {
         HttpClient injected = Aop.get(HttpClient.class);
 
         assertNotNull("@Inject HttpClient 不应为空", injected);
-        assertSame(injected, HttpKit.client());
+        assertSame(injected, HttpKit.use());
 
-        HttpException e = assertThrows(HttpException.class, () -> HttpKit.get(CLOSED_LOOPBACK_URL));
+        HttpException e = assertThrows(HttpException.class, () -> HttpKit.exec(HttpRequest.get(CLOSED_LOOPBACK_URL)));
         assertEquals("请求失败: GET " + CLOSED_LOOPBACK_URL, e.getMessage());
         assertEquals("应能给出尝试次数", 1, e.attempts());
         assertTrue("cause 应为底层 IOException", e.getCause() instanceof IOException);
@@ -127,7 +127,7 @@ public class HttpPluginTest {
         HttpException e = assertThrows(HttpException.class, plugin::start);
 
         assertTrue("消息应含键名：" + e.getMessage(), e.getMessage().contains("http.connect-timeout"));
-        assertThrows(HttpException.class, () -> HttpKit.get(CLOSED_LOOPBACK_URL));
+        assertThrows(HttpException.class, () -> HttpKit.exec(HttpRequest.get(CLOSED_LOOPBACK_URL)));
     }
 
     /**
@@ -139,12 +139,12 @@ public class HttpPluginTest {
         plugin.start();
         plugin.start();
 
-        assertNotNull(HttpKit.client());
+        assertNotNull(HttpKit.use());
 
         plugin.stop();
         plugin.stop();
 
-        HttpException e = assertThrows(HttpException.class, HttpKit::client);
+        HttpException e = assertThrows(HttpException.class, HttpKit::use);
         assertEquals("HTTP 客户端未装配或已停止", e.getMessage());
     }
 
@@ -155,12 +155,12 @@ public class HttpPluginTest {
     public void shouldRestartAfterStop() {
         plugin = new HttpPlugin(prop());
         plugin.start();
-        HttpClient first = HttpKit.client();
+        HttpClient first = HttpKit.use();
         plugin.stop();
 
         plugin.start();
 
-        assertSame("再次启动应复用首次装配的实例", first, HttpKit.client());
+        assertSame("再次启动应复用首次装配的实例", first, HttpKit.use());
         assertSame(first, Aop.get(HttpClient.class));
     }
 
@@ -176,7 +176,7 @@ public class HttpPluginTest {
 
         plugin = new HttpPlugin(prop());
         plugin.start();
-        assertThrows(HttpException.class, () -> HttpKit.get(CLOSED_LOOPBACK_URL));
+        assertThrows(HttpException.class, () -> HttpKit.exec(HttpRequest.get(CLOSED_LOOPBACK_URL)));
         plugin.stop();
 
         assertEquals("http.maxConnections 不得被改写", beforeMaxConnections, System.getProperty(maxConnectionsKey));

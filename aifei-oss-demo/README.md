@@ -40,13 +40,13 @@ stop-demo.bat        :: Windows
 | 端点 | 说明 |
 | --- | --- |
 | `/oss/demo/state` | 已注册平台列表 |
-| `/oss/demo/index` | 可视化演示页 |
+| `/oss/demo/page` | 可视化演示页（`OssDemoService.page()`） |
 | `/oss/demo/upload?path=&text=` | 上传文本 |
 | `/oss/demo/upload-if-absent?path=&text=` | 仅当对象不存在时上传（不覆盖） |
 | `/oss/demo/download?path=` | 下载文本 |
 | `/oss/demo/exists?path=` | 判断存在 |
 | `/oss/demo/list?path=` | 列举目录（`local-plus` 支持列举） |
-| `/oss/demo/page?path=&maxFiles=&marker=` | 分页列举（含子目录、下一页游标与截断标记） |
+| `/oss/demo/listPage?path=&maxFiles=&marker=` | 分页列举（含子目录、下一页游标与截断标记） |
 | `/oss/demo/copy?src=&dest=` | 同平台复制（服务端优先，不支持时降级） |
 | `/oss/demo/delete?path=` | 删除 |
 | `/oss/demo/url?path=&ttl=` | 生成限时访问地址（平台不支持时返回失败） |
@@ -64,7 +64,7 @@ curl "http://localhost/oss/demo/delete?path=demo/b.txt"
 
 ## Web 演示台
 
-启动后访问 `http://localhost/`：根路径返回 200 跳转页（meta refresh），自动进入演示页 `/oss/demo/index`；直达地址 `http://localhost/oss/demo/index`。页面直接调用上述接口，可完成状态查看、文本上传、列举/分页、下载/存在性检查、复制、删除与签名 URL 生成；每次调用的 `code` 与原始响应会显示在页面底部日志区。
+启动后访问 `http://localhost/`：根路径返回 200 跳转页（meta refresh），自动进入演示页 `/oss/demo/page`；直达地址 `http://localhost/oss/demo/page`。页面直接调用上述接口，可完成状态查看、文本上传、列举/分页、下载/存在性检查、复制、删除与签名 URL 生成；每次调用的 `code` 与原始响应会显示在页面底部日志区。
 
 > 本地存储下生成的 `url` 仅作字段演示，demo 未配置静态文件服务。
 

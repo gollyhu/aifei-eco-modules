@@ -15,7 +15,6 @@ import cn.hg.aifei.websocket.WebSocketServer;
 import cn.hg.aifei.websocket.WebSocketSession;
 import cn.hg.aifei.websocket.internal.ListenerGuard;
 import cn.hg.aifei.websocket.internal.MessageCodecs;
-import cn.hg.aifei.websocket.internal.WebSocketBackend;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
@@ -239,11 +238,6 @@ public final class JdkWebSocketServer implements WebSocketServer {
         broadcastMessage(MessageCodecs.encode(config.codec(), payload));
     }
 
-    @Override
-    public String backendType() {
-        return WebSocketBackend.TYPE;
-    }
-
     /** 登记会话并触发 onOpen。 */
     private void handleSessionOpen(WebSocketSession session) {
         if (session == null) {
@@ -303,7 +297,7 @@ public final class JdkWebSocketServer implements WebSocketServer {
     private void bindAndAccept() {
         try {
             ServerSocket created = new ServerSocket();
-            created.setReuseAddress(config.reuseAddress());
+            created.setReuseAddress(config.isReuseAddress());
             int backlog = config.maxPendingConnections() >= 0 ? config.maxPendingConnections() : DEFAULT_BACKLOG;
             created.bind(new InetSocketAddress(config.host(), config.port()), backlog);
             this.serverSocket = created;

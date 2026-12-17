@@ -208,7 +208,7 @@ public class PayConfigTest {
     public void shouldAcceptKeyModeWithoutCertificates() {
         PayAppConfig app = PayConfig.parse(PayTestProps.keyMode(APP)).apps().get(APP);
 
-        assertFalse("普通公钥模式不应被判定为证书模式", app.isCertMode());
+        assertFalse("普通公钥模式不应被判定为证书模式", app.certMode());
         assertNull("普通公钥模式下应用证书应为 null", app.appCert());
         assertNull("普通公钥模式下根证书应为 null", app.rootCert());
     }
@@ -442,7 +442,7 @@ public class PayConfigTest {
 
         PayAppConfig app = PayConfig.parse(properties).apps().get(APP);
 
-        assertTrue("未配置 sign-mode 时应默认证书模式", app.isCertMode());
+        assertTrue("未配置 sign-mode 时应默认证书模式", app.certMode());
     }
 
     /**

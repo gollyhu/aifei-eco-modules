@@ -27,7 +27,7 @@ public class MediaApi {
         fields.put("type", type);
         Map<String, File> files = new HashMap<>();
         files.put("media", file);
-        return ApiCaller.postMultipart(account, "cgi-bin/media/upload", fields, files);
+        return ApiKit.postMultipart(account, "cgi-bin/media/upload", fields, files);
     }
 
     /**
@@ -36,7 +36,7 @@ public class MediaApi {
     public static byte[] getTemp(WeixinAccount account, String mediaId) {
         Map<String, Object> params = new HashMap<>();
         params.put("media_id", mediaId);
-        return ApiCaller.download(account, "cgi-bin/media/get", params);
+        return ApiKit.download(account, "cgi-bin/media/get", params);
     }
 
     public static ApiResult addMaterial(WeixinAccount account, String type, File file, String title, String introduction) {
@@ -49,7 +49,7 @@ public class MediaApi {
 
         Map<String, File> files = new HashMap<>();
         files.put("media", file);
-        return ApiCaller.postMultipart(account, "cgi-bin/material/add_material", fields, files);
+        return ApiKit.postMultipart(account, "cgi-bin/material/add_material", fields, files);
     }
 
     /**
@@ -60,7 +60,7 @@ public class MediaApi {
     public static ApiResult addNewsMaterial(WeixinAccount account, Object articles) {
         JSONObject body = new JSONObject();
         body.put("articles", articles);
-        return ApiCaller.post(account, "cgi-bin/material/add_news", JSON.toJSONString(body));
+        return ApiKit.post(account, "cgi-bin/material/add_news", JSON.toJSONString(body));
     }
 
     private MediaApi() {

@@ -40,7 +40,7 @@ aifei-tools-demo/
     │       ├── service/                      # 一工具一 Service（见 §3.3）
     │       └── support/                      # Demo 自有的跨 Service 设施
     │           ├── DemoDataFiles.java        # classpath → 临时文件、SHA-256、指纹
-    │           ├── IpGeoManager.java         # IpSearcher 生命周期 + GeoLite2 开关（读写锁）
+    │           ├── IpGeoKit.java         # IpSearcher 生命周期 + GeoLite2 开关（读写锁）
     │           └── CaptchaModeHolder.java    # 集群存储模式镜像（模块无查询 API）
     ├── resources/
     │   ├── app-config.txt                    # enjoyDevMode / demo.mmdb.path / cache.*
@@ -123,7 +123,7 @@ Java 8 + Maven + Undertow + Aifei + 静态页/AJAX，全部为默认栈；未引
 | 行为 | 源码事实 | Demo 对策 | 验收影响 |
 |---|---|---|---|
 | `CaptchaKit.enableClusterStore()` 单向 | `CaptchaKit.java:137-141`，无反向方法 | 提供 `POST /captcha/cluster/enable` 只做一次切换；`CaptchaModeHolder` 记录 `cluster=true`；两个 captcha 区块都显示「当前存储：集群（本进程全局）」，并提示「恢复单机需重启 Demo」 | QA **先验单机全部用例，再切集群**；不得设计「切回单机」按钮 |
-| `IpSearcher` 快照 GeoLite2 开关 | `IpSession.build:84-95` | `IpGeoManager` 持有 `volatile IpSearcher` + `ReentrantReadWriteLock`：查询取读锁；切换取写锁，顺序为「改全局开关 → 开新会话 → 发布 → 关旧会话」，失败回滚全局开关 | 并发查询不串源；切换前后结果差异稳定 |
+| `IpSearcher` 快照 GeoLite2 开关 | `IpSession.build:84-95` | `IpGeoKit` 持有 `volatile IpSearcher` + `ReentrantReadWriteLock`：查询取读锁；切换取写锁，顺序为「改全局开关 → 开新会话 → 发布 → 关旧会话」，失败回滚全局开关 | 并发查询不串源；切换前后结果差异稳定 |
 | `CaptchaKit.verify` 成功即消费 | `CaptchaKit.java:75-89` | 校验失败（含二次提交）统一返回 `code=90000` + 可读 msg；成功返回 `{passed:true}` | 二次提交必定失败且页面有提示 |
 | 可选依赖不传递 | `aifei-tools/pom.xml` | Demo 显式声明 ip2region / maxmind-db / zxing / aifei-cache，另加 caffeine | 启动即具备全部能力，无 `NoClassDefFoundError` |
 
@@ -189,7 +189,7 @@ HTTP 端口/地址**不写入**配置文件，由启动脚本 `-Dundertow.port=1
 | 33 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/support/CaptchaModeHolder.java` | 新建 | T07 | 集群模式镜像 + 一次性切换 |
 | 34 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/service/QrDemoService.java` | 新建 | T08 | encode / decode |
 | 35 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/service/IpDemoService.java` | 新建 | T09 | state / search / geoip 开关；IP 字面量校验 |
-| 36 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/support/IpGeoManager.java` | 新建 | T09 | 会话生命周期 + 读写锁 + 开关回滚 |
+| 36 | `aifei-tools-demo/src/main/java/cn/hg/aifei/tools/demo/support/IpGeoKit.java` | 新建 | T09 | 会话生命周期 + 读写锁 + 开关回滚 |
 | 37 | `aifei-tools-demo/src/main/webapp/view/tools/index.html` | 新建 | T10 | 单页：固定菜单（10 入口 + 许可）、10 区块、许可页 |
 | 38 | `aifei-tools-demo/src/main/webapp/assets/css/tools-demo.css` | 新建 | T10 | 布局、菜单、卡片、状态色、CSS 变量 |
 | 39 | `aifei-tools-demo/src/main/webapp/assets/js/tools-demo.js` | 新建 | T10 | 请求封装、Vue 实例、滚动联动、10 区块逻辑 |
@@ -370,7 +370,7 @@ final class CaptchaModeHolder {
 | `POST /ipdb/geoip` | JSON `{ "enabled": true|false }` | `{ geoIpEnabled, mmdb:{name,bundled,testSample}, note }` |
 
 - `origin` 恒为 `classpath:ipdb/<name>`（覆盖时为 `config:demo.mmdb.path`）；**不返回**临时目录绝对路径。
-- `GET /ipdb/state` 自身触发 `IpGeoManager.warmUp()`（幂等），因此页面挂载即完成数据落盘与会话预热；状态端点**恒 `code=0`**，用 `data.ready` / `data.error` / `data.checksumWarning` 表达降级，便于前端展示而不阻塞其他区块；`ready=false` 时 `/ipdb/search` 返回 `90001`。
+- `GET /ipdb/state` 自身触发 `IpGeoKit.warmUp()`（幂等），因此页面挂载即完成数据落盘与会话预热；状态端点**恒 `code=0`**，用 `data.ready` / `data.error` / `data.checksumWarning` 表达降级，便于前端展示而不阻塞其他区块；`ready=false` 时 `/ipdb/search` 返回 `90001`。
 - `matched = !(country+province+city+isp+isoCode 全为空)`；未收录返回五段空串 + `matched:false`（非 null、不报错）。
 - IP 校验（零外网必需，见 E-14）：先做**字面量**判定（IPv4 四段 0..255；IPv6 含 `:` 且仅 `[0-9a-fA-F:.]`），不通过直接 `10001`：`IP 文本非法："<原样>"（仅支持 IPv4/IPv6 字面量）`；通过后再交 `IpSearcher.search`。
 - `IpException` → `10001`（同上文案，含入参）；数据未就绪 → `90001`（`IP 数据文件尚未就绪，请查看服务端启动日志`）。
@@ -378,21 +378,21 @@ final class CaptchaModeHolder {
 - `note` 为固定中文说明：「数据文件随 Demo 打包，无需自备；mmdb 为 MaxMind 官方测试样本，非完整 GeoLite2-City」。
 - 区块默认样本：境外 `81.2.69.142`、境内 CN 分支 `175.16.199.1`、IPv6 `2001:250::1`、未收录 `10.1.1.1`、非法 `999.1.1.1`。响应不提供「来源」字段（库无此 API），页面以开关状态 + 字段特征（境外英文且 `isp` 空 / 境内中文）说明双源；`175.16.199.1` 与 `2001:250::1` 在开关开启时走「GeoLite2 命中 CN → 二次查 xdb」分支，属**默认验收**而非可选验证。
 
-`IpGeoManager` 线程安全契约：
+`IpGeoKit` 线程安全契约：
 
 ```java
-final class IpGeoManager {
+final class IpGeoKit {
     static void warmUp();                       // 幂等；失败置 error 状态，不抛给调用方
     static IpRegion search(String ip) throws IpException;   // 读锁
     static void setGeoIp(boolean enabled) throws IpException; // 写锁；失败回滚全局开关
-    static boolean geoIpEnabled();
+    static boolean isGeoIpEnabled();
     static Map<String,Object> state();
     static void close();                        // 幂等：释放会话 + 尽力删临时目录
     // 首次 warmUp 时注册 Runtime shutdown hook 调用 close()，避免 T01 的 onStop 反向依赖 T09
 }
 ```
 
-> 生命周期解耦：`DemoAppConfig.onStop()`（T01）只打印日志；`IpGeoManager` 在首次初始化时自行注册 JVM shutdown hook 完成 `close()`，保证 T01 不依赖 T09 即可编译。
+> 生命周期解耦：`DemoAppConfig.onStop()`（T01）只打印日志；`IpGeoKit` 在首次初始化时自行注册 JVM shutdown hook 完成 `close()`，保证 T01 不依赖 T09 即可编译。
 
 切换算法（写锁内）：记录旧开关 → `IpKit.disableGeoIp()` → 需要时 `IpKit.enableGeoIp(mmdbPath)` → `IpSearcher.open(v4, v6, VECTOR_INDEX)` → 发布新引用 → `old.close()`；任何一步抛异常则恢复旧全局开关并保留旧会话（旧会话按旧快照继续工作，状态仍自洽）。
 
@@ -420,7 +420,7 @@ final class IpGeoManager {
                                                          @Path("decode") Out decode(String pngBase64); }
 @Path("/tools/demo/ipdb")     class IpDemoService      { @Path("state")  Out state();
                                                          @Path("search") Out search(String ip);
-                                                         @Path("geoip")  Out geoip(Boolean enabled); }
+                                                         @Path("geoip")  Out setGeoipEnabled(Boolean enabled); }
 @Path("/tools/demo")          class MetaDemoService    { @Path("page") String page();
                                                          @Path("meta") Out meta(); }
 ```
@@ -432,7 +432,7 @@ final class IpGeoManager {
 | 组件 | 职责 | 禁止 |
 |---|---|---|
 | `DemoDataFiles` | 从 classpath 复制三份数据到临时目录、算 SHA-256、读 `demo.mmdb.path` 覆盖、暴露文件名/体积/指纹；`init()` 幂等且线程安全 | 不打开 `IpSearcher`、不读网络、不返回绝对路径 |
-| `IpGeoManager` | 唯一的 `IpSearcher` 持有者；GeoIp 开关；启动预热；关闭清理 | 不允许 Service 直接 `IpSearcher.open` |
+| `IpGeoKit` | 唯一的 `IpSearcher` 持有者；GeoIp 开关；启动预热；关闭清理 | 不允许 Service 直接 `IpSearcher.open` |
 | `CaptchaModeHolder` | 集群模式镜像；一次性切换 | 不缓存 token、不改 TTL/容量 |
 | `Out` / `OutCode` | 信封与错误码唯一定义点 | Service 不写裸 `Map` 作为响应 |
 | `IoHandler` | 路由、Enjoy/JSON 输出、异常兜底 | 不写业务分支 |
@@ -443,7 +443,7 @@ final class IpGeoManager {
 classDiagram
     class Out
     class DemoDataFiles
-    class IpGeoManager
+    class IpGeoKit
     class CaptchaModeHolder
     class IpDemoService
     class CaptchaDemoService
@@ -454,9 +454,9 @@ classDiagram
     MaskDemoService ..> Out
     IpDemoService ..> Out
     CaptchaDemoService ..> Out
-    IpDemoService ..> IpGeoManager
-    IpGeoManager ..> DemoDataFiles
-    IpGeoManager ..> IpSearcher
+    IpDemoService ..> IpGeoKit
+    IpGeoKit ..> DemoDataFiles
+    IpGeoKit ..> IpSearcher
     CaptchaDemoService ..> CaptchaModeHolder
     CaptchaModeHolder ..> CaptchaKit
 ```
@@ -525,7 +525,7 @@ sequenceDiagram
     autonumber
     participant C as 浏览器
     participant S as IpDemoService
-    participant M as IpGeoManager
+    participant M as IpGeoKit
     participant K as IpKit/IpSearcher
     C->>S: POST /ipdb/geoip {enabled:true}
     S->>M: setGeoIp(true)

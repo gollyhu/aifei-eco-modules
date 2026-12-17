@@ -66,7 +66,7 @@ public class MsgHandlerDispatchTest {
         }
 
         @Override
-        protected OutMsg processInUnFollowEvent(InUnFollowEvent event) {
+        protected OutMsg processInUnfollowEvent(InUnfollowEvent event) {
             return hit("unfollow");
         }
 
@@ -101,7 +101,7 @@ public class MsgHandlerDispatchTest {
         }
 
         @Override
-        protected OutMsg processInVerifyEvent(InVerifyEvent event) {
+        protected OutMsg processInCertificationEvent(InCertificationEvent event) {
             return hit("verify");
         }
 
@@ -122,14 +122,14 @@ public class MsgHandlerDispatchTest {
         assertEquals("link", process(new InLinkMsg()));
         assertEquals("speech", process(new InSpeechRecognitionMsg()));
         assertEquals("follow", process(new InFollowEvent()));
-        assertEquals("unfollow", process(new InUnFollowEvent()));
+        assertEquals("unfollow", process(new InUnfollowEvent()));
         assertEquals("qrcode", process(new InQrCodeEvent()));
         assertEquals("locationEvent", process(new InLocationEvent()));
         assertEquals("menu", process(new InMenuEvent()));
         assertEquals("template", process(new InTemplateEvent()));
         assertEquals("mass", process(new InMassEvent()));
         assertEquals("custom", process(new InCustomEvent()));
-        assertEquals("verify", process(new InVerifyEvent()));
+        assertEquals("verify", process(new InCertificationEvent()));
 
         assertEquals("text,image,voice,video,shortvideo,location,link,speech,"
                         + "follow,unfollow,qrcode,locationEvent,menu,template,mass,custom,verify,",

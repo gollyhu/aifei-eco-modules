@@ -117,7 +117,7 @@ public class KafkaMessageBusContractTest extends MessageBusContractTest {
         properties.setProperty("mq.kafka.client-id", TOPIC_PREFIX + instanceId);
 
         MessageBus created = new KafkaMessageBus(MqConfig.parse(properties,
-                new MqProviderManager().types(), MqConfig.MAIN_INSTANCE_NAME));
+                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

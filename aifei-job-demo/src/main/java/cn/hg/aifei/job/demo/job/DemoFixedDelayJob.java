@@ -33,9 +33,9 @@ public class DemoFixedDelayJob {
      * 固定延迟任务体：睡 500 ms 模拟业务处理。
      */
     @FixedDelay(delay = DemoJobCatalog.FIXED_DELAY_BEAT_MILLIS)
-    public void flush() {
+    public void flushPending() {
         boolean interrupted = DemoWork.pause(WORK_MILLIS);
-        log.info("DemoFixedDelayJob#flush 执行完成，耗时约 " + WORK_MILLIS + " ms"
+        log.info("DemoFixedDelayJob#flushPending 执行完成，耗时约 " + WORK_MILLIS + " ms"
                 + (interrupted ? "（收到停机中断，提前返回）" : ""));
     }
 }

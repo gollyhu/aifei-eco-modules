@@ -98,7 +98,7 @@ public class ConfigAndLifecycleTest {
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
         Assert.assertEquals("无落点：业务返回值不变", "cancelled-o-1", inv.getReturnValue());
-        AuditKit.record("order.batch", "无落点静默返回");
+        AuditKit.record("order.batch", "无落点静默返回", null);
         Assert.assertEquals("运行期不重复记日志", 1, RecordingLogFactory.count("warn"));
 
         plugin.stop();
@@ -106,7 +106,7 @@ public class ConfigAndLifecycleTest {
 
         AuditException stopped = null;
         try {
-            AuditKit.record("order.batch", "已停止");
+            AuditKit.record("order.batch", "已停止", null);
         } catch (AuditException e) {
             stopped = e;
         }
@@ -302,7 +302,7 @@ public class ConfigAndLifecycleTest {
 
         AuditException failure = null;
         try {
-            AuditKit.record("order.batch", "关闭采集");
+            AuditKit.record("order.batch", "关闭采集", null);
         } catch (AuditException e) {
             failure = e;
         }

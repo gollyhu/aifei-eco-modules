@@ -39,17 +39,13 @@ public class ArchitectureBoundaryTest {
     private static final Path POM = Paths.get("pom.xml");
 
     private static final String ROOT_PACKAGE = "cn/hg/aifei/email/";
-    private static final String SPI_PACKAGE = "cn/hg/aifei/email/spi/";
     private static final String BRIDGE_PACKAGE = "cn/hg/aifei/email/aifei/";
     private static final String ADAPTER_PACKAGE = "cn/hg/aifei/email/internal/";
     private static final String SMTP_PACKAGE = "cn/hg/aifei/email/internal/smtp/";
 
     private static final int EXPECTED_ROOT_TYPES = 5;
-    private static final int EXPECTED_SPI_TYPES = 1;
     private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
             "MailClient.java", "MailKit.java", "MailMessage.java", "MailResult.java", "MailException.java"));
-    private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
-            "MailProvider.java"));
 
     private static final String ERRORS_FILE = ADAPTER_PACKAGE + "MailErrors.java";
     private static final String LOADER_FILE = BRIDGE_PACKAGE + "EmailConfigLoader.java";
@@ -130,31 +126,24 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑥ 根包精确 5、spi 精确 1，文件名集合精确相等。 */
+    /** ⑥ 根包精确 5，文件名集合精确相等。 */
     @Test
     public void publicSurfaceExact() throws IOException {
         Set<String> rootNames = new LinkedHashSet<String>();
-        Set<String> spiNames = new LinkedHashSet<String>();
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String path = normalize(file);
             if (isDirectChild(path, ROOT_PACKAGE)) {
                 rootNames.add(file.getFileName().toString());
             }
-            if (isDirectChild(path, SPI_PACKAGE)) {
-                spiNames.add(file.getFileName().toString());
-            }
         }
         assertEquals("根包公共类型数量必须为 5", EXPECTED_ROOT_TYPES, rootNames.size());
         assertEquals("根包公共类型集合必须精确相等", EXPECTED_ROOT_TYPES_SET, rootNames);
-        assertEquals("spi 公共类型数量必须为 1", EXPECTED_SPI_TYPES, spiNames.size());
-        assertEquals("spi 公共类型集合必须精确相等", EXPECTED_SPI_TYPES_SET, spiNames);
     }
 
-    /** ⑦ 根包 + spi 公共签名零第三方 / 零框架类型字面量。 */
+    /** ⑦ 根包公共签名零第三方 / 零框架类型字面量。 */
     @Test
     public void publicSignaturesNoThirdParty() throws IOException {
         assertSurfaceClean(ROOT_PACKAGE, EXPECTED_ROOT_TYPES_SET);
-        assertSurfaceClean(SPI_PACKAGE, EXPECTED_SPI_TYPES_SET);
     }
 
     /** ⑧ 依赖探测唯一：{@code Class.forName} 只允许出现在依赖探测点。 */

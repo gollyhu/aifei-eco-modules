@@ -54,7 +54,7 @@
 
 | 规则 | 唯一定义点 |
 | --- | --- |
-| 配置键名与解析（`Prop` → 平台配置） | `aifei.OssConfigLoader` |
+| 配置键名与解析（`Prop` → 平台配置） | `aifei.OssConfigLoader`（包内可见，不对外暴露） |
 | 对象路径 → `FileInfo` 换算 | `internal.OssPaths` |
 | 字段级配置校验 | `internal.OssConfig` |
 | `FileStorageService` 构建与平台装配 | `internal.OssStorageFactory` |
@@ -72,7 +72,7 @@
 - **存在性**：不存在返回 `false`。
 - **签名 URL**：平台不支持时抛 `OssException`。
 - **列举**：`listFiles(path)` 返回路径列表；分页 `listFiles(path, maxFiles, marker)` 返回 `OssPage`（含子目录、下一页游标与截断标记）。列举依赖平台能力：`local-plus` 支持、`local` 不支持。
-- **复制**：同平台 `copy`（`CopyMode.AUTO`，服务端复制优先、平台不支持时降级为「下载 + 上传」）与跨平台 `copyTo`（`CopyMode.CROSS`）均已接线；成功返回 `true`。
+- **复制**：同平台 `copy(sourcePath, destPath)`（`CopyMode.AUTO`，服务端复制优先、平台不支持时降级为「下载 + 上传」）与跨平台 `copyTo(sourcePath, destPlatform, destPath)`（`CopyMode.CROSS`，参数序源在前、目标在后）均已接线；成功返回 `true`。
 - **平台选择**：`@Inject OssClient` = 默认平台；多平台经 `OssKit.use(name)`。
 - **装配失败即启动失败**：必填配置缺失 / 平台类型未知 / **云 SDK 缺失**，均在 `OssPlugin.start()` 即失败（统一抛 `OssException`，**不**泄漏 `NoClassDefFoundError`），不留半装配状态。**配置与装配问题一律在启动期暴露**，不存在「启动成功但用不了」的隐形故障。
 - **脱敏**：`OssConfig` 的 `toString` 不得输出 `secretKey` 等敏感字段。
@@ -87,7 +87,7 @@ mvn test -Dtest=ArchitectureBoundaryTest                # 单跑门禁
 mvn verify -Doss.integration=true                       # 开启默认关闭的用例（CloudSdkMissingTest 装配期契约 + MinioIntegrationTest 真实 MinIO 集成）
 ```
 
-当前基线：6 个测试类共 19 项用例，`mvn clean verify` 实测 0 failure / 0 error（默认执行 17 项：门禁 4 + 字节码 1 + 本地存储 5 + 配置契约 7；默认跳过 2 项：装配期契约 1 + MinIO 集成 1）。加 `-Doss.integration=true` 时 19 项全跑、0 skipped，逐类明细见 `docs/testing.md`。已修复的缺陷必须固化为**回归测试**，测试须独立且幂等。
+当前基线：6 个测试类共 20 项用例，`mvn clean verify` 实测 0 failure / 0 error（默认执行 18 项：门禁 4 + 字节码 1 + 本地存储 6 + 配置契约 7；默认跳过 2 项：装配期契约 1 + MinIO 集成 1）。加 `-Doss.integration=true` 时 20 项全跑、0 skipped，逐类明细见 `docs/testing.md`。已修复的缺陷必须固化为**回归测试**，测试须独立且幂等。
 
 ## 文档同步要求
 

@@ -122,7 +122,7 @@ public class RedisStreamMessageBusContractTest extends MessageBusContractTest {
         properties.setProperty("mq.redisstream.consumer-name", "aifeimq_consumer_" + instanceId);
 
         MessageBus created = new RedisStreamMessageBus(MqConfig.parse(properties,
-                new MqProviderManager().types(), MqConfig.MAIN_INSTANCE_NAME));
+                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

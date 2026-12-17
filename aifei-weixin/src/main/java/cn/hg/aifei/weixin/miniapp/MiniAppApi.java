@@ -7,13 +7,13 @@
 package cn.hg.aifei.weixin.miniapp;
 
 import cn.hg.aifei.weixin.common.ApiResult;
-import cn.hg.aifei.weixin.core.api.ApiCaller;
+import cn.hg.aifei.weixin.core.api.ApiKit;
 import com.alibaba.fastjson2.JSON;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 小程序服务端接口（复用公众号 ApiCaller 的 token 管理与 HttpClient）。
+ * 小程序服务端接口（复用公众号 ApiKit 的 token 管理与 HttpClient）。
  */
 public class MiniAppApi {
 
@@ -24,13 +24,13 @@ public class MiniAppApi {
      *
      * @throws cn.hg.aifei.weixin.common.WxApiException 业务失败（如 40029 code 无效）或响应缺字段
      */
-    public static Code2Session code2Session(MiniAppAccount account, String code) {
+    public static Code2SessionResult code2Session(MiniAppAccount account, String code) {
         Map<String, Object> params = new HashMap<>();
         params.put("appid", account.getAppId());
         params.put("secret", account.getSecret());
         params.put("js_code", code);
         params.put("grant_type", "authorization_code");
-        return Code2Session.parse(ApiCaller.requestWithoutToken("sns/jscode2session", params));
+        return Code2SessionResult.parse(ApiKit.getWithoutToken("sns/jscode2session", params));
     }
 
     /**
@@ -38,8 +38,8 @@ public class MiniAppApi {
      *
      * <p>官方文档：https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/mp-message-management/subscribe-message/sendMessage.html
      */
-    public static ApiResult subscribeSend(MiniAppAccount account, Object payload) {
-        return ApiCaller.post(account.getAppId(), account.getSecret(),
+    public static ApiResult sendSubscribeMessage(MiniAppAccount account, Object payload) {
+        return ApiKit.post(account.getAppId(), account.getSecret(),
                 "cgi-bin/message/subscribe/send", JSON.toJSONString(payload));
     }
 
@@ -51,7 +51,7 @@ public class MiniAppApi {
     public static ApiResult getUserPhoneNumber(MiniAppAccount account, String code) {
         Map<String, Object> body = new HashMap<>();
         body.put("code", code);
-        return ApiCaller.post(account.getAppId(), account.getSecret(),
+        return ApiKit.post(account.getAppId(), account.getSecret(),
                 "wxa/business/getuserphonenumber", JSON.toJSONString(body));
     }
 
@@ -60,8 +60,8 @@ public class MiniAppApi {
      *
      * <p>官方文档：https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/wx-app-code/getWxaCodeUnlimit.html
      */
-    public static byte[] getWxacodeUnlimit(MiniAppAccount account, Object payload) {
-        return ApiCaller.postDownload(account.getAppId(), account.getSecret(),
+    public static byte[] getWxaCodeUnlimit(MiniAppAccount account, Object payload) {
+        return ApiKit.postDownload(account.getAppId(), account.getSecret(),
                 "wxa/getwxacodeunlimit", JSON.toJSONString(payload));
     }
 

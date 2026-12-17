@@ -73,9 +73,9 @@ public class SaTokenUndertowDispatcher<I extends Input, O extends Output>
         SaTokenUndertowContext.setExchange(exchange);
         try {
             SaManager.getSaTokenContext().setContext(
-                    new SaRequestForUndertow(),
-                    new SaResponseForUndertow(),
-                    new SaStorageForUndertow(exchange));
+                    new SaTokenUndertowRequest(),
+                    new SaTokenUndertowResponse(),
+                    new SaTokenUndertowStorage(exchange));
             delegate.dispatch(exchange, unused);
         } finally {
             SaManager.getSaTokenContext().clearContext();

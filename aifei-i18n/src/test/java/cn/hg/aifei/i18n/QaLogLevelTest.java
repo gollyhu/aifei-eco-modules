@@ -8,7 +8,7 @@ package cn.hg.aifei.i18n;
 
 import cn.aifei.log.LogFactory;
 import cn.aifei.log.LogKit;
-import cn.hg.aifei.i18n.defaultSource.PropertiesSource;
+import cn.hg.aifei.i18n.defaultsource.PropertiesSource;
 import cn.hg.aifei.i18n.internal.I18nConfig;
 import cn.hg.aifei.i18n.internal.I18nEngine;
 import cn.hg.aifei.i18n.internal.I18nHolder;

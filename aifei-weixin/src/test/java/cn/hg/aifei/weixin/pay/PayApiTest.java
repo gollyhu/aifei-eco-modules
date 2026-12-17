@@ -17,7 +17,6 @@ import cn.hg.aifei.weixin.support.FakePayHttpClient;
 import cn.hg.aifei.weixin.support.PayTestKeys;
 import com.alibaba.fastjson2.JSONObject;
 import java.security.KeyPair;
-import java.util.HashMap;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -41,10 +40,9 @@ public class PayApiTest {
 
     @Test
     public void jsapiPostsOfficialBody() {
-        http.postResponse = new PayHttpResponse(200, new HashMap<String, String>(),
-                "{\"prepay_id\":\"wx20141027200939\"}");
+        http.postResponse = new PayHttpResponse(200, "{\"prepay_id\":\"wx20141027200939\"}");
 
-        JSONObject result = PayApi.jsapi(merchant, PayTestKeys.APP_ID, "VIP订阅",
+        JSONObject result = PayApi.jsapiPrepay(merchant, PayTestKeys.APP_ID, "VIP订阅",
                 "ORDER-1", "https://demo/pay/notify/100000", 100, "oABC");
 
         assertEquals("wx20141027200939", result.getString("prepay_id"));
@@ -64,8 +62,7 @@ public class PayApiTest {
 
     @Test
     public void queryUsesGetWithMchidQuery() {
-        http.getResponse = new PayHttpResponse(200, new HashMap<String, String>(),
-                "{\"trade_state\":\"SUCCESS\"}");
+        http.getResponse = new PayHttpResponse(200, "{\"trade_state\":\"SUCCESS\"}");
 
         JSONObject result = PayApi.queryByOutTradeNo(merchant, "ORDER-1");
 
@@ -77,7 +74,7 @@ public class PayApiTest {
 
     @Test
     public void closeToleratesEmpty204Body() {
-        http.postResponse = new PayHttpResponse(204, new HashMap<String, String>(), "");
+        http.postResponse = new PayHttpResponse(204, "");
 
         PayApi.close(merchant, "ORDER-1");
 
@@ -101,11 +98,10 @@ public class PayApiTest {
 
     @Test
     public void non2xxThrowsWithOfficialCodeAndMessage() {
-        http.postResponse = new PayHttpResponse(400, new HashMap<String, String>(),
-                "{\"code\":\"PARAM_ERROR\",\"message\":\"无效的 openid\"}");
+        http.postResponse = new PayHttpResponse(400, "{\"code\":\"PARAM_ERROR\",\"message\":\"无效的 openid\"}");
 
         try {
-            PayApi.jsapi(merchant, PayTestKeys.APP_ID, "VIP订阅", "ORDER-1",
+            PayApi.jsapiPrepay(merchant, PayTestKeys.APP_ID, "VIP订阅", "ORDER-1",
                     "https://demo/notify/100000", 100, "oABC");
             fail();
         } catch (WxApiException e) {
@@ -117,8 +113,8 @@ public class PayApiTest {
 
     @Test
     public void signatureCoversRequestPathAndBody() {
-        http.postResponse = new PayHttpResponse(200, new HashMap<String, String>(), "{\"prepay_id\":\"p1\"}");
-        PayApi.jsapi(merchant, PayTestKeys.APP_ID, "d", "ORDER-1", "https://demo/notify/100000", 1, "o");
+        http.postResponse = new PayHttpResponse(200, "{\"prepay_id\":\"p1\"}");
+        PayApi.jsapiPrepay(merchant, PayTestKeys.APP_ID, "d", "ORDER-1", "https://demo/notify/100000", 1, "o");
 
         String authorization = http.postHeaders.get(0).get("Authorization");
         String message = "POST\n/v3/pay/transactions/jsapi\n"

@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.cache.redis;
 
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
@@ -82,7 +82,7 @@ public class RedisCacheCasTest {
      */
     @Test
     public void shouldValidateArgumentsBeforeSendingCommands() {
-        RedisCache cache = new RedisCache(unreachableConfig(), "cas-ns", Config.DEFAULT_TTL, false);
+        RedisCache cache = new RedisCache(unreachableConfig(), "cas-ns", CacheConfig.DEFAULT_TTL, false);
         Duration ttl = Duration.ofSeconds(30);
         try {
             assertTrue("jedis 后端支持条件操作", cache.supportsCas());
@@ -115,7 +115,7 @@ public class RedisCacheCasTest {
     public void shouldPropagateStorageFailureInsteadOfReturningFalse() {
         RedisCache cache;
         try {
-            cache = new RedisCache(unreachableConfig(), "cas-fail", Config.DEFAULT_TTL, false);
+            cache = new RedisCache(unreachableConfig(), "cas-fail", CacheConfig.DEFAULT_TTL, false);
         } catch (RuntimeException e) {
             return;
         }

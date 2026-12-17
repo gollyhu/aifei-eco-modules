@@ -58,7 +58,7 @@ public final class SmsBlendFactory {
         for (SmsChannelConfig config : configs) {
             SupplierConfig supplierConfig = SmsSupplierTypes.newSupplierConfig(config);
             SmsBlend blend = blendFactory.apply(supplierConfig);
-            clients.put(config.getName(), new SmsSender(config.getName(), blend));
+            clients.put(config.getName(), new Sms4jClient(config.getName(), blend));
         }
         return clients;
     }

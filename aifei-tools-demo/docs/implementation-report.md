@@ -22,7 +22,7 @@
 - `arch/`（8）：`In`、`InParser`、`Out`、`OutCode`、`ContentType`、`IoDispatcher`、`IoHandler`、`TargetFactory`
 - `console/`（2）：`ConsoleLog`、`ConsoleLogFactory`
 - `service/`（11）：`RootPageService`、`MetaDemoService`、`MaskDemoService`、`KdfDemoService`、`CryptoDemoService`、`RandomDemoService`、`XmlDemoService`、`CodecDemoService`、`CaptchaDemoService`、`QrDemoService`、`IpDemoService`
-- `support/`（3）：`DemoDataFiles`、`IpGeoManager`、`CaptchaModeHolder`
+- `support/`（3）：`DemoDataFiles`、`IpGeoKit`、`CaptchaModeHolder`
 - 资源（5）：`app-config.txt`、`ipdb/ip2region_v4.xdb`、`ipdb/ip2region_v6.xdb`、`ipdb/GeoLite2-City-Test.mmdb`、`ipdb/CHECKSUMS.txt`
 - 前端（5）：`view/tools/index.html`、`view/demo/redirect.html`、`assets/css/tools-demo.css`、`assets/js/tools-demo.js`、`assets/lib/vue.global.prod.js`
 
@@ -72,7 +72,7 @@
 1. `DemoDataFiles` 额外提供 `v4Sha()/v6Sha()/mmdbSha()`：仅用于 T02 要求的启动日志打印三份 SHA，属 support 内部读取器。
 2. `Out` 增加 `fail(int,String)` 与 `fail(OutCode,String)`：设计 §4.1 示例已使用 `Out.fail(10001, ...)`，字段仍只有 `code/msg/data`。
 3. 两个 captcha 区块共用一份 token/图片状态：同一工具的两形态，正好满足「切换成功后清空两区块并提示重新生成」。
-4. 未给 `IpGeoManager` 增加 `isReady()`；`IpDemoService` 用 `state().ready` 判断，保持设计 §3.3 方法面不变。
+4. 未给 `IpGeoKit` 增加 `isReady()`；`IpDemoService` 用 `state().ready` 判断，保持设计 §3.3 方法面不变。
 5. 数据事实与设计措辞的细微差异：mmdb 国家名为 `United Kingdom`（isoCode=GB）；xdb 对 175.16.199.1 的城市为「吉林市」而非设计里的「长春」。CN 二次查 xdb 分支成立，PRD 只要求中文五段。
 6. 进程被强制结束时 shutdown hook 不执行，临时目录可能残留（目录名唯一，README 已列为已知限制）。
 

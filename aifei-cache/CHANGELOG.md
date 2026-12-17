@@ -2,6 +2,13 @@
 
 记录 aifei-cache 的版本变更，版本号遵循语义化版本。行为细节以 `README.md`（用法）与 `docs/design.md`（契约）为准，本文件只记版本差异与升级动作。
 
+## [Unreleased]
+
+### 变更
+
+- 仅内部命名与结构整理，公共 API 与存储格式不变：`internal.Config` → `internal.CacheConfig`；`CacheProviderManager` 改为纯静态工具类（`supportedTypes()` / `getProvider(String)`）；`AbstractCacheProvider#initConfig` → `#assembleConfig`；`internal.KeyRanges`（`select`）→ `internal.KeyPaging`（`page`）；`caffeine.CaffeineLocks` → `caffeine.LockStripes`；`CacheValidator.isInvalidCounterNameAndKey` → `isValidCounterNameAndKey`（调用处取反）。
+- `CaffeineCache` / `RedisCache` 新增按配置对象的单参构造，provider 以 `new CaffeineCache(cfg)` / `new RedisCache(cfg)` 创建实例；四参公开构造保留。
+
 ## [1.1.0] - 2026-11-05
 
 相对 1.0.0 只增加条件操作（CAS）一项能力。

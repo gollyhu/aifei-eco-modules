@@ -86,35 +86,24 @@ public final class MailErrors {
 
     /** 场景 12：HTML 内容串与 HTML 模板名同时非空（互斥校验）。 */
     public static MailException mutuallyExclusiveHtml() {
-        return new MailException("email: htmlContent and htmlTemplate are mutually exclusive");
+        return new MailException("email: htmlContent and htmlTemplateName are mutually exclusive");
     }
 
-    /** 场景 13：找不到指定类型的通道 Provider。 */
-    public static MailException providerMissing(String type) {
-        return new MailException("email: no MailProvider found for type " + type
-                + ", check META-INF/services/cn.hg.aifei.email.spi.MailProvider");
-    }
-
-    /** 场景 14：附件临时文件写入失败（保留 cause）。 */
+    /** 场景 13：附件临时文件写入失败（保留 cause）。 */
     public static MailException attachmentWriteFailed(String name, Throwable cause) {
         return new MailException("email: failed to write attachment " + name + " to temp file, cause: "
                 + causeMessage(cause), cause);
     }
 
-    /** 场景 15：HTML 模板经 TCCL 从 classpath 加载不到。 */
+    /** 场景 14：HTML 模板经 TCCL 从 classpath 加载不到。 */
     public static MailException htmlTemplateNotFound(String name) {
         return new MailException("email: html template not found: " + display(name) + " on classpath template/");
     }
 
-    /** 场景 16：装配期构建 SMTP 客户端失败（保留 cause）。 */
+    /** 场景 15：装配期构建 SMTP 客户端失败（保留 cause）。 */
     public static MailException buildClientFailed(String channel, Throwable cause) {
         return new MailException("email: failed to build smtp client for channel " + channel + ", cause: "
                 + causeMessage(cause), cause);
-    }
-
-    /** 同一通道类型存在多个 Provider 实现（装配期错误）。 */
-    public static MailException duplicateProvider(String type) {
-        return new MailException("email: multiple MailProvider implementations found for type " + display(type));
     }
 
     private static String display(String value) {

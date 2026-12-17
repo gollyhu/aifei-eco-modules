@@ -12,6 +12,9 @@ import java.util.Map;
 
 /**
  * 验签通过后的统一回调事件。
+ *
+ * <p>{@link #refundFee()} 与 {@link #appId()} 不是独立字段，分别从 {@link #params()} 的
+ * {@code refund_fee} / {@code app_id} 派生（不存在时为空串）；其余访问器返回验签解析时固化的字段。</p>
  */
 public final class PayNotify {
 
@@ -76,10 +79,20 @@ public final class PayNotify {
         return totalAmount;
     }
 
+    /**
+     * 从 {@link #params()} 的 {@code refund_fee} 派生。
+     *
+     * @return 退款金额（元）；报文未携带时为空串
+     */
     public String refundFee() {
         return value(params.get("refund_fee"));
     }
 
+    /**
+     * 从 {@link #params()} 的 {@code app_id} 派生。
+     *
+     * @return 应用编号；报文未携带时为空串
+     */
     public String appId() {
         return value(params.get("app_id"));
     }

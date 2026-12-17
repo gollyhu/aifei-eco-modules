@@ -116,8 +116,12 @@ aifei-eco-modules 延续这一目标：各个基础能力模块尽量通过 Modu
 
 - **`XxxUtil`：无状态工具类**——只提供 `public static` 方法，结果仅由入参决定，不依赖运行期装配（容器 / 注册表 / 连接 / 配置），任何时刻调用都成立。
 - **`XxxKit`：有状态门面**——等价于传统 Java 习惯里的 `XxxManager`：面向**有生命周期**的运行期对象，取用前依赖装配入口已完成（`Plugin.start()`），取用后与实例生命周期绑定，未装配 / 已停止时调用即失败。它可以仍是 `final` + 私有构造的纯静态形态——**「有状态」指它操作的对象有状态，不要求它自身持有实例字段**。
-- **判定口径**：去掉入参就产不出结果的 → `XxxUtil`；需要先从注册表 / 容器取到实例才能干活的 → `XxxKit`。
+- **无 `Plugin` 装配生命周期的模块**：操作进程内全局开关、注册表或进程内存储的门面同样用 `Kit`（如 `aifei-tools` 的 `IpKit` / `CaptchaKit` / `MaskKit`）；`Util` 仍只限纯函数。
+- **判定口径**：去掉入参就产不出结果的 → `XxxUtil`；需要先从注册表 / 容器（含进程内全局状态）取到实例或状态才能干活的 → `XxxKit`。
 - **接口、实现类与值对象不适用本条**，按 Java 习惯用名词性后缀：接口用 `XxxClient`（如 `HttpClient`），实现类冠以实现前缀（如 `JdkHttpClient`）。
+- **值对象访问器默认不带 `get` 前缀**（如 `locale()` / `dir()` / `name()` / `size()`）；JavaBean `getXxx()` 仅用于兼容既有类型与已声明的差异（如 OSS 值对象）。
+- **boolean 读取统一 `isXxx()`**（如 `isOpen()` / `isStarted()`），存量冻结类型与已声明差异除外；新代码一律遵循。
+- **取已装配主实例统一用 `use()` / `use(name)`**（如 `CacheKit.use()`、`ProducerKit.use(name)`）；存量非 `use` 入口（如 `defaultClient()`）按模块改造或登记为已声明差异。
 - 不得另立 `XxxHelper` / `XxxSupport` / `XxxTool` 等语义重叠的后缀；「按名取实例」的注册表本身用 `XxxManager`，且必须放在 `internal`。
 - 本条不改变既有分层约束：`XxxKit` 允许有状态**不等于**放宽「provider 必须无状态」与「`Cache` / `Counter` 接口不得声明 static」——后两者约束实现类与接口，本条只约束门面后缀。
 

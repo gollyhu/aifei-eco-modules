@@ -83,7 +83,7 @@ public final class LruCaptchaStore implements CaptchaStore {
      *
      * @return 条目数
      */
-    public synchronized int size() {
+    private synchronized int size() {
         return entries.size();
     }
 

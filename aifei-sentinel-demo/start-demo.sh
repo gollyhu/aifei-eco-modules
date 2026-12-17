@@ -73,6 +73,6 @@ case "$(uname -s)" in
 esac
 
 echo "[2/3] Mode: local (config: app-config.txt), start on port ${PORT}, press Ctrl+C to stop..."
-echo "[3/3] Main page: http://localhost:${PORT}/   state: /demo/state"
+echo "[3/3] Main page: http://localhost:${PORT}/   state: /sentinel/demo/state"
 echo
 exec java -Ddemo.config=app-config.txt -Dundertow.port="${PORT}" -Dundertow.host=0.0.0.0 -cp "target/classes${SEP}${CP}" cn.hg.aifei.sentinel.demo.DemoApp

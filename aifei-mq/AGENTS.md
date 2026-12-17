@@ -49,7 +49,7 @@
 | 参数校验（topic / payload / text / message / messageId / listener / producer / consumer） | `internal.MqValidator` |
 | 配置域与键常量、`mq.type` 解析与校验、`mq.names` 解析与实例名校验、`<实例前缀>.<type>.<relative>` 键拼装 | `internal.MqConfig` |
 | 消息文本载荷编码（`send(topic, String)` 的 UTF-8） | `internal.BusProducer` |
-| 运行期实例注册表（多实例，按实例名登记 / 取用） | `internal.MqHolder` |
+| 运行期实例注册表（多实例，按实例名登记 / 取用） | `internal.MqInstanceManager` |
 | 总线契约（`publish` / `subscribe` / `unsubscribe` / `close`） | `internal.MessageBus` |
 | 生产视图的 3 个 `send` 重载 | `internal.BusProducer` |
 | 消费视图的 `subscribe` / `unsubscribe` | `internal.BusConsumer` |

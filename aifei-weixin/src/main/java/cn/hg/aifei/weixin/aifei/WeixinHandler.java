@@ -65,7 +65,7 @@ public class WeixinHandler<I extends Input, O extends Output> extends Handler<I,
             return;
         }
 
-        String appId = accountId(in, path);
+        String appId = resolveAppId(path, in);
         WeixinAccount account = appId == null ? null : accountProvider.get(appId);
         if (account == null) {
             // 未知 appId 直接回 fail，不进 MsgUtil
@@ -82,8 +82,12 @@ public class WeixinHandler<I extends Input, O extends Output> extends Handler<I,
 
     /**
      * 解析 appId：默认取 prefix 后第一段；子类可覆盖以支持二级子域名 / 租户解析
+     *
+     * @param path 本次请求路径
+     * @param in   本次请求对象
+     * @return appId；无法解析时返回 {@code null}
      */
-    protected String accountId(I in, String path) {
+    protected String resolveAppId(String path, I in) {
         String rest = path.substring(prefix.length());
         int start = rest.indexOf('/');
         if (start < 0) {

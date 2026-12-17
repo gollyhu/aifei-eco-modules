@@ -92,7 +92,7 @@
     </section>
 
     <footer class="foot">
-        <p>端点：<code>GET /demo/index</code> · <code>GET /demo/slow</code> · <code>GET /demo/detail?id=N</code> · 模式来源 <code>GET /demo/state</code></p>
+        <p>端点：<code>GET /sentinel/demo/index</code> · <code>GET /sentinel/demo/slow</code> · <code>GET /sentinel/demo/detail?id=N</code> · 模式来源 <code>GET /sentinel/demo/state</code></p>
         <p>HTTP 恒 200，语义由 <code>code</code> 承载：<code>0</code> 成功，<code>10006</code> 限流 / 熔断降级。限流与降级共用业务码，按卡片判定语义。</p>
     </footer>
 </main>
@@ -102,9 +102,9 @@
     'use strict';
 
     var ENDPOINTS = {
-        flow: { url: '/demo/index', list: 'results-flow', count: 'count-flow' },
-        slow: { url: '/demo/slow', list: 'results-slow', count: 'count-slow' },
-        hot: { url: '/demo/detail?id=1', list: 'results-hot', count: 'count-hot' }
+        flow: { url: '/sentinel/demo/index', list: 'results-flow', count: 'count-flow' },
+        slow: { url: '/sentinel/demo/slow', list: 'results-slow', count: 'count-slow' },
+        hot: { url: '/sentinel/demo/detail?id=1', list: 'results-hot', count: 'count-hot' }
     };
     var MAX_ROWS = 12;
 
@@ -120,7 +120,7 @@
         var badge = $('mode-badge');
         badge.textContent = '模式识别中';
         badge.className = 'badge badge-pending';
-        fetch('/demo/state', { credentials: 'same-origin' })
+        fetch('/sentinel/demo/state', { credentials: 'same-origin' })
             .then(function (res) { return res.json(); })
             .then(function (resp) {
                 if (!resp || resp.code !== 0) {
@@ -131,7 +131,7 @@
             .catch(function (err) {
                 badge.textContent = '● 模式识别失败';
                 badge.className = 'badge badge-err';
-                $('page-sub').textContent = '无法读取 /demo/state：' + err.message;
+                $('page-sub').textContent = '无法读取 /sentinel/demo/state：' + err.message;
                 var notice = $('notice');
                 notice.hidden = false;
                 notice.textContent = '模式未知，三张卡仍可测试；请确认 demo 已启动且端口正确。';

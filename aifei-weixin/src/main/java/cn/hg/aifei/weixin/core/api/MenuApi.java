@@ -18,15 +18,15 @@ import com.alibaba.fastjson2.JSON;
 public class MenuApi {
 
     public static ApiResult create(WeixinAccount account, Object menu) {
-        return ApiCaller.post(account, "cgi-bin/menu/create", JSON.toJSONString(menu));
+        return ApiKit.post(account, "cgi-bin/menu/create", JSON.toJSONString(menu));
     }
 
     public static ApiResult get(WeixinAccount account) {
-        return ApiCaller.get(account, "cgi-bin/menu/get", null);
+        return ApiKit.get(account, "cgi-bin/menu/get", null);
     }
 
     public static ApiResult delete(WeixinAccount account) {
-        return ApiCaller.get(account, "cgi-bin/menu/delete", null);
+        return ApiKit.get(account, "cgi-bin/menu/delete", null);
     }
 
     private MenuApi() {

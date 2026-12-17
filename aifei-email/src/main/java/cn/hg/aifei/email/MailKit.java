@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.email;
 
-import cn.hg.aifei.email.internal.MailClients;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import java.util.Set;
 
 /**
@@ -27,7 +27,7 @@ public final class MailKit {
      * @throws MailException 插件未启动或已停止
      */
     public static MailClient defaultClient() {
-        return MailClients.defaultClient();
+        return MailChannelManager.defaultClient();
     }
 
     /**
@@ -38,7 +38,7 @@ public final class MailKit {
      * @throws MailException 插件未启动或已停止、通道不存在
      */
     public static MailClient use(String channelName) {
-        return MailClients.use(channelName);
+        return MailChannelManager.use(channelName);
     }
 
     /**
@@ -48,7 +48,7 @@ public final class MailKit {
      * @throws MailException 插件未启动或已停止
      */
     public static Set<String> channels() {
-        return MailClients.channels();
+        return MailChannelManager.channels();
     }
 
     /**

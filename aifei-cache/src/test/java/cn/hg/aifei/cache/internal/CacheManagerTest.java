@@ -203,7 +203,7 @@ public class CacheManagerTest {
     public void shouldSkipNonParticipatingInstancesAlreadyRegistered() {
         CacheManager.register("mem", new StubCache());
         CacheManager.register("remote",
-                new IdentityCache("127.0.0.1:6379/0", Config.DEFAULT_NAMESPACE));
+                new IdentityCache("127.0.0.1:6379/0", CacheConfig.DEFAULT_NAMESPACE));
 
         assertSame(CacheManager.getCache("remote"), CacheManager.getCache("remote"));
     }
@@ -336,7 +336,7 @@ public class CacheManagerTest {
 
         @Override
         public Duration ttl() {
-            return Duration.ofMillis(Config.DEFAULT_TTL);
+            return Duration.ofMillis(CacheConfig.DEFAULT_TTL);
         }
 
         @Override
@@ -346,7 +346,7 @@ public class CacheManagerTest {
 
         @Override
         public String namespace() {
-            return Config.DEFAULT_NAMESPACE;
+            return CacheConfig.DEFAULT_NAMESPACE;
         }
     }
 
@@ -420,7 +420,7 @@ public class CacheManagerTest {
 
         @Override
         public Duration ttl() {
-            return Duration.ofMillis(Config.DEFAULT_TTL);
+            return Duration.ofMillis(CacheConfig.DEFAULT_TTL);
         }
 
         @Override
@@ -430,7 +430,7 @@ public class CacheManagerTest {
 
         @Override
         public String namespace() {
-            return Config.DEFAULT_NAMESPACE;
+            return CacheConfig.DEFAULT_NAMESPACE;
         }
     }
 
@@ -490,12 +490,12 @@ public class CacheManagerTest {
 
         @Override
         public Duration ttl() {
-            return Duration.ofMillis(Config.DEFAULT_TTL);
+            return Duration.ofMillis(CacheConfig.DEFAULT_TTL);
         }
 
         @Override
         public String namespace() {
-            return Config.DEFAULT_NAMESPACE;
+            return CacheConfig.DEFAULT_NAMESPACE;
         }
     }
 }

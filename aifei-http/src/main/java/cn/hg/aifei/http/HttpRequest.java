@@ -151,7 +151,7 @@ public final class HttpRequest {
     }
 
     /**
-     * 追加一个 query 参数；名称与取值均按 UTF-8 编码。
+     * 追加一个 query 参数，不覆盖同名参数；名称与取值均按 UTF-8 编码。
      *
      * @param name  参数名
      * @param value 参数值，{@code null} 视为空串
@@ -166,7 +166,7 @@ public final class HttpRequest {
     }
 
     /**
-     * 覆盖同名请求头（大小写不敏感匹配）。
+     * 覆盖同名请求头（大小写不敏感匹配）：先移除同名头的全部既有取值，再写入本次取值。
      *
      * @param name  头名
      * @param value 头值；{@code null} 表示移除该头
@@ -223,6 +223,8 @@ public final class HttpRequest {
     /**
      * 设置文本请求体；编码推迟到读取 {@link #body()} 时按当时的 {@code Content-Type} charset 执行。
      *
+     * <p>直接传 {@code null} 字面量会与 {@link #body(byte[])} 二义而无法编译，需写 {@code (String) null}。</p>
+     *
      * @param text 文本体；{@code null} 表示清除请求体
      * @return 本构建器
      */
@@ -234,6 +236,8 @@ public final class HttpRequest {
 
     /**
      * 设置二进制请求体，入参做防御性拷贝。
+     *
+     * <p>直接传 {@code null} 字面量会与 {@link #body(String)} 二义而无法编译，需写 {@code (byte[]) null}。</p>
      *
      * @param bytes 字节体；{@code null} 表示清除请求体
      * @return 本构建器

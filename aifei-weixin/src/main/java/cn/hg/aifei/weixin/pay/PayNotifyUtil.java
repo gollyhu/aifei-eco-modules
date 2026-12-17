@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.weixin.pay;
 
+import cn.hg.aifei.weixin.WxConsts;
 import cn.hg.aifei.weixin.common.WxApiException;
 import cn.hg.aifei.weixin.pay.core.AesGcm;
 import cn.hg.aifei.weixin.pay.core.PayVerifier;
@@ -21,28 +22,23 @@ import java.util.Map;
  */
 public class PayNotifyUtil {
 
-    public static final String HEADER_TIMESTAMP = "Wechatpay-Timestamp";
-    public static final String HEADER_NONCE = "Wechatpay-Nonce";
-    public static final String HEADER_SIGNATURE = "Wechatpay-Signature";
-    public static final String HEADER_SERIAL = "Wechatpay-Serial";
-
     private PayNotifyUtil() {
     }
 
     /**
-     * 验签：message = timestamp\n nonce\n body\n，按 Wechatpay-Serial 取平台公钥。
-     * 缺任一签名头即 false。
+     * 验签：message = timestamp\n nonce\n body\n，按 {@code Wechatpay-Serial} 取平台公钥。
+     * 缺任一签名头即 false；头名常量见 {@link WxConsts.PayHeader}。
      */
     public static boolean verify(PlatformKeySource keys, Map<String, String> headers, String body) {
         if (headers == null) {
             return false;
         }
         return PayVerifier.verify(keys,
-                header(headers, HEADER_SERIAL),
-                header(headers, HEADER_TIMESTAMP),
-                header(headers, HEADER_NONCE),
+                header(headers, WxConsts.PayHeader.SERIAL),
+                header(headers, WxConsts.PayHeader.TIMESTAMP),
+                header(headers, WxConsts.PayHeader.NONCE),
                 body,
-                header(headers, HEADER_SIGNATURE));
+                header(headers, WxConsts.PayHeader.SIGNATURE));
     }
 
     /**
@@ -67,6 +63,9 @@ public class PayNotifyUtil {
         return decryptResource(merchant, body);
     }
 
+    /**
+     * 忽略大小写取请求头（代理层可能改写头名大小写），缺头返回 {@code null}
+     */
     private static String header(Map<String, String> headers, String name) {
         for (Map.Entry<String, String> entry : headers.entrySet()) {
             if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(name)) {

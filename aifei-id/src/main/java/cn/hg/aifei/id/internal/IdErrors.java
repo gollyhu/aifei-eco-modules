@@ -38,7 +38,7 @@ public final class IdErrors {
      * @param candidates 允许取值，以英文逗号加空格分隔
      * @return 异常对象，由调用方抛出
      */
-    public static IdException configNotInEnum(String key, String raw, String candidates) {
+    public static IdException configInvalidNotInEnum(String key, String raw, String candidates) {
         return new IdException(key + " must be one of [" + candidates + "], but was: " + raw);
     }
 
@@ -49,7 +49,7 @@ public final class IdErrors {
      * @param condition 触发必填的条件描述，如「某键=某取值」
      * @return 异常对象，由调用方抛出
      */
-    public static IdException configRequired(String key, String condition) {
+    public static IdException configInvalidRequired(String key, String condition) {
         return new IdException(key + " is required when " + condition);
     }
 
@@ -62,7 +62,7 @@ public final class IdErrors {
      * @param max 上界（含）
      * @return 异常对象，由调用方抛出
      */
-    public static IdException configOutOfRange(String key, String raw, long min, long max) {
+    public static IdException configInvalidOutOfRange(String key, String raw, long min, long max) {
         return new IdException(key + " must be in [" + min + ", " + max + "], but was: " + raw);
     }
 
@@ -74,7 +74,7 @@ public final class IdErrors {
      * @param min 下界（含）
      * @return 异常对象，由调用方抛出
      */
-    public static IdException configBelowMinimum(String key, String raw, long min) {
+    public static IdException configInvalidBelowMinimum(String key, String raw, long min) {
         return new IdException(key + " must be at least " + min + ", but was: " + raw);
     }
 
@@ -85,7 +85,7 @@ public final class IdErrors {
      * @param raw 配置原值
      * @return 异常对象，由调用方抛出
      */
-    public static IdException configNotInteger(String key, String raw) {
+    public static IdException configInvalidNotInteger(String key, String raw) {
         return new IdException(key + " must be an integer, but was: " + raw);
     }
 

@@ -26,8 +26,16 @@ import java.util.Set;
  * <p>实现约束：provider 必须是 {@code public} 类、具备 {@code public} 无参构造器（{@code ServiceLoader}
  * 靠反射实例化），且无状态（不持有实例字段，可被多线程复用）。同一 {@code type} 只允许一个实现，重复即
  * 视为装配期错误而非静默择一。</p>
+ *
+ * <p>本类为全静态工具：状态只在静态索引 {@link #PROVIDERS} 中，禁止创建实例。</p>
  */
 public final class MqProviderManager {
+
+    /**
+     * 禁止创建实例。
+     */
+    private MqProviderManager() {
+    }
 
     /**
      * 未发现后端实现时追加的提示：说明如何排查配置。编译期内联到调用方，不触发本类初始化。
@@ -88,7 +96,7 @@ public final class MqProviderManager {
      * @throws MqException {@code type} 未发现实现；消息含 {@code mq.type=<type>} 与补齐依赖的提示，不含任何
      *         配置取值
      */
-    public MqProvider getProvider(String type) {
+    public static MqProvider getProvider(String type) {
         MqProvider provider = PROVIDERS.get(type);
         if (provider == null) {
             throw unsupportedType(type, PROVIDERS.keySet());
@@ -101,7 +109,7 @@ public final class MqProviderManager {
      *
      * @return 已发现的类型集合
      */
-    public Set<String> types() {
+    public static Set<String> types() {
         return PROVIDERS.keySet();
     }
 

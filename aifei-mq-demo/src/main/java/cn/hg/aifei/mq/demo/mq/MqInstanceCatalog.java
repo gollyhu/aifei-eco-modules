@@ -48,11 +48,6 @@ public final class MqInstanceCatalog {
     private static volatile String configError;
 
     /**
-     * 后端类型白名单来源，只建一次。
-     */
-    private static final MqProviderManager REGISTRY = new MqProviderManager();
-
-    /**
      * 禁止创建工具类实例。
      */
     private MqInstanceCatalog() {
@@ -196,7 +191,7 @@ public final class MqInstanceCatalog {
             return MqConfig.DEFAULT_TYPE;
         }
         try {
-            return MqConfig.parse(props, REGISTRY.types(), name).type();
+            return MqConfig.parse(props, MqProviderManager.types(), name).type();
         } catch (RuntimeException e) {
             return null;
         }

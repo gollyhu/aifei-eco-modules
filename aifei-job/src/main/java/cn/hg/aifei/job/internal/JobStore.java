@@ -156,7 +156,7 @@ public final class JobStore {
     /**
      * @return 已安装任务表的终态快照；未安装时返回空映射
      */
-    public static Map<String, JobEvent> installedState() {
+    public static Map<String, JobEvent> installedSnapshot() {
         synchronized (LOCK) {
             if (current == null) {
                 return Collections.emptyMap();

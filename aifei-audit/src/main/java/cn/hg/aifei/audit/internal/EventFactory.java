@@ -30,7 +30,7 @@ public final class EventFactory {
                 actorId == null ? null : SafeInvoker.actorName(rt),
                 SafeInvoker.supply(rt.traceIdSupplier()),
                 SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal"),
-                limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"), config.maxLength()),
+                limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"), config.argsMaxLength()),
                 Clock.epochMillis());
     }
 
@@ -181,16 +181,11 @@ public final class EventFactory {
          * @return 已构造完成的事件；事件号在此生成
          */
         public AuditEvent build() {
-            // 7 个具名对象：跨组错序由类型系统挡住；组内同类相邻项（ActionInfo 的
-            // module / desc / target）仍靠此处唯一构造点约束
+            // 唯一 20 参构造点：实参顺序与 AuditEvent 字段声明顺序逐项对应
             return new AuditEvent(
-                    new AuditEvent.Identity(EventIds.next(), occurredAt, traceId),
-                    new AuditEvent.Actor(actorId, actorName),
-                    new AuditEvent.ActionInfo(action, actionType, module, desc, target),
-                    new AuditEvent.Source(terminal, access, serverInstance),
-                    new AuditEvent.Outcome(result, errorCode, errorMessage, elapsedMillis),
-                    new AuditEvent.Params(inSummary, outSummary),
-                    extensions);
+                    EventIds.next(), occurredAt, action, actionType, module, desc, actorId,
+                    actorName, target, inSummary, outSummary, result, errorCode, errorMessage,
+                    elapsedMillis, traceId, terminal, access, serverInstance, extensions);
         }
     }
 

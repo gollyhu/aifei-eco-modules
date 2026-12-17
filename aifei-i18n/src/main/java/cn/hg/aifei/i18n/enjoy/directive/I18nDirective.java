@@ -74,7 +74,7 @@ public class I18nDirective extends Directive {
                 ? Arrays.copyOfRange(pos, 1, pos.length) : new Object[0];
 
         // ④ 选语言层：局部 locale > 页面级 #lang > 当前生效 locale（唯一落点）
-        String effLocale = localeVal != null ? localeVal : DirectiveArgs.effectivePageLang();
+        String effLocale = localeVal != null ? localeVal : DirectivePageState.effectivePageLang();
 
         // ⑤ 单一分发：全量定式（无参路径同样走此入口）
         write(writer, I18nKit.messageOrDefault(Locale.forLanguageTag(effLocale), key, defaultVal, args));

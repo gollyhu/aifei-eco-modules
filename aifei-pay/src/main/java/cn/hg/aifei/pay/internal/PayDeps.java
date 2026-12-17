@@ -79,13 +79,6 @@ public final class PayDeps {
     }
 
     /**
-     * 探测交易与验签所需的内核依赖（IJPay + 开放平台 SDK）。
-     */
-    public static void requireKernel() {
-        requireV3Kernel();
-    }
-
-    /**
      * 探测支付宝 V3 内核依赖。
      */
     public static void requireV3Kernel() {

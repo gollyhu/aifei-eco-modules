@@ -66,7 +66,7 @@ public class PaySignature {
      *
      * <p>官方文档：https://pay.weixin.qq.com/docs/merchant/products/mini-program-payment/development.html
      */
-    public static JsapiPayParams buildJsapiPayParams(String appId, PayMerchant merchant, String prepayId) {
+    public static JsapiPayParams buildJsapiPayParams(PayMerchant merchant, String appId, String prepayId) {
         String timeStamp = String.valueOf(System.currentTimeMillis() / 1000);
         String nonceStr = RandomUtil.randomStr(32);
         String packageValue = "prepay_id=" + prepayId;

@@ -71,7 +71,7 @@ final class JobRunner implements Runnable {
         long lastStart = 0L;
         try {
             long eventTime = System.currentTimeMillis();
-            JobEvent started = JobEvents.assemble(JobEvent.Phase.STARTED, task.name(), eventTime, null);
+            JobEvent started = JobEvent.of(task.name(), eventTime, JobEvent.Phase.STARTED, null);
             scheduler.events().dispatch(started);
             // 回调返回后才采样：lastStart 的语义是「任务体实际开始」，队列等待与监听器耗时都不计入。
             lastStart = System.currentTimeMillis();
@@ -117,7 +117,7 @@ final class JobRunner implements Runnable {
      * @param error 故障原因；非 {@link JobEvent.Phase#FAILED} 传 {@code null}
      */
     private void record(JobEvent.Phase phase, long triggerTime, Throwable error) {
-        JobEvent event = JobEvents.assemble(phase, task.name(), triggerTime, error);
+        JobEvent event = JobEvent.of(task.name(), triggerTime, phase, error);
         scheduler.store().record(event);
         scheduler.events().dispatch(event);
     }

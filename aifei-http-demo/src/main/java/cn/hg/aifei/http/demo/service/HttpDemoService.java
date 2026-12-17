@@ -17,8 +17,9 @@ import cn.hg.aifei.http.HttpException;
 import cn.hg.aifei.http.HttpRequest;
 import cn.hg.aifei.http.HttpResponse;
 import cn.hg.aifei.http.demo.DemoAppConfig;
-import cn.hg.aifei.http.demo.demo.HttpTrace;
+import cn.hg.aifei.http.demo.DemoRuntimeConfig;
 import cn.hg.aifei.http.demo.echo.EchoState;
+import cn.hg.aifei.http.demo.internal.HttpTrace;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,7 +34,7 @@ import java.util.Map;
  * 「预期会失败」的演示（读超时、连接被拒）同样返回 {@code code=0}，失败细节放在 {@code error} 字段里，
  * 页面据此渲染错误面板——这样前端不必把「演示失败」当成接口故障。</p>
  *
- * <p><b>零外网</b>：所有请求目标都由 {@link DemoAppConfig#selfBaseUrl()} 拼出，或为 {@code 127.0.0.1:1}
+ * <p><b>零外网</b>：所有请求目标都由 {@link DemoRuntimeConfig#selfBaseUrl()} 拼出，或为 {@code 127.0.0.1:1}
  * 这个本机未监听端口；{@code /http/demo/send} 传入的路径含 {@code ://} 即拒绝。</p>
  */
 @Path("/http/demo")
@@ -78,8 +79,8 @@ public class HttpDemoService {
         data.put("httpConfig", httpConfig());
         data.put("clientInjected", client != null);
         data.put("interceptors", HttpTrace.interceptors());
-        data.put("selfBaseUrl", DemoAppConfig.selfBaseUrl());
-        data.put("echoUrl", DemoAppConfig.echoUrl());
+        data.put("selfBaseUrl", DemoRuntimeConfig.selfBaseUrl());
+        data.put("echoUrl", DemoRuntimeConfig.echoUrl());
         data.put("requestCount", HttpTrace.requestCount());
         data.put("attemptCount", HttpTrace.attemptCount());
         data.put("retryCount", HttpTrace.retryCount());
@@ -110,7 +111,7 @@ public class HttpDemoService {
         int failFirstTimes = Math.max(parseInt(failFirst, 0), 0);
         String counterKey = StrUtil.isBlank(key) ? "demo-get" : key.trim();
         EchoState.reset(counterKey);
-        HttpRequest request = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest request = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("status", statusCode)
                 .query("delay", delayMillis)
                 .query("failFirst", failFirstTimes)
@@ -145,14 +146,14 @@ public class HttpDemoService {
 
         // ① 默认不重试：配置 http.retry-times = 0，首次 503 即返回
         EchoState.reset("demo-retry-default");
-        HttpRequest withoutRetry = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest withoutRetry = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("failFirst", failFirstTimes)
                 .query("key", "demo-retry-default");
         Map<String, Object> withoutRetryResult = runRequest(withoutRetry);
 
         // ② 显式开启重试：前 N 次 503 触发重试，第 N+1 次成功
         EchoState.reset("demo-retry-explicit");
-        HttpRequest withRetry = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest withRetry = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("failFirst", failFirstTimes)
                 .query("key", "demo-retry-explicit");
         if (interval >= 0L) {
@@ -194,14 +195,14 @@ public class HttpDemoService {
 
         // ① 未超时：回环 100ms 延迟 + 全局读超时（http.read-timeout）
         EchoState.reset("demo-timeout-normal");
-        HttpRequest normal = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest normal = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("delay", 100L)
                 .query("key", "demo-timeout-normal");
         Map<String, Object> normalResult = runRequest(normal);
 
         // ② 读超时：echo 延迟 > 逐请求读超时 → HttpException（cause 为 SocketTimeoutException）
         EchoState.reset("demo-timeout-read");
-        HttpRequest readTimeoutRequest = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest readTimeoutRequest = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("delay", delayMillis)
                 .query("key", "demo-timeout-read")
                 .readTimeout(readTimeoutMillis);
@@ -243,7 +244,7 @@ public class HttpDemoService {
         // ① 默认推导
         HttpTrace.reset();
         EchoState.reset("demo-interceptor-default");
-        HttpRequest byDefault = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest byDefault = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("status", statusCode)
                 .query("key", "demo-interceptor-default");
         Map<String, Object> defaultResult = runRequest(byDefault);
@@ -257,7 +258,7 @@ public class HttpDemoService {
         // ② 显式覆盖
         HttpTrace.reset();
         EchoState.reset("demo-interceptor-explicit");
-        HttpRequest byExplicit = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest byExplicit = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("status", statusCode)
                 .query("key", "demo-interceptor-explicit")
                 .resource(explicitResource);
@@ -294,13 +295,13 @@ public class HttpDemoService {
 
         // ① 探针：echo 把收到的 Accept-Encoding 回写到响应头 X-Echo-Accept-Encoding
         EchoState.reset("demo-gzip-probe");
-        HttpRequest probe = HttpRequest.get(DemoAppConfig.echoUrl()).query("key", "demo-gzip-probe");
+        HttpRequest probe = HttpRequest.get(DemoRuntimeConfig.echoUrl()).query("key", "demo-gzip-probe");
         Map<String, Object> probeResult = runRequest(probe);
 
         // ② 压缩响应：echo 用 gzip 压缩一段含中文与 emoji 的文本
         EchoState.reset("demo-gzip");
         String text = "aifei-http gzip 解压演示：中文与 emoji 😀 往返正确";
-        HttpRequest compressed = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest compressed = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("gzip", 1)
                 .query("key", "demo-gzip")
                 .query("text", text);
@@ -326,7 +327,7 @@ public class HttpDemoService {
     @Path("redirect")
     public Out redirect() {
         EchoState.reset("demo-redirect");
-        HttpRequest request = HttpRequest.get(DemoAppConfig.echoUrl())
+        HttpRequest request = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("redirect", 1)
                 .query("key", "demo-redirect");
         Map<String, Object> result = runRequest(request);
@@ -376,7 +377,7 @@ public class HttpDemoService {
         String requestMethod = StrUtil.isBlank(method) ? "GET" : method.trim().toUpperCase(Locale.ROOT);
         String url;
         try {
-            url = DemoAppConfig.resolveSelfUrl(path);
+            url = DemoRuntimeConfig.resolveSelfUrl(path);
         } catch (IllegalArgumentException e) {
             return Out.fail(e.getMessage());
         }
@@ -445,7 +446,7 @@ public class HttpDemoService {
      * @return 清理前的计数器与清理后的空快照
      */
     @Path("echo/state/reset")
-    public Out resetEchoState() {
+    public Out resetEcho() {
         Map<String, Object> cleared = EchoState.resetAll();
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("clearedCounters", cleared);

@@ -65,6 +65,9 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 
 `cn.aifei.eco.arch` 为逐字同步自官方示例的 HIO（类内容与版权块逐字保留，包名已本地化为 `cn.aifei.eco.arch`）。
 
+- **`feed` 包**承载演示观测数据：`EventFeed` 保存事件流，`SinkCounters` 保存落点计数（`markDelivered()` / `markMemory()` / `markConsole()` / `markMq()` / `markMqConsumed()`，`reset()` 归零）。
+- **装配与运行态读取分离**：`DemoAppConfig` 只负责装配；`DemoRuntimeConfig` 缓存装配期配置源（`init(Prop)`），供 `AuditDemoService` 只读展示配置项。
+
 ## 与设计的两处差异（均只影响示例工程）
 
 1. **脱敏对照用两条路径**（`/masked` 与 `/masked/off`）：`@Audit.args` 是编译期固定的注解属性，同一路径的查询参数无法切换注解配置。

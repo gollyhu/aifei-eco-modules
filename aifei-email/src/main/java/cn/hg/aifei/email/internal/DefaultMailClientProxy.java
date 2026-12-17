@@ -14,7 +14,7 @@ import cn.hg.aifei.email.MailResult;
 /**
  * 注入用动态委托代理（非承诺实现层构件）：实现 {@link MailClient} 但不缓存具体客户端。
  *
- * <p>每次调用都经 {@link MailClients#defaultClient()} 现取当前注册表的默认通道客户端再委托，
+ * <p>每次调用都经 {@link MailChannelManager#defaultClient()} 现取当前注册表的默认通道客户端再委托，
  * 故装配 → 停止 → 重新装配（配置变更）后，注入单例自动指向新装配的发送实例，无需重启应用；
  * 停止后调用同样触发「插件未启动或已停止」失败，不会出现持有旧实例仍发送成功的假象。</p>
  */
@@ -29,7 +29,7 @@ public final class DefaultMailClientProxy implements MailClient {
      */
     @Override
     public MailResult send(MailMessage message) {
-        return MailClients.defaultClient().send(message);
+        return MailChannelManager.defaultClient().send(message);
     }
 
     /**
@@ -40,6 +40,6 @@ public final class DefaultMailClientProxy implements MailClient {
      */
     @Override
     public String channelName() {
-        return MailClients.defaultClient().channelName();
+        return MailChannelManager.defaultClient().channelName();
     }
 }

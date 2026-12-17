@@ -14,7 +14,7 @@ import cn.aifei.aop.AopFactory;
 import cn.aifei.aop.AopKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.oss.aifei.OssPlugin;
-import cn.hg.aifei.oss.internal.OssClients;
+import cn.hg.aifei.oss.internal.OssClientManager;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -54,7 +54,7 @@ public class CloudSdkMissingTest {
     public void isolateSingletons() {
         previousFactory = AopKit.get().getAopFactory();
         AopKit.get().setAopFactory(new AopFactory());
-        OssClients.clear();
+        OssClientManager.clear();
         plugin = null;
     }
 
@@ -66,7 +66,7 @@ public class CloudSdkMissingTest {
         if (plugin != null) {
             plugin.stop();
         }
-        OssClients.clear();
+        OssClientManager.clear();
         AopKit.get().setAopFactory(previousFactory);
     }
 

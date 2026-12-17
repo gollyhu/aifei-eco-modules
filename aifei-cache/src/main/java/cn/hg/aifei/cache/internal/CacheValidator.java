@@ -34,14 +34,14 @@ public final class CacheValidator {
     }
 
     /**
-     * 判断计数名称与计数键是否无效：两者任一无效（空白或含分段符）即无效。
+     * 判断计数名称与计数键是否有效：两者均须非空白且计数名称不含分段符。
      *
      * @param counterName 计数名称
      * @param key 计数键
-     * @return 任一无效时 {@code true}
+     * @return 两者均有效时 {@code true}
      */
-    public static boolean isInvalidCounterNameAndKey(String counterName, String key) {
-        return !isValidName(counterName) || StrUtil.isBlank(key);
+    public static boolean isValidCounterNameAndKey(String counterName, String key) {
+        return isValidName(counterName) && !StrUtil.isBlank(key);
     }
 
     /**

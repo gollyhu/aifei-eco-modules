@@ -9,7 +9,7 @@ package cn.hg.aifei.satoken.aifei;
 import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.hg.aifei.satoken.internal.PathPatternMatcher;
-import cn.hg.aifei.satoken.spi.SaAuthStrategy;
+import cn.hg.aifei.satoken.spi.SaTokenAuthChecker;
 import cn.hg.aifei.satoken.spi.SaTokenErrorHandler;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.exception.StopMatchException;
@@ -17,15 +17,20 @@ import cn.dev33.satoken.strategy.SaAnnotationStrategy;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 /**
- * 按路径规则执行 Sa-Token 鉴权的 aifei 拦截器。
+ * Sa-Token 鉴权拦截器（模块唯一）：按方法注解与路径规则执行鉴权。
+ *
+ * <p>默认承担两层鉴权：方法注解（{@code @SaCheckLogin} / {@code @SaCheckRole} /
+ * {@code @SaCheckPermission} 等，标注 {@code @SaIgnore} 或无注解时放行）与路径规则
+ * （{@code addInclude} / {@code addExclude} 命中，且注解层未要求跳过时执行 {@link SaTokenAuthChecker}）。
+ * 只做注解鉴权时不调用 {@code addInclude} 与 {@code setAuth}；只做路径鉴权时用
+ * {@link #setAnnotationCheck(boolean)} 关闭注解层。</p>
  *
  * <p>典型装配：</p>
  * <pre>
- * routes.scan("cn.demo.service", new SaTokenInterceptor(SaTokenUndertowError.defaultHandler())
+ * routes.scan("cn.demo.service", new SaTokenInterceptor(SaTokenUndertowErrorHandler.defaultHandler())
  *         .addInclude("/**")
  *         .addExclude("/auth/login")
  *         .setAuth(() -&gt; StpUtil.checkLogin()));
@@ -37,7 +42,7 @@ public class SaTokenInterceptor implements Interceptor {
     private final List<String> excludeList = new ArrayList<>();
     private final SaTokenErrorHandler errorHandler;
 
-    private SaAuthStrategy auth = () -> {};
+    private SaTokenAuthChecker auth = () -> {};
 
     private boolean annotationCheck = true;
 
@@ -62,7 +67,7 @@ public class SaTokenInterceptor implements Interceptor {
             }
             inv.invoke();
         } catch (Exception e) {
-            if (!SaTokenErrorUtil.handle(inv, e, errorHandler)) {
+            if (!SaTokenErrorUtil.translate(inv, e, errorHandler)) {
                 throw e;
             }
         }
@@ -93,39 +98,27 @@ public class SaTokenInterceptor implements Interceptor {
     /**
      * 设置路径命中后执行的鉴权动作。
      *
-     * @param auth 鉴权策略；默认什么都不做
+     * @param auth 鉴权动作，不能为空；默认什么都不做
      * @return 当前拦截器实例
+     * @throws IllegalArgumentException auth 为空
      */
-    public SaTokenInterceptor setAuth(SaAuthStrategy auth) {
-        if (auth != null) {
-            this.auth = auth;
+    public SaTokenInterceptor setAuth(SaTokenAuthChecker auth) {
+        if (auth == null) {
+            throw new IllegalArgumentException("auth can not be null.");
         }
+        this.auth = auth;
         return this;
     }
 
     /**
      * 设置是否在路径命中后继续执行方法注解校验。
      *
-     * @param annotationCheck false 时只按路径鉴权，注解校验交给独立的注解拦截器
+     * @param annotationCheck false 时只按路径鉴权，不做方法注解校验
      * @return 当前拦截器实例
      */
     public SaTokenInterceptor setAnnotationCheck(boolean annotationCheck) {
         this.annotationCheck = annotationCheck;
         return this;
-    }
-
-    /**
-     * @return 纳入鉴权的路径规则（只读视图）
-     */
-    public List<String> getIncludeList() {
-        return Collections.unmodifiableList(includeList);
-    }
-
-    /**
-     * @return 排除鉴权的路径规则（只读视图）
-     */
-    public List<String> getExcludeList() {
-        return Collections.unmodifiableList(excludeList);
     }
 
     /** 当前请求路径是否命中 include 且未命中 exclude */
@@ -152,7 +145,7 @@ public class SaTokenInterceptor implements Interceptor {
 
     private static boolean anyMatch(List<String> patterns, String path) {
         for (String pattern : patterns) {
-            if (PathPatternMatcher.get(pattern).matches(path)) {
+            if (PathPatternMatcher.of(pattern).matches(path)) {
                 return true;
             }
         }

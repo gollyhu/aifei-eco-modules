@@ -225,7 +225,7 @@ public class ActionTypeContractTest {
         AuditEvent event = sink.first();
         Assert.assertEquals("actionType 取注解声明值", AuditEvent.ActionType.DELETE,
                 event.getActionType());
-        Assert.assertEquals("action 码不得被 actionType 改写", "order.cancel", event.getAction());
+        Assert.assertEquals("action 码不得被 actionType 改写", "order.cancel", event.getActionCode());
         Assert.assertEquals("cancelled-o-1", inv.getReturnValue());
     }
 
@@ -249,7 +249,7 @@ public class ActionTypeContractTest {
                 event.getActionType());
         Assert.assertNotSame("action=login 不得被推导为登录",
                 AuditEvent.ActionType.LOGIN, event.getActionType());
-        Assert.assertEquals("动作码原样保留", "login", event.getAction());
+        Assert.assertEquals("动作码原样保留", "login", event.getActionCode());
         Assert.assertEquals("ok:alice", inv.getReturnValue());
         Assert.assertEquals("兜底不得产生告警", 0, RecordingLogFactory.count("warn"));
     }

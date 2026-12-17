@@ -131,6 +131,8 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 
 > 在订阅区手动订阅 `order-events` / `pay-events` 会让同一事件被记录两次（`delivered` 叠加）——装配期与页面订阅是两个独立监听器，这是既有订阅语义的正常表现。
 
+实现类命名：事件演示类为 `DemoEventTopics`、`DemoEventDispatchTable`、`DemoEventListener`，装配期自由 topic 监听器为 `DemoMessageListener`，页面订阅监听器为 `DemoPageListener`；`MqInstanceCatalog` 作为 demo 侧实例清单镜像契约保留原名（命名例外，不作为其他示例工程的模板）。
+
 ---
 
 ## 6. 配置要点
@@ -165,7 +167,7 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 - **订阅与取消订阅**：`unsubscribe` 按**实例身份**（引用相等）从该主题移除监听器实例——`MessageListener` 是函数式接口，lambda / 方法引用的 `equals` 无可靠语义，故不按 `equals` 判定；**重复取消**与**取消一个从未登记过的订阅**均为**幂等静默 no-op**（不抛异常），总线停止后调用抛 `IllegalStateException`。装配期订阅只注册**主实例**的默认主题（保自由 topic 演示对照）；页面订阅用独立监听器（`page` 来源，可取消），对已被装配期订阅的主题再订阅会使同一消息被记录多次（`delivered` 叠加）——页面已提示这一现象。
 - **`send(topic, byte[])` 与 `send(topic, String)` 等价**：`/mq/demo/send` 走文本捷径，`/mq/demo/send/message` 走 `Message` 对象路径，两者除返回体多一项 `payloadSize` 外行为一致。
 - **收到的消息无 `messageId`**：`messageId` 只存在于发送结果 `SendResult` 上，订阅侧拿到的 `Message` 只有主题与字节载荷，文本由 demo 自行按 UTF-8 解码后记录。
-- **E2 事件与自由 topic 消息互不污染**：E2 事件经独立监听器（`E2EventListener`）记入**分发表**，不写 `DemoMessageLog`；`/mq/demo/messages` 与 `/mq/demo/event/dispatch` 两套状态各自独立清空。装配期订阅口径：默认主题 `aifei.mq.demo.topic` **仅主实例**，两个 E2 业务域**覆盖全部就绪实例**。
+- **E2 事件与自由 topic 消息互不污染**：E2 事件经独立监听器（`DemoEventListener`）记入**分发表**，不写 `DemoMessageLog`；`/mq/demo/messages` 与 `/mq/demo/event/dispatch` 两套状态各自独立清空。装配期订阅口径：默认主题 `aifei.mq.demo.topic` **仅主实例**，两个 E2 业务域**覆盖全部就绪实例**。
 
 ---
 
@@ -191,4 +193,4 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 | `docs/aifei-mq-demo/design.md` | 现行 | 实例分片与页面契约设计 |
 | `docs/aifei-mq-demo/design-e2.md` | 现行 | E2 事件演示契约 |
 | `docs/aifei-mq-demo/ui-prototype.md` | 现行 | 页面原型与文案 |
-| `docs/archive/` | **历史快照，不再维护** | 验收测试报告 ×2、基线锁定件 |
+| `docs/archive/` | **历史快照，不再维护** | 验收测试报告 ×2、基线锁定件（其中仍保留改名前的旧类名，不回改） |

@@ -98,7 +98,7 @@ public final class SegmentIdGenerator implements IdGenerator {
     private void refill() {
         long end;
         try {
-            end = store.nextSegmentMax(key, step, Duration.ofMillis(ttlMillis));
+            end = store.nextSegment(key, step, Duration.ofMillis(ttlMillis));
         } catch (IdException e) {
             throw e;
         } catch (RuntimeException e) {

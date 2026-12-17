@@ -61,7 +61,7 @@ public class PayDepsTest {
      */
     @Test
     public void shouldPassWhenDependenciesArePresent() {
-        PayDeps.requireKernel();
+        PayDeps.requireV3Kernel();
         PayDeps.requireBouncyCastle();
     }
 
@@ -72,7 +72,7 @@ public class PayDepsTest {
     public void shouldReportMissingIjpayWithCoordinates() {
         Thread.currentThread().setContextClassLoader(hiding("com.ijpay."));
 
-        PayException e = assertThrows(PayException.class, PayDeps::requireKernel);
+        PayException e = assertThrows(PayException.class, PayDeps::requireV3Kernel);
 
         assertTrue("消息应含构件名：" + e.getMessage(), e.getMessage().contains("IJPay-AliPay-V3"));
         assertTrue("消息应含 groupId：" + e.getMessage(), e.getMessage().contains("com.github.javen205"));
@@ -88,7 +88,7 @@ public class PayDepsTest {
     public void shouldReportMissingSdkWithCoordinates() {
         Thread.currentThread().setContextClassLoader(hiding("com.alipay."));
 
-        PayException e = assertThrows(PayException.class, PayDeps::requireKernel);
+        PayException e = assertThrows(PayException.class, PayDeps::requireV3Kernel);
 
         assertTrue("消息应含构件名：" + e.getMessage(), e.getMessage().contains("alipay-sdk-java-v3"));
         assertTrue("消息应含 groupId：" + e.getMessage(), e.getMessage().contains("com.alipay.sdk"));

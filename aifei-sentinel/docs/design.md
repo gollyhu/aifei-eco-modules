@@ -142,12 +142,12 @@ public class SentinelInterceptor implements Interceptor {
 ### 4.3 规则加载：`SentinelRuleLoader`
 
 ```java
-public final class SentinelRuleLoader {
+final class SentinelRuleLoader {
 
-    public static void load(Path file);                        // 物理文件一次性加载
-    public static void load(ClassLoader cl, String resource);  // classpath 资源一次性加载
-    public static void load(String json);                      // 解析 JSON 并加载五类规则
-    public static List<FileRefreshableDataSource<?>> watch(Path file, int refreshMs);  // 文件热生效
+    static void load(Path file);                        // 物理文件一次性加载
+    static void load(ClassLoader cl, String resource);  // classpath 资源一次性加载
+    static void load(String json);                      // 解析 JSON 并加载五类规则
+    static List<FileRefreshableDataSource<?>> watch(Path file, int refreshMs);  // 文件热生效
 }
 ```
 
@@ -155,6 +155,7 @@ public final class SentinelRuleLoader {
 - `load(String)` 对非法输入统一抛 `IllegalArgumentException`：`null` / 空白、字面量 `null`（解析结果为空）、JSON 语法错误三种情形不会当作「无规则」静默放行；语法错误保留底层解析异常为 `cause`。
 - `watch` 对五类规则各建一个 `FileRefreshableDataSource` 并 `register2Property`，返回的数据源须在应用关闭时 `close`。
 - 数据源用**五参构造**显式指定刷新间隔（`converter, refreshMs, bufSize, charset`），避免三参构造的 `int` 被误当作 `bufSize`。
+- 包级可见：生产调用方只有 `SentinelKit`，同包测试可直接调用；业务代码不引用，也不能绕过 `sentinel.enable` 与模式分流。
 
 ### 4.4 回写：`SentinelRuleWriter`（Dashboard 模式专用）
 
@@ -162,7 +163,7 @@ public final class SentinelRuleLoader {
 final class SentinelRuleWriter implements Closeable {
 
     /** 用可回写的 property 替换五类规则的 property，返回写入器供 shutdown 关闭 */
-    static Closeable register(Path file) {
+    static SentinelRuleWriter register(Path file) {
         SentinelRuleWriter writer = new SentinelRuleWriter(file);
         FlowRuleManager.register2Property(writer.property("flowRules"));
         DegradeRuleManager.register2Property(writer.property("degradeRules"));
@@ -190,6 +191,9 @@ public final class SentinelKit {
     public static void shutdown();
 }
 ```
+
+- `loadRules(Prop)` 的副作用：Dashboard 模式写入 `csp.sentinel.dashboard.server` 与 `project.name` 系统属性，并在 `sentinel.rules.writable` 非 `false` 时注册规则回写（改内存即写回规则文件）；本地模式只注册文件热读。副作用只在首次调用生效。
+- `SentinelKit` 是唯一装配期生命周期入口，只提供 `loadRules` / `shutdown`，不提供业务期方法；业务期拦截由 `aifei.SentinelInterceptor` 承担。
 
 ## 5. 接口契约
 

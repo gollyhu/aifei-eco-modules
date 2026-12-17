@@ -35,7 +35,7 @@ public class RabbitMqConfigValidationTest {
     /**
      * 已注册类型集合，取真实注册表，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = new MqProviderManager().types();
+    private static final Set<String> REGISTERED = MqProviderManager.types();
 
     /**
      * 本后端的配置键前缀（模拟使用者的真实写法）。

@@ -83,7 +83,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     public void onStart() {
         String port = System.getProperty("undertow.port", "80");
         System.out.println("[aifei-oss-demo] 默认平台: " + p.get("oss.default-platform")
-                + "，演示台: http://localhost:" + port + "/oss/demo/index");
+                + "，演示台: http://localhost:" + port + "/oss/demo/page");
         System.out.println("[aifei-oss-demo] 状态接口: http://localhost:" + port + "/oss/demo/state");
     }
 

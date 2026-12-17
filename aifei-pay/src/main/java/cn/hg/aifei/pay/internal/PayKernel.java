@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * 内核边界：把「预下单 / 页面下单 / 查单 / 退款」四个内核调用抽象为包级可见接口。
  *
- * <p><b>非承诺 API，也不是扩展点</b>：唯一的生产实现是 {@link IjpayPayKernel}，接口存在的目的是让单测
+ * <p><b>非承诺 API，也不是扩展点</b>：唯一的生产实现是 {@link AliPayV3PayKernel}，接口存在的目的是让单测
  * 能注入伪内核（模块零第三方 mock 依赖），因此本类型刻意不加 {@code public}——包外不可见。</p>
  *
  * <p>返回 {@code Object} 是刻意的：响应类型不外泄给 {@link DefaultPayClient}，转换由

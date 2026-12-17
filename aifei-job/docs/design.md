@@ -100,7 +100,7 @@ public final class JobEvent {
 - 除 `Throwable` 引用外不可变；`Throwable` 仅作故障记录、不作调度判据，**不做**防御性拷贝。
 - **不实现** `equals` / `hashCode`（无值比较语义需求；`JobKit.state()` 每次返回**新实例**，暗示值相等会误导）。
 - `Phase` 是**嵌套类型**，门禁不单独计数（§11）。
-- 唯一装配点：`internal.JobEvents`（§5.3）。
+- 唯一装配入口：`JobEvent#of`（§5.1 / §5.3 第 8 条）。
 
 ### 4.2 `JobListener`（公共函数式接口）
 
@@ -146,7 +146,7 @@ public final class JobKit {
 ```
 
 - **只有这两个只读方法**，不对外暴露 setter、不新增注册方法。
-- 静态引用由 `JobPlugin.start()` 写入、`stop()` 清除，通道为 `internal.JobStore` 的静态安装槽（对齐 `aifei-mq` 的 `MqHolder` 范式）。
+- 静态引用由 `JobPlugin.start()` 写入、`stop()` 清除，通道为 `internal.JobStore` 的静态安装槽（对齐 `aifei-mq` 的 `MqInstanceManager` 范式）。
 - **未启动（或已停机）时两个方法返回空集合，不抛异常**（该让步仅覆盖 `JobKit` 两个只读方法；`XxxKit` 未装配即失败对写入 / 触发类门面仍适用）。
 - `state()`：`Value` 为该任务**最近一次终态**（`SUCCESS` / `FAILED` / `SKIPPED`）快照；`STARTED` **既不作结果也不清除记录**；**每次调用构建新的不可变 `Map` 与新 `JobEvent` 值**，不返回内部记录实例、不返回活视图；从未执行过的任务不出现。
 
@@ -189,16 +189,16 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 
 | 类型 | 形态 | 职责 |
 | --- | --- | --- |
-| `JobConfig` | final 值对象 + 静态工厂 | **配置域常量与解析校验唯一定义点**：4 个键名常量 + 默认值常量；`parse(Properties)`（缺必填 / 取值越界 → `JobException`）；`scanPackages()` / `poolSize()` / `poolQueue()` / `shutdownTimeoutMillis()` |
-| `JobErrors` | final + 静态方法 | **`JobException` 唯一构造点**（唯一 `new JobException` 出现处）：`configInvalid` / `scanPackagesEmpty` / `noTaskFound` / `illegalSignature` / `multipleTriggers` / `illegalCron` / `illegalParameter` / `instanceMissing` / `prototypeBean` / `duplicateTask` / `listenerPrototype`，全部**返回**异常对象由调用方 `throw`（便于带 `cause`） |
+| `JobConfig` | final 值对象 + 静态工厂 | **配置域常量与解析校验唯一定义点**：4 个键名常量 + 默认值常量；`parse(Properties)`（缺必填 / 取值越界 → `JobException`）；`scanPackages()` / `poolSize()` / `poolQueueSize()` / `shutdownTimeoutMillis()` |
+| `JobErrors` | final + 静态方法 | **`JobException` 唯一构造点**（唯一 `new JobException` 出现处）：`configInvalid` / `scanPackagesEmpty` / `noTaskFound` / `illegalSignature` / `multipleTriggers` / `illegalCron` / `illegalParameter` / `instanceMissing` / `prototypeBean` / `duplicateTask` / `prototypeListener`，全部**返回**异常对象由调用方 `throw`（便于带 `cause`） |
 | `JobNames` | final + 静态方法 | **任务名生成唯一定义点**：`of(Method)` → `getDeclaringClass().getName() + "#" + getName()` |
 | `JobTrigger` | final 值对象 | **触发方式与注解属性校验唯一定义点**：`Kind{CRON, FIXED_RATE, FIXED_DELAY}`；工厂 `cron(expr, taskName)` / `fixedRate(period, initialDelay, taskName)` / `fixedDelay(delay, initialDelay, taskName)`；`kind()` / `cron()` / `period()` / `delay()` / `initialDelay()` |
 | `JobTask` | final 值对象 | 任务定义（不可变）：`name()` / `instance()` / `trigger()`；`invoke(JobEvent startedEvent)` 按参数个数选 `()` 或 `(JobEvent)` 调用（`InvocationTargetException` 不在此吞掉） |
 | `JobContainer` | interface | **容器访问契约**（不含框架类型）：`<T> T get(Class<T> type)` / `boolean isSingleton(Class<?> type)`；实现见 `aifei.AifeiJobContainer` |
-| `JobInstances` | final + 静态方法 | **实例获取与多例判定唯一实现**：`requireSingle(container, type, taskName)`（取不到 → `instanceMissing`；多例 → `prototypeBean`）、`optionalSingle(container, type)`（取不到 → `null`；多例 → `listenerPrototype`） |
+| `JobInstances` | final + 静态方法 | **实例获取与多例判定唯一实现**：`requireSingle(container, type, taskName)`（取不到 → `instanceMissing`；多例 → `prototypeBean`）、`optionalSingle(container, type)`（取不到 → `null`；多例 → `prototypeListener`） |
 | `JobScanner` | final | **注解扫描与签名校验唯一定义点**：`scan(Collection<Class<?>> candidates)` → `List<JobTask>`；识别三注解、校验方法签名、拒绝多注解、经 `JobTrigger` 校验属性、经 `JobNames` 生成任务名、经 `JobInstances` 取实例、经 `CronCalculator#validate` 校验表达式；结果为空 → `noTaskFound` |
-| `JobStore` | final | **运行期任务表唯一定义点**：构造期插入并判重（重名 → `duplicateTask`）；`tasks()`（按任务名排序的不可变列表）/ `names()` / `record(JobEvent)`（只接受终态，`STARTED` 直接忽略）/ `snapshot()`（新 `TreeMap` + 每个 value 经 `JobEvent#of` 复制成新实例 + `Collections.unmodifiableMap`）；静态安装槽 `install(JobStore)` / `clear()` / `installedNames()` / `installedState()`（未安装 → 空集合，**不抛**） |
-| `JobEvents` | final | **`JobEvent` 装配唯一定义点 + 监听器分发与异常捕获唯一定义点**：`assemble(Phase, taskName, triggerTime, error)`、`dispatch(JobEvent)`（同步回调、`catch Throwable` 记日志、无监听器直接返回） |
+| `JobStore` | final | **运行期任务表唯一定义点**：构造期插入并判重（重名 → `duplicateTask`）；`tasks()`（按任务名排序的不可变列表）/ `names()` / `record(JobEvent)`（只接受终态，`STARTED` 直接忽略）/ `snapshot()`（新 `TreeMap` + 每个 value 经 `JobEvent#of` 复制成新实例 + `Collections.unmodifiableMap`）；静态安装槽 `install(JobStore)` / `clear()` / `installedNames()` / `installedSnapshot()`（未安装 → 空集合，**不抛**） |
+| `JobEvents` | final | **监听器分发与异常捕获唯一定义点**：`dispatch(JobEvent)`（同步回调、`catch Throwable` 记日志、无监听器直接返回）；事件装配统一经 `JobEvent#of` |
 | `JobSchedule` | final（构造注入 `CronCalculator`） | **下次触发延迟纯函数唯一定义点**：`nextDelay(task, lastStart, lastEnd, scheduleNow, isFirst)`（三触发方式的唯一分叉点，`initialDelay` 只在此读取一次；返回 `-1` 表示「无下次触发」）、`overduePlanTime(task, lastStart, scheduleNow)`（fixedRate 超时跳过判定，返回跳过事件时间或 `-1`）；两个方法**都不读时钟** |
 | `CronCalculator` | interface | cron 计算契约（隔离 `org.quartz.*`）：`validate(expression, taskName)` / `nextAfter(expression, epochMillis, taskName)`（返回 `-1` = 无下次） |
 | `JobScheduler` | final | 调度内核装配与生命周期：构造唤醒层 / 执行层、`start()`（为每个任务排首个待触发实例）、`stop()`（优雅停机全流程，见 §6.1）、`reschedule(task, delay)`（唯一续排投递实现，返回是否成功）；`volatile boolean stopping` |
@@ -226,7 +226,7 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 | 5 | 拒绝记账（`RejectedExecutionException` → `SKIPPED`） | `internal.JobWakeTask#run` 的 `catch` 块 | 自定义 `RejectedExecutionHandler` 再记一次 |
 | 6 | 节拍基准重置（`isFirst=false` + 同一 `now` 采样） | `internal.JobWakeTask` 的 `catch` 块（唯一入口） | `JobRunner` 里也重置一次 |
 | 7 | 状态记录顺序（终态**先记账再回调**，`STARTED` 不记账） | `internal.JobRunner`（调用顺序）+ `internal.JobStore#record`（只收终态） | 监听器分发后再 `record` |
-| 8 | `JobEvent` 构造（不可变装配点） | `internal.JobEvents#assemble`（内部只经 `JobEvent#of`） | 各调用点直接 `JobEvent.of(...)` |
+| 8 | `JobEvent` 构造（不可变装配点） | `JobEvent#of`（跨包公开，非承诺 API） | 调用方 `new JobEvent(...)` 或自造事件 |
 | 9 | 监听器解析（单例、按类型取一次、缺失即无监听器、多例即失败） | `internal.JobInstances#optionalSingle`（由 `JobPlugin#start` 调用一次） | `JobScheduler` / `JobEvents` 各自回容器取 |
 | 10 | 监听器分发与回调异常捕获 | `internal.JobEvents#dispatch` | `JobRunner` 直接调 `listener.onEvent` |
 | 11 | 配置域常量与解析校验 | `internal.JobConfig` | 各处硬编码 `"job.pool.size"` |
@@ -311,7 +311,7 @@ wake.shutdownNow()
 
 **任务实例与方法校验**：任务所在类一律从 aifei 容器按类型取（`Aop.get(类型.class)`，取出的是代理对象，事务 / 日志生效），不做反射 `new` + 手工注入兜底；`Aop.get` 抛异常即「取不到」→ 启动失败。多例（prototype）Bean 视为配置错误并启动失败，判定通道为类型上的 `@Singleton#value()`、缺省取全局默认 `AopKit.get().isSingleton()`（与 `AopFactory#doGet` 判定规则一致），唯一判定点为 `internal.JobInstances`。注解方法必须为 `public` 实例方法、非 `static`、返回 `void`、参数为 `()` 或 `(JobEvent)`；方法发现用 `Class#getDeclaredMethods()`（只扫类自身声明，继承而来的注解方法不注册），跳过 `Method#isSynthetic()` / `isBridge()` 的编译器生成方法；`getParameterCount()` 为 `1` 时参数类型必须是 `JobEvent`。候选类发现必须使用框架 `cn.aifei.scanner.Scanner#scan(String)`，只出现在 `aifei` 包（`JobPlugin` 私有方法）；规则识别仍在 `internal.JobScanner`。扫描结果为空 → `JobException`（消息列出全部扫描包）。`job.scan.packages` 内多个包存在包含关系导致同一方法被扫到多次时，按任务名判重、重复即启动失败。
 
-**监听器回调时序**：`STARTED` 在 `lastStart` 采样之前发出（`assemble(STARTED,...) → dispatch` 后才采样 `lastStart`），监听器耗时不计入 `lastEnd - lastStart`、不参与 fixedRate「耗时超过间隔」判定、不改变 fixedDelay 结束基准；事件时间与 `lastStart` 是两个独立采样点，不要求复用同一 `now`。终态一律「先记账再回调」（`record(终态)` 后才 `dispatch(终态)`），`STARTED` 不记账。模块不做回调超时中断，慢监听器拖慢全部任务到点触发的风险由使用方承担。
+**监听器回调时序**：`STARTED` 在 `lastStart` 采样之前发出（`JobEvent.of(STARTED,...) → dispatch` 后才采样 `lastStart`），监听器耗时不计入 `lastEnd - lastStart`、不参与 fixedRate「耗时超过间隔」判定、不改变 fixedDelay 结束基准；事件时间与 `lastStart` 是两个独立采样点，不要求复用同一 `now`。终态一律「先记账再回调」（`record(终态)` 后才 `dispatch(终态)`），`STARTED` 不记账。模块不做回调超时中断，慢监听器拖慢全部任务到点触发的风险由使用方承担。
 
 **参数与集群边界**：注解无「任务入参」属性，`JobEvent` 无参数字段，参数由业务经自身注入的 Service / 配置获取。集群互斥属 v1.1，v1 不留桩代码与占位配置：不声明 `job.cluster.*` 键、不做 `Class.forName` 探测、不改 `JobPlugin.start()`；v1.1 待定两项为租约与续期责任（含 `lease` 键）、抢锁失败记 `SKIPPED` 与 `LockException` 记 `FAILED` 的失败语义。
 
@@ -404,7 +404,7 @@ classDiagram
         +parse(Properties) JobConfig
         +scanPackages() List~String~
         +poolSize() int
-        +poolQueue() int
+        +poolQueueSize() int
         +shutdownTimeoutMillis() long
     }
 
@@ -457,13 +457,12 @@ classDiagram
         +install(JobStore) void
         +clear() void
         +installedNames() Set~String~
-        +installedState() Map~String,JobEvent~
+        +installedSnapshot() Map~String,JobEvent~
     }
 
     class JobEvents {
         <<final>>
         -JobListener listener
-        +assemble(Phase, String, long, Throwable) JobEvent
         +dispatch(JobEvent) void
     }
 
@@ -536,7 +535,6 @@ classDiagram
     JobScheduler ..> JobStore : 记账
     JobSchedule ..> CronCalculator : 仅 cron 分支
     JobEvents ..> JobListener : 同步回调
-    JobEvents ..> JobEvent : 装配
 ```
 
 ### 7.2 类图事实要点
@@ -574,7 +572,7 @@ sequenceDiagram
     App->>Aifei: AppConfig.config(Plugins)：plugins.add(new JobPlugin(prop))
     Aifei->>Plugin: start()
     Plugin->>Cfg: parse(prop.getProperties())
-    Cfg-->>Plugin: JobConfig（scanPackages / poolSize / poolQueue / shutdownTimeoutMillis）
+    Cfg-->>Plugin: JobConfig（scanPackages / poolSize / poolQueueSize / shutdownTimeoutMillis）
     Plugin->>Scan: scan(候选类集合)
     Scan->>Cron: validate(表达式, 任务名)
     Cron-->>Scan: 非法即 JobException（cause = ParseException）
@@ -593,20 +591,21 @@ sequenceDiagram
 
     Note over App,Kit: ② 到点触发：唤醒层只做提交，微秒级返回；执行层跑任务体
     Wake->>Run: run()（WakeTask 内 pool.execute(JobRunner)）
-    Run->>Ev: assemble(STARTED, 任务名, now, null) → dispatch
+    Run->>Run: JobEvent.of(任务名, now, STARTED, null)
+    Run->>Ev: dispatch(STARTED)
     Run->>Run: lastStart = now（任务体实际开始，晚于 STARTED 回调）
     Run->>Run: task.invoke(startedEvent)
     alt 正常返回
-        Run->>Ev: assemble(SUCCESS, 任务名, now, null)
+        Run->>Run: JobEvent.of(任务名, now, SUCCESS, null)
     else 抛 Throwable
-        Run->>Ev: assemble(FAILED, 任务名, now, cause) 并 log.error
+        Run->>Run: JobEvent.of(任务名, now, FAILED, cause) 并 log.error
     end
     Run->>Store: record(终态)（先记账）
     Run->>Ev: dispatch(终态)（后回调，回调内 state() 已见本次终态）
     Run->>Run: overduePlanTime（fixedRate 超时则声明 SKIPPED 并 record + dispatch）
     Run->>Sched: nextDelay(task, lastStart, lastEnd, now, false)
     Sched->>Wake: reschedule → schedule(new JobWakeTask(task, now + delay), delay)
-    Kit->>Store: installedState() / installedNames()
+    Kit->>Store: installedSnapshot() / installedNames()
     Store-->>Kit: 不可变快照（未启动 → 空集合）
 ```
 
@@ -629,7 +628,7 @@ sequenceDiagram
     else 队列已满或执行层已 shutdown
         Pool-->>WT: 抛 RejectedExecutionException
         Note over WT: 拒绝记账唯一定义点
-        WT->>Ev: assemble(SKIPPED, 任务名, plannedTime, null)
+        WT->>WT: JobEvent.of(任务名, plannedTime, SKIPPED, null)
         Note right of WT: 事件时间 = 原计划触发时刻，不是重置基准的 now
         WT->>St: record(SKIPPED)
         WT->>Ev: dispatch(SKIPPED)（唤醒层线程同步回调）
@@ -672,7 +671,7 @@ sequenceDiagram
         Sched->>Pool: shutdownNow()
         Pool-->>Sched: 未执行的 JobRunner 列表
         loop 每个未执行 JobRunner
-            Sched->>Ev: assemble(SKIPPED, 任务名, plannedTime, null)
+            Sched->>Sched: JobEvent.of(任务名, plannedTime, SKIPPED, null)
             Sched->>St: record(SKIPPED)
             Sched->>Ev: dispatch(SKIPPED)（stop 调用线程）
         end

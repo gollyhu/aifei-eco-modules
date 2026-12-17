@@ -10,7 +10,7 @@ import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.aifei.eco.arch.OutCode;
 import cn.hg.aifei.tools.demo.support.DemoDataFiles;
-import cn.hg.aifei.tools.demo.support.IpGeoManager;
+import cn.hg.aifei.tools.demo.support.IpGeoKit;
 import cn.hg.aifei.tools.ipdb.IpException;
 import cn.hg.aifei.tools.ipdb.IpRegion;
 import java.util.LinkedHashMap;
@@ -44,7 +44,7 @@ public class IpDemoService {
      */
     @Path("state")
     public Out state() {
-        return Out.ok().data(IpGeoManager.state());
+        return Out.ok().data(IpGeoKit.state());
     }
 
     /**
@@ -64,15 +64,15 @@ public class IpDemoService {
                     "IP 文本非法：\"" + value + "\"（仅支持 IPv4/IPv6 字面量）");
         }
 
-        IpGeoManager.warmUp();
-        if (!Boolean.TRUE.equals(IpGeoManager.state().get("ready"))) {
+        IpGeoKit.warmUp();
+        if (!Boolean.TRUE.equals(IpGeoKit.state().get("ready"))) {
             return Out.fail(OutCode.UNAVAILABLE, "IP 数据文件尚未就绪，请查看服务端启动日志");
         }
 
         long begin = System.currentTimeMillis();
         IpRegion region;
         try {
-            region = IpGeoManager.search(value);
+            region = IpGeoKit.search(value);
         } catch (IpException e) {
             if (e.getMessage() != null && e.getMessage().contains("尚未就绪")) {
                 return Out.fail(OutCode.UNAVAILABLE, "IP 数据文件尚未就绪，请查看服务端启动日志");
@@ -93,7 +93,7 @@ public class IpDemoService {
         data.put("isp", region.getIsp());
         data.put("isoCode", region.getIsoCode());
         data.put("matched", Boolean.valueOf(matched));
-        data.put("geoIpEnabled", Boolean.valueOf(IpGeoManager.geoIpEnabled()));
+        data.put("geoIpEnabled", Boolean.valueOf(IpGeoKit.isGeoIpEnabled()));
         data.put("costMillis", cost);
         return Out.ok().data(data);
     }
@@ -105,13 +105,13 @@ public class IpDemoService {
      * @return {@code data} 为 {@code { geoIpEnabled, mmdb:{name,bundled,testSample}, note }}
      */
     @Path("geoip")
-    public Out geoip(Boolean enabled) {
+    public Out setGeoipEnabled(Boolean enabled) {
         if (enabled == null) {
             return Out.fail(OutCode.PARAM_INVALID, "参数缺失或为空：enabled");
         }
 
         try {
-            IpGeoManager.setGeoIp(enabled.booleanValue());
+            IpGeoKit.setGeoIp(enabled.booleanValue());
         } catch (IpException e) {
             return Out.fail(OutCode.UNAVAILABLE,
                     "GeoLite2 开关切换失败：数据文件或内核不可用，已保持原状态");
@@ -127,7 +127,7 @@ public class IpDemoService {
         mmdb.put("testSample", mmdbInfo.get("testSample"));
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("geoIpEnabled", Boolean.valueOf(IpGeoManager.geoIpEnabled()));
+        data.put("geoIpEnabled", Boolean.valueOf(IpGeoKit.isGeoIpEnabled()));
         data.put("mmdb", mmdb);
         data.put("note", NOTE);
         return Out.ok().data(data);

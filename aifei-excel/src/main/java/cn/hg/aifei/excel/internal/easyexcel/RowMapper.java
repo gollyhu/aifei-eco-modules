@@ -28,7 +28,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 字段参与、表头名、列序与类型校验的唯一定义点。
+ * 行映射的唯一定义点，承载五类规则：字段元数据（{@code FieldMeta} 列表与默认构造）、表头解析
+ * （{@code resolveHeader}）、行与对象双向映射（{@code mapRow} / {@code rowValues} / {@code templateValues}）、
+ * 写出值转换（{@code toCellValue}）与受支持类型校验（{@code isSupportedType}）。
  *
  * <p>读写与模板填充共用同一映射规则：构建时扫描当前类声明字段（不含父类，跳过 static / transient），
  * {@code ExcelIgnore} 优先排除；读时按「列序优先、表头名原样匹配」定位列，写时按「列序优先、
@@ -130,15 +132,6 @@ public final class RowMapper<T> {
             metas.add(new FieldMeta(field.getName(), header, index, field.getType(), field));
         }
         return new RowMapper<T>(type, metas);
-    }
-
-    /**
-     * 参与映射的字段元数据（只读视图）。
-     *
-     * @return 字段元数据列表
-     */
-    public List<FieldMeta> fields() {
-        return fields;
     }
 
     /**

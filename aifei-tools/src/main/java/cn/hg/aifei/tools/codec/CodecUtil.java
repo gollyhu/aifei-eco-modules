@@ -8,7 +8,7 @@ package cn.hg.aifei.tools.codec;
 import cn.hg.aifei.tools.codec.internal.GzipEngine;
 
 /**
- * gzip 解压的无状态工具，仅提供解压一个静态方法。
+ * gzip 解压的无状态工具，仅提供解压一个静态方法；当前子包只提供 gzip 解压，不提供压缩或其它编解码入口。
  *
  * <p>是否传入压缩字节由调用方决定，本类不读取任何配置、不干涉传输层协商；
  * 失败统一抛 {@link CodecException}，公共方法不声明受检异常，可多线程并发调用。</p>

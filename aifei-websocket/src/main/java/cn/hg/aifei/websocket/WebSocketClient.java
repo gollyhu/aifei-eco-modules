@@ -94,11 +94,4 @@ public interface WebSocketClient {
      * @return 远端地址；未连接时 {@code null}
      */
     String remoteAddress();
-
-    /**
-     * 返回内建传输实现的后端类型自述（固定值，不读配置）。
-     *
-     * @return 后端类型，恒为 {@code "jdk"}
-     */
-    String backendType();
 }

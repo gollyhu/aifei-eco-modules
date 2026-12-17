@@ -119,7 +119,7 @@ public class RabbitMqMessageBusContractTest extends MessageBusContractTest {
         properties.setProperty("mq.rabbitmq.port", PORT);
 
         MessageBus created = new RabbitMqMessageBus(MqConfig.parse(properties,
-                new MqProviderManager().types(), MqConfig.MAIN_INSTANCE_NAME));
+                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

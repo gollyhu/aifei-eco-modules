@@ -9,16 +9,11 @@ package cn.hg.aifei.lock.internal;
 import java.util.UUID;
 
 /**
- * 锁名规则、锁所在缓存名与 token 生成的唯一定义点。
+ * 锁名规则与 token 生成的唯一定义点。
  *
  * <p>非承诺 API。</p>
  */
 public final class LockNames {
-
-    /**
-     * 锁键所在缓存名：保留分区，业务不得读写；清空它等于清空全部锁。
-     */
-    public static final String CACHE_NAME = "__LOCK__";
 
     /**
      * 锁名长度上限。
@@ -38,16 +33,16 @@ public final class LockNames {
      * @return 传入的锁名
      * @throws IllegalArgumentException 为 {@code null}、为空、含空白或长度超过 128
      */
-    public static String requireValid(String name) {
+    public static String requireName(String name) {
         if (name == null || name.isEmpty()) {
-            throw LockErrors.blankName();
+            throw LockErrors.newBlankName();
         }
         if (name.length() > MAX_LENGTH) {
-            throw LockErrors.nameTooLong(MAX_LENGTH);
+            throw LockErrors.newNameTooLong(MAX_LENGTH);
         }
         for (int i = 0; i < name.length(); i++) {
             if (Character.isWhitespace(name.charAt(i))) {
-                throw LockErrors.nameHasWhitespace();
+                throw LockErrors.newNameHasWhitespace();
             }
         }
         return name;

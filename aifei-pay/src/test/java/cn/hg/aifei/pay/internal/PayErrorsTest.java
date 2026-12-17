@@ -145,8 +145,8 @@ public class PayErrorsTest {
      * 未装配消息是固定文案，不含键名与凭据。
      */
     @Test
-    public void shouldUseFixedMessageForNotInstalled() {
-        PayException e = PayErrors.notInstalled();
+    public void shouldUseFixedMessageForNotStarted() {
+        PayException e = PayErrors.notStarted();
 
         assertEquals("支付客户端未装配或已停止", e.getMessage());
         assertEquals("未装配不是内核失败，不应带错误码", null, e.code());

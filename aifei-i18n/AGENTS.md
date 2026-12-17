@@ -12,7 +12,7 @@
 
 - 根包 6：`I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException`。
 - `web` 2：`I18nHandler` / `LocaleExtractor`；`aifei` 1：`I18nPlugin`。
-- `internal` / `defaultSource` / `enjoy/directive` 为非承诺实现，不得升为公共类型。
+- `internal` / `defaultsource` / `enjoy/directive` 为非承诺实现，不得升为公共类型。
 - 公共签名零第三方类型、零框架类型；`cn.aifei.*` 只允许在 `web`（core）与 `aifei`（Prop/Plugin）包。
 - **取文案四个入口**：`message(key, args...)` / `message(Locale, key, args...)` / `messageOrDefault(key, defaultMessage, args...)` / `messageOrDefault(Locale, key, defaultMessage, args...)`；「有无 locale」由 `Locale` 类型区分、「有无兜底」由方法名区分，不依赖参数个数或 `null` 占位。
 - **locale 公共类型统一 `java.util.Locale`**（取文案、格式化、语言包一致）；`null` / `Locale.ROOT` = 未提供。BCP 47 串只在内部链路出现，公共面无 `String` locale：`LanguageBundle#locale` 亦为 `Locale`，写 JSON 时调用方取 `toLanguageTag()`。`FormatKit` 恰 7 个方法、首参同为 `Locale`。

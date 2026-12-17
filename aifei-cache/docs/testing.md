@@ -26,7 +26,7 @@
 | Caffeine 后端 | `CaffeineCounterTest` | 18 | 计数递增、步长、TTL 与 `counterNames()` |
 | Caffeine 后端 | `CaffeineConcurrencyRegressionTest` | 3 | 并发写入 / 计数回归（防止历史并发缺陷复现） |
 | internal | `CacheManagerTest` | 14 | 实例注册、唯一名冲突、生命周期 |
-| internal | `CacheProviderManagerTest` | 6 | 内置后端、`types()` 派生、按类型复用、无运行期注册通道、未知后端失败 |
+| internal | `CacheProviderManagerTest` | 6 | 内置后端、`supportedTypes()` 派生、按类型复用、无运行期注册通道、未知后端失败 |
 | internal | `SingleFlightTest` | 6 | 回源单飞的登记、胜者复用与中断降级 |
 | internal | `SentinelDefinitionPointTest` | 2 | 哨兵单实例存 / 取往返；哨兵全限定名 `cn.hg.aifei.cache.internal.NullValue` 冻结 |
 | Redis | `RedisConfigUniqueNameTest` | 5 | `jedis` 键分段与唯一名派生（`RedisConfig#uniqueName()`） |

@@ -23,23 +23,24 @@ aifei 的两个特征使常见接法都不成立：
 
 ```
 aifei-sa-token/src/main/java/cn/hg/aifei/satoken/
-├── SaTokenAifeiPlugin.java          装配入口
 ├── spi/    SaTokenErrorHandler      鉴权失败策略（零 aifei 依赖）
-│           SaAuthStrategy           鉴权动作（零 aifei 依赖）
+│           SaTokenAuthChecker       鉴权动作（零 aifei 依赖）
 ├── internal/  SaTokenConfigLoader   Prop→SaTokenConfig 的唯一定义点
 │              PathPatternMatcher    Ant 风格路径匹配（非承诺 API）
-├── aifei/  SaTokenInterceptor       路径鉴权
-│           SaAnnotationInterceptor  注解鉴权
+├── aifei/  SaTokenPlugin            装配入口
+│           SaTokenInterceptor       唯一鉴权拦截器（路径鉴权 + 方法注解校验）
 │           SaTokenErrorUtil          异常分类转换（唯一定义点）
-├── dao/    SaTokenDaoForCache       持久层：唯一 import cn.hg.aifei.cache.* 的包
+├── dao/    CacheSaTokenDao          持久层：唯一 import cn.hg.aifei.cache.* 的包
 └── undertow/                        桥接层：唯一 import io.undertow.* 的包
             SaTokenUndertowDispatcher
             SaTokenUndertowContext
-            SaRequestForUndertow
-            SaResponseForUndertow
-            SaStorageForUndertow
-            SaTokenUndertowError
+            SaTokenUndertowRequest
+            SaTokenUndertowResponse
+            SaTokenUndertowStorage
+            SaTokenUndertowErrorHandler
 ```
+
+根包不直接放置任何类型：装配入口 `SaTokenPlugin` 归入 `aifei` 包，公共面全部落在上述子包内。
 
 依赖方向单向：`aifei` / `dao` / `undertow` → `internal` / `spi`；`internal` 与 `spi` 不反向依赖上层。
 
@@ -52,7 +53,8 @@ aifei-sa-token/src/main/java/cn/hg/aifei/satoken/
 - `cn.aifei.aop.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.aifei` 包；
 - `io.undertow.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.undertow` 包；
 - `cn.hg.aifei.cache.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.dao` 包；
-- `cn.aifei.vip.*`、`java.sql.*` 零引用。
+- `cn.aifei.vip.*`、`java.sql.*` 零引用；
+- 根包不直接放置任何类型，所有公共类型归属 `aifei` / `undertow` / `dao` / `spi` / `internal` 子包。
 
 第 2、3 条遵循同一思路：把对具体实现的依赖**收拢到单一包**，使边界可见、可测、可演进。
 
@@ -82,9 +84,9 @@ public class SaTokenUndertowDispatcher<I extends Input, O extends Output>
         SaTokenUndertowContext.setExchange(exchange);
         try {
             SaManager.getSaTokenContext().setContext(
-                    new SaRequestForUndertow(),
-                    new SaResponseForUndertow(),
-                    new SaStorageForUndertow(exchange));
+                    new SaTokenUndertowRequest(),
+                    new SaTokenUndertowResponse(),
+                    new SaTokenUndertowStorage(exchange));
             delegate.dispatch(exchange, unused);
         } finally {
             SaManager.getSaTokenContext().clearContext();
@@ -118,7 +120,7 @@ public void init(Handler<I, O> handler) {
 
 必要性：`Input` 由被装饰的 Dispatcher 在 `dispatch` 内部创建，`dispatch` 入口处尚不存在，只能在 `Handler` 边界捕获。绑定后 `SaRequest.getParam` 才能读到 JSON body 中的 token。
 
-### 4.2 请求模型：`SaRequestForUndertow`
+### 4.2 请求模型：`SaTokenUndertowRequest`
 
 | 方法 | 数据来源 |
 |---|---|
@@ -130,19 +132,19 @@ public void init(Handler<I, O> handler) {
 
 **已知限制**：`cn.aifei.core.Input` 不支持枚举参数名，故 `getParamNames()` / `getParamMap()` 只能覆盖查询串，与 `getParam(String)` 的数据源不完全一致。Sa-Token 读取 token 走的是 `getParam` / `getHeader` / `getCookie*`，不受影响。
 
-### 4.3 响应模型：`SaResponseForUndertow`
+### 4.3 响应模型：`SaTokenUndertowResponse`
 
 把状态码、响应头、Cookie、重定向映射到 `exchange`。
 
 `redirect(String)` **只写状态码与 `Location` 头，不调用 `endExchange()`**：本 SDK 不接管响应输出，若提前结束 exchange，消费方 IoHandler 随后的 `getOutputStream()` 写响应体会失败。重定向后是否继续执行 action 由消费方决定。
 
-### 4.4 存储模型：`SaStorageForUndertow`
+### 4.4 存储模型：`SaTokenUndertowStorage`
 
 复用 Undertow 的 `AttachmentKey` 把请求级 `Map` 挂在 `exchange` 上，生命周期随 exchange 销毁，SDK 无需额外清理。
 
-### 4.5 接入层：`SaTokenInterceptor` / `SaAnnotationInterceptor`
+### 4.5 接入层：`SaTokenInterceptor`
 
-判断顺序：路径命中 → 注解校验 → 自定义 `SaAuthStrategy` → 进入 action。
+`SaTokenInterceptor` 是模块**唯一**的鉴权拦截器，默认同时承担路径鉴权与方法注解校验两层。判断顺序：路径命中 → 注解校验（可关闭）→ 自定义 `SaTokenAuthChecker` → 进入 action。
 
 ```java
 @Override
@@ -153,7 +155,7 @@ public void intercept(Invocation inv) throws Exception {
         }
         inv.invoke();
     } catch (Exception e) {
-        if (!SaTokenErrorUtil.handle(inv, e, errorHandler)) {
+        if (!SaTokenErrorUtil.translate(inv, e, errorHandler)) {
             throw e;
         }
     }
@@ -162,11 +164,12 @@ public void intercept(Invocation inv) throws Exception {
 
 - 规则语义：`includeList` 为空表示所有路径纳入鉴权；命中 `excludeList` 则不鉴权。
 - 路径取自 `SaHolder.getRequest().getRequestPath()`，即 **HTTP 路径维度**（含 path 参数的真实 URL），与消费方按 URL 写规则的直觉一致。
-- 两个拦截器**二选一**：`SaTokenInterceptor` 默认会执行注解校验，与 `SaAnnotationInterceptor` 同时注册会导致同一方法的注解鉴权执行两次；如需并用，须 `setAnnotationCheck(false)`。
+- 只做方法注解鉴权时不调用 `addInclude` 与 `setAuth`（注解层默认生效）；只做路径鉴权时用 `setAnnotationCheck(false)` 关闭注解层。
+- `setAuth(null)` 抛 `IllegalArgumentException`；规则列表不对外暴露。
 
 ### 4.6 异常转换：`SaTokenErrorUtil`
 
-三类异常分派，两个拦截器共用：
+三类异常分派，由唯一拦截器 `SaTokenInterceptor` 使用：
 
 | 异常 | 处理 |
 |---|---|
@@ -176,7 +179,7 @@ public void intercept(Invocation inv) throws Exception {
 
 **关键点**：策略的返回值直接作为 action 返回值，**策略本身抛出的异常则照常向上传播**。这样默认策略可以"置状态码并返回 null"，自定义策略也可以返回消费方自己的 `Out.fail(...)`。
 
-### 4.7 装配入口：`SaTokenAifeiPlugin`
+### 4.7 装配入口：`SaTokenPlugin`
 
 ```java
 @Override
@@ -184,7 +187,7 @@ public void start() {
     if (started) {
         return;
     }
-    SaTokenConfig config = SaTokenConfigLoader.load(prop);   // 配置错误在此 fail-fast
+    SaTokenConfig config = SaTokenConfigLoader.parse(prop);   // 配置错误在此 fail-fast
 
     previousConfig = SaManager.getConfig();
     previousContext = SaManager.getSaTokenContext();
@@ -215,18 +218,18 @@ public void start() {
 
 不使用占位符替换（如先替 `**` 再替 `*` 再还原）的原因：那种写法依赖替换顺序，可读性与可测性都差；单遍扫描对每个字符只判断一次。
 
-### 4.9 持久层：`SaTokenDaoForCache`
+### 4.9 持久层：`CacheSaTokenDao`
 
 登录态默认存于 Sa-Token 内置内存实现（单机可用、零依赖）。需要多实例共享、或需要「登录态落库 + 缓存加速」时换上本类。它支持两种装配形态：
 
 | 形态 | 装配方式 | 适用场景 |
 |---|---|---|
-| 纯缓存 | `new SaTokenDaoForCache(CacheKit.use())` | 登录态无需落库；多实例需缓存后端为 Redis |
-| 缓存加速 + 权威委托 | `new SaTokenDaoForCache(CacheKit.use(), delegate)` | 登录态需要落库（审计、在线用户列表、按账号反查踢人等），Redis 只做加速层 |
+| 纯缓存 | `new CacheSaTokenDao(CacheKit.use())` | 登录态无需落库；多实例需缓存后端为 Redis |
+| 缓存加速 + 权威委托 | `new CacheSaTokenDao(CacheKit.use(), delegate)` | 登录态需要落库（审计、在线用户列表、按账号反查踢人等），Redis 只做加速层 |
 
 ```java
 public void onStart() {
-    SaManager.setSaTokenDao(new SaTokenDaoForCache(CacheKit.use(), new MySaTokenDao()));
+    SaManager.setSaTokenDao(new CacheSaTokenDao(CacheKit.use(), new MySaTokenDao()));
 }
 ```
 
@@ -283,7 +286,7 @@ public interface SaTokenErrorHandler {
 }
 ```
 
-默认实现 `SaTokenUndertowError.defaultHandler()`：`NotLoginException` → 401，其余 `SaTokenException` → 403，返回 `null`。
+默认实现 `SaTokenUndertowErrorHandler.defaultHandler()`：`NotLoginException` → 401，其余 `SaTokenException` → 403，返回 `null`。
 
 保持"HTTP 恒 200 + 业务码"语义时：
 
@@ -295,7 +298,7 @@ new SaTokenInterceptor(e -> Out.fail(OutCode.NOT_LOGIN))
 
 ```java
 @FunctionalInterface
-public interface SaAuthStrategy {
+public interface SaTokenAuthChecker {
     void check() throws Exception;
 }
 ```
@@ -344,13 +347,13 @@ dispatch(exchange)
 
 | 风险 | 规避 |
 |---|---|
-| 消费方忘记注册 `SaTokenAifeiPlugin`，但已用桥接 Dispatcher | 上下文装配时 Sa-Token 会抛 `SaTokenContextException`，属 fail-fast；README 明确装配顺序 |
+| 消费方忘记注册 `SaTokenPlugin`，但已用桥接 Dispatcher | 上下文装配时 Sa-Token 会抛 `SaTokenContextException`，属 fail-fast；README 明确装配顺序 |
 | 线程池复用导致上下文串号 | `finally` 中三重清理（context / input / exchange） |
 | `redirect` 后继续走 IoHandler 写响应体 | 桥接层不 `endExchange()`；重定向语义由消费方决定后续流程 |
-| 同一方法注解鉴权执行两次 | 两个拦截器二选一；并用时须 `setAnnotationCheck(false)` |
+| 只做注解鉴权时误设路径规则或鉴权动作 | 只做注解鉴权时不调用 `addInclude` 与 `setAuth`；只做路径鉴权时用 `setAnnotationCheck(false)` 关闭注解层 |
 | `getParamMap` 不含请求体参数 | 文档显式声明该限制；token 读取路径不受影响 |
 | Undertow 类型泄漏到其他层 | `KernelBindingTest` 断言 `io.undertow.*` 仅在 `undertow` 包 |
-| 登录态在多实例间不共享 | 默认使用 Sa-Token 内置内存实现；多实例部署时换用 `SaTokenDaoForCache`（见 §4.9） |
-| 引用了 `dao` 包却未引入 `aifei-cache` | `aifei-cache` 为 `optional` 不向下传递；消费方须自行声明该依赖，否则运行到 `SaTokenDaoForCache` 时报 `NoClassDefFoundError` |
+| 登录态在多实例间不共享 | 默认使用 Sa-Token 内置内存实现；多实例部署时换用 `CacheSaTokenDao`（见 §4.9） |
+| 引用了 `dao` 包却未引入 `aifei-cache` | `aifei-cache` 为 `optional` 不向下传递；消费方须自行声明该依赖，否则运行到 `CacheSaTokenDao` 时报 `NoClassDefFoundError` |
 | Sa-Token 全局状态被改动而未还原 | 插件启动前保存、`stop()` 还原 |
 | 异步 / 跨线程调用 Sa-Token API | 上下文基于 ThreadLocal，跨线程不可见；文档声明，不做额外支持 |

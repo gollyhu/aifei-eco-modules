@@ -15,7 +15,7 @@ import cn.hg.aifei.id.IdGenerator;
  * {@link #clear()} 在停机与装配失败回滚时清空。读侧只由门面调用。</p>
  *
  * <p>持有的是 {@code volatile} 引用，写入与读取均无锁；生成器自身线程安全，因此持有器只需保证引用的
- * 可见性。未安装时 {@link #get()} 显式抛 {@link IllegalStateException}，绝不返回 {@code null}。</p>
+ * 可见性。未安装时 {@link #snapshot()} 显式抛 {@link IllegalStateException}，绝不返回 {@code null}。</p>
  *
  * <p>非承诺 API。</p>
  */
@@ -55,12 +55,12 @@ public final class IdHolder {
     }
 
     /**
-     * 取当前装配的生成器。
+     * 取当前装配的生成器快照。
      *
      * @return 已装配的生成器，非 {@code null}
      * @throws IllegalStateException 装配入口尚未启动或已经停止
      */
-    public static IdGenerator get() {
+    public static IdGenerator snapshot() {
         IdGenerator installed = generator;
         if (installed == null) {
             throw new IllegalStateException(NOT_INSTALLED_MESSAGE);

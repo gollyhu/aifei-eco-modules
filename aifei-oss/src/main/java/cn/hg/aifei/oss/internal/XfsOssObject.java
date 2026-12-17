@@ -73,7 +73,7 @@ public final class XfsOssObject implements OssObject {
      * {@inheritDoc}
      */
     @Override
-    public long getContentLength() {
+    public long getSize() {
         return contentLength;
     }
 

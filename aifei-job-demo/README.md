@@ -90,11 +90,11 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | 任务名（`类全名#方法名`） | 触发方式 | 演示目的 |
 | --- | --- | --- |
 | `…job.DemoCronJob#tick` | `@Cron("0/5 * * * * ?")` | 到点触发（每 5 秒）；方法签名取 `(JobEvent)` 形式 |
-| `…job.DemoFixedRateJob#poll` | `@FixedRate(period = 3000, initialDelay = 2000)` | `initialDelay` 只影响首次 |
-| `…job.DemoFixedDelayJob#flush` | `@FixedDelay(delay = 5000)` | 以上次**结束**为基准（实际间隔 = 5 秒 + 任务体耗时） |
-| `…job.DemoFailingJob#boom` | `@FixedRate(period = 4000)` | 每轮必抛异常：观测就地隔离（`FAILED`） |
-| `…job.DemoSlowJob#slow` | `@FixedRate(period = 2000)`，任务体睡 4 秒 | fixedRate 超时跳过（`SKIPPED`，事件时间取原计划点） |
-| `…job.DemoShutdownJob#waiting` | `@FixedDelay(delay = 3000)`，任务体最多阻塞 6 秒 | 停机收敛的「等待在途 / 超时中断」样本 |
+| `…job.DemoFixedRateJob#refreshStatus` | `@FixedRate(period = 3000, initialDelay = 2000)` | `initialDelay` 只影响首次 |
+| `…job.DemoFixedDelayJob#flushPending` | `@FixedDelay(delay = 5000)` | 以上次**结束**为基准（实际间隔 = 5 秒 + 任务体耗时） |
+| `…job.DemoFailingJob#failOnce` | `@FixedRate(period = 4000)` | 每轮必抛异常：观测就地隔离（`FAILED`） |
+| `…job.DemoSlowJob#runSlow` | `@FixedRate(period = 2000)`，任务体睡 4 秒 | fixedRate 超时跳过（`SKIPPED`，事件时间取原计划点） |
+| `…job.DemoShutdownJob#blockUntilInterrupted` | `@FixedDelay(delay = 3000)`，任务体最多阻塞 6 秒 | 停机收敛的「等待在途 / 超时中断」样本 |
 
 每个任务都是容器内的**单例**（`@Singleton(true)`），并在 `DemoAppConfig#config(Settings)` 里用
 `AopKit.get().addSingletonObject(...)` 显式注册——模块启动时按类型从容器取实例，取不到或多例都会启动失败。
@@ -106,8 +106,8 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | --- | --- | --- |
 | 1 | 任务列表（名称 / 触发方式 / 最近触发时间 / 阶段，`STARTED` = 执行中） | `/job/demo/tasks`（`trigger` + `lastPhase` + `running`） |
 | 2 | 到点触发（新事件插入、下次触发倒计时） | `/job/demo/events`（`STARTED`）+ `/job/demo/tasks` 的 `nextFireTime` |
-| 3 | 跳过 `SKIPPED`（与 `SUCCESS` 可区分，展示与原计划时刻的差） | `/job/demo/events` 中 `DemoSlowJob#slow` 的 `SKIPPED` 事件 |
-| 4 | 异常隔离（一个任务 `FAILED`，其他任务照常推进） | `/job/demo/events`：`DemoFailingJob#boom` 为 `FAILED` 期间其余任务持续 `SUCCESS` |
+| 3 | 跳过 `SKIPPED`（与 `SUCCESS` 可区分，展示与原计划时刻的差） | `/job/demo/events` 中 `DemoSlowJob#runSlow` 的 `SKIPPED` 事件 |
+| 4 | 异常隔离（一个任务 `FAILED`，其他任务照常推进） | `/job/demo/events`：`DemoFailingJob#failOnce` 为 `FAILED` 期间其余任务持续 `SUCCESS` |
 | 5 | 停机收敛（等待中在途数 / 已中断跳过数） | `/job/demo/shutdown` 的 `inFlight[]` / `runningTotal` / `skippedTotal` |
 
 `state()` 只承载**最近一次终态**：执行中的任务保留上一次终态、首次执行且尚无终态的任务不出现在 `state()` 里，
@@ -161,7 +161,7 @@ aifei-job-demo/
                 ├── DemoJobListener.java     # 监听器：写事件环形缓冲
                 ├── DemoEventLog.java        # 环形缓冲（240 条，最新在前，线程安全）
                 ├── DemoJobCatalog.java      # 任务元数据 + 下次触发时间自算
-                ├── DemoFormats.java / DemoWork.java
+                ├── DemoFormatsUtil.java / DemoWork.java
 ```
 
 `cn.aifei.eco.arch` 的 11 个类（`In` / `Out` / `IoHandler` / `IoDispatcher` / `InParser` /

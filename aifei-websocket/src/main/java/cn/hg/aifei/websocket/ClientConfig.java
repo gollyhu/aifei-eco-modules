@@ -105,7 +105,7 @@ public final class ClientConfig extends WebSocketConfig {
      *
      * @return 开启自动重连时 {@code true}
      */
-    public boolean autoReconnect() {
+    public boolean isAutoReconnect() {
         return autoReconnect;
     }
 
@@ -223,6 +223,31 @@ public final class ClientConfig extends WebSocketConfig {
      */
     public ClientConfig setHeaders(Map<String, String> headers) {
         this.headers = WebSocketValidator.requireHeaders(headers);
+        return this;
+    }
+
+    /**
+     * 设置消息编解码器。
+     *
+     * @param codec 消息编解码器；可为 {@code null}，表示不使用对象编解码
+     * @return 本配置对象
+     */
+    @Override
+    public ClientConfig setCodec(MessageCodec codec) {
+        super.setCodec(codec);
+        return this;
+    }
+
+    /**
+     * 设置心跳间隔（秒）。
+     *
+     * @param seconds 心跳间隔（秒）；{@code 0} 表示禁用
+     * @return 本配置对象
+     * @throws IllegalArgumentException {@code seconds} 超出 {@code [0, 2147483]}
+     */
+    @Override
+    public ClientConfig setHeartbeatSeconds(int seconds) {
+        super.setHeartbeatSeconds(seconds);
         return this;
     }
 }

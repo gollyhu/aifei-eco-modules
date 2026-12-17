@@ -113,7 +113,7 @@ public class Mqtt5MessageBusContractTest extends MessageBusContractTest {
         properties.setProperty("mq.mqtt5.client-id", TOPIC_PREFIX + instanceId);
 
         MessageBus created = new Mqtt5MessageBus(MqConfig.parse(properties,
-                new MqProviderManager().types(), MqConfig.MAIN_INSTANCE_NAME));
+                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

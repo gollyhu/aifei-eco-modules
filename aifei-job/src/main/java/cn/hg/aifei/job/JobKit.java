@@ -38,12 +38,12 @@ public final class JobKit {
     }
 
     /**
-     * 各任务最近一次终态快照。
+     * 按任务名索引的最近终态快照。
      *
      * @return 不可变的、按任务名排序的映射，key 为任务名；未启动、已停机或尚无任务产生终态时返回空映射；
      *         每次调用都返回新的 {@code Map} 与新的 {@link JobEvent} 值，不暴露内部记录实例、不返回活视图
      */
     public static Map<String, JobEvent> state() {
-        return JobStore.installedState();
+        return JobStore.installedSnapshot();
     }
 }

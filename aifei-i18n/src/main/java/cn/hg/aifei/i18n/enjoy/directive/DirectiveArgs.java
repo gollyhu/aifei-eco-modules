@@ -10,7 +10,6 @@ import cn.aifei.enjoy.expr.ast.Assign;
 import cn.aifei.enjoy.expr.ast.Expr;
 import cn.aifei.enjoy.expr.ast.ExprList;
 import cn.hg.aifei.i18n.internal.LocaleNormalizer;
-import cn.hg.aifei.i18n.internal.LocaleResolver;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,7 +18,7 @@ import java.util.List;
  *
  * <p>本类只做「选语言层 + 具名参数扫描 + 取值规范化」，规则本身（规范化、回退、插值、dir 判定）一律委派
  * 唯一定义点 {@link LocaleNormalizer} / {@link LocaleResolver} / {@code I18nKit} / {@code LocaleMeta}，
- * 零复制。语言取值优先级链（局部 &gt; 页面级 &gt; 当前生效 locale）在 {@link #effectivePageLang()} 单点落地。</p>
+ * 零复制。语言取值优先级链（局部 &gt; 页面级 &gt; 当前生效 locale）在 {@link DirectivePageState#effectivePageLang()} 单点落地。</p>
  */
 final class DirectiveArgs {
 
@@ -30,20 +29,6 @@ final class DirectiveArgs {
     static final String DEFAULT_PARAM = "default";
 
     private DirectiveArgs() {
-    }
-
-    /**
-     * 语言取值唯一优先级链的后两级：页面级 {@code #lang('xxx')} &gt; 当前生效 locale；
-     * 局部 {@code locale=} 由 I18nDirective 在调用前先判，不进入本方法，从而构成完整三级链且不互相污染。
-     *
-     * @return 页面级 lang（若已设）否则 {@code LocaleResolver.resolve(null)}（四级优先级唯一定义点）
-     */
-    static String effectivePageLang() {
-        String page = DirectivePageState.pageLang();
-        if (page != null) {
-            return page;
-        }
-        return LocaleResolver.resolve((String) null);
     }
 
     /**

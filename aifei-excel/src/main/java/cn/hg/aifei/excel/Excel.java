@@ -209,7 +209,7 @@ public final class Excel implements AutoCloseable {
             throw ExcelErrors.writerFinished();
         }
         writerAdapter.writeHeader();
-        writerAdapter.appendRows(rows);
+        writerAdapter.writeRows(rows);
     }
 
     /**

@@ -11,6 +11,9 @@ import cn.hg.aifei.tools.ipdb.internal.IpSession;
 
 /**
  * IP 归属地便捷门面：一次查询即开即关，无需手动管理会话生命周期；批量查询请用 {@link IpSearcher} 复用会话。
+ *
+ * <p><b>全局开关影响</b>：{@link #enableGeoIp(String)} / {@link #disableGeoIp()} 修改进程内全局 GeoLite2 开关，
+ * 每次查询按调用时的开关状态新建会话，查询结果随开关状态变化。</p>
  */
 public final class IpKit {
 

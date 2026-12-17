@@ -7,10 +7,11 @@
 package cn.hg.aifei.sms;
 
 import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import cn.hg.aifei.sms.support.MockBlendInstaller;
 import cn.hg.aifei.sms.support.MockSmsBlend;
 import cn.aifei.util.Prop;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +38,7 @@ public class SendContractTest {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsClients.clear();
+        SmsChannelManager.clear();
         MockBlendInstaller.reset();
     }
 
@@ -47,7 +48,7 @@ public class SendContractTest {
         plugin = new SmsPlugin(validProp());
         plugin.start();
 
-        LinkedHashMap<String, String> variables = new LinkedHashMap<String, String>();
+        Map<String, String> variables = new LinkedHashMap<String, String>();
         variables.put("code", "123456");
         SmsResult result = SmsKit.defaultClient().send("13800138000", "SMS_001", variables);
 
@@ -63,9 +64,24 @@ public class SendContractTest {
         plugin = new SmsPlugin(validProp());
         plugin.start();
 
-        SmsResult result = SmsKit.send("13800138000", "hello", null);
+        SmsResult result = SmsKit.send("13800138000", "hello");
         assertTrue(result.isSuccess());
         assertEquals("9006190002", result.getRequestId());
+    }
+
+    @Test
+    public void kitTemplateSendAcceptsPlainMap() {
+        installResponse("9006190006", "OK");
+        plugin = new SmsPlugin(validProp());
+        plugin.start();
+
+        Map<String, String> variables = new HashMap<String, String>();
+        variables.put("code", "123456");
+        SmsResult result = SmsKit.send("13800138000", "SMS_001", variables);
+
+        assertTrue(result.isSuccess());
+        assertEquals("aliyun", result.getChannelName());
+        assertEquals("9006190006", result.getRequestId());
     }
 
     @Test

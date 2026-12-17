@@ -27,15 +27,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 公共面契约测试：根包精确 5、spi 精确 2、形态与签名零第三方 / 零框架类型。
+ * 公共面契约测试：根包精确 4、spi 精确 2、形态与签名零第三方 / 零框架类型。
  */
 public class PublicApiContractTest {
 
     @Test
-    public void rootPackageHasExactlyFivePublicTypes() throws IOException {
+    public void rootPackageHasExactlyFourPublicTypes() throws IOException {
         Set<String> names = fileNames(Paths.get("src/main/java/cn/hg/aifei/sms"));
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
-                "SmsClient.java", "SmsKit.java", "SmsMessage.java", "SmsResult.java", "SmsException.java")), names);
+                "SmsClient.java", "SmsKit.java", "SmsResult.java", "SmsException.java")), names);
     }
 
     @Test
@@ -67,7 +67,7 @@ public class PublicApiContractTest {
     @Test
     public void publicSignaturesUseOnlyJdkAndModuleTypes() {
         List<Class<?>> types = Arrays.<Class<?>>asList(
-                SmsClient.class, SmsKit.class, SmsMessage.class, SmsResult.class, SmsException.class,
+                SmsClient.class, SmsKit.class, SmsResult.class, SmsException.class,
                 SmsReceiptListener.class, SmsReceipt.class);
         for (Class<?> type : types) {
             for (Method method : type.getDeclaredMethods()) {

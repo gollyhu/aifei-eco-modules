@@ -21,7 +21,7 @@ public class SaTokenConfigLoaderTest {
 
     @Test
     public void mapsConfiguredKeysToConfig() {
-        SaTokenConfig config = SaTokenConfigLoader.load(new Prop("sa-token-test.txt"));
+        SaTokenConfig config = SaTokenConfigLoader.parse(new Prop("sa-token-test.txt"));
 
         Assert.assertEquals("demo-token", config.getTokenName());
         Assert.assertEquals(86400L, config.getTimeout());
@@ -48,7 +48,7 @@ public class SaTokenConfigLoaderTest {
 
     @Test
     public void keepsSaTokenDefaultsWhenKeysAbsent() {
-        SaTokenConfig config = SaTokenConfigLoader.load(new Prop());
+        SaTokenConfig config = SaTokenConfigLoader.parse(new Prop());
 
         Assert.assertEquals("satoken", config.getTokenName());
         Assert.assertEquals(60L * 60 * 24 * 30, config.getTimeout());
@@ -62,7 +62,7 @@ public class SaTokenConfigLoaderTest {
         Path temp = Files.createTempFile("sa-token-invalid", ".txt");
         try {
             Files.write(temp, "sa-token.timeout = not-a-number".getBytes(StandardCharsets.UTF_8));
-            SaTokenConfigLoader.load(new Prop(temp.toFile()));
+            SaTokenConfigLoader.parse(new Prop(temp.toFile()));
             Assert.fail("非法数值应抛出 IllegalArgumentException");
         } catch (IllegalArgumentException expected) {
             Assert.assertTrue("异常信息应指明出错配置项",
@@ -77,7 +77,7 @@ public class SaTokenConfigLoaderTest {
         Path temp = Files.createTempFile("sa-token-invalid-bool", ".txt");
         try {
             Files.write(temp, "sa-token.is-concurrent = maybe".getBytes(StandardCharsets.UTF_8));
-            SaTokenConfigLoader.load(new Prop(temp.toFile()));
+            SaTokenConfigLoader.parse(new Prop(temp.toFile()));
             Assert.fail("非法布尔值应抛出 IllegalArgumentException");
         } catch (IllegalArgumentException expected) {
             Assert.assertTrue(expected.getMessage().contains("sa-token.is-concurrent"));
@@ -88,6 +88,6 @@ public class SaTokenConfigLoaderTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNullProp() {
-        SaTokenConfigLoader.load(null);
+        SaTokenConfigLoader.parse(null);
     }
 }

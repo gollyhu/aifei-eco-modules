@@ -58,7 +58,6 @@
 | 回调保护（异常转投 `onError`） | `internal.ListenerGuard` |
 | 会话标识生成 | `internal.jdk.JdkWebSocketSession`（进程内静态原子计数） |
 | 业务对象 → `Message` 编码入口 | `internal.MessageCodecs` |
-| 后端标识（`"jdk"`） | `internal.WebSocketBackend` |
 | HTTP Upgrade 握手（`Sec-WebSocket-Accept` 计算） | `internal.jdk.Rfc6455Handshake` |
 | RFC6455 帧编解码（掩码 / 长度 / opcode / 控制帧 / 分片聚合，上限 16 MiB → 关闭码 `1009`） | `internal.jdk.Rfc6455FrameCodec` |
 | Socket 创建与连接超时、`wss` 主机名校验、地址格式化、安全关闭 | `internal.jdk.JdkSocketUtil` |
@@ -86,11 +85,11 @@ cd aifei-websocket && mvn clean verify   # 必须 0 failure / 0 error
 mvn test -Dtest=BackoffTest#shouldRespectJitterBounds   # 单用例：类名#方法名
 ```
 
-当前基线：11 个可运行测试类 + 2 个抽象契约基类，116 项用例，`mvn clean verify` 实测 0 failure / 0 error（明细见 `docs/testing.md` 第 6 节）。公共接口的契约测试以 `ClientContractTest` / `ServerContractTest` 基类承载，由唯一实现（`internal.jdk`）继承运行；已修复的缺陷必须固化为**回归测试**，测试须独立且幂等。
+当前基线：12 个可运行测试类 + 2 个抽象契约基类，123 项用例，`mvn clean verify` 实测 0 failure / 0 error（明细见 `docs/testing.md` 第 6 节）。公共接口的契约测试以 `ClientContractTest` / `ServerContractTest` 基类承载，由唯一实现（`internal.jdk`）继承运行；已修复的缺陷必须固化为**回归测试**，测试须独立且幂等。
 
 ## 文档同步要求
 
 - 涉及**公共行为**的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 配置）。
-- 术语必须与 `docs/design.md` 统一（客户端 / 服务端、子能力名、**后端标识**（固定 `jdk`，不再是配置项）、会话、心跳、探活超时、自动重连、空闲会话等），不得另起一套叫法。
+- 术语必须与 `docs/design.md` 统一（客户端 / 服务端、子能力名、会话、心跳、探活超时、自动重连、空闲会话等），不得另起一套叫法。
 - 每类规则仍只有唯一定义点；实现类不得复制规则；唯一实现（`internal.jdk`）须满足全部契约条目。
 - 注释规范：公共类型与公共成员必须书写 javadoc 并写全 `@param` / `@return` / `@throws`；只在代码无法表达「为什么」时书写注释，不复述下一行代码，不写行尾注释，不留被注释掉的死代码。

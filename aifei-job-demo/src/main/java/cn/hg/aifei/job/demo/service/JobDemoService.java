@@ -12,7 +12,7 @@ import cn.hg.aifei.job.JobEvent;
 import cn.hg.aifei.job.JobKit;
 import cn.hg.aifei.job.demo.DemoRuntimeConfig;
 import cn.hg.aifei.job.demo.job.DemoEventLog;
-import cn.hg.aifei.job.demo.job.DemoFormats;
+import cn.hg.aifei.job.demo.job.DemoFormatsUtil;
 import cn.hg.aifei.job.demo.job.DemoJobCatalog;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -71,8 +71,8 @@ public class JobDemoService {
             Map<String, Object> view = new LinkedHashMap<String, Object>();
             view.put("phase", event == null || event.phase() == null ? null : event.phase().name());
             view.put("triggerTime", event == null ? 0L : event.triggerTime());
-            view.put("triggerAt", event == null ? "—" : DemoFormats.clockText(event.triggerTime()));
-            view.put("error", event == null ? null : DemoFormats.errorText(event.error()));
+            view.put("triggerAt", event == null ? "—" : DemoFormatsUtil.clockText(event.triggerTime()));
+            view.put("error", event == null ? null : DemoFormatsUtil.errorText(event.error()));
             data.put(entry.getKey(), view);
         }
         return Out.ok().data(data);
@@ -118,7 +118,7 @@ public class JobDemoService {
         long now = System.currentTimeMillis();
         Set<String> registered = JobKit.names();
         List<Map<String, Object>> data = new ArrayList<Map<String, Object>>();
-        for (DemoJobCatalog.Task task : DemoJobCatalog.all()) {
+        for (DemoJobCatalog.Entry task : DemoJobCatalog.all()) {
             data.add(taskView(task, registered, now));
         }
         return Out.ok().data(data);
@@ -152,7 +152,7 @@ public class JobDemoService {
             item.put("taskName", record.taskName());
             item.put("threadName", record.threadName());
             item.put("startedAt", record.triggerTime());
-            item.put("startedAtText", DemoFormats.clockText(record.triggerTime()));
+            item.put("startedAtText", DemoFormatsUtil.clockText(record.triggerTime()));
             item.put("runningMillis", Math.max(0L, now - record.triggerTime()));
             inFlight.add(item);
         }
@@ -172,7 +172,7 @@ public class JobDemoService {
      * @param now 当前时刻（epoch 毫秒）
      * @return 任务视图
      */
-    private Map<String, Object> taskView(DemoJobCatalog.Task task, Set<String> registered, long now) {
+    private Map<String, Object> taskView(DemoJobCatalog.Entry task, Set<String> registered, long now) {
         DemoEventLog.Record last = DemoEventLog.lastOf(task.taskName());
         boolean running = last != null && DemoEventLog.PHASE_STARTED.equals(last.phase());
         long lastStartTime = 0L;
@@ -201,10 +201,10 @@ public class JobDemoService {
         view.put("registered", Boolean.valueOf(registered.contains(task.taskName())));
         view.put("lastPhase", last == null ? null : last.phase());
         view.put("lastTriggerTime", last == null ? Long.valueOf(0L) : Long.valueOf(last.triggerTime()));
-        view.put("lastTriggerAt", last == null ? "—" : DemoFormats.clockText(last.triggerTime()));
+        view.put("lastTriggerAt", last == null ? "—" : DemoFormatsUtil.clockText(last.triggerTime()));
         view.put("running", Boolean.valueOf(running));
         view.put("nextFireTime", Long.valueOf(next));
-        view.put("nextFireAt", DemoFormats.clockText(next));
+        view.put("nextFireAt", DemoFormatsUtil.clockText(next));
         return view;
     }
 
@@ -220,7 +220,7 @@ public class JobDemoService {
         view.put("taskName", record.taskName());
         view.put("phase", record.phase());
         view.put("triggerTime", Long.valueOf(record.triggerTime()));
-        view.put("triggerAt", DemoFormats.clockText(record.triggerTime()));
+        view.put("triggerAt", DemoFormatsUtil.clockText(record.triggerTime()));
         view.put("threadName", record.threadName());
         view.put("error", record.errorText());
         return view;

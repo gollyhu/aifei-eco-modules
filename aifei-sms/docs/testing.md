@@ -14,7 +14,7 @@
 | 依赖缺失 | `DependencyMissingTest`：隔离类加载器模拟缺失，可读异常无裸 `NoClassDefFoundError` | AC-06 |
 | 回执 | `ReceiptTest`：验签通过/失败 / 解析字段 / 监听器异常 / 404 / 响应契约 | AC-07 |
 | 异常契约 | `ExceptionContractTest`：参数 / 厂商 / 网络 / 状态 / 验签 / 解析逐字消息 + cause | AC-08 |
-| 公共面 | `PublicApiContractTest`：根包 5 / spi 2 / Kit 形态 / 签名零第三方 | Q-01 / AC-09~AC-10 |
+| 公共面 | `PublicApiContractTest`：根包 4 / spi 2 / Kit 形态 / 签名零第三方 | Q-01 / AC-09~AC-10 |
 | 依赖树 | `mvn dependency:tree` | 仅允许清单，无 Spring / 日志绑定 / starter |
 
 ## 用例与 AC 映射
@@ -26,7 +26,7 @@
 | `SendContractTest.namedChannelsAreIndependentInstances` | AC-02 | 两通道各取独立实例，`channels()` 快照含两者 |
 | `SendContractTest.defaultChannelSwitchChangesOnlyConfiguration` | AC-02 / AC-03 | 仅改配置切换默认通道，业务发送代码不变 |
 | `SendContractTest.concurrentSendHasNoStatePollution` | Q-08 | 8 线程并发发送结果一致、无异常 |
-| `PluginLifecycleTest.sendAvailableAfterStart` | AC-04 | start 后 `SmsClients.isStarted()` 为 true 且发送成功 |
+| `PluginLifecycleTest.sendAvailableAfterStart` | AC-04 | start 后 `SmsChannelManager.isStarted()` 为 true 且发送成功 |
 | `PluginLifecycleTest.stopThenSendFailsWithReadableMessage` | AC-04 | stop 后抛场景 5 逐字消息 |
 | `PluginLifecycleTest.stopThenChannelsAndUseFail` | AC-04 | stop 后 `channels()` / `use()` 同样失败 |
 | `PluginLifecycleTest.repeatedStartAndStopAreIdempotent` | AC-04 | start×2 / stop×2 幂等、状态不叠加 |
@@ -55,7 +55,7 @@
 
 - 全部发送经 `SmsBlendFactory.setBlendFactory(Function)` 包级注入点注入 `MockSmsBlend`，返回预设 `SmsResponse` 或抛预设异常；**不真实发短信、不访问外网**。
 - 测试源码 http(s) 字面量 host 仅允许 `127.0.0.1` / `localhost`（门禁 ⑭）。
-- 测试数据自包含、用例独立；`SmsClients.clear()` 与 mock 注入复位保证无用例间状态污染。
+- 测试数据自包含、用例独立；`SmsChannelManager.clear()` 与 mock 注入复位保证无用例间状态污染。
 
 ## 验证命令（模块根目录）
 

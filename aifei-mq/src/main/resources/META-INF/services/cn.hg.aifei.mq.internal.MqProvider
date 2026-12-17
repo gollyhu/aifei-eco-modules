@@ -1,4 +1,4 @@
-cn.hg.aifei.mq.memory.MemoryMqProvider
+cn.hg.aifei.mq.memory.MemoryProvider
 cn.hg.aifei.mq.rocketmq.RocketMqProvider
 cn.hg.aifei.mq.mqtt.MqttProvider
 cn.hg.aifei.mq.mqtt5.Mqtt5Provider

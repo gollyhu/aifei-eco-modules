@@ -144,7 +144,7 @@ public class ExtensionsImmutabilityTest {
         CountingSink sink = new CountingSink();
         AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditKit.record("order.a", AuditEvent.ActionType.OTHER, "未提供扩展", null);
+        AuditKit.record("order.a", AuditEvent.ActionType.OTHER, "未提供扩展", null, null);
         AuditKit.record("order.b", AuditEvent.ActionType.OTHER, "传入 null", null, null);
         AuditKit.record("order.c", AuditEvent.ActionType.OTHER, "传入空 map", null,
                 new LinkedHashMap<String, String>());
@@ -152,9 +152,9 @@ public class ExtensionsImmutabilityTest {
         Assert.assertEquals(3, sink.count());
         for (int i = 0; i < sink.events().size(); i++) {
             Map<String, String> extensions = sink.events().get(i).getExtensions();
-            Assert.assertNotNull("extensions 永不为 null: " + sink.events().get(i).getAction(),
+            Assert.assertNotNull("extensions 永不为 null: " + sink.events().get(i).getActionCode(),
                     extensions);
-            Assert.assertTrue("无扩展时应为空 map: " + sink.events().get(i).getAction(),
+            Assert.assertTrue("无扩展时应为空 map: " + sink.events().get(i).getActionCode(),
                     extensions.isEmpty());
         }
         String text = sink.first().toString();

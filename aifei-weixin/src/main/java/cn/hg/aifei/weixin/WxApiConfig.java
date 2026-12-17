@@ -7,11 +7,11 @@
 package cn.hg.aifei.weixin;
 
 import cn.hg.aifei.weixin.common.WxApiException;
-import cn.hg.aifei.weixin.core.cache.AccessTokenCache;
+import cn.hg.aifei.weixin.core.cache.TokenCache;
 import cn.hg.aifei.weixin.core.http.HttpClient;
 
 /**
- * Api 链路配置入口：静态 *Api 由此取得 {@link HttpClient} 与 {@link AccessTokenCache}。
+ * Api 链路配置入口：静态 *Api 由此取得 {@link HttpClient} 与 {@link TokenCache}。
  *
  * <pre>
  * 使用约定：
@@ -24,9 +24,9 @@ import cn.hg.aifei.weixin.core.http.HttpClient;
 public class WxApiConfig {
 
     private static volatile HttpClient http;
-    private static volatile AccessTokenCache tokenCache;
+    private static volatile TokenCache tokenCache;
 
-    public static void set(HttpClient httpClient, AccessTokenCache accessTokenCache) {
+    public static void set(HttpClient httpClient, TokenCache accessTokenCache) {
         http = httpClient;
         tokenCache = accessTokenCache;
     }
@@ -39,8 +39,8 @@ public class WxApiConfig {
         return ret;
     }
 
-    public static AccessTokenCache tokenCache() {
-        AccessTokenCache ret = tokenCache;
+    public static TokenCache tokenCache() {
+        TokenCache ret = tokenCache;
         if (ret == null) {
             throw new WxApiException("WxApiConfig 未初始化，请先在应用启动时调用 WxApiConfig.set(http, tokenCache)");
         }

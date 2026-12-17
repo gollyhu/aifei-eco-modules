@@ -85,7 +85,7 @@
     }
 
     /**
-     * 把 epoch 毫秒格式化为 HH:mm:ss.SSS（与后端 DemoFormats.clockText 同格式）。
+     * 把 epoch 毫秒格式化为 HH:mm:ss.SSS（与后端 DemoFormatsUtil.clockText 同格式）。
      *
      * @param {number} ms epoch 毫秒
      * @returns {string} 时刻文本
@@ -97,7 +97,7 @@
     }
 
     /**
-     * 取任务短名（去掉包前缀），例如 DemoFixedRateJob#poll。
+     * 取任务短名（去掉包前缀），例如 DemoFixedRateJob#refreshStatus。
      *
      * @param {string} name 任务全名
      * @returns {string} 短名

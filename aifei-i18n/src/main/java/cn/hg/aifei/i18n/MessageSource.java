@@ -18,6 +18,9 @@ import java.util.Map;
  *
  * <p>选修要素（缺失时降级而非失败）：{@link #list(String)} 整包列举、{@link #refresh()} 运行期刷新。</p>
  *
+ * <p><b>参数顺序</b>：本接口 {@link #get(String, String)} 为 {@code key} 在前、{@code locale} 在后，
+ * 与门面 {@link I18nKit} 的 {@code locale} 首参顺序相反，调用与实现均按本接口顺序。</p>
+ *
  * <p>实现方应无状态或自行保证线程安全；模块在启动期构造并持有唯一实例。</p>
  */
 public interface MessageSource {

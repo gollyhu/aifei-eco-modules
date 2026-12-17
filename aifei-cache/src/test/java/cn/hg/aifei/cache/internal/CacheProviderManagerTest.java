@@ -9,6 +9,7 @@ package cn.hg.aifei.cache.internal;
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.CacheTestUtil;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import org.junit.Test;
 
@@ -30,11 +31,9 @@ public class CacheProviderManagerTest {
      */
     @Test
     public void shouldHaveBuiltInBackends() {
-        CacheProviderManager manager = new CacheProviderManager();
-
-        assertTrue(manager.types().containsAll(Arrays.asList("jedis", "caffeine")));
-        assertEquals("jedis", manager.getProvider("jedis").type());
-        assertEquals("caffeine", manager.getProvider("caffeine").type());
+        assertTrue(CacheProviderManager.supportedTypes().containsAll(Arrays.asList("jedis", "caffeine")));
+        assertEquals("jedis", CacheProviderManager.getProvider("jedis").type());
+        assertEquals("caffeine", CacheProviderManager.getProvider("caffeine").type());
     }
 
     /**
@@ -42,10 +41,8 @@ public class CacheProviderManagerTest {
      */
     @Test
     public void shouldReturnReusableProvider() {
-        CacheProviderManager manager = new CacheProviderManager();
-
-        assertSame(manager.getProvider("caffeine"), manager.getProvider("caffeine"));
-        assertSame(manager.getProvider("jedis"), manager.getProvider("jedis"));
+        assertSame(CacheProviderManager.getProvider("caffeine"), CacheProviderManager.getProvider("caffeine"));
+        assertSame(CacheProviderManager.getProvider("jedis"), CacheProviderManager.getProvider("jedis"));
     }
 
     /**
@@ -57,7 +54,7 @@ public class CacheProviderManagerTest {
      */
     @Test
     public void shouldBuildIndependentCachesFromReusedProvider() {
-        CacheProvider reusable = new CacheProviderManager().getProvider("caffeine");
+        CacheProvider reusable = CacheProviderManager.getProvider("caffeine");
 
         Cache first = reusable.buildCache("first", "cache.first",
                 CacheTestUtil.prop("cache.first.type", "caffeine", "cache.first.namespace", "ns-first"));
@@ -84,21 +81,23 @@ public class CacheProviderManagerTest {
      */
     @Test
     public void shouldListSupportedTypesForUnknownType() {
-        CacheProviderManager manager = new CacheProviderManager();
-
         IllegalArgumentException exception =
-                assertThrows(IllegalArgumentException.class, () -> manager.getProvider("ghost"));
+                assertThrows(IllegalArgumentException.class, () -> CacheProviderManager.getProvider("ghost"));
         assertTrue(exception.getMessage().contains("unsupported cache type: ghost"));
         assertTrue(exception.getMessage().contains("jedis"));
         assertTrue(exception.getMessage().contains("caffeine"));
     }
 
     /**
-     * {@code types()} 不可修改。
+     * 管理器是纯静态工具类：不可实例化，{@code supportedTypes()} 不可修改。
      */
     @Test
-    public void shouldExposeUnmodifiableTypes() {
-        CacheProviderManager manager = new CacheProviderManager();
-        assertThrows(UnsupportedOperationException.class, () -> manager.types().add("gamma"));
+    public void shouldExposeUnmodifiableTypes() throws Exception {
+        assertThrows(UnsupportedOperationException.class, () -> CacheProviderManager.supportedTypes().add("gamma"));
+        assertEquals("CacheProviderManager 只能有一个私有构造",
+                1, CacheProviderManager.class.getDeclaredConstructors().length);
+        assertTrue("CacheProviderManager 构造必须私有",
+                Modifier.isPrivate(
+                        CacheProviderManager.class.getDeclaredConstructors()[0].getModifiers()));
     }
 }

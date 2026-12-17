@@ -11,8 +11,11 @@ import cn.hg.aifei.websocket.internal.WebSocketValidator;
 /**
  * 客户端与服务端的公共配置：消息编解码器与心跳间隔。
  *
- * <p>传输实现唯一且内建于 {@code internal.jdk}，因此本类<b>没有后端类型字段</b>：{@code WebSocketClient#backendType()}
- * 与 {@code WebSocketServer#backendType()} 固定返回内建实现的自述值，不读配置。</p>
+ * <p>传输实现唯一且内建于 {@code internal.jdk}，本类<b>没有后端类型字段</b>，也不提供后端自述方法。</p>
+ *
+ * <p>{@link #setCodec(MessageCodec)} 与 {@link #setHeartbeatSeconds(int)} 在子类 {@link ClientConfig} /
+ * {@link ServerConfig} 中协变覆写为返回具体配置类型，与子类自身 setter 混排时链式调用不中断（如
+ * {@code new ClientConfig().setCodec(codec).setUri(uri)}）。</p>
  *
  * <p>配置对象是可变 POJO，但实现只在构建实例时读取一次；构建完成后再修改配置对象不影响已构建的实例。
  * 字段级校验在 setter 内完成，规则的定义点为 {@code internal.WebSocketValidator}；跨字段校验在构建时完成。</p>

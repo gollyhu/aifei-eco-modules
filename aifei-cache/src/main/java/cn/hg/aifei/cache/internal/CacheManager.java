@@ -50,7 +50,7 @@ public final class CacheManager {
      */
     public static void register(String instanceName, Cache cache) {
         synchronized (LOCK) {
-            Config.requireRegisteredInstanceName(instanceName);
+            CacheConfig.requireRegisteredInstanceName(instanceName);
             if (cache == null) {
                 throw new IllegalArgumentException("cache can not be null");
             }
@@ -152,7 +152,7 @@ public final class CacheManager {
             return entry;
         }
         // 实例名在注册期已校验，命中路径无需再校验；未命中时才回补校验，使非法实例名的消息与注册期一致。
-        Config.requireRegisteredInstanceName(instanceName);
+        CacheConfig.requireRegisteredInstanceName(instanceName);
         throw new IllegalArgumentException(
                 "unknown cache instance: " + instanceName
                         + ", registered instances: " + new ArrayList<>(current.keySet())

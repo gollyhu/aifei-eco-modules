@@ -61,7 +61,7 @@
 | `Accept-Encoding` 决策、gzip 解压 | `internal.HttpGzip` |
 | 响应体上限判定（读流与解压后共用） | `JdkHttpTransport#requireWithinLimit` |
 | `HttpURLConnection` / `URL` 出现点、`setInstanceFollowRedirects(false)`、keep-alive 与 `disconnect` 策略 | `internal.JdkHttpTransport` |
-| 拦截器链顺序（正序 `before` / 逆序 `after`）、收尾范围、异常原样传播、重试循环、度量写回、重试日志 | `internal.DefaultHttpClient` |
+| 拦截器链顺序（正序 `before` / 逆序 `after`）、收尾范围、异常原样传播、重试循环、度量写回、重试日志 | `internal.JdkHttpClient` |
 | 运行期实例持有与「未装配即失败」消息 | `internal.HttpHolder` |
 | `HttpResponse` 装配（防御性拷贝 + 度量） | `HttpResponse#of` |
 | `HttpException` 构造与消息格式 | `docs/design.md` §5.5 表格（各抛出点按表实现，不各写措辞） |

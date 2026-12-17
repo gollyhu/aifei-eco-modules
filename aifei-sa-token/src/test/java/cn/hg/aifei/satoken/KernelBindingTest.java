@@ -29,7 +29,7 @@ import java.util.stream.Stream;
  * ② io.undertow.* 只允许出现在 satoken/undertow 包
  * ③ cn.hg.aifei.cache.* 只允许出现在 satoken/dao 包
  * ④ 不存在 arch / sql 引用
- * ⑤ 根包公共类型精确 1 个（SaTokenAifeiPlugin）
+ * ⑤ 根包不直接放置任何公共类型（均归属 aifei / undertow / dao / spi / internal）
  * ⑥ 源码为 Java 8 语法与 API
  * ⑦ 测试源码离线：不得出现真实外网访问行为
  * </pre>
@@ -50,10 +50,9 @@ public class KernelBindingTest {
     private static final String ROOT_PACKAGE = "cn/hg/aifei/satoken/";
 
     /**
-     * 根包公共类型的精确名称集合（门禁⑤用）。
+     * 根包直接子文件的精确名称集合（门禁⑤用）：根包不直接放置任何类型。
      */
-    private static final List<String> ROOT_PUBLIC_TYPES =
-            Arrays.asList("SaTokenAifeiPlugin");
+    private static final List<String> ROOT_PUBLIC_TYPES = Collections.emptyList();
 
     /**
      * Java 8 不兼容的源码字面量（门禁⑥用）。
@@ -122,7 +121,7 @@ public class KernelBindingTest {
     }
 
     /**
-     * 门禁⑤：根包公共类型精确 1 个，防止实现类涌入根包。
+     * 门禁⑤：根包不直接放置任何类型，防止实现类涌入根包。
      *
      * @throws IOException 遍历目录失败
      */

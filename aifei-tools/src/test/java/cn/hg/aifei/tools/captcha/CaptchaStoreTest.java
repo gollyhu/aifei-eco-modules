@@ -12,7 +12,7 @@ import cn.hg.aifei.tools.captcha.internal.CaptchaStore;
 import cn.hg.aifei.tools.captcha.internal.ClusterCaptchaStore;
 import cn.hg.aifei.tools.captcha.internal.LruCaptchaStore;
 import cn.hg.aifei.cache.internal.CounterFactory;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import org.junit.After;
 import org.junit.Test;
 
@@ -136,7 +136,7 @@ public class CaptchaStoreTest {
         Map<String, Object> data = new ConcurrentHashMap<String, Object>();
         Cache mock = mockCache(data);
         CacheManager.clear();
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, mock);
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, mock);
         return new ClusterCaptchaStore(maxFailures);
     }
 

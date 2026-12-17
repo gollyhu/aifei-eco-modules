@@ -15,8 +15,6 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -82,7 +80,7 @@ public class JdkPayHttpClient implements PayHttpClient {
                     readBytes(statusCode >= 200 && statusCode < 300
                             ? connection.getInputStream() : connection.getErrorStream()),
                     StandardCharsets.UTF_8);
-            return new PayHttpResponse(statusCode, flattenHeaders(connection), responseBody);
+            return new PayHttpResponse(statusCode, responseBody);
         } catch (IOException e) {
             throw new WxApiException("微信支付接口请求失败: " + url, e);
         } finally {
@@ -101,16 +99,6 @@ public class JdkPayHttpClient implements PayHttpClient {
         connection.setConnectTimeout(connectTimeout);
         connection.setReadTimeout(readTimeout);
         return connection;
-    }
-
-    private static Map<String, String> flattenHeaders(HttpURLConnection connection) {
-        Map<String, String> headers = new HashMap<>();
-        for (Map.Entry<String, List<String>> entry : connection.getHeaderFields().entrySet()) {
-            if (entry.getKey() != null && entry.getValue() != null && !entry.getValue().isEmpty()) {
-                headers.put(entry.getKey(), entry.getValue().get(0));
-            }
-        }
-        return headers;
     }
 
     private static byte[] readBytes(InputStream is) throws IOException {

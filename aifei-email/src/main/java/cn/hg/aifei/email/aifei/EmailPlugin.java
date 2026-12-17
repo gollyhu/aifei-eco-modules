@@ -12,11 +12,10 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.email.MailClient;
 import cn.hg.aifei.email.internal.DefaultMailClientProxy;
 import cn.hg.aifei.email.internal.MailChannelConfig;
-import cn.hg.aifei.email.internal.MailClients;
+import cn.hg.aifei.email.internal.MailChannelManager;
 import cn.hg.aifei.email.internal.MailErrors;
-import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.MailDeps;
-import cn.hg.aifei.email.spi.MailProvider;
+import cn.hg.aifei.email.internal.smtp.SmtpClientFactory;
 import java.util.List;
 
 /**
@@ -28,8 +27,6 @@ import java.util.List;
  * 共享状态，已持有单例经状态校验同样调用失败。</p>
  */
 public final class EmailPlugin implements Plugin {
-
-    private static final String PROVIDER_TYPE = "smtp";
 
     private static volatile boolean singletonRegistered;
 
@@ -48,10 +45,10 @@ public final class EmailPlugin implements Plugin {
     }
 
     /**
-     * 执行装配：依赖探测 → 配置全量解析校验 → 取通道 Provider → 逐实例构建客户端并登记 →
+     * 执行装配：依赖探测 → 配置全量解析校验 → 逐实例经 {@link SmtpClientFactory} 构建 SMTP 客户端并登记 →
      * 置位装配状态 → 注册注入单例；任一步失败先清空注册表再上抛。
      *
-     * @throws cn.hg.aifei.email.MailException 内核依赖缺失、配置非法、通道 Provider 缺失、客户端构建失败
+     * @throws cn.hg.aifei.email.MailException 内核依赖缺失、配置非法、客户端构建失败
      */
     @Override
     public synchronized void start() {
@@ -61,16 +58,12 @@ public final class EmailPlugin implements Plugin {
         try {
             MailDeps.requireSms4j();
             List<MailChannelConfig> configs = EmailConfigLoader.load(prop);
-            MailProvider provider = MailProviderManager.getProvider(PROVIDER_TYPE);
-            if (provider == null) {
-                throw MailErrors.providerMissing(PROVIDER_TYPE);
-            }
             for (MailChannelConfig config : configs) {
-                MailClient client = provider.createClient(config.getName(), config.getOptions());
-                MailClients.register(config.getName(), client);
+                MailClient client = SmtpClientFactory.create(config.getName(), config.getOptions());
+                MailChannelManager.register(config.getName(), client);
             }
-            MailClients.registerDefault(EmailConfigLoader.MAIN_INSTANCE_NAME);
-            MailClients.setStarted(true);
+            MailChannelManager.registerDefault(EmailConfigLoader.MAIN_INSTANCE_NAME);
+            MailChannelManager.setStarted(true);
             if (!singletonRegistered) {
                 // 框架无注销单例的公开 API 且注册不幂等：生命周期内只注册一次（代理内部不缓存客户端）。
                 // 标志为类级静态、方法锁为实例锁，故用类级双检避免多插件实例并发装配时重复注册。
@@ -83,7 +76,7 @@ public final class EmailPlugin implements Plugin {
             }
             started = true;
         } catch (RuntimeException | Error e) {
-            MailClients.clear();
+            MailChannelManager.clear();
             throw e;
         }
     }
@@ -96,7 +89,7 @@ public final class EmailPlugin implements Plugin {
         if (!started) {
             return;
         }
-        MailClients.clear();
+        MailChannelManager.clear();
         started = false;
     }
 }

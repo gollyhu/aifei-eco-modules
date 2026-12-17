@@ -11,7 +11,7 @@
 
 **桥接层验证**：用可空的 exchange 驱动 `SaTokenUndertowDispatcher`，断言**上下文装配与清理的生命周期**；桥接对象的方法体由编译期类型检查保证。
 
-**持久层验证**：`SaTokenDaoForCache` 只依赖 `Cache` 接口，测试用内存桩实现该接口（复刻 `keys` 的「筛选 + 字典序排序 + 分页」语义），覆盖超时换算、key 映射与搜索分页，无需外部服务。
+**持久层验证**：`CacheSaTokenDao` 只依赖 `Cache` 接口，测试用内存桩实现该接口（复刻 `keys` 的「筛选 + 字典序排序 + 分页」语义），覆盖超时换算、key 映射与搜索分页，无需外部服务。
 
 ## 2. 运行方式
 
@@ -25,7 +25,7 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 
 ## 3. 用例清单
 
-### 3.1 `KernelBindingTest`（架构门禁，4 例）
+### 3.1 `KernelBindingTest`（架构门禁，7 例）
 
 | 用例 | 断言 |
 |---|---|
@@ -33,6 +33,9 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 | `undertowImportOnlyInUndertowPackage` | `import io.undertow.` 仅出现在 `cn/hg/aifei/satoken/undertow/` |
 | `cacheImportOnlyInDaoPackage` | `import cn.hg.aifei.cache.` 仅出现在 `cn/hg/aifei/satoken/dao/` |
 | `noArchOrSqlReference` | 全源码无 `cn.aifei.vip.`、`java.sql.` |
+| `rootPublicSurfaceExact` | 根包不直接放置任何类型（期望集合为空） |
+| `java8Compatibility` | 源码不含 Java 8 之后的语法与 API |
+| `testSourcesOfflineOnly` | 测试源码不含真实外网访问行为 |
 
 扫描根为 `src/main/java`（相对路径），故**须在模块目录内执行**，否则用例直接失败并提示。
 
@@ -70,7 +73,7 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 | `convertsAuthFailureIntoHandlerResult` | 鉴权失败不进入 action，返回值来自 `SaTokenErrorHandler` |
 | `returnsBackResultCarriedByException` | `BackResultException` 的 `result` 作为 action 返回值 |
 | `propagatesNonSaTokenException` | 非 Sa-Token 异常继续向上传播，不被吞掉 |
-| `ruleListsAreUnmodifiable` | 规则列表对外只读 |
+| `rejectsNullAuthChecker` | `setAuth(null)` 抛 `IllegalArgumentException` |
 | `rejectsNullErrorHandler` | 构造时拒绝 null 策略 |
 | `propagatesStopMatchExceptionWithoutReinvoking` | action 抛 StopMatchException 时异常向上传播且 action 只执行一次 |
 
@@ -85,7 +88,7 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 | `defaultErrorHandlerToleratesMissingExchange` | 无请求上下文时默认策略返回 null 且不抛异常 |
 | `rejectsNullDelegate` | 构造时拒绝 null delegate |
 
-### 3.6 `SaTokenDaoForCacheTest`（纯缓存形态，18 例）
+### 3.6 `CacheSaTokenDaoTest`（纯缓存形态，18 例）
 
 | 用例 | 断言 |
 |---|---|
@@ -110,7 +113,7 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 
 用例以内存桩承担 `Cache` 角色，**不依赖 Redis 或 aifei-cache 插件**。
 
-### 3.7 `SaTokenDaoForCacheDelegateTest`（缓存加速 + 权威委托，15 例）
+### 3.7 `CacheSaTokenDaoDelegateTest`（缓存加速 + 权威委托，15 例）
 
 | 用例 | 断言 |
 |---|---|

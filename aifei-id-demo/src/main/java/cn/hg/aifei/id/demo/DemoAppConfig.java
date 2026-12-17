@@ -32,8 +32,8 @@ import cn.hg.aifei.id.demo.console.ConsoleLogFactory;
  * {@code app-config-segment.txt}（号段 + {@code local} 存储），用 {@code -Ddemo.config=...} 选择，
  * 对应 {@code start-demo.bat} / {@code start-demo-segment.bat} 两个脚本。</p>
  *
- * <p>本类另持一份 {@code id.*} 的<b>只读镜像</b>（{@link #initMirror(Prop)}）：页面要展示的
- * strategy / workerSource / workerId / segmentStore / step 均取自 <b>demo 自身的配置</b>，
+ * <p>{@code id.*} 的只读镜像由 {@link DemoRuntimeConfig} 承载（{@link DemoRuntimeConfig#init(Prop)}）：
+ * 页面要展示的 strategy / workerSource / workerId / segmentStore / step 均取自 <b>demo 自身的配置</b>，
  * <b>不是</b>模块提供的状态 API（aifei-id 无状态查询 API）。</p>
  */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
@@ -53,14 +53,6 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
      */
     public static final String SEGMENT_CONFIG = "app-config-segment.txt";
 
-    // ===== demo 自身配置的只读镜像（仅用于页面展示）=====================================
-
-    private static volatile String strategy = "snowflake";
-    private static volatile String workerSource = "config";
-    private static volatile Integer workerId = null;
-    private static volatile String segmentStore = "cache";
-    private static volatile int segmentStep = 1000;
-
     /**
      * 配置源；在 {@link #config(Settings)} 内载入，供 {@link #config(Plugins)} 使用。
      */
@@ -76,7 +68,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         // -Ddemo.config=app-config-segment.txt 切到号段策略；端口由 -Dundertow.port 决定（18140）
         p = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
         // 展示用镜像：解析与校验仍由 IdPlugin.start() 负责，此处只读不改
-        initMirror(p);
+        DemoRuntimeConfig.init(p);
 
         // aifei 内核默认 NoLogFactory 每次取日志即抛，必须给一个真实实现；此处零日志绑定
         settings.setLogFactory(new ConsoleLogFactory());
@@ -112,11 +104,12 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void onStart() {
         System.out.println("[aifei-id-demo] 配置文件: " + System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
-        System.out.println("[aifei-id-demo] strategy=" + strategy
-                + "，worker.source=" + workerSource
-                + "，workerId=" + (workerId == null ? "—" : workerId)
-                + "，segment.store=" + segmentStore
-                + "，segment.step=" + segmentStep);
+        Integer configuredWorkerId = DemoRuntimeConfig.workerId();
+        System.out.println("[aifei-id-demo] strategy=" + DemoRuntimeConfig.strategy()
+                + "，worker.source=" + DemoRuntimeConfig.workerSource()
+                + "，workerId=" + (configuredWorkerId == null ? "—" : configuredWorkerId)
+                + "，segment.store=" + DemoRuntimeConfig.segmentStore()
+                + "，segment.step=" + DemoRuntimeConfig.segmentStep());
         System.out.println("[aifei-id-demo] 验证地址: http://localhost:18140/id/demo/page"
                 + "（JSON: /id/demo/state /id/demo/next /id/demo/batch?size=2000 /id/demo/segment?size=450）");
     }
@@ -127,82 +120,5 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void onStop() {
         System.out.println("[aifei-id-demo] 已停止");
-    }
-
-    // ===== 只读镜像（供 Service 组装 state / segment 端点）================================
-
-    /**
-     * 生效策略（demo 自身配置的镜像）。
-     *
-     * @return {@code snowflake} 或 {@code segment}
-     */
-    public static String strategy() {
-        return strategy;
-    }
-
-    /**
-     * workerId 来源（demo 自身配置的镜像）。
-     *
-     * @return {@code config} / {@code cache} / {@code lock}
-     */
-    public static String workerSource() {
-        return workerSource;
-    }
-
-    /**
-     * 静态配置的 workerId（仅 {@code id.worker.source=config} 时有值）。
-     *
-     * @return workerId，未配置时为 null
-     */
-    public static Integer workerId() {
-        return workerId;
-    }
-
-    /**
-     * 号段存储类型（demo 自身配置的镜像）。
-     *
-     * @return {@code cache} 或 {@code local}
-     */
-    public static String segmentStore() {
-        return segmentStore;
-    }
-
-    /**
-     * 号段长度（demo 自身配置的镜像）；页面按它自算段边界 {@code index = (id - 1) / step}。
-     *
-     * @return 号段长度，恒 ≥ 1
-     */
-    public static int segmentStep() {
-        return segmentStep;
-    }
-
-    /**
-     * 把 {@code id.*} 的展示值镜像到静态字段；缺省值与模块默认值一致。
-     *
-     * @param prop 已载入的配置源
-     */
-    private static void initMirror(Prop prop) {
-        strategy = trim(prop.get("id.strategy", "snowflake"), "snowflake");
-        workerSource = trim(prop.get("id.worker.source", "config"), "config");
-        workerId = prop.getInt("id.workerId", null);
-        segmentStore = trim(prop.get("id.segment.store", "cache"), "cache");
-
-        Integer step = prop.getInt("id.segment.step", Integer.valueOf(1000));
-        segmentStep = step == null || step.intValue() < 1 ? 1000 : step.intValue();
-    }
-
-    /**
-     * 读取配置字符串并去空白；空值回退默认值。
-     *
-     * @param value        配置原值
-     * @param defaultValue 默认值
-     * @return 去空白后的值
-     */
-    private static String trim(String value, String defaultValue) {
-        if (value == null) {
-            return defaultValue;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? defaultValue : trimmed;
     }
 }

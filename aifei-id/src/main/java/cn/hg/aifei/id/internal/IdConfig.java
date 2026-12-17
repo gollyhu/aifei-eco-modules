@@ -391,11 +391,11 @@ public final class IdConfig {
     private static int readWorkerId(Properties properties) {
         String raw = trimmed(properties, KEY_WORKER_ID);
         if (raw == null) {
-            throw IdErrors.configRequired(KEY_WORKER_ID, KEY_WORKER_SOURCE + "=" + WORKER_SOURCE_CONFIG);
+            throw IdErrors.configInvalidRequired(KEY_WORKER_ID, KEY_WORKER_SOURCE + "=" + WORKER_SOURCE_CONFIG);
         }
         int workerId = parseInt(KEY_WORKER_ID, raw);
         if (workerId < IdNames.MIN_WORKER_ID || workerId > IdNames.MAX_WORKER_ID) {
-            throw IdErrors.configOutOfRange(KEY_WORKER_ID, raw,
+            throw IdErrors.configInvalidOutOfRange(KEY_WORKER_ID, raw,
                     IdNames.MIN_WORKER_ID, IdNames.MAX_WORKER_ID);
         }
         return workerId;
@@ -414,7 +414,7 @@ public final class IdConfig {
         }
         long lease = parseLong(KEY_WORKER_LEASE_MILLIS, raw);
         if (lease < MIN_WORKER_LEASE_MILLIS) {
-            throw IdErrors.configBelowMinimum(KEY_WORKER_LEASE_MILLIS, raw, MIN_WORKER_LEASE_MILLIS);
+            throw IdErrors.configInvalidBelowMinimum(KEY_WORKER_LEASE_MILLIS, raw, MIN_WORKER_LEASE_MILLIS);
         }
         return lease;
     }
@@ -479,7 +479,7 @@ public final class IdConfig {
             }
             display.append(candidates[i]);
         }
-        throw IdErrors.configNotInEnum(key, raw, display.toString());
+        throw IdErrors.configInvalidNotInEnum(key, raw, display.toString());
     }
 
     /**
@@ -499,7 +499,7 @@ public final class IdConfig {
         }
         int value = parseInt(key, raw);
         if (value < min || value > max) {
-            throw IdErrors.configOutOfRange(key, raw, min, max);
+            throw IdErrors.configInvalidOutOfRange(key, raw, min, max);
         }
         return value;
     }
@@ -522,7 +522,7 @@ public final class IdConfig {
         }
         long value = parseLong(key, raw);
         if (value < min || value > max) {
-            throw IdErrors.configOutOfRange(key, raw, min, max);
+            throw IdErrors.configInvalidOutOfRange(key, raw, min, max);
         }
         return value;
     }
@@ -555,7 +555,7 @@ public final class IdConfig {
         try {
             return Integer.parseInt(raw);
         } catch (NumberFormatException e) {
-            throw IdErrors.configNotInteger(key, raw);
+            throw IdErrors.configInvalidNotInteger(key, raw);
         }
     }
 
@@ -571,7 +571,7 @@ public final class IdConfig {
         try {
             return Long.parseLong(raw);
         } catch (NumberFormatException e) {
-            throw IdErrors.configNotInteger(key, raw);
+            throw IdErrors.configInvalidNotInteger(key, raw);
         }
     }
 }

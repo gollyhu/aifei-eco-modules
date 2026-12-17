@@ -24,7 +24,7 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 | `MqConfigTest` | 单元 | 配置默认值、类型白名单、实例前缀与后端键读取、命名实例解析与校验 |
 | `MessageTest` / `SendResultTest` | 单元 | 值对象校验、防御性拷贝、值语义 |
 | `MqValidatorTest` | 单元 | 参数校验规则与异常类型 |
-| `MqHolderTest` | 单元 | 多实例登记 / 按名取用 / 清除，取用期异常顺序 |
+| `MqInstanceManagerTest` | 单元 | 多实例登记 / 按名取用 / 清除，取用期异常顺序 |
 | `ProducerKitTest` / `ConsumerKitTest` | 单元 | 未启动状态异常、`use(name)` 校验顺序、静态短写转发 |
 | `internal.MqProviderManagerTest` | 单元 | 按 `type()` 建索引、同类型重复实现报错、类型缺失报错且不泄露配置取值 |
 | `MemoryMessageBusContractTest` | 契约实现 | 内存后端继承共同底线 + 内存专有用例（单主题 FIFO、多订阅者顺序、`messageId` 递增、同一消息对象、取消末个监听器后保留空列表等） |
@@ -71,5 +71,5 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 
 - 新增或改变**公共行为**时，先在 `docs/design.md` 明确契约，再补测试；已修复的缺陷固化为回归测试。
 - 公共行为的契约用例优先加入 `MessageBusContractTest`，后端专有行为放各自子类。
-- 测试须独立、幂等：每个用例自建被测对象并自行关闭；`MqHolder` / `AopKit` 等静态状态在 `@Before` / `@After` 内清理。
+- 测试须独立、幂等：每个用例自建被测对象并自行关闭；`MqInstanceManager` / `AopKit` 等静态状态在 `@Before` / `@After` 内清理。
 - 新增**真实后端**时，集成测试默认关闭、用系统属性显式开启；**一旦开启，连不上必须使测试失败**。

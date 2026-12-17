@@ -75,9 +75,9 @@ cn.hg.aifei.id.internal     实现层（非承诺 API）：配置 / 错误 / 命
 | 分区名 `__ID__`、段键 `segment.<key>`、workerId 计数键、锁名、workerId 范围 | `internal.IdNames` |
 | 配置键名、默认值常量、`id.*` 解析与校验（分策略） | `internal.IdConfig` |
 | `IdException` 构造与全部消息措辞 | `internal.IdErrors` |
-| 未装配异常（`IllegalStateException`）与消息 | `internal.IdHolder#get` |
+| 未装配异常（`IllegalStateException`）与消息 | `internal.IdHolder#snapshot` |
 | 缓存模式 workerId 取模规则 | `internal.CacheWorkerIdSource` |
-| 共享后端能力校验（`supportsCas`） | `internal.CacheAccess` |
+| 共享后端能力校验（`supportsCas`） | `internal.IdDeps#requireSharedCounter` |
 | 可选依赖探测（唯一 `Class.forName` 点） | `internal.IdDeps` |
 | 后台线程创建（唯一） | `internal.LockWorkerIdSource` |
 | `long → 十进制字符串` | `IdKit#nextIdStr` |

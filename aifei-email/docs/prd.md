@@ -13,7 +13,7 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 
 本模块以统一接口封装 SMTP 邮件发送，换 SMTP 服务器只改配置不改代码。基于 **sms4j 邮件插件**（`sms4j-Email-core`）二次封装，对齐 `aifei-oss` / `aifei-sms` 的「聚合门面 + 适配层隔离第三方」范式。
 
-> **sms4j 邮件插件定位**：sms4j 邮件插件是 **SMTP 统一封装 + 多配置池**（可做多租户 / 多账号），**不是**多厂商 HTTP API 聚合（没有 SendGrid / SES / Mailgun / 阿里云邮件适配器）。`"corp"` 这类扩展实例名只是**配置池标识**，不是厂商名；主实例固定为根级 `email.*` 配置，对外标识 `__MAIN__`。这一点必须在下游理解中写清，避免与 aifei-sms 的「多厂商聚合」定位混淆。若未来要接 SendGrid / SES / Mailgun / 阿里云邮件等厂商 HTTP API，走 `MailProvider` SPI 扩展点，见 §三-3.7。
+> **sms4j 邮件插件定位**：sms4j 邮件插件是 **SMTP 统一封装 + 多配置池**（可做多租户 / 多账号），**不是**多厂商 HTTP API 聚合（没有 SendGrid / SES / Mailgun / 阿里云邮件适配器）。`"corp"` 这类扩展实例名只是**配置池标识**，不是厂商名；主实例固定为根级 `email.*` 配置，对外标识 `__MAIN__`。这一点必须在下游理解中写清，避免与 aifei-sms 的「多厂商聚合」定位混淆。首期不设通道扩展 SPI；若未来要接 SendGrid / SES / Mailgun / 阿里云邮件等厂商 HTTP API，须另过设计决策新增扩展点，见 §三-3.7。
 
 **四个目标**：
 
@@ -39,14 +39,14 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | 通道接入 Handler + SPI 隔离传输 | `aifei-weixin` | **不适用** | 邮件发送是出站调用（主动连 SMTP），不是入站接收（回调 / 回执），不需要 Handler 注册模式 |
 | 无 Plugin 门面型 | `aifei-excel` / `aifei-trace` | **不适用** | sms4j 邮件插件需要从 `email.*` Prop 读配置、经 `MailBuild.build(config)` 构建实例，有装配期，不是随取随用 |
 
-> 范式归属为**聚合门面 + 适配层隔离**（对齐 `aifei-oss` / `aifei-sms`）。底层经 sms4j `MailBuild.build(config)` 取回 `MailClient` 实例（非 `MailFactory.put` / `createMailClient`，避免静态注册表副作用）。SMTP 通道用 sms4j 邮件插件做内核；`MailProvider` SPI 扩展点已预留（对齐 `aifei-mq` 的 `MqProvider` + META-INF/services），各厂商 SDK 为 `optional`；首期只落地 SMTP 通道 + 预留 `MailProvider` SPI。
+> 范式归属为**聚合门面 + 适配层隔离**（对齐 `aifei-oss` / `aifei-sms`）。底层经 sms4j `MailBuild.build(config)` 取回 `MailClient` 实例（非 `MailFactory.put` / `createMailClient`，避免静态注册表副作用）。SMTP 通道用 sms4j 邮件插件做内核；首期只落地 SMTP 通道，由 `EmailPlugin` 直接经 `SmtpClientFactory` 逐实例构建客户端，不设 `MailProvider` 等公共 SPI 扩展点（仅一个实现不预留接口）。
 
 ## 二、范围
 
 - 交付 `io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT`，包名 `cn.hg.aifei.email`，Java 8（class major 52）
 - 基于 **`org.dromara.sms4j:sms4j-Email-core:3.3.6`**（E 大写）进行二次封装（**引入 sms4j 邮件插件核心，不引入 sms4j-spring-boot-starter / sms4j-solon-plugin**——aifei 非 Spring 非 Solon，须在 aifei 接入层用 `EmailPlugin(Prop)` 装配，配置走 `email.*` Prop，对齐 `aifei-oss` 的 `oss.*` / `aifei-sms` 的 `sms.*` 范式）
-- 公共面：根包精确 5（`MailClient`（发送门面接口）/ `MailKit`（有状态静态门面）/ `MailMessage`（收件人 / 主题 / 正文 / 附件值对象）/ `MailResult`（发送结果值对象）/ `MailException`（统一异常））+ `spi` 包精确 1（`MailProvider`，通道扩展 SPI）
-- 首期只落地 SMTP 通道（基于 sms4j 邮件插件）；`MailProvider` SPI 扩展点已预留，落 `cn.hg.aifei.email.spi` 包，首期唯一实现 = SMTP provider（包装 sms4j 邮件插件）
+- 公共面：根包精确 5（`MailClient`（发送门面接口）/ `MailKit`（有状态静态门面）/ `MailMessage`（收件人 / 主题 / 正文 / 附件值对象）/ `MailResult`（发送结果值对象，仅承载通道标识）/ `MailException`（统一异常）），无 `spi` 包
+- 首期只落地 SMTP 通道（基于 sms4j 邮件插件，由 `EmailPlugin` 直接经 `internal.smtp.SmtpClientFactory` 逐实例构建客户端并登记到 `internal.MailChannelManager`）；不设 `spi` 包与通道扩展 SPI
 - 零**强制**第三方运行依赖（sms4j-Email-core 为 `optional`，缺失时 `EmailPlugin.start()` 即抛可读 `MailException`，启动即失败）；`aifei-all` 为 `provided`
 - 配 `aifei-email-demo`（不发布）+ 文档四件套（`README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`）
 
@@ -54,7 +54,7 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 
 1. **邮件模板 CRUD**（模板的创建、审核、管理流程）：属消费方业务系统的事，本模块只负责「用已有模板 / 直接内容发送」，只做 `#{变量名}` 变量替换，不引模板引擎（如 FreeMarker / Thymeleaf）。
 2. **IMAP / POP3 收信**：属入站邮件范畴，本模块只做出站发送，不做收信监听。
-3. **退信 / 打开点击追踪**（首期）：退信需 IMAP 收信或厂商 webhook，打开 / 点击追踪需嵌入追踪像素与链接重写，首期不做；首期不设 `spi` 包（不做回执 / 退信监听）。
+3. **退信 / 打开点击追踪**（首期）：退信需 IMAP 收信或厂商 webhook，打开 / 点击追踪需嵌入追踪像素与链接重写，首期不做；首期不设回执 / 退信监听 SPI。
 4. **异步发送与内置线程池**：公共面只提供同步发送，不暴露异步 API、不自带线程池（见 §三-3.4）。
 5. **发送记录持久化**：模块零存储，发送记录的落库由消费方自行处理。
 6. **内容审核 / 敏感词过滤**：由消费方在调用发送前自行处理。
@@ -81,7 +81,7 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | 项 | 内容 |
 | --- | --- |
 | **约束** | sms4j 邮件插件的 `MailFactory` / `MailSmtpConfig` / 底层邮件客户端类型（`MailClient` 等，类名为 `org.dromara.email.api.MailClient`）是第三方类型，不得出现在根包公共面。注意：sms4j 邮件插件自身存在名为 `MailClient` 的类型（`org.dromara.email.api.MailClient`），与本模块根包 `MailClient` 同名——靠包路径隔离（`org.dromara.email.*` vs `cn.hg.aifei.email.*`），sms4j 的类型只在 `internal.smtp` 出现 |
-| **结论** | **在 `internal.smtp` 适配层隔离 sms4j**（见 §四基线 2）：`internal.smtp` 是唯一允许引用 `org.dromara.email.*`（非 `org.dromara.sms4j`）/ `javax.mail.*` / `com.sun.mail.*` 的层；公共面只暴露定稿的 `MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`（根包 5）+ `MailProvider`（spi 1），公共签名零第三方类型、零框架类型 |
+| **结论** | **在 `internal.smtp` 适配层隔离 sms4j**（见 §四基线 2）：`internal.smtp` 是唯一允许引用 `org.dromara.email.*`（非 `org.dromara.sms4j`）/ `javax.mail.*` / `com.sun.mail.*` 的层；公共面只暴露定稿的 `MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`（根包 5），公共签名零第三方类型、零框架类型 |
 | **理由** | 对齐 `aifei-oss` 隔离 X File Storage（`org.dromara.x.file.storage.*` 只在 `internal`）、`aifei-sms` 隔离 sms4j 短信核心（`org.dromara.sms4j.*` 只在 `internal`）、`aifei-excel` 隔离 EasyExcel（`com.alibaba.*` 只在 `internal.easyexcel`） |
 | **影响** | 公共签名暴露 sms4j 类型会使消费方被迫依赖 sms4j，换内核即破坏二进制兼容，违反「公共 API 实现无关」 |
 
@@ -108,7 +108,7 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | 项 | 内容 |
 | --- | --- |
 | **约束** | 邮件回执（已读回执）与退信（bounce）处理需 IMAP / POP3 收信或厂商 webhook，形态不同于发送（发送是出站调用，回执 / 退信是入站接收），首期不做 |
-| **结论** | **首期不设回执 / 退信 `spi`**：`spi` 包现已存在但用于 `MailProvider` 通道扩展 SPI（通道扩展 SPI），不设回执 / 退信监听 SPI。不提供任何收信能力、不提供退信通知 SPI、不提供打开 / 点击追踪。首期聚焦出站发送。未来若需收信 / 退信监听，走独立 `spi` 扩展（对齐 `aifei-sms` 的 `SmsReceiptListener` 落 `spi` 包的先例），但不在本期 |
+| **结论** | **首期不设回执 / 退信监听 SPI**：不设通道扩展 SPI（无 `spi` 包），也不设回执 / 退信监听 SPI。不提供任何收信能力、不提供退信通知 SPI、不提供打开 / 点击追踪。首期聚焦出站发送。未来若需收信 / 退信监听，走独立公共 SPI 扩展（对齐 `aifei-sms` 的 `SmsReceiptListener` 先例），但不在本期 |
 | **理由** | 收信属入站，形态与发送完全不同（需 IMAP / POP3 连接管理、轮询 / IDLE 监听、退信解析），首期聚焦出站发送可快速交付；对齐仓库「一次只做一件事」的模块拆分原则 |
 | **影响** | 若首期做回执 / 退信，需引入 IMAP / POP3 依赖与监听生命周期管理，工期显著增加，且引入 javax.mail 收信 API 的 CDDL / GPL 许可证更复杂（javax.mail 许可证 CPE 豁免可接受，见 §三-3.3） |
 
@@ -126,17 +126,17 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | 项 | 内容 |
 | --- | --- |
 | **约束** | sms4j 邮件插件是 SMTP 统一封装 + 多配置池，**不是**多厂商 HTTP API 聚合（无 SendGrid / SES / Mailgun / 阿里云邮件适配器）。若未来要接厂商 HTTP API，需自研 provider 扩展点。首期是否预留 `MailProvider` SPI 接口？ |
-| **结论** | **首期预留 `MailProvider` SPI 扩展点**（见 §三-3.7）：`spi.MailProvider` 接口（`type()` + `createClient(String, Map<String,String>) → MailClient`）+ `internal.MailProviderManager`（`ServiceLoader` 发现）+ `internal.smtp.SmtpMailProvider`（SMTP 默认实现，包装 sms4j 邮件插件）+ `META-INF/services/cn.hg.aifei.email.spi.MailProvider`；各厂商 SDK 为 `optional`、走 META-INF/services 发现。首期唯一实现 = SMTP provider（包装 sms4j 邮件插件）。落 `cn.hg.aifei.email.spi` 包（落 `cn.hg.aifei.email.spi` 包） |
-| **理由** | 对齐 `aifei-mq` 的 `MqProvider` + META-INF/services 扩展范式（已验证可行）：首期预留接口不影响实现量（SMTP provider 是唯一实现），但为未来接 SendGrid / SES / Mailgun / 阿里云邮件 HTTP API 预留路径，避免届时改公共面。**SPI 签名落 `spi` 包**（非 `internal`），使公共契约自洽、实现无关，消费方可不依赖 `internal` 实现自定义厂商 provider |
-| **影响** | 若不预留，未来接厂商 HTTP API 需改公共面（新增 `MailProvider` 接口）或硬编码 if-else 分支，违反开闭原则；预留的代价仅是多定义一个接口 + 一个默认实现 |
+| **结论** | **首期不预留通道扩展 SPI**（见 §三-3.7）：首期唯一通道类型为 `smtp`，`EmailPlugin.start()` 直接调用 `internal.smtp.SmtpClientFactory.create` 逐实例构建客户端并登记到 `internal.MailChannelManager`；原预留的 `spi.MailProvider` + `internal.MailProviderManager`（`ServiceLoader` 发现）+ `internal.smtp.SmtpMailProvider` + `META-INF/services/cn.hg.aifei.email.spi.MailProvider` 因「首期仅一个实现」过设计决策后删除，不设 `spi` 包。若未来要接 SendGrid / SES / Mailgun / 阿里云邮件 HTTP API，再按需新增扩展点并重过设计决策 |
+| **理由** | 单实现预留整套公共 SPI + ServiceLoader 发现 + 类型索引 + 查重异常属过设计；首期聚焦 SMTP 通道，待出现第二通道实现需求时再建扩展点，不增加当前公共面与发现层维护成本 |
+| **影响** | 若未来接厂商 HTTP API，需在设计决策后新增公共扩展点（可能改公共面）；首期无此路径，但避免为不存在的第二实现保留冻结 API |
 
 ### 3.8 公共面精确数量
 
 | 项 | 内容 |
 | --- | --- |
-| **约束** | 公共面预估 5 类（`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`），实际可能需更多（如 `MailProvider` SPI 接口、附件值对象等） |
-| **结论** | 根包与 `spi` 包公共类型如下（见 §五 5.4）：根包精确 **5** 类（`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`，`MailResult` 独立成类）+ `spi` 包精确 **1** 类（`MailProvider`）。门禁 `ArchitectureBoundaryTest.publicSurfaceExact` 按文件名集合精确相等断言，多一个或少一个即失败 |
-| **理由** | 发送结果需承载「状态 + 通道标识」，`MailResult` 独立值对象职责清晰；集合相等可防同名替换（`aifei-excel` / `aifei-sms` 先例）。`MailProvider` SPI 落 `spi` 包，根包数量不变 |
+| **约束** | 公共面预估 5 类（`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`），实际可能需更多（如附件值对象等） |
+| **结论** | 根包公共类型如下（见 §五 5.4）：根包精确 **5** 类（`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`，`MailResult` 独立成类），无 `spi` 包。门禁 `ArchitectureBoundaryTest.publicSurfaceExact` 按文件名集合精确相等断言，多一个或少一个即失败 |
+| **理由** | 发送结果承载通道标识，`MailResult` 独立值对象职责清晰；集合相等可防同名替换（`aifei-excel` / `aifei-sms` 先例） |
 | **影响** | 若实际需 >5 类（根包），本表为门禁断言名单 |
 
 ## 四、基线（仓库纪律硬约束）
@@ -144,10 +144,10 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | # | 基线 | 需求含义 |
 | --- | --- | --- |
 | 1 | **Java 8 双约束** | `source` / `target` 均 `1.8`；主 JAR 内全部 class major **52**；不使用 Java 8 之后的语法（`var` / `record` / `switch` 表达式 / text block / `sealed` / pattern matching）与 API（`List.of` / `Map.of` 等） |
-| 2 | **公共 API 实现无关** | 根包与 `spi` 包（若设）零第三方类型（`org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`）、零框架类型（`cn.aifei.*`）；公共签名只出现 JDK 类型 + 本模块类型 |
+| 2 | **公共 API 实现无关** | 根包零第三方类型（`org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`）、零框架类型（`cn.aifei.*`）；公共签名只出现 JDK 类型 + 本模块类型 |
 | 3 | **`aifei-all` 为 `provided`** | 不传递，消费方必须自带（README 声明） |
 | 4 | **第三方依赖 optional** | sms4j-Email-core 为 `optional`（见 §三-3.3），阻断传递；缺失时 `EmailPlugin.start()` 即抛可读 `MailException`（启动即失败），不得裸抛 `NoClassDefFoundError` / `ClassNotFoundException`。javax.mail 许可证（CDDL 1.1 + GPL 2.0 with CPE）CPE 豁免可接受 |
-| 5 | **根包公共类型数量精确** | 由架构门禁 `ArchitectureBoundaryTest` 断言（根包精确 **5** 个——`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；`spi` 包精确 **1** 个——`MailProvider`） |
+| 5 | **根包公共类型数量精确** | 由架构门禁 `ArchitectureBoundaryTest` 断言（根包精确 **5** 个——`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；无 `spi` 包） |
 | 6 | **命名约定** | `MailKit` 属 **Kit**（有状态门面：需要先装配 `EmailPlugin.start()` 才能干活），不得改名为 `MailUtil`；`MailClient` 是接口（名词性后缀，对齐 `SmsClient` / `OssClient` / `HttpClient`） |
 | 7 | **包名** | 根包 `cn.hg.aifei.email`；aifei 接入层 `cn.hg.aifei.email.aifei`（对齐其它模块）；适配层 `cn.hg.aifei.email.internal`（或其子包，见 §四基线 7） |
 | 8 | **零存储** | `src/main/java` 禁 `import java.sql.`；不依赖 `aifei-db`；不出现任何 SQL / 表名 / 数据源概念 |
@@ -175,10 +175,10 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 
 | 场景 | 约定 |
 | --- | --- |
-| 发送调用 | 同步发送，调用线程阻塞至 SMTP 返回结果；发送成功返回 `MailResult`（承载发送状态与通道标识），失败抛 `MailException`。**补充说明**：sms4j `MailClient.send()` 返回 **void**（无结果对象），`MailResult` 由适配层在无异常时构造（成功无异常即发送成功，`message` 为 `"sent"`，无 SMTP 返回信息可提取） |
+| 发送调用 | 同步发送，调用线程阻塞至 SMTP 返回结果；发送成功返回 `MailResult`（仅承载通道标识 `getChannelName()`），失败抛 `MailException`。**补充说明**：sms4j `MailClient.send()` 返回 **void**（无结果对象），`MailResult` 由适配层在无异常时构造（仅含通道标识，无恒真状态 / 描述字段） |
 | 通道选择 | `@Inject MailClient` 取默认通道；`MailKit.use(channelName)` 取命名通道（对齐 `aifei-oss` 的 `OssKit.use(platformName)` / `aifei-sms` 的 `SmsKit.use(channelName)`）；未配置默认通道且未指定通道名 → 启动失败或调用时抛 `MailException` |
 | 邮件内容 | `MailMessage` 承载：收件人（`List`，多收件人）、抄送（`List`，可选）、密送（`List`，可选）、主题（`String`）、正文（`String`，纯文本或 HTML）、附件（`Map<String, byte[]>`）。`MailMessage` 字段与附件 API 形态已由 `design.md` §5.3 定稿，本文不代写 |
-| HTML 模板邮件 | 支持 sms4j 邮件插件的 HTML 模板邮件能力（模板放 `resources/template`，变量 `#{变量名}`，支持 `Map` 或实现 `Parameter` 接口的实体传参）；具体 API 暴露方式已由 `design.md` 定档——`MailMessage` 中承载 `htmlContent`（HTML 内容字符串）/ `htmlTemplate`（模板名）+ `templateVariables`（模板变量），由适配层经 TCCL 从 classpath `template/` 加载并以 `htmlValues` 传变量映射到 sms4j。**验收口径**：库侧只断言传给 sms4j 的 `htmlValues` 与模板路径正确，`#{变量名}` 最终渲染在 sms4j `send()` 内部完成、mock 不可断言渲染后字符串，渲染预览放 demo |
+| HTML 模板邮件 | 支持 sms4j 邮件插件的 HTML 模板邮件能力（模板放 `resources/template`，变量 `#{变量名}`，支持 `Map` 或实现 `Parameter` 接口的实体传参）；具体 API 暴露方式已由 `design.md` 定档——`MailMessage` 中承载 `htmlContent`（HTML 内容字符串）/ `htmlTemplateName`（模板名）+ `templateVariables`（模板变量），由适配层经 TCCL 从 classpath `template/` 加载并以 `htmlValues` 传变量映射到 sms4j。**验收口径**：库侧只断言传给 sms4j 的 `htmlValues` 与模板路径正确，`#{变量名}` 最终渲染在 sms4j `send()` 内部完成、mock 不可断言渲染后字符串，渲染预览放 demo |
 | 附件 | 消费方以字节（`byte[]`）方式传入附件，适配层 `SmtpMappers` 将 `byte[]` 写入临时文件后转为 sms4j `Map<显示名, 路径>`（sms4j 原生附件格式），发送后清理临时文件。模块不要求消费方提供文件路径，以适配无文件系统环境（云函数 / 容器临时目录受限）。附件转换的具体实现），业务代码不变（核心价值主张，同 `aifei-oss` 换存储平台只改 `oss.*` 配置、`aifei-sms` 换厂商只改 `sms.*` 配置） |
 | 并发 | `MailClient` 实现须线程安全（同一实例被并发调用）；底层 sms4j 邮件客户端的线程安全性由 sms4j 保证，模块不额外加锁 |
 | 重试 | sms4j 邮件插件内置失败自动重试（`maxRetries` 默认 1），`maxRetries=0` 关闭、不在公共面暴露（见 §三-3.4）；`email.*` 配置默认 `max-retries=0` |
@@ -207,16 +207,15 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 
 ### 5.4 公共面定稿
 
-> 根包**精确 5 类**、`spi` 包**精确 1 类**（`MailProvider`，已预留）。`ArchitectureBoundaryTest.publicSurfaceExact` 按**文件名集合精确相等**断言，多一个或少一个即失败（AC-09）。
+> 根包**精确 5 类**，无 `spi` 包。`ArchitectureBoundaryTest.publicSurfaceExact` 按**文件名集合精确相等**断言，多一个或少一个即失败（AC-09）。
 
 | 包 | 定稿类型 | 数量 | 性质 |
 | --- | --- | --- | --- |
-| 根包 `cn.hg.aifei.email` | `MailClient`（发送门面接口）/ `MailKit`（静态门面）/ `MailMessage`（发送消息值对象 + Builder）/ `MailResult`（发送结果值对象）/ `MailException`（统一异常） | **精确 5** | 公共承诺 API |
-| `cn.hg.aifei.email.spi` | `MailProvider`（通道扩展 SPI，已预留） | **精确 1** | 公共承诺 API（消费方实现 / 厂商扩展） |
+| 根包 `cn.hg.aifei.email` | `MailClient`（发送门面接口）/ `MailKit`（静态门面）/ `MailMessage`（发送消息值对象 + Builder）/ `MailResult`（发送结果值对象，仅通道标识）/ `MailException`（统一异常） | **精确 5** | 公共承诺 API |
 | `cn.hg.aifei.email.aifei` | `EmailPlugin`（装配入口）/ `EmailConfigLoader`（配置解析） | 2 | 接入构件，**非承诺 API**（与 `aifei-oss` 的 `OssPlugin` / `aifei-sms` 的 `SmsPlugin` 同口径），不计入根包数量 |
-| `cn.hg.aifei.email.internal`（含 `internal.smtp` 子包） | 配置解析、通道注册表、Provider 发现、依赖探测、异常构造、SMTP 客户端构建 / 发送 / 类型映射 | 不计数 | 非承诺实现层，唯一允许引用 `org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`（仅 `internal.smtp` 子包） |
+| `cn.hg.aifei.email.internal`（含 `internal.smtp` 子包） | 通道注册表 / 依赖探测 / 异常构造 / 动态委托代理 / 通道配置值对象 / SMTP 客户端构建与发送 / 类型映射 | 不计数 | 非承诺实现层，唯一允许引用 `org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`（仅 `internal.smtp` 子包） |
 
-**命名口径**：`MailKit` 属 **Kit**（需先装配才能干活），不得改叫 `MailUtil`；`MailClient` 是接口（名词性后缀，对齐 `SmsClient` / `OssClient` / `HttpClient`）。首期不设回执 / 退信 `spi`；`MailProvider` SPI 落 `spi` 包。
+**命名口径**：`MailKit` 属 **Kit**（需先装配才能干活），不得改叫 `MailUtil`；`MailClient` 是接口（名词性后缀，对齐 `SmsClient` / `OssClient` / `HttpClient`）。首期不设回执 / 退信监听 SPI，也不设通道扩展 SPI。
 
 ## 六、验收要点
 
@@ -230,9 +229,9 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | `AC-04` | `R-03` | `EmailPlugin.start()` 后发送可用；`stop()` 后发送抛模块异常（消息含「插件未启动或已停止」）；连续 `start()` 两次 / `stop()` 两次均无异常、状态不叠加；**stop→start 配置变更后注入单例自动刷新**（动态委托代理 `DefaultMailClientProxy`，每次 send 现取当前主实例 `__MAIN__`） | 单测 |
 | `AC-05` | `R-03` | 配置非法（必填项缺失、端口非法等）→ `start()` 抛模块异常、消息含**键名与原值**；失败后无残留态（再次以合法配置 `start()` 可正常工作）；**重装配后注入单例指向新配置**（`DefaultMailClientProxy` 自动委托新 `SmtpMailSender`，换 SMTP / 换账号即时生效无需重启） | 单测 |
 | `AC-06` | `R-04` | 未引入 sms4j-Email-core 依赖时 `EmailPlugin.start()` 即抛 `MailException`（消息含依赖坐标与引入提示，启动即失败，）、**无裸 `NoClassDefFoundError` / `ClassNotFoundException`** | 单测（模拟依赖缺失，不引 sms4j-Email-core 或排除后验证） |
-| `AC-07` | `R-05` | 异常场景**扩至 16 条**（消息逐字断言）：参数错误（message 为 null / 收件人为空 / 主题为空等）、SMTP 错误（场景 10）、网络错误（场景 11）→ `MailException` 且消息可读、保留 cause；**新增场景 12–16**：场景 12 `htmlContent` 与 `htmlTemplate` 同时非空 → 参数异常（互斥）；场景 13 `META-INF/services` 缺失致 `MailProviderManager.getProvider("smtp")` 返回 null → Provider 缺失、启动失败；场景 14 附件临时文件写 IO 失败；场景 15 HTML 模板文件不存在（TCCL 加载不到 classpath `template/<name>`）；场景 16 装配期 `MailBuild.build` 抛 `MessagingException`（start 期构建失败，非发送期 10/11）。**场景 10 vs 11 cause 链判据**：cause 链含 `java.net.SocketException` / `java.net.ConnectException` / `java.net.SocketTimeoutException` / `java.io.IOException` → network（场景 11），否则（认证失败 / 收件人拒绝）→ smtp（场景 10），无法归类默认按 smtp；消息不含第三方类型名 | 单测（16 场景逐字断言消息 + cause 保留 + 场景 10/11 分类判据） |
-| `AC-08` | 公共面 | 根包 + `spi` 公共签名零第三方类型（`org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`）、零框架类型（`cn.aifei.*`）；`org.dromara.email.*` import 只出现在 `internal.smtp` 适配层 | 门禁 `ArchitectureBoundaryTest`（门禁 ①②⑦） |
-| `AC-09` | 公共面 | 根包公共类型数量精确等于 `design.md` 定稿名单（**精确 5**：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`）；`spi` 包精确 **1**（`MailProvider`，已预留）；多一个或少一个即失败 | 门禁 `ArchitectureBoundaryTest.publicSurfaceExact`（文件名集合精确相等）+ 反射 |
+| `AC-07` | `R-05` | 异常场景**共 15 条**（消息逐字断言）：参数错误（message 为 null / 收件人为空 / 主题为空等）、SMTP 错误（场景 10）、网络错误（场景 11）→ `MailException` 且消息可读、保留 cause；**场景 12–15**：场景 12 `htmlContent` 与 `htmlTemplateName` 同时非空 → 构建期参数异常（互斥）；场景 13 附件临时文件写 IO 失败；场景 14 HTML 模板文件不存在（TCCL 加载不到 classpath `template/<name>`）；场景 15 装配期 `MailBuild.build` 抛 `MessagingException`（start 期构建失败，非发送期 10/11）。**场景 10 vs 11 cause 链判据**：cause 链含 `java.net.SocketException` / `java.net.ConnectException` / `java.net.SocketTimeoutException` / `java.io.IOException` → network（场景 11），否则（认证失败 / 收件人拒绝）→ smtp（场景 10），无法归类默认按 smtp；消息不含第三方类型名 | 单测（15 场景逐字断言消息 + cause 保留 + 场景 10/11 分类判据） |
+| `AC-08` | 公共面 | 根包公共签名零第三方类型（`org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`）、零框架类型（`cn.aifei.*`）；`org.dromara.email.*` import 只出现在 `internal.smtp` 适配层 | 门禁 `ArchitectureBoundaryTest`（门禁 ①②⑦） |
+| `AC-09` | 公共面 | 根包公共类型数量精确等于 `design.md` 定稿名单（**精确 5**：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`），无 `spi` 包；多一个或少一个即失败 | 门禁 `ArchitectureBoundaryTest.publicSurfaceExact`（文件名集合精确相等）+ 反射 |
 | `AC-10` | 公共面 | `cn.aifei.*` 只允许出现在 `aifei` 接入包（门禁 ③） | 门禁 `ArchitectureBoundaryTest`（门禁 ③） |
 | `AC-11` | 公共面 | `java.sql.*` / `io.undertow.*` 全模块禁止（库模块本体） | 门禁 `ArchitectureBoundaryTest` |
 | `AC-12` | Java 8 | 主 JAR 内全部 class major == **52**；源码无 `var` / `record` / `switch` 表达式 / text block / `List.of(` / `Map.of(` | `javap -verbose` 批量断言 + 门禁正则 |
@@ -247,7 +246,7 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 
 | # | 场景 | 必须可见的演示点 |
 | --- | --- | --- |
-| 1 | 模板化发送 | 页面填收件人 + 主题 + 选正文类型（纯文本 / HTML）+ 填附件 → 点击发送 → 展示发送结果（状态 + 通道标识）；**不真实发邮件**，经 mock sms4j `MailClient`（`send` 不抛异常即模拟成功）返回 |
+| 1 | 模板化发送 | 页面填收件人 + 主题 + 选正文类型（纯文本 / HTML）+ 填附件 → 点击发送 → 展示发送结果（通道标识）；**不真实发邮件**，经 mock sms4j `MailClient`（`send` 不抛异常即模拟成功）返回 |
 | 2 | 多通道切换 | 下拉切换 SMTP 通道（不同配置池标识）→ 同一发送代码不变、结果落点不同（不同通道标识） |
 | 3 | 配置错误态 | 演示必填项缺失（如 SMTP 服务器为空 / 端口非法）→ 启动失败提示（页面展示错误消息含键名与原值） |
 | 4 | 依赖缺失态 | 演示「未引入 sms4j-Email-core」时 `EmailPlugin.start()` 即抛可读 `MailException`（启动即失败，页面展示异常消息含依赖坐标与引入提示） |

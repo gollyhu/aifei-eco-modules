@@ -9,7 +9,6 @@ package cn.hg.aifei.sentinel.core;
 import cn.aifei.util.Prop;
 import com.alibaba.csp.sentinel.datasource.FileRefreshableDataSource;
 
-import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,10 +36,13 @@ public final class SentinelKit {
 
     private static volatile boolean loaded;
     private static final List<FileRefreshableDataSource<?>> DATA_SOURCES = new ArrayList<>(5);
-    private static final List<Closeable> WRITERS = new ArrayList<>(1);
+    private static final List<SentinelRuleWriter> WRITERS = new ArrayList<>(1);
 
     /**
-     * 加载规则。sentinel.enable=false 时跳过；按是否配置 Dashboard 地址分流两种模式。
+     * 加载规则：按是否配置 Dashboard 地址分流本地模式与 Dashboard 模式，{@code sentinel.enable=false} 时跳过。
+     *
+     * <p>副作用：Dashboard 模式会写入 {@code csp.sentinel.dashboard.server} 与 {@code project.name} 系统属性，
+     * 并在可回写（默认）时注册规则回写。只在首次调用生效。</p>
      */
     public static void loadRules(Prop prop) {
         if (loaded) {
@@ -115,12 +117,8 @@ public final class SentinelKit {
     public static void shutdown() {
         SentinelRuleLoader.closeQuietly(DATA_SOURCES);
         DATA_SOURCES.clear();
-        for (Closeable writer : WRITERS) {
-            try {
-                writer.close();
-            } catch (IOException ignored) {
-                // 关闭失败不影响主流程
-            }
+        for (SentinelRuleWriter writer : WRITERS) {
+            writer.close();
         }
         WRITERS.clear();
         loaded = false;

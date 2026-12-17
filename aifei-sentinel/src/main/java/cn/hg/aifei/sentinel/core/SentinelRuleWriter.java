@@ -49,7 +49,7 @@ final class SentinelRuleWriter implements Closeable {
     }
 
     /** 用可回写的 property 替换五类规则的 property（替换即捕获所有后续变更），返回写入器供 shutdown 关闭 */
-    static Closeable register(Path file) {
+    static SentinelRuleWriter register(Path file) {
         SentinelRuleWriter writer = new SentinelRuleWriter(file);
         FlowRuleManager.register2Property(writer.property(KEY_FLOW));
         DegradeRuleManager.register2Property(writer.property(KEY_DEGRADE));

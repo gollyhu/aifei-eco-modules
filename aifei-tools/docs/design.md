@@ -16,6 +16,8 @@
 | `cn.hg.aifei.tools.mask` | `MaskUtil` / `MaskKit` / `MaskException`（N=3） | `MaskManager` / `MaskErrors` / `DefaultMasks` |
 | `cn.hg.aifei.tools.kdf` | `KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException`（N=4） | `KdfErrors` / `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine` |
 
+> **术语说明**：子包名 `ipdb` 即 IP database，其公共类型与 internal 统一用 `Ip` 前缀（`IpKit` / `IpSearcher` / `IpRegion` / `IpException` / `IpQueryMode`）；`IpSearcher` 即查询会话（internal 载体为 `IpSession`）；`IpRegion.of(...)` 仅作 `ipdb.internal` 组装五段结果的入口，不属于业务侧构造用法。
+
 五子包共 **20 个公共类型**（ipdb 5 + captcha 4 + qr 4 + mask 3 + kdf 4）。kdf 子包形态对齐 `qr`（无状态工具 + 值对象 + 枚举 + 异常，4 类型）；internal 放三个算法实现 + `KdfErrors` 消息唯一定义点（前缀 `kdf: `）。kdf 是**纯 JDK 零第三方**工具：HKDF（RFC 5869 extract+expand，`javax.crypto.Mac`）、PBKDF2（RFC 8018，`javax.crypto.SecretKeyFactory` + `PBEKeySpec`）、HMAC（`javax.crypto.Mac`，作派生原语 `HMAC(secret,challenge)→key`）；哈希档位 SHA-256 + SHA-512（`KdfHash` 枚举，`java.security.MessageDigest`）。`javax.crypto.*` / `java.security.*` import 仅允许出现在 `kdf/internal/`（门禁⑱边界断言）。
 
 无 Plugin、无配置键、无 SPI、无 `aifei` 接入包、零 `cn.aifei.*` 引用、零日志绑定、无 DB／Web 面。
@@ -185,10 +187,10 @@ public final class CaptchaKit {                                   // 门面（�
     public static Captcha generate();                             // 默认 CHAR
     public static Captcha generate(CaptchaType type);
     public static boolean verify(String token, String input);     // 一次性消费；业务失败返回 false
-    public static void setTtlSeconds(int ttl);                    // 默认 120
+    public static void setTtlSeconds(int ttlSeconds);             // 默认 120
     public static void setCapacity(int capacity);                 // LRU 容量，默认 10000
     public static void setMaxFailures(int maxFailures);           // 默认 5
-    public static void enableClusterStore();                      // 切 aifei-cache 共享存储；缺失抛 CaptchaException
+    public static void enableClusterStore();                      // 切 aifei-cache 共享存储（单向，无关闭入口）；缺失抛 CaptchaException
 }
 public enum CaptchaType { CHAR, ARITHMETIC }
 public final class CaptchaException extends RuntimeException {
@@ -333,7 +335,7 @@ sequenceDiagram
     participant I as ImageGenerator
     participant St as CaptchaStore(LRU/Cluster)
     Biz->>K: generate(CHAR/ARITHMETIC)
-    K->>T: newToken()+newQuestion(type)
+    K->>T: createToken()+buildQuestion(type)
     T-->>K: token + answer
     K->>I: draw(question)
     I-->>K: pngBytes
@@ -512,6 +514,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 
 ### 7.1 命名与唯一定义点
 - 后缀：`IpSearcher`/`Captcha` 会话对象与值对象用名词（命名例外，对齐 `Excel`/`HttpClient`）；`IpKit`/`CaptchaKit` = 有状态门面（操作有生命周期的会话/存储，全 static，无 Plugin 装配期——对齐 `TraceKit` 命名例外）；`QrUtil` = 无状态工具（全 static，结果仅由入参决定）；`QrOptions` 值对象；`MaskUtil` 无状态工具（全 static，通用按位打码只由入参决定）；`MaskKit` = 有状态门面（全 static，操作 `ConcurrentHashMap` 注册表，九条具名默认脱敏读注册表故属之）；`XxxException`/`XxxType`/`XxxMode`/`XxxRegion` 按 Java 习惯；internal 用 `Deps/Errors/Session/Parser/Store/Generator/Manager/Codec/Masks`。kdf：`KdfUtil` = 无状态工具（全 static，KDF 是纯函数、结果仅由入参决定，与 `QrUtil` 同类）；`KdfSpec` = 派生参数值对象（algorithm + hash + salt + iterations + info + keyLen）；`KdfHash` = 枚举；internal 用 `Errors/Engine`（`HkdfEngine`/`Pbkdf2Engine`/`HmacEngine`）。
+- 术语说明：`ipdb` 子包名意为 IP database，其公共类型与 internal 统一用 `Ip` 前缀；`IpSearcher` 即查询会话对象（internal 载体为 `IpSession`）；`IpRegion.of(...)` 供 `ipdb.internal` 组装使用；`IpKit.search` 的结果随 GeoLite2 全局开关（`enableGeoIp` / `disableGeoIp`）变化。
 - 唯一定义点：依赖探测=`*Deps`；异常构造与消息=`*Errors`；region 五段解析=`RegionParser`；Config 构建与 close 幂等=`IpSession`；token 随机与题目生成=`TokenGenerator`；ZXing 依赖探测=`QrDeps`；`BitMatrix`↔PNG 编解码=`ImageCodec`；mask 注册表（唯一 `ConcurrentHashMap`）=`MaskManager`；9 默认规则初始注册=`DefaultMasks`。kdf：`KdfException` 构造与全部 `kdf: ` 消息=`KdfErrors`；HKDF extract+expand=`HkdfEngine`；PBKDF2=`Pbkdf2Engine`；HMAC 派生原语=`HmacEngine`（三引擎均非公共 API、对外不可见；`KdfUtil.derive` 按 `KdfSpec.getAlgorithm()` 分派）。
 - 冻结契约落实点：默认规则名 `phone`/`idCard`/`bankCard`/`email`/`name`/`fixedPhone`/`password`/`address`/`ip` 初始在册、不可删（唯一在 `DefaultMasks`）；`MaskKit.maskPhone(x)≡use("phone").apply(x)` 及 `replace` 后跟随（其余 8 条同构），落实在 `DefaultMasks` + `MaskKit` 转发；`register`/`replace`/`use` 全拼写。
 - **唯一定义点**：读取器抽象=`GeoIpReader`；reader 创建（唯一工厂）=`GeoIpState.ReaderFactory`，其默认实现 `MmdbReader` 是**全模块唯一 import `com.maxmind.` 的文件**；GeoLite2 记录 → 五段映射（`names.en` → `names["zh-CN"]` → `""`、`subdivisions[0]` 作 province、`isp` 恒 `""`）=`GeoIpMapper`；全局开关状态（唯一 `volatile` 路径字段 + 幂等 enable/disable）=`GeoIpState`；GeoLite2 依赖探测=`IpDeps.requireGeoIp()`；mmdb 路径与缺失依赖的消息=`IpErrors`。IP 文本 → `InetAddress` 的解析**不自建第二份**：复用内核 `org.lionsoul.ip2region.xdb.Util.parseIP` + `InetAddress.getByAddress`（`MmdbReader` 内唯一调用点）。
@@ -803,7 +806,7 @@ internal（非承诺）：`CryptoErrors`（`crypto: ` 消息与异常构造唯�
 public final class RandomUtil {                                  // 无状态工具（全 static）
     private RandomUtil();
     public static String randomString(int length);               // [A-Za-z0-9] 安全随机串，length = 字符数
-    public static String token();                                // 32 字节 SecureRandom → Base64URL 无填充
+    public static String token();                                // 随机令牌：32 字节 SecureRandom → Base64URL 无填充
 }
 public final class RandomException extends RuntimeException {
     public RandomException(String message);
@@ -816,7 +819,7 @@ internal（非承诺）：`RandomErrors`（`random: ` 消息与异常构造唯�
 **参数 / 返回值 / null 语义**
 
 - `randomString(length)`：字符集固定 `"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"`（62 个 ASCII 字符，与来源 `RandomUtil.CHARS` 同内容但**自行重写声明**，不复制注释与文件头）；逐字符 `SecureRandom.nextInt(62)` 取样；`length >= 0`，`length=0` → 返回空串 `""`；`length < 0` → `random: length must not be negative, but was: {n}`。无 null 入参（基本类型）。
-- `token()`：固定 32 字节 `SecureRandom.nextBytes` → `Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)`（Base64URL、无 `=` 填充，43 字符）；与 captcha 既有 token 形态一致但**不引用 captcha 任何类型 / internal**。
+- `token()`：生成随机令牌，固定 32 字节 `SecureRandom.nextBytes` → `Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)`（Base64URL、无 `=` 填充，43 字符）；与 captcha 既有 token 形态一致但**不引用 captcha 任何类型 / internal**。
 - 线程安全：`RandomEngine` 内单个 `static final SecureRandom`（JDK 保证线程安全），无其它可变静态状态；两个方法均可多线程并发调用。
 - captcha 题目 / 答案生成仍在 `captcha/internal/TokenGenerator`，**不迁入本子包**；`captcha` 公共面（4 类型）与全部签名冻结不变。
 
@@ -873,6 +876,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 
 - `gunzip(raw)`：`raw == null` 或 `raw.length == 0` → **原样返回 `raw`**（null 返回 null、空数组返回该空数组）；否则 `new GZIPInputStream(new ByteArrayInputStream(raw))`，8192 字节缓冲循环读出到 `ByteArrayOutputStream`，返回解压后 `byte[]`。
 - 解压失败（`IOException`，含非 gzip 字节 / 截断流 / CRC 错）→ `codec: gunzip failed, cause: {msg}`，保留 cause；不返回 null、不静默吞错。
+- 边界：`CodecUtil` 当前只提供 gzip 解压，不提供压缩或其它编解码入口，不扩面。
 - 纯 JDK `java.util.zip`，零第三方；`http.gzip` 配置键、`Accept-Encoding` 决策、`HttpConfig` 依赖**不迁入**（调用方自行决定是否传压缩字节）。
 - 线程安全：`gunzip` 为纯函数（局部流与缓冲），可并发调用。
 

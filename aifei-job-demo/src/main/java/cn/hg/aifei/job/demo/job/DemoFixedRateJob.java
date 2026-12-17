@@ -34,9 +34,9 @@ public class DemoFixedRateJob {
      */
     @FixedRate(period = DemoJobCatalog.FIXED_RATE_PERIOD_MILLIS,
             initialDelay = DemoJobCatalog.FIXED_RATE_INITIAL_DELAY_MILLIS)
-    public void poll() {
+    public void refreshStatus() {
         boolean interrupted = DemoWork.pause(WORK_MILLIS);
-        log.info("DemoFixedRateJob#poll 执行完成，耗时约 " + WORK_MILLIS + " ms"
+        log.info("DemoFixedRateJob#refreshStatus 执行完成，耗时约 " + WORK_MILLIS + " ms"
                 + (interrupted ? "（收到停机中断，提前返回）" : ""));
     }
 }

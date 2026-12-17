@@ -27,7 +27,7 @@ aifei 生态有 `aifei-weixin` 覆盖微信通道，但**短信通道缺位**：
 
 本模块**不自行实现任何短信发送协议、厂商 HTTP 签名与模板拼装逻辑**，而是基于 sms4j 3.3.6 二次封装。本模块只做六件事：
 
-1. **装配**：实现 aifei `Plugin`，在 `start()` 读 `sms.*` 配置，经 `SmsFactory.createSmsBlend(supplierConfig)`（返回 `void`、内部注册）后按 `configId` 用 `SmsFactory.getSmsBlend(configId)` 取回 sms4j `SmsBlend`（§5.4 / §7.2）。
+1. **装配**：实现 aifei `Plugin`，在 `start()` 读 `sms.*` 配置，经 `SmsFactory.createSmsBlend(supplierConfig)`（返回 `void`、内部注册）后按 `configId` 用 `SmsFactory.getSmsBlend(configId)` 取回 sms4j `SmsBlend`（§5.3 / §7.2）。
 2. **薄门面**：对外暴露 aifei 风格极简 API（`SmsClient` / `SmsKit`）。
 3. **类型收敛**：sms4j 类型**不得**出现在公共 API 面。
 4. **框架接线**：经 `@Inject` 注入客户端、经 `app-config.txt` 的 `Prop` 承载配置。
@@ -38,7 +38,7 @@ aifei 生态有 `aifei-weixin` 覆盖微信通道，但**短信通道缺位**：
 
 | # | 纪律 |
 | --- | --- |
-| 1 | **根包 `cn.hg.aifei.sms` 精确 5 个公共类型**：`SmsClient` / `SmsKit` / `SmsMessage` / `SmsResult` / `SmsException`。不得增删、不得改名；变更须先改本文 §5 与公共面名单（§5.6） |
+| 1 | **根包 `cn.hg.aifei.sms` 精确 4 个公共类型**：`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`。不得增删、不得改名；变更须先改本文 §5 与公共面名单（§5.5） |
 | 2 | **公共签名零第三方类型、零框架类型**：只用 JDK 类型 + 本模块类型；不出现 `org.dromara.sms4j.*` / `cn.aifei.*`（`spi` 包同约束） |
 | 3 | **sms4j 唯一内核**：`org.dromara.sms4j:*` 为 `optional`；仅 `sms4j-core`（传递 provider/api/comm）引入；禁 starter / solon plugin；由 `internal.sms4j` 单点引用 |
 | 4 | **唯一定义点**：配置键名解析、通道类型映射、异常消息措辞、依赖探测、验签算法各只有一处实现（§7.1 标 ★） |
@@ -68,7 +68,7 @@ aifei 生态有 `aifei-weixin` 覆盖微信通道，但**短信通道缺位**：
 ### 4.1 包结构
 
 ```text
-cn.hg.aifei.sms                    根包：5 公共类型（发送门面 / 消息 / 结果 / 异常），零第三方、零框架类型
+cn.hg.aifei.sms                    根包：4 公共类型（发送门面 / 结果 / 异常），零第三方、零框架类型
 cn.hg.aifei.sms.spi                回执 SPI（2 公共类型）：SmsReceiptListener（消费方实现）+ SmsReceipt（回执值对象），零第三方、零框架类型
 cn.hg.aifei.sms.aifei              接入层：SmsPlugin / SmsHandler —— 唯一允许 import cn.aifei.* 的包
 cn.hg.aifei.sms.internal           适配层：配置解析 / 通道工厂 / 依赖探测 / 异常构造 / 回执验签
@@ -81,7 +81,7 @@ cn.hg.aifei.sms.internal           适配层：配置解析 / 通道工厂 / 依
 根包 / spi      ──→ 纯 JDK + 本模块类型（spi 可被引擎层回调，但不反向依赖 internal 具体类型）
 aifei 接入包     ──→ 根包 + spi + internal + cn.aifei.*（框架 Plugin / Prop / AopKit / Handler）
 internal        ──→ 根包 + spi + JDK；sms4j 适配子包引用 org.dromara.sms4j.*
-internal.sms4j  ──→ sms4j API + JDK；不得引用 cn.aifei.*（框架能力经 aifei 包注入，见 §5.4）
+internal.sms4j  ──→ sms4j API + JDK；不得引用 cn.aifei.*（框架能力经 aifei 包注入，见 §5.3）
 禁止：根包 / spi 出现 org.dromara.sms4j.* / cn.aifei.*；
       任何库模块 .java import io.undertow.* / java.sql.*；
       internal（除 sms4j 子包）import org.dromara.sms4j.*；
@@ -96,7 +96,7 @@ internal.sms4j  ──→ sms4j API + JDK；不得引用 cn.aifei.*（框架能�
 | `cn.aifei.*` | **仅** `cn/hg/aifei/sms/aifei/` | `frameworkOnlyInBridgePackage` |
 | `java.sql.*` / `io.undertow.*` | **全模块禁止** | `noSqlOrUndertowInLibrary` |
 | `org.slf4j.*`（含 test） | **全模块禁止** | `noSlf4jBinding` |
-| 根包公共类型数量 | **精确 5 个**且文件名集合精确 | `publicSurfaceExact` |
+| 根包公共类型数量 | **精确 4 个**且文件名集合精确 | `publicSurfaceExact` |
 | 公共签名零第三方 / 零框架类型 | 根包 + `spi` 包 | `publicSignaturesNoThirdParty` |
 | `Class.forName` 唯一 | 仅 `internal/sms4j/SmsDeps.java` | `classForNameOnlyInDeps` |
 | 异常消息前缀唯一 | 仅 `internal/SmsErrors.java` | `errorMessagesOnlyInErrors` |
@@ -106,15 +106,15 @@ internal.sms4j  ──→ sms4j API + JDK；不得引用 cn.aifei.*（框架能�
 
 ---
 
-## 5. 公共接口契约（根包精确 5 类型）
+## 5. 公共接口契约（根包精确 4 类型）
 
-根包 `cn.hg.aifei.sms` **精确 5 个公共类型**，为本节与门禁 `EXPECTED_ROOT_TYPES_SET`（§9）的**唯一事实来源**。逐字签名如下（`static` 与否、返回类型、参数顺序均不得改动）。所有公共方法均**不声明 `throws` 子句**（`SmsException` 为 `RuntimeException`），但 javadoc **必须**写全 `@param` / `@return` / `@throws SmsException`。
+根包 `cn.hg.aifei.sms` **精确 4 个公共类型**，为本节与门禁 `EXPECTED_ROOT_TYPES_SET`（§9）的**唯一事实来源**。逐字签名如下（`static` 与否、返回类型、参数顺序均不得改动）。所有公共方法均**不声明 `throws` 子句**（`SmsException` 为 `RuntimeException`），但 javadoc **必须**写全 `@param` / `@return` / `@throws SmsException`。
 
 ### 5.1 `SmsClient`（发送门面接口）
 
 ```java
 public interface SmsClient {
-    SmsResult send(String phoneNumber, String templateId, LinkedHashMap<String, String> variables);
+    SmsResult send(String phoneNumber, String templateId, Map<String, String> variables);
     SmsResult send(String phoneNumber, String message);
     String channelName();
 }
@@ -128,7 +128,7 @@ public interface SmsClient {
 | `send(phone, message)` | **内容直发**（对齐 sms4j `sendMessage(phone, content)`；部分厂商按模板内容发送）：同步发送 | 同上 |
 | `channelName()` | 返回该实例绑定的通道标识（`sms.<name>` 的 `<name>`），便于日志与排障 | 无 |
 
-- 由 `SmsPlugin` 把**动态委托代理**（`internal.DefaultSmsClientProxy`）注册为单例，经 `@Inject SmsClient` 取**默认通道**；命名通道经 `SmsKit.use(name)`。代理不缓存具体客户端，每次调用现取 `SmsClients.defaultClient()`，故停止后换配置重新装配即时生效。
+- 由 `SmsPlugin` 把**动态委托代理**（`internal.DefaultSmsClientProxy`）注册为单例，经 `@Inject SmsClient` 取**默认通道**；命名通道经 `SmsKit.use(name)`。代理不缓存具体客户端，每次调用现取 `SmsChannelManager.defaultClient()`，故停止后换配置重新装配即时生效。
 - **线程安全**：实现无可变共享状态，`SmsBlend` 线程安全由 sms4j 保证（Q-08 / SmsBlend 经代理缓存）；模块不额外加锁。
 
 ### 5.2 `SmsKit`（静态门面，`final` + 私有构造 + 全 `static`）
@@ -141,7 +141,8 @@ public final class SmsKit {
     public static SmsClient defaultClient();
     public static SmsClient use(String channelName);
     public static Set<String> channels();
-    public static SmsResult send(String phoneNumber, String templateId, LinkedHashMap<String, String> variables);
+    public static SmsResult send(String phoneNumber, String templateId, Map<String, String> variables);
+    public static SmsResult send(String phoneNumber, String message);
 }
 ```
 
@@ -152,29 +153,13 @@ public final class SmsKit {
 | `defaultClient()` | 取默认通道客户端（由 `sms.default-channel` 指定，或单通道时取该通道） | 未装配 / 已停止 → `SmsException("sms: plugin not started or stopped ...")`（§7.5 场景 5） |
 | `use(channelName)` | 按通道标识取命名通道客户端 | 通道名不存在 → `SmsException`（场景 6） |
 | `channels()` | 返回已装配通道标识集合（不可变 `Set`） | 未装配 / 已停止 → `SmsException` |
-| `send(phone, templateId, variables)` | 便捷方法，等价 `defaultClient().send(...)` | 同 `defaultClient()` 与 `SmsClient.send` |
+| `send(phone, templateId, variables)` | 便捷模板化发送，等价 `defaultClient().send(phone, templateId, variables)`；`variables` 为 `Map<String,String>` | 同 `defaultClient()` 与 `SmsClient.send` |
+| `send(phone, message)` | 便捷内容直发，等价 `defaultClient().send(phone, message)` | 同 `defaultClient()` 与 `SmsClient.send` |
 
 - **属 Kit**（有状态门面）：须先 `SmsPlugin.start()` 装配；未装配 / 已停止调用即失败（对齐 `AuditKit` javadoc `@throws AuditException 插件未启动或已停止`）。
 - 命名依据见 §1.3 / D9，不得改名 `SmsUtil`。
 
-### 5.3 `SmsMessage`（发送消息值对象，不可变）
-
-```java
-public final class SmsMessage {
-    public SmsMessage(String phoneNumber, String templateId, LinkedHashMap<String, String> variables);
-
-    public String getPhoneNumber();
-    public String getTemplateId();
-    public LinkedHashMap<String, String> getVariables();   // 返回防御性副本
-}
-```
-
-- 承载「手机号 + 模板 ID + 模板变量」，构造期校验必填项（手机号 / 模板 ID 不得为空白，见 §7.5 场景 1/2），不可变、线程安全。
-- 保留此类是为了「消息与结果职责分离」与未来扩展（如批量收件人）；发送 API 主路径用 `SmsClient.send(phone, templateId, variables)` 三参形态，消费方也可先构造 `SmsMessage` 再取字段传入（本类不引入额外的 `send(SmsMessage)` 重载以控制公共面）。
-
-> **公共面计数口径**：`SmsMessage` 属根包 5 类型之一但发送主路径不强制使用它——这是设计取舍：既保留消息值对象的语义完整性与门禁计数，又让主发送 API 保持三参直传的简洁（对齐 sms4j `sendMessage(phone, templateId, map)`）。
-
-### 5.4 `SmsResult`（发送结果值对象，不可变）
+### 5.3 `SmsResult`（发送结果值对象，不可变）
 
 ```java
 public final class SmsResult {
@@ -199,22 +184,22 @@ public final class SmsPlugin implements Plugin {
   - `requestId`：厂商流水号 / 回执 ID（从 `SmsResponse.getData()` 解析，可空）。
 - **发送失败不返回 `SmsResult(success=false)`，而是抛 `SmsException`**（R-01 / AC-01）：`isSuccess=false` 仅用于「厂商明确返回失败应答但非异常」的场景边界；默认所有失败路径走异常（§7.5）。
 
-> 注：上代码块中的 `SmsPlugin` 仅用于对比展示签名形态，**其实际归属包为 `cn.hg.aifei.sms.aifei`**（见 §5.5），不计入根包 5 类型。公共面名单见 §5.6。
+> 注：上代码块中的 `SmsPlugin` 仅用于对比展示签名形态，**其实际归属包为 `cn.hg.aifei.sms.aifei`**（见 §5.4），不计入根包 4 类型。公共面名单见 §5.5。
 
-### 5.5 接入构件与 SPI（非根包计数）
+### 5.4 接入构件与 SPI（非根包计数）
 
 ```java
 // cn.hg.aifei.sms.aifei —— 接入层，唯一允许 import cn.aifei.*；均经 import 引入简名
-public final class SmsPlugin implements Plugin { /* 签名见 §5.4 */ }
+public final class SmsPlugin implements Plugin { /* 签名见 §5.3 */ }
 
 // Handler 是抽象类（非接口）：须 extends；框架 Output 为空接口、无写响应能力，
 // 故读写交换经 SmsIo<I> 桥接（消费方 / demo 提供实现，见下）
 public final class SmsHandler<I extends Input, O extends Output> extends Handler<I, O> {
-    public static final String DEFAULT_PREFIX = "/sms/callback";
+    private static final String DEFAULT_PREFIX = "/sms/callback";
     public SmsHandler(SmsIo<I> io, List<SmsReceiptListener> listeners);
     public SmsHandler(String prefix, SmsIo<I> io, List<SmsReceiptListener> listeners);
     @Override public void handle(String path, I in, O out) throws Exception;   // 见 §8.2
-    public Throwable lastListenerError();
+    Throwable lastListenerError();   // 包级诊断访问器，仅同包测试 / 接入层可读
 }
 
 // 回执传输桥接（接入层非承诺构件、非计数）：泛型无上界、零第三方 / 零框架类型
@@ -242,23 +227,23 @@ public final class SmsReceipt {
 
 > **SPI 签名**：`SmsReceipt` 作为**回执内容值对象落在 `spi` 包**，与 `SmsReceiptListener` 共同构成回执 SPI 的 2 个公共类型——二者均为本模块类型、纯 JDK 字段，零第三方 / 零框架类型（AC-09 / AC-11 合规）。**理由**：公共 SPI 的签名不得引用 `internal`（非承诺实现层）类型，否则消费方被迫依赖可随时重构的内部包，与「internal 非承诺」自相矛盾；把值对象提升到 `spi` 使公共契约自洽、实现无关。**被否决方案**：`SmsReceipt` 落 `internal` 并由 SPI 引用——虽不触发第三方/框架门禁，但破坏包边界语义。
 
-### 5.6 公共面精确名单
+### 5.5 公共面精确名单
 
 | 包 | 精确类型 | 数量 | 门禁常量 |
 | --- | --- | --- | --- |
-| 根包 `cn.hg.aifei.sms` | `SmsClient` / `SmsKit` / `SmsMessage` / `SmsResult` / `SmsException` | **5** | `EXPECTED_ROOT_TYPES_SET`（§9） |
+| 根包 `cn.hg.aifei.sms` | `SmsClient` / `SmsKit` / `SmsResult` / `SmsException` | **4** | `EXPECTED_ROOT_TYPES_SET`（§9） |
 | `cn.hg.aifei.sms.spi` | `SmsReceiptListener` / `SmsReceipt` | **2** | `EXPECTED_SPI_TYPES = 2`（§9） |
 | `cn.hg.aifei.sms.aifei` | `SmsPlugin` / `SmsHandler` | 2（接入构件，非承诺 API，不计数） | — |
 
-**根包公共类型精确 5 个**（文件名集合精确相等，多一个或少一个即失败）；**`spi` 包精确 2 个**（`SmsReceiptListener.java` / `SmsReceipt.java`，集合精确相等）。`SmsException` 的 `public` 构造器不增加顶层类型计数（同一文件）。`SmsPlugin`/`SmsHandler`（aifei）不计入根包 5 个。此表即 AC-10 门禁断言的冻结名单，回写任务输入 §五 5.5 与 AC-10。
+**根包公共类型精确 4 个**（文件名集合精确相等，多一个或少一个即失败）；**`spi` 包精确 2 个**（`SmsReceiptListener.java` / `SmsReceipt.java`，集合精确相等）。`SmsException` 的 `public` 构造器不增加顶层类型计数（同一文件）。`SmsPlugin`/`SmsHandler`（aifei）不计入根包 4 个。此表即 AC-10 门禁断言的冻结名单，回写任务输入 §五 5.5 与 AC-10。
 
-### 5.7 命名依据汇总
+### 5.6 命名依据汇总
 
 | 类型 | 形态 | 命名依据 |
 | --- | --- | --- |
 | `SmsClient` | 接口，名词性后缀 | 对齐 `HttpClient` / `OssClient`（根 `AGENTS.md` §命名约定） |
 | `SmsKit` | `public final` + 私有构造 + 全 `static` | 有状态门面（需先 `SmsPlugin.start()`），对齐 `OssKit` / `AuditKit` |
-| `SmsMessage` / `SmsResult` | `public final` 不可变值对象 | 名词，消息 / 结果语义分离 |
+| `SmsResult` | `public final` 不可变值对象 | 名词，发送结果语义（失败走异常，不返回失败结果） |
 | `SmsException` | `public final extends RuntimeException` | 模块唯一异常；`public` 构造器因唯一构造点在异包 `internal`（§7.5） |
 | `SmsReceiptListener` | 接口，SPI | 回执监听器扩展点，消费方实现 |
 | `SmsReceipt` | `public final` 不可变值对象 | 回执内容数据契约，名词（spi 包） |
@@ -320,25 +305,25 @@ public final class SmsReceipt {
 
 | 类型 | 包 | 职责 |
 | --- | --- | --- |
-| `SmsClient` / `SmsKit` | 根 | 发送门面；委托 `internal.SmsClients` 取实例 |
-| `SmsMessage` / `SmsResult` / `SmsException` | 根 | 值对象 / 统一异常（构造器 public，唯一构造点在 `SmsErrors`） |
+| `SmsClient` / `SmsKit` | 根 | 发送门面；委托 `internal.SmsChannelManager` 取实例 |
+| `SmsResult` / `SmsException` | 根 | 结果值对象 / 统一异常（构造器 public，唯一构造点在 `SmsErrors`） |
 | `SmsReceiptListener` / `SmsReceipt` | spi | 回执监听器 SPI + 回执内容值对象（公共承诺） |
 | `SmsPlugin` | aifei | ★ 装配生命周期：`implements Plugin`、`start/stop` 幂等、失败回滚、注册 `@Inject` 单例（注册内容为动态委托代理，类级双检守卫 `singletonRegistered`）、调用 `SmsConfigLoader` |
 | `SmsHandler` | aifei | ★ 回执路由：`extends Handler`（抽象类，非 implements）+ `handle(String path, I in, O out)`；URL 前缀解析、验签分发、回执解析、监听器交付、响应闭环（§8） |
 | `SmsConfigLoader` | aifei | ★ `sms.*` 配置键名解析唯一定义点（读 `Prop`，返回 `List<SmsChannelConfig>`）；类型判定经 `SmsSupplierTypes.isSupported` |
 | `SmsIo<I>` | aifei | **回执传输桥接接口（接入层非承诺构件，非计数）**：`params/body/reply`，因框架 `Output` 为空接口而引入，由消费方 / demo 实现；泛型无上界、零第三方 / 零框架类型 |
 | `SmsChannelConfig` | internal | **单通道配置值对象（非承诺实现层，非计数）**：不可变，承载 `name`/`type`/类型配置键 `typeKey`/原始 kebab-case `options`，验签密钥等经 `getOption` 按原键名读取 |
-| `DefaultSmsClientProxy` | internal | **注入用动态委托代理（非承诺实现层，非计数）**：实现 `SmsClient` 但不缓存客户端，每次调用经 `SmsClients.defaultClient()` 现取当前默认通道客户端再委托；换配置重装配后注入单例自动指向新发送器 |
-| `SmsClients` | internal | ★ 通道注册表：按通道标识存 `SmsClient` 实例 + `SmsChannelConfig` + 默认通道 + `started` 状态；`register(name, client, config)` / `registerDefault` / `defaultClient` / `use` / `channels` / `config` / `isStarted` / `setStarted` / `clear`（进程内 `ConcurrentHashMap`，非缓存出口） |
+| `DefaultSmsClientProxy` | internal | **注入用动态委托代理（非承诺实现层，非计数）**：实现 `SmsClient` 但不缓存客户端，每次调用经 `SmsChannelManager.defaultClient()` 现取当前默认通道客户端再委托；换配置重装配后注入单例自动指向新发送器 |
+| `SmsChannelManager` | internal | ★ 通道注册表：按通道标识存 `SmsClient` 实例 + `SmsChannelConfig` + 默认通道 + `started` 状态；`register(name, client, config)` / `registerDefault` / `defaultClient` / `use` / `channels` / `config` / `isStarted` / `setStarted` / `clear`（进程内 `ConcurrentHashMap`，非缓存出口） |
 | `SmsSupplierTypes` | internal.sms4j | ★ 通道类型映射 + 必填键集合 + 合法值集合 + 配置键 → setter 映射的唯一定义点（§6.2 / §6.3，一张表驱动）；`supported` / `isSupported` / `requiredKeys` / `newSupplierConfig(SmsChannelConfig)`（构建并填充 sms4j 配置对象） |
-| `SmsBlendFactory` | internal.sms4j | ★ 客户端批量构建唯一装配点：`buildClients(List<SmsChannelConfig>) → Map<String, SmsClient>`，内部经 `SmsSupplierTypes.newSupplierConfig` 建配置 → `SmsFactory.createSmsBlend(config)`（返回 **void**）→ `SmsFactory.getSmsBlend(configId)` 取回 → `new SmsSender(name, blend)`；★ mock 注入点 `setBlendFactory(Function)` |
-| `SmsSender` | internal.sms4j | 发送实现：`implements SmsClient`，构造 `SmsSender(String channelName, SmsBlend blend)`，调 `SmsBlend.sendMessage`，结果/异常经 `SmsMappers` / `SmsErrors` 翻译 |
+| `SmsBlendFactory` | internal.sms4j | ★ 客户端批量构建唯一装配点：`buildClients(List<SmsChannelConfig>) → Map<String, SmsClient>`，内部经 `SmsSupplierTypes.newSupplierConfig` 建配置 → `SmsFactory.createSmsBlend(config)`（返回 **void**）→ `SmsFactory.getSmsBlend(configId)` 取回 → `new Sms4jClient(name, blend)`；★ mock 注入点 `setBlendFactory(Function)` |
+| `Sms4jClient` | internal.sms4j | 发送实现：`implements SmsClient`，构造 `Sms4jClient(String channelName, SmsBlend blend)`，调 `SmsBlend.sendMessage`，结果/异常经 `SmsMappers` / `SmsErrors` 翻译 |
 | `SmsMappers` | internal.sms4j | `toResult(channel, response)`：`SmsResponse` → `SmsResult`；`toReceipt(channel, params, rawBody)`：`SmsReceipt` 字段解析（状态/流水号/时间） |
 | `SmsDeps` | internal.sms4j | ★ 唯一 `Class.forName` 点（`org.dromara.sms4j.core.factory.SmsFactory`，不初始化，第二参 `false`）；`requireSms4j()` + 包级 `requireSms4j(ClassLoader)`（测试注入）；缺失抛可读异常 |
 | `SmsErrors` | internal | ★ `SmsException` 唯一构造点 + ★ 全部异常消息措辞唯一定义点（§7.5） |
 | `AliyunReceiptVerifier` | internal.sms4j | ★ 阿里云回执验签唯一实现（HMAC-SHA1，§8.3）；`verify(Map<String,String> params, String accessKeySecret)` |
 
-> **非承诺构件计数口径**：`SmsIo`（aifei）与 `SmsChannelConfig`（internal）是为适配真实框架 / sms4j API 而新增的**接入层 / 非承诺实现层构件**，与 `SmsPlugin` / `SmsHandler` / `SmsConfigLoader` / `SmsClients` / `SmsDeps` 等同类——**不计入根包 5 个公共类型与 spi 2 个公共类型**（门禁 ⑤ 的计数口径不变，仍按 §5.6 冻结名单断言）。公共签名零第三方 / 零框架类型约束对二者同样适用。
+> **非承诺构件计数口径**：`SmsIo`（aifei）与 `SmsChannelConfig`（internal）是为适配真实框架 / sms4j API 而新增的**接入层 / 非承诺实现层构件**，与 `SmsPlugin` / `SmsHandler` / `SmsConfigLoader` / `SmsChannelManager` / `SmsDeps` 等同类——**不计入根包 4 个公共类型与 spi 2 个公共类型**（门禁 ⑤ 的计数口径不变，仍按 §5.5 冻结名单断言）。公共签名零第三方 / 零框架类型约束对二者同样适用。
 
 ### 7.2 装配生命周期（`SmsPlugin`）
 
@@ -357,10 +342,10 @@ start()  [synchronized, 幂等]
     SmsDeps.requireSms4j()                         // ① 依赖探测（启动即失败）
     List<SmsChannelConfig> configs = SmsConfigLoader.load(prop)   // ② 全量解析+校验（失败含键名原值）
     String defaultChannel = SmsConfigLoader.defaultChannel(prop, configs)
-    Map<String, SmsClient> clients = SmsBlendFactory.buildClients(configs)  // ③ 构建全部客户端（内部 newSupplierConfig→createSmsBlend(void)→getSmsBlend→new SmsSender）
-    for each config: SmsClients.register(config.getName(), clients.get(config.getName()), config)  // ④ 三参：名/客户端/配置
-    SmsClients.registerDefault(defaultChannel)
-    SmsClients.setStarted(true)                    // ⑤ 共享装配状态置位（供门面 stop 后校验）
+    Map<String, SmsClient> clients = SmsBlendFactory.buildClients(configs)  // ③ 构建全部客户端（内部 newSupplierConfig→createSmsBlend(void)→getSmsBlend→new Sms4jClient）
+    for each config: SmsChannelManager.register(config.getName(), clients.get(config.getName()), config)  // ④ 三参：名/客户端/配置
+    SmsChannelManager.registerDefault(defaultChannel)
+    SmsChannelManager.setStarted(true)                    // ⑤ 共享装配状态置位（供门面 stop 后校验）
     if (!singletonRegistered):                     // ⑥ @Inject 单例 = 动态委托代理，addSingletonObject 不幂等，仅注册一次
         synchronized (SmsPlugin.class):             //    标志为类级静态、方法锁为实例锁 → 类级双检防并发重复注册
             if (!singletonRegistered):
@@ -368,41 +353,41 @@ start()  [synchronized, 幂等]
                 singletonRegistered = true
     started = true
   catch (RuntimeException | Error e):
-    SmsClients.clear()                             // 失败回滚，不留半装配（含 started 复位）
+    SmsChannelManager.clear()                             // 失败回滚，不留半装配（含 started 复位）
     throw e
 
 stop()   [synchronized, 幂等]
   if !started → return
-  SmsClients.clear()                               // 清空注册表 + 默认通道 + started 复位
+  SmsChannelManager.clear()                               // 清空注册表 + 默认通道 + started 复位
   started = false
   // 说明：singletonRegistered 不复位（框架无注销 @Inject 单例的公开 API，对齐 OssPlugin/MqPlugin）；
   //       已注册的是不缓存客户端的动态委托代理，重装配后自动指向新发送器，停止期间调用抛「插件未启动或已停止」（见下）。
 ```
 
-**stop() 后调用语义（AC-04）**：`stop()` 后 `SmsKit.*` 调用直接经 `SmsClients` 的 `started` 校验失败；已注入的 `SmsClient` 是动态委托代理，取当前默认通道客户端时即因 `started` 为 `false` 抛 `SmsException("sms: plugin not started or stopped, call SmsPlugin.start() first")`（§7.5 场景 5）。故即使 `@Inject` 单例对象仍被持有，也不会出现「持有旧实例仍发送成功」，满足「stop() 后抛模块异常」。
+**stop() 后调用语义（AC-04）**：`stop()` 后 `SmsKit.*` 调用直接经 `SmsChannelManager` 的 `started` 校验失败；已注入的 `SmsClient` 是动态委托代理，取当前默认通道客户端时即因 `started` 为 `false` 抛 `SmsException("sms: plugin not started or stopped, call SmsPlugin.start() first")`（§7.5 场景 5）。故即使 `@Inject` 单例对象仍被持有，也不会出现「持有旧实例仍发送成功」，满足「stop() 后抛模块异常」。
 
-**幂等与失败无残留**：`start()` / `stop()` 均 `synchronized` + `started` 守卫；连续两次无副作用、状态不叠加；`start()` 任一步失败先 `SmsClients.clear()` 再抛，再次以合法配置 `start()` 可正常工作（AC-05）。
+**幂等与失败无残留**：`start()` / `stop()` 均 `synchronized` + `started` 守卫；连续两次无副作用、状态不叠加；`start()` 任一步失败先 `SmsChannelManager.clear()` 再抛，再次以合法配置 `start()` 可正常工作（AC-05）。
 
 ### 7.3 发送链路
 
-> 下列为调用链**示意**，实际签名见 `internal/sms4j/SmsSender.java` 与 `internal/sms4j/SmsMappers.java`。
+> 下列为调用链**示意**，实际签名见 `internal/sms4j/Sms4jClient.java` 与 `internal/sms4j/SmsMappers.java`。
 
 ```text
 SmsKit.use(name).send(phone, templateId, variables)
   或 @Inject SmsClient （默认通道）
-  → SmsSender.send(...)
+  → Sms4jClient.send(...)
       → 参数校验（phone/templateId 非空，SmsErrors 场景 1/2）
-      → SmsClients.isStarted() 校验（场景 5）
+      → SmsChannelManager.isStarted() 校验（场景 5）
       → SmsBlend.sendMessage(phone, templateId, variables)   // sms4j 内核（同步阻塞）
           · sms4j 内部：ProviderFactory → AlibabaSmsImpl → AliyunUtils 出站签名 → hutool-http POST
       → 成功：SmsMappers.toResult(channelName, response) → SmsResult
       → 厂商错误 / 网络异常 / sms4j 异常：catch → SmsErrors.supplierError / networkError → SmsException（保留 cause，消息不含第三方类型名）
-          · 关键校验：SmsSender.requireSuccess(response) 对 response == null 或 !isSuccess() 抛 supplierError（默认失败路径走异常，见 §5.4）
+          · 关键校验：Sms4jClient.requireSuccess(response) 对 response == null 或 !isSuccess() 抛 supplierError（默认失败路径走异常，见 §5.3）
 ```
 
 - **换厂商只改配置**（AC-03）：业务代码只认 `SmsClient.send`；切换 `sms.<name>.type` + 厂商配置项后，`SmsBlendFactory` 构建对应厂商 `SmsBlend`，发送代码零改动。
-- **多通道独立实例**（AC-02）：每个 `sms.<name>` 独立构建 `SmsBlend`（独立 configId），`SmsKit.use(name)` 取各自 `SmsSender`；默认通道由 `sms.default-channel` 切换。
-- **并发**（Q-08）：`SmsClients` 用 `ConcurrentHashMap`；`SmsSender` 无可变字段；`SmsBlend` 经 sms4j 代理缓存且线程安全；模块不额外加锁。
+- **多通道独立实例**（AC-02）：每个 `sms.<name>` 独立构建 `SmsBlend`（独立 configId），`SmsKit.use(name)` 取各自 `Sms4jClient`；默认通道由 `sms.default-channel` 切换。
+- **并发**（Q-08）：`SmsChannelManager` 用 `ConcurrentHashMap`；`Sms4jClient` 无可变字段；`SmsBlend` 经 sms4j 代理缓存且线程安全；模块不额外加锁。
 
 ### 7.4 依赖缺失探测
 
@@ -473,8 +458,8 @@ static void setBlendFactory(Function<org.dromara.sms4j.api.universal.SupplierCon
 厂商 HTTP 回调 POST /sms/callback/{channel}
   → SmsHandler.handle(String path, I in, O out)   [extends Handler（抽象类）；aifei 接入层，唯一 import cn.aifei.* 的回执构件]
       → 前缀判断：path 不以 {prefix}/ 开头 → 交 next.handle(...)，非短信路径不处理
-      → 路由：channelOf(path) 取 {channel} 段 → SmsClients.config(channel) 取 SmsChannelConfig
-          · config == null 或 !SmsClients.isStarted() → io.reply(in, 404, FAIL_JSON)，结束交换
+      → 路由：channelOf(path) 取 {channel} 段 → SmsChannelManager.config(channel) 取 SmsChannelConfig
+          · config == null 或 !SmsChannelManager.isStarted() → io.reply(in, 404, FAIL_JSON)，结束交换
       → 读请求：io.params(in) → Map<String,String>；io.body(in) → 原始 body（异常 → io.reply 500 FAIL）
       → 验签：verified(config, params)：isSupported(type) 且 verifier.verify(params, secret)
           · secret = config.getOption("access-key-secret")（§8.3）
@@ -490,16 +475,16 @@ static void setBlendFactory(Function<org.dromara.sms4j.api.universal.SupplierCon
 
 ### 8.2 `SmsHandler` 契约（`cn.hg.aifei.sms.aifei`）
 
-**形态**：`public final class SmsHandler<I extends Input, O extends Output> extends Handler<I, O>`（`Handler` 是**抽象类**，须 `extends` 而非 `implements`）。构造：`SmsHandler(SmsIo<I> io, List<SmsReceiptListener> listeners)` / `SmsHandler(String prefix, SmsIo<I> io, List<SmsReceiptListener> listeners)`；入口：`handle(String path, I in, O out) throws Exception`。因框架 `Output` 为空接口、无写响应能力，读写交换一律经 `SmsIo<I>` 桥接（§5.5）。
+**形态**：`public final class SmsHandler<I extends Input, O extends Output> extends Handler<I, O>`（`Handler` 是**抽象类**，须 `extends` 而非 `implements`）。构造：`SmsHandler(SmsIo<I> io, List<SmsReceiptListener> listeners)` / `SmsHandler(String prefix, SmsIo<I> io, List<SmsReceiptListener> listeners)`；入口：`handle(String path, I in, O out) throws Exception`。因框架 `Output` 为空接口、无写响应能力，读写交换一律经 `SmsIo<I>` 桥接（§5.4）。
 
 | 关注点 | 行为 |
 | --- | --- |
-| 前缀 | 默认 `/sms/callback`（常量 `DEFAULT_PREFIX`），可自定义；构造期归一化（trim、去尾斜杠、补前导 `/`），空值抛异常 |
-| 路由 | URL 形如 `{prefix}/{channel}`；取前缀后第一段为通道标识；`SmsClients.config(channel)` 取不到配置或未装配 → `io.reply(in, 404, FAIL_JSON)` 并结束交换 |
+| 前缀 | 默认 `/sms/callback`（私有常量 `DEFAULT_PREFIX`），可自定义；构造期归一化（trim、去尾斜杠、补前导 `/`），空值抛异常 |
+| 路由 | URL 形如 `{prefix}/{channel}`；取前缀后第一段为通道标识；`SmsChannelManager.config(channel)` 取不到配置或未装配 → `io.reply(in, 404, FAIL_JSON)` 并结束交换 |
 | 验签分流 | 按通道 `type` 选验签器；`SmsSupplierTypes.isSupported(type)` 为假或 `AliyunReceiptVerifier.verify(params, secret)` 失败 → `io.reply(in, 403, FAIL_JSON)`；密钥取自 `config.getOption("access-key-secret")` |
 | 闭环 | 匹配到短信路径即经 `SmsIo` 自行读写响应、**结束交换**，不再调用 `next.handle(...)`；非短信路径交 `next` |
 | 构造校验 | `io` / `listeners` 均非 null（可空监听器列表 → 验签通过后仅回 SUCCESS，不交付）；前缀非空 |
-| 排障 | `lastListenerError()` 返回最近一次监听器异常（无则 `null`）；监听器异常不影响其余监听器，但结果为 500 FAIL（§8.4） |
+| 排障 | 包级 `lastListenerError()` 返回最近一次监听器异常（无则 `null`，跨包用例经同包测试探针读取）；监听器异常不影响其余监听器，但结果为 500 FAIL（§8.4） |
 
 ### 8.3 阿里云验签实现（首期落地）
 
@@ -552,10 +537,10 @@ private static final String SPI_PACKAGE      = "cn/hg/aifei/sms/spi/";
 private static final String BRIDGE_PACKAGE   = "cn/hg/aifei/sms/aifei/";
 private static final String ADAPTER_PACKAGE  = "cn/hg/aifei/sms/internal/";
 private static final String SMS4J_PACKAGE    = "cn/hg/aifei/sms/internal/sms4j/";
-private static final int    EXPECTED_ROOT_TYPES = 5;
+private static final int    EXPECTED_ROOT_TYPES = 4;
 private static final int    EXPECTED_SPI_TYPES = 2;
 private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<>(Arrays.asList(
-        "SmsClient.java", "SmsKit.java", "SmsMessage.java", "SmsResult.java", "SmsException.java"));
+        "SmsClient.java", "SmsKit.java", "SmsResult.java", "SmsException.java"));
 private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<>(Arrays.asList(
         "SmsReceiptListener.java", "SmsReceipt.java"));
 ```
@@ -568,7 +553,7 @@ private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<>(Ar
 | ② | `frameworkOnlyInBridgePackage` | `import cn.aifei.` 只允许出现在 `BRIDGE_PACKAGE` 下文件 | D12「零框架引用」被绕过 |
 | ③ | `noSqlOrUndertowInLibrary` | 全模块 `.java` 不得 `import io.undertow.` / `import java.sql.`；pom 不得有 JDBC / `aifei-db` | 库模块零 Web / 零 DB |
 | ④ | `noSlf4jBinding` | 全模块 `.java` 不得 `import org.slf4j.`；pom 不声明 `slf4j-simple` / `logback` / `log4j`（人工核对） | 日志绑定被悄悄引入 |
-| ⑤ | `publicSurfaceExact` | 根包直接子 `.java` 数量精确 = 5 且集合等于 `EXPECTED_ROOT_TYPES_SET`；`spi` 包精确 = 2 且集合等于 `EXPECTED_SPI_TYPES_SET` | 同名替换 / 增删公共类型 |
+| ⑤ | `publicSurfaceExact` | 根包直接子 `.java` 数量精确 = 4 且集合等于 `EXPECTED_ROOT_TYPES_SET`；`spi` 包精确 = 2 且集合等于 `EXPECTED_SPI_TYPES_SET` | 同名替换 / 增删公共类型 |
 | ⑥ | `publicSignaturesNoThirdParty` | 根包 + `spi` 包源码中不得出现 `org.dromara.sms4j.` / `cn.aifei.` 字面量（import 与全限定名均查） | 公共签名零第三方 / 框架类型 |
 | ⑦ | `classForNameOnlyInDeps` | `Class.forName` 只允许出现在 `internal/sms4j/SmsDeps.java` | 依赖探测散落（§7.4） |
 | ⑧ | `errorMessagesOnlyInErrors` | 消息前缀 `sms: ` 只允许出现在 `internal/SmsErrors.java`（公共类型与测试断言除外） | 异常消息措辞唯一定义点（§7.5） |
@@ -625,12 +610,13 @@ javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major v
 | 约定 | 内容 |
 | --- | --- |
 | **命名** | 根包公共类型逐字按 §5；`internal` / `aifei` 类型按 §7.1 表名；测试用 mock 用业务视角命名，禁 `foo`/`bar`/`test` 无义名；文件头版权块按根 `AGENTS.md` 统一声明 |
-| **公共方法 javadoc** | 简体中文；根包 5 类型 + `spi` 每个公共方法写全 `@param` / `@return` / `@throws SmsException`；`SmsKit` 明确「须先 `SmsPlugin.start()`」 |
+| **公共方法 javadoc** | 简体中文；根包 4 类型 + `spi` 每个公共方法写全 `@param` / `@return` / `@throws SmsException`；`SmsKit` 明确「须先 `SmsPlugin.start()`」 |
 | **异常消息** | 唯一定义点 `SmsErrors`，逐字对齐 §7.5；`sms: ` 前缀；禁止在其它实现类自拼（门禁 ⑧） |
+| **异常工厂命名（三模块统一）** | 存量方法名不改（问题名式，如 `blankPhoneNumber()` / `requiredConfig(...)` / `channelNotFound(...)`）；新增异常工厂用形容词 / 状态式（如 `notStarted()` / `invalidConfig(...)` / `sms4jMissing()` / `verificationFailed(...)`），避免 `throw SmsErrors.xxx();` 读成返回值语义；消息措辞仍以 `SmsErrors` 为唯一定义点 |
 | **依赖探测** | 唯一 `Class.forName` 点 `SmsDeps`（门禁 ⑦）；不反射实例化厂商、不 `ServiceLoader` |
 | **配置键解析** | 唯一 `aifei/SmsConfigLoader`（门禁 ⑬）；类型映射唯一 `internal/sms4j/SmsSupplierTypes`（门禁 ⑪）；kebab→camel 转换只此一处 |
 | **回执验签** | 唯一 `internal/sms4j/AliyunReceiptVerifier`；纯 JDK `HmacSHA1`，常量时间比较；密钥只从 `SmsChannelConfig` 取 |
-| **线程安全** | `SmsClients` 用 `ConcurrentHashMap`；`SmsSender` 无可变字段；`SmsPlugin.start/stop` synchronized；模块不自建线程池 |
+| **线程安全** | `SmsChannelManager` 用 `ConcurrentHashMap`；`Sms4jClient` 无可变字段；`SmsPlugin.start/stop` synchronized；模块不自建线程池 |
 | **行尾与编码** | `.md` / `.java` 一律 CRLF、UTF-8（根 `AGENTS.md`，`core.autocrlf=true`）；批量改写按字节读写、整文件读入断言后单次写回 |
 | **测试离线** | 全部单测零外网；mock `SmsBlend` 返回预设 `SmsResponse`，不真实发短信；门禁 ⑭ 扫测试源码 host |
 | **git 纪律** | Conventional Commit；不改冻结契约；`git status` 无 `AD` 残留；当日工作日志追加仓库根协作记忆目录 |
@@ -651,7 +637,7 @@ javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major v
 | **依赖缺失** | `DependencyMissingTest`：排除 sms4j 后 start 抛场景 8 可读异常，无裸 `NoClassDefFoundError` | §7.4 / AC-06 |
 | **回执** | `ReceiptTest`：验签通过交付 / 验签失败拒绝+403 / 解析字段 / 监听器异常 / 响应契约 / 未知通道 404 | §8 / AC-07 |
 | **异常契约** | `ExceptionContractTest`：参数 / 厂商 / 网络 / 验签逐字消息 + cause 保留 + 消息不含第三方类型名 | §7.5 / AC-08 |
-| **公共面契约** | `PublicApiContractTest`：根包精确 5 / spi 精确 2（`SmsReceiptListener` / `SmsReceipt`）/ 公共签名零第三方 / `SmsKit` 形态 / `SmsClient` 接口 | §5 / Q-01 |
+| **公共面契约** | `PublicApiContractTest`：根包精确 4 / spi 精确 2（`SmsReceiptListener` / `SmsReceipt`）/ 公共签名零第三方 / `SmsKit` 形态 / `SmsClient` 接口 | §5 / Q-01 |
 | **依赖树** | `mvn dependency:tree` 仅依赖允许清单；无 Spring / 日志绑定 / starter | §10.2 / Q-03 |
 
 - **离线**：全部单测零外网；mock `SmsBlend` 返回预设 `SmsResponse`（门禁 ⑭）。
@@ -676,7 +662,7 @@ javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major v
 | `/sms/demo/receipts` | GET | — | `{ receipts: [ {status, requestId, reportTime, phoneNumber, channel} ] }` —— 监听器记录内容 | 场景 5 展示 |
 | `/sms/demo/state` | GET | — | `{ sms4jAvailable: true, version: "3.3.6", channels: [...] }` | 依赖状态展示 |
 
-- **端点真实性**：`/send` 必须真实走 `SmsKit`→`SmsSender`→mock `SmsBlend` 全链路（不得静态假数据）；`/sms/callback/{channel}` 必须经真实 `SmsHandler` 验签与解析；`/config-error` / `/dependency-missing` 的消息由 `SmsErrors` 真实构造（非硬编码字符串）。
+- **端点真实性**：`/send` 必须真实走 `SmsKit`→`Sms4jClient`→mock `SmsBlend` 全链路（不得静态假数据）；`/sms/callback/{channel}` 必须经真实 `SmsHandler` 验签与解析；`/config-error` / `/dependency-missing` 的消息由 `SmsErrors` 真实构造（非硬编码字符串）。
 
 ### 12.3 demo 页面展示内容（6 场景）
 
@@ -705,7 +691,7 @@ javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major v
 | AC-07 | 回调验签通过 → 监听器收到解析回执（状态/流水号）；验签失败不交付、返回约定错误响应 | `ReceiptTest` + §8 | R-05 |
 | AC-08 | 参数/厂商/网络/验签错误收敛 `SmsException`、保留 cause、消息可读且不含第三方类型名 | `ExceptionContractTest` + 门禁 ⑧ | R-06 |
 | AC-09 | 根包/spi 零第三方、零框架；`org.dromara.sms4j.*` import 仅 `internal.sms4j` | 门禁 ①②⑥ | Q-01 |
-| AC-10 | 根包公共类型精确 5（`SmsClient`/`SmsKit`/`SmsMessage`/`SmsResult`/`SmsException`），spi 精确 2（`SmsReceiptListener` / `SmsReceipt`） | 门禁 ⑤ `publicSurfaceExact` + 反射 | Q-01 |
+| AC-10 | 根包公共类型精确 4（`SmsClient`/`SmsKit`/`SmsResult`/`SmsException`），spi 精确 2（`SmsReceiptListener` / `SmsReceipt`） | 门禁 ⑤ `publicSurfaceExact` + 反射 | Q-01 |
 | AC-11 | `cn.aifei.*` 仅 `aifei` 包；`java.sql.*` / `io.undertow.*` 全模块禁止 | 门禁 ②③ | Q-01/Q-07 |
 | AC-12 | 主 JAR 全 class major 52；源码无 Java 8 之后语法/API | 门禁 ⑨ + `javap` 抽查 | Q-02 |
 | AC-13 | 除 aifei(provided) 外 sms4j optional、无其它第三方编译/运行依赖、无日志绑定、无 starter | 门禁 ④⑩ + `dependency:tree` | Q-03 |

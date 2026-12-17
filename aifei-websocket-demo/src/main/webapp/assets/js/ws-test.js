@@ -1,7 +1,7 @@
 /* ==========================================================================
  * WebSocket 测试页交互脚本
  * 档案 A（Aifei 静态层）：无构建工具，使用本地全局构建版 Vue（/assets/lib/vue.global.prod.js）。
- * 页面只读后端一个端点 GET /ws/demo/state（轮询）；本页自身的收发走浏览器原生 WebSocket。
+ * 页面只读后端一个端点 GET /websocket/demo/state（轮询）；本页自身的收发走浏览器原生 WebSocket。
  * ========================================================================== */
 
 (function () {
@@ -16,7 +16,7 @@
     var MAX_RETRY = 10;                       // 单轮非主动断开的自动重连上限
     var POLL_NORMAL = 2000;
     var POLL_SLOW = 5000;                     // 连续 3 次失败后降频
-    var DEMO_STATE_URL = "/ws/demo/state";
+    var DEMO_STATE_URL = "/websocket/demo/state";
     var MAX_HISTORY = 50;                      // ↑↓ 历史条数上限
     var DEFAULT_HEARTBEAT_SECONDS = 10;
     var DEFAULT_HEARTBEAT_TEXT = "ping";
@@ -96,7 +96,7 @@
             var heartbeatSeconds = Vue.ref(DEFAULT_HEARTBEAT_SECONDS);
             var heartbeatText = Vue.ref(DEFAULT_HEARTBEAT_TEXT);
 
-            // ---- demo 侧（只轮询 /ws/demo/state） ----
+            // ---- demo 侧（只轮询 /websocket/demo/state） ----
             var demo = Vue.reactive({
                 clientState: "—",
                 serverStarted: "—",

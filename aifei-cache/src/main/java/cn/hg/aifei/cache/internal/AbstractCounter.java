@@ -69,6 +69,6 @@ public abstract class AbstractCounter implements Counter {
      * @return 物理 key
      */
     public static String physicalKey(String namespace, String counterName, String key) {
-        return namespace + ":" + Config.COUNTER_KEY_PREFIX + counterName + ":" + key;
+        return namespace + ":" + CacheConfig.COUNTER_KEY_PREFIX + counterName + ":" + key;
     }
 }

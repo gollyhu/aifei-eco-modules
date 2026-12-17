@@ -18,28 +18,28 @@ public class WeixinAccount {
     private final String appId;
     private final String secret;
     private final String token;
-    private final String aesKey;
+    private final String encodingAESKey;
 
-    private WeixinAccount(String appId, String secret, String token, String aesKey) {
+    private WeixinAccount(String appId, String secret, String token, String encodingAESKey) {
         this.appId = appId;
         this.secret = secret;
         this.token = token;
-        this.aesKey = aesKey;
+        this.encodingAESKey = encodingAESKey;
     }
 
     /**
-     * fail-fast 构造：appId/token 非空；aesKey 为 null/空（明文模式）或 43 字符（安全模式）
+     * fail-fast 构造：appId/token 非空；encodingAESKey 为 null/空（明文模式）或 43 字符（安全模式）
      */
-    public static WeixinAccount of(String appId, String secret, String token, String aesKey) {
+    public static WeixinAccount of(String appId, String secret, String token, String encodingAESKey) {
         requireNotBlank(appId, "appId");
         requireNotBlank(token, "token");
 
-        String normalizedAesKey = isBlank(aesKey) ? null : aesKey.trim();
-        if (normalizedAesKey != null && normalizedAesKey.length() != 43) {
-            throw new IllegalArgumentException("aesKey 必须为 43 字符的 EncodingAESKey（明文模式请传 null）");
+        String normalizedEncodingAESKey = isBlank(encodingAESKey) ? null : encodingAESKey.trim();
+        if (normalizedEncodingAESKey != null && normalizedEncodingAESKey.length() != 43) {
+            throw new IllegalArgumentException("encodingAESKey 必须为 43 字符（明文模式请传 null）");
         }
 
-        return new WeixinAccount(appId.trim(), secret, token.trim(), normalizedAesKey);
+        return new WeixinAccount(appId.trim(), secret, token.trim(), normalizedEncodingAESKey);
     }
 
     private static void requireNotBlank(String value, String name) {
@@ -53,10 +53,10 @@ public class WeixinAccount {
     }
 
     /**
-     * aesKey 非空即为安全模式（消息加密）
+     * encodingAESKey 非空即为安全模式（消息加密）
      */
     public boolean isSafeMode() {
-        return aesKey != null;
+        return encodingAESKey != null;
     }
 
     /**
@@ -83,8 +83,8 @@ public class WeixinAccount {
     /**
      * @return 43 字符 EncodingAESKey；明文模式为 {@code null}
      */
-    public String getAesKey() {
-        return aesKey;
+    public String getEncodingAESKey() {
+        return encodingAESKey;
     }
 
     @Override
@@ -99,17 +99,17 @@ public class WeixinAccount {
         return appId.equals(that.appId)
                 && Objects.equals(secret, that.secret)
                 && token.equals(that.token)
-                && Objects.equals(aesKey, that.aesKey);
+                && Objects.equals(encodingAESKey, that.encodingAESKey);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(appId, secret, token, aesKey);
+        return Objects.hash(appId, secret, token, encodingAESKey);
     }
 
     @Override
     public String toString() {
-        // 刻意只输出 appId 与 safeMode；secret / token / aesKey 属凭据，禁止加入 toString 以免随日志泄露。
+        // 刻意只输出 appId 与 safeMode；secret / token / encodingAESKey 属凭据，禁止加入 toString 以免随日志泄露。
         return "WeixinAccount{appId=" + appId + ", safeMode=" + isSafeMode() + "}";
     }
 }

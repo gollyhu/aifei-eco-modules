@@ -60,7 +60,7 @@ public class ArchitectureBoundaryTest {
     private static final String WEB_PACKAGE = "cn/hg/aifei/i18n/web/";
     private static final String AIFEI_PACKAGE = "cn/hg/aifei/i18n/aifei/";
     private static final String INTERNAL_PACKAGE = "cn/hg/aifei/i18n/internal/";
-    private static final String DEFAULT_SRC = "cn/hg/aifei/i18n/defaultSource/";
+    private static final String DEFAULT_SRC = "cn/hg/aifei/i18n/defaultsource/";
     /** 门禁例外：Enjoy 类型仅允许出现在指令实现包。 */
     private static final String DIRECTIVE_PACKAGE = "cn/hg/aifei/i18n/enjoy/directive/";
 
@@ -188,7 +188,7 @@ public class ArchitectureBoundaryTest {
                     && !p.getFileName().toString().contains("$"))::iterator) {
                 String rel = CLASSES_ROOT.relativize(path).toString().replace('\\', '/');
                 String fqn = rel.substring(0, rel.length() - ".class".length()).replace('/', '.');
-                // 公共面只含根包 / web / aifei 三包的顶层类型；internal / defaultSource / enjoy.directive 为非承诺实现，不计入。
+                // 公共面只含根包 / web / aifei 三包的顶层类型；internal / defaultsource / enjoy.directive 为非承诺实现，不计入。
                 String prefix = "cn.hg.aifei.i18n.";
                 if (!fqn.startsWith(prefix)) {
                     continue;

@@ -68,8 +68,8 @@
 | 包 | 性质 | 内容 |
 | --- | --- | --- |
 | `cn.hg.aifei.oss` | **公共 API** | `OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssPage` / `OssException`（6 个） |
-| `cn.hg.aifei.oss.internal` | **非承诺 API** | `OssConfig` / `OssStorageFactory` / `OssMappers` / `OssPaths` / `OssErrors` / `OssClients` / `XfsOssClient` / `XfsOssObject` |
-| `cn.hg.aifei.oss.aifei` | **接入层** | `OssPlugin` / `OssConfigLoader` |
+| `cn.hg.aifei.oss.internal` | **非承诺 API** | `OssConfig` / `OssStorageFactory` / `OssMappers` / `OssPaths` / `OssErrors` / `OssClientManager` / `XfsOssClient` / `XfsOssObject` |
+| `cn.hg.aifei.oss.aifei` | **接入层** | `OssPlugin` / `OssConfigLoader`（包内可见，仅 `OssPlugin` 调用） |
 
 ### 4.2 架构门禁（`ArchitectureBoundaryTest`）
 
@@ -100,7 +100,7 @@ public interface OssClient {
     OssPage listFiles(String path, int maxFiles, String marker);                // 分页
     String generatePresignedUrl(String path, long ttlSeconds);
     boolean copy(String sourcePath, String destPath);                           // 同平台
-    boolean copyTo(String destPlatform, String sourcePath, String destPath);    // 跨平台
+    boolean copyTo(String sourcePath, String destPlatform, String destPath);    // 跨平台，源→目标
 }
 ```
 
@@ -111,17 +111,20 @@ public interface OssClient {
 
 ```java
 public final class OssKit {
-    public static OssClient defaultClient();
-    public static OssClient use(String platformName);
+    public static OssClient use();                     // 默认平台（即 @Inject OssClient）
+    public static OssClient use(String platformName);  // 命名平台
     public static Set<String> platforms();
 }
 ```
 
+- 取用入口统一为 `use()` / `use(name)`（与 `CacheKit` / `ProducerKit` / `ConsumerKit` 同构）：无参取默认平台，带参按平台标识取命名平台。
+
 ### 5.3 `OssFileInfo` / `OssObject` / `OssPage`
 
 - `OssFileInfo`：`path`、`size`、`contentType`、`url`、`platform`、`metadata`（不可变）。
-- `OssObject`：`getPath()`、`getContentLength()`、`getContentType()`、`byte[] bytes()`、`void writeTo(OutputStream)`；惰性，无需关闭。
+- `OssObject`：`getPath()`、`getSize()`、`getContentType()`、`byte[] bytes()`、`void writeTo(OutputStream)`；惰性，无需关闭；`getSize()` 与 `OssFileInfo.getSize()` 同名同义（未知为 `-1`）。
 - `OssPage`：`getFiles()`（对象列表）、`getDirectories()`（子目录路径）、`getNextMarker()`、`isTruncated()`；不可变。
+- **访问器风格（有意差异）**：本模块公共值对象（`OssFileInfo` / `OssPage` / `OssObject`）沿用 JavaBean 风格 `getXxx()` / `isXxx()` 与公有构造，不改为其它模块的字段式访问器 / 静态工厂；新模块不必参照本模块。
 
 ### 5.4 `OssException`
 
@@ -135,7 +138,7 @@ public final class OssKit {
 | `oss.<name>.type` | 是 | 平台类型（合法值见 `internal.OssStorageFactory` 内固化的平台类型映射表，共 20 项） |
 | `oss.<name>.<key>` | 否 | 平台配置项（kebab-case → camelCase 字段），如 `access-key` / `secret-key` / `end-point` / `bucket-name` / `base-path` / `domain` |
 
-- 平台列表由 `oss.<name>.type` 推导；配置键名与解析唯一定义点：`aifei.OssConfigLoader`。
+- 平台列表由 `oss.<name>.type` 推导；配置键名与解析唯一定义点：`aifei.OssConfigLoader`（包内可见，不对外暴露；对应单测 `OssConfigTest` 同放 `cn.hg.aifei.oss.aifei` 包）。
 
 ## 7. 行为契约
 
@@ -145,14 +148,14 @@ public final class OssKit {
 - **删除**：**幂等**（不存在也返回 `true`，不抛异常）。
 - **存在性**：不存在返回 `false`。
 - **列举**：`listFiles(path)` 一次性返回；`listFiles(path, maxFiles, marker)` 分页返回 `OssPage`（含对象、子目录、下一页游标、是否截断）；平台不支持列举时返回空结果。
-- **复制**：`copy` 同平台（`CopyMode.AUTO`：服务端复制优先、不支持时降级下载+上传）；`copyTo` 跨平台（`CopyMode.CROSS`：下载源再上传到目标平台）。
+- **复制**：`copy(sourcePath, destPath)` 同平台（`CopyMode.AUTO`：服务端复制优先、不支持时降级下载+上传）；`copyTo(sourcePath, destPlatform, destPath)` 跨平台（`CopyMode.CROSS`：下载源再上传到目标平台），参数序同为「源在前、目标在后」。
 - **签名 URL**：可用性取决于平台能力，不支持时抛 `OssException`。
 - **装配失败即启动失败**：未配置平台、类型未知、必填项缺失或云 SDK 缺失，均使应用启动失败并回滚。
 
 ## 8. 测试与验收
 
 - **判据**：`mvn clean verify` 必须 0 failure / 0 error。
-- **单元 / 契约**：本地存储（`local-plus`）覆盖上传 / if-absent / 下载 / 存在性 / 元数据 / 删除 / 复制 / 列举（一次性 + 分页）/ 缺失对象语义（`LocalStorageTest`）。
+- **单元 / 契约**：本地存储（`local-plus`）覆盖上传 / if-absent / 下载 / 存在性 / 元数据 / 删除 / 同平台 `copy` 与跨平台 `copyTo` / 列举（一次性 + 分页）/ 缺失对象语义（`LocalStorageTest`）。
 - **配置契约**：字段校验、平台推导、默认平台规则（`OssConfigTest`）。
 - **门禁**：`ArchitectureBoundaryTest` 四组断言。
 - **字节码**：主 JAR 全部 class major = 52（`ClassFileVersionTest`）。

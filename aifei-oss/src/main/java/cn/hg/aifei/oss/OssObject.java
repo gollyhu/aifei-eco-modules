@@ -28,11 +28,11 @@ public interface OssObject {
     String getPath();
 
     /**
-     * 返回对象内容长度。
+     * 返回对象大小（字节）。
      *
      * @return 字节数；平台未提供时为 {@code -1}
      */
-    long getContentLength();
+    long getSize();
 
     /**
      * 返回对象 MIME 类型。

@@ -8,7 +8,7 @@ package cn.hg.aifei.cache.caffeine;
 
 import cn.hg.aifei.cache.internal.AbstractCounter;
 import cn.hg.aifei.cache.internal.CacheValidator;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Policy;
 import com.github.benmanes.caffeine.cache.Ticker;
@@ -29,7 +29,7 @@ public class CaffeineCounter extends AbstractCounter {
 
     private final Policy.VarExpiration<CaffeineCacheKey, Long> expiration;
 
-    private final CaffeineLocks locks = new CaffeineLocks();
+    private final LockStripes locks = new LockStripes();
 
     /**
      * 曾被创建过的计数名称集合；由 {@code namesLock} 保护。
@@ -45,7 +45,7 @@ public class CaffeineCounter extends AbstractCounter {
      * 使用默认容量与默认 TTL 创建计数器。
      */
     public CaffeineCounter() {
-        this(CaffeineConfig.DEFAULT_MAX_SIZE, Ticker.systemTicker(), Config.DEFAULT_NAMESPACE, Config.DEFAULT_TTL);
+        this(CaffeineConfig.DEFAULT_MAX_SIZE, Ticker.systemTicker(), CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
     }
 
     /**
@@ -54,21 +54,21 @@ public class CaffeineCounter extends AbstractCounter {
      * @param maximumSize 最大计数项数量
      */
     public CaffeineCounter(long maximumSize) {
-        this(maximumSize, Ticker.systemTicker(), Config.DEFAULT_NAMESPACE, Config.DEFAULT_TTL);
+        this(maximumSize, Ticker.systemTicker(), CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
     }
 
     /**
      * 使用指定容量、时钟与默认 TTL 创建计数器，供确定性过期测试使用（包内可见）。
      */
     CaffeineCounter(long maximumSize, Ticker ticker) {
-        this(maximumSize, ticker, Config.DEFAULT_NAMESPACE, Config.DEFAULT_TTL);
+        this(maximumSize, ticker, CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
     }
 
     /**
      * 使用指定容量、时钟、命名空间与默认 TTL 创建计数器（包内可见）。
      */
     CaffeineCounter(long maximumSize, Ticker ticker, String namespace) {
-        this(maximumSize, ticker, namespace, Config.DEFAULT_TTL);
+        this(maximumSize, ticker, namespace, CacheConfig.DEFAULT_TTL);
     }
 
     /**
@@ -101,7 +101,7 @@ public class CaffeineCounter extends AbstractCounter {
      */
     @Override
     public Long get(String counterName, String key) {
-        if (CacheValidator.isInvalidCounterNameAndKey(counterName, key)) {
+        if (!CacheValidator.isValidCounterNameAndKey(counterName, key)) {
             return null;
         }
         CaffeineCacheKey counterKey = new CaffeineCacheKey(namespace, counterName, key);
@@ -147,7 +147,7 @@ public class CaffeineCounter extends AbstractCounter {
      */
     @Override
     public void remove(String counterName, String key) {
-        if (CacheValidator.isInvalidCounterNameAndKey(counterName, key)) {
+        if (!CacheValidator.isValidCounterNameAndKey(counterName, key)) {
             return;
         }
         CaffeineCacheKey counterKey = new CaffeineCacheKey(namespace, counterName, key);

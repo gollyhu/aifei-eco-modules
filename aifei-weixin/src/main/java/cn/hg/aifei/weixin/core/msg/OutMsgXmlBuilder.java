@@ -48,7 +48,7 @@ public class OutMsgXmlBuilder {
             OutNewsMsg news = (OutNewsMsg) msg;
             xml.text("ArticleCount", news.getArticles().size());
             xml.open("Articles");
-            for (News article : news.getArticles()) {
+            for (NewsArticle article : news.getArticles()) {
                 xml.open("item")
                         .text("Title", article.getTitle())
                         .text("Description", article.getDescription())

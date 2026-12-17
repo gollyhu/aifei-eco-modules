@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.cache.caffeine;
 
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.CacheTestUtil.FakeTicker;
 import java.time.Duration;
 import java.util.Arrays;
@@ -30,7 +30,7 @@ public class CaffeineCounterTest {
     private static final String COUNTER = "visits";
 
     private static CaffeineCounter newCounter(FakeTicker ticker) {
-        return new CaffeineCounter(1_000L, ticker, Config.DEFAULT_NAMESPACE);
+        return new CaffeineCounter(1_000L, ticker, CacheConfig.DEFAULT_NAMESPACE);
     }
 
     /**
@@ -189,13 +189,13 @@ public class CaffeineCounterTest {
     }
 
     /**
-     * 未显式指定时，实例默认 TTL 取 {@code Config.DEFAULT_TTL}。
+     * 未显式指定时，实例默认 TTL 取 {@code CacheConfig.DEFAULT_TTL}。
      */
     @Test
     public void shouldFallBackToConfigDefaultTtl() {
-        assertEquals(Duration.ofMillis(Config.DEFAULT_TTL), new CaffeineCounter().ttl());
-        assertEquals(Duration.ofMillis(Config.DEFAULT_TTL), new CaffeineCounter(1_000L).ttl());
-        assertEquals(Duration.ofMillis(Config.DEFAULT_TTL),
+        assertEquals(Duration.ofMillis(CacheConfig.DEFAULT_TTL), new CaffeineCounter().ttl());
+        assertEquals(Duration.ofMillis(CacheConfig.DEFAULT_TTL), new CaffeineCounter(1_000L).ttl());
+        assertEquals(Duration.ofMillis(CacheConfig.DEFAULT_TTL),
                 new CaffeineCounter(1_000L, new FakeTicker(), "ns").ttl());
     }
 
@@ -205,7 +205,7 @@ public class CaffeineCounterTest {
     @Test
     public void shouldUseInstanceDefaultTtlForTtlOmittingOverloads() {
         FakeTicker ticker = new FakeTicker();
-        CaffeineCounter counter = new CaffeineCounter(1_000L, ticker, Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, ticker, CacheConfig.DEFAULT_NAMESPACE, 1_000L);
 
         assertEquals(1L, counter.increase(COUNTER, "k", 1L));
         assertEquals(2L, counter.increaseAndRefreshTtl(COUNTER, "k", 1L));
@@ -224,7 +224,7 @@ public class CaffeineCounterTest {
     @Test
     public void shouldKeepFixedWindowForTtlOmittingOverloads() {
         FakeTicker ticker = new FakeTicker();
-        CaffeineCounter counter = new CaffeineCounter(1_000L, ticker, Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, ticker, CacheConfig.DEFAULT_NAMESPACE, 1_000L);
 
         assertEquals(1L, counter.increase(COUNTER, "k", 1L));
         ticker.advance(Duration.ofMillis(400));
@@ -239,7 +239,7 @@ public class CaffeineCounterTest {
      */
     @Test
     public void shouldRecordCounterNamesPerName() {
-        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE, 1_000L);
         assertTrue("初始集合必须为空", counter.counterNames().isEmpty());
 
         counter.get("absent", "k");
@@ -259,7 +259,7 @@ public class CaffeineCounterTest {
      */
     @Test
     public void shouldRemoveCounterNamesOnClearOnly() {
-        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE, 1_000L);
         counter.increase("visits", "k", 1L);
         counter.increase("visits", "other", 1L);
         counter.increase("visitor", "k", 1L);
@@ -282,7 +282,7 @@ public class CaffeineCounterTest {
      */
     @Test
     public void shouldReregisterCounterNameAfterClear() {
-        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE, 1_000L);
         counter.increase("visits", "k", 1L);
         counter.clear("visits");
         assertTrue(counter.counterNames().isEmpty());
@@ -296,7 +296,7 @@ public class CaffeineCounterTest {
      */
     @Test
     public void shouldReturnCounterNamesCopy() {
-        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE, 1_000L);
         counter.increase("visits", "k", 1L);
 
         Set<String> names = counter.counterNames();
@@ -309,7 +309,7 @@ public class CaffeineCounterTest {
      */
     @Test
     public void shouldValidateClearArguments() {
-        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), Config.DEFAULT_NAMESPACE, 1_000L);
+        CaffeineCounter counter = new CaffeineCounter(1_000L, new FakeTicker(), CacheConfig.DEFAULT_NAMESPACE, 1_000L);
         assertThrows(IllegalArgumentException.class, () -> counter.clear(" "));
         assertThrows(IllegalArgumentException.class, () -> counter.clear(null));
 

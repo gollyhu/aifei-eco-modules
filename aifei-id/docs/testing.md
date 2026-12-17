@@ -205,7 +205,7 @@ stop-demo.bat
 | --- | --- | --- | --- |
 | 1 | `LockWorkerIdSource` 内部「续期失败 → `healthy=false`」与线程名 / 周期 / `close()` join 逻辑 | 真实续期周期下限 1000ms，离线纪律不允许秒级等待；`FakeLockStore.renew` 恒成功 | 「拒发号」语义已由 `FakeWorkerIdSource#breakLease()`（消息 E）覆盖，但**置位逻辑本身**未被断言。建议给 `FakeLockStore` 增加 `renewFails()` 并把租约配置到 1000ms 上界内可控验证（或用可注入时钟的线程替代），否则该分支靠评审保证 |
 | 2 | **§7.5 场景 20**（`close()` 时 `Lock#release()` 抛异常被 `log.error` 后吞掉） | `FakeLockStore.release` 恒返回 `true`，无法注入释放失败 | 停机路径容错，风险低；建议补充 `FakeLockStore.releaseThrows()` 验证 |
-| 3 | `internal.CacheAccess`（`CounterKit.use()` + `supportsCas()` 校验）无独立用例 | 仅经 `IdPluginTest` 的 `cache` 来源 / 号段 `cache` 分支间接执行；`CacheKit` / `CounterKit` 的真实装配错误路径（消息 P）已由装配用例覆盖 | `supportsCas()` 校验路径已由 `IdPluginTest#notSharedBackendFailsWithMessageH` 固化，本条仅保留说明，不单列用例 |
+| 3 | `internal.IdDeps#requireSharedCounter`（`CounterKit.use()` + `supportsCas()` 校验）无独立用例 | 仅经 `IdPluginTest` 的 `cache` 来源 / 号段 `cache` 分支间接执行；`CacheKit` / `CounterKit` 的真实装配错误路径（消息 P）已由装配用例覆盖 | `supportsCas()` 校验路径已由 `IdPluginTest#notSharedBackendFailsWithMessageH` 固化，本条仅保留说明，不单列用例 |
 | 4 | **真 Redis 的端到端路径**（`CacheSegmentStore` 真实 `INCRBY`、`LockWorkerIdSource` 真实抢占 + 续期、TTL 过期触发的号段回退） | 无集成用例、pom 无 `redis.integration` 开关（见 §5.1）；离线单测用 `FakeCounter` / `FakeLockStore` / `FakeSegmentStore` | 单元层已覆盖「参数下传 + 返回值语义 + 失败包装 + 回退检测」；真后端语义（原子性、TTL 续期、跨实例空洞）**未验证**，属 v1 已知缺口 |
 | 5 | `IdDeps` 的 `LinkageError` 分支 | `HidingClassLoader` 只伪装 `ClassNotFoundException` | 防「类存在但依赖缺失」的场景，风险极低 |
 | 6 | 断网 `mvn clean verify`（AC-14 的断网口径） | 复验环境未切网；旁证为门禁 ⑭（测试源码无外网 URL）+ 测试桩零外部服务 + 依赖树无网络客户端 | 建议在发布前于断网 / `-o` 离线模式再跑一次全量确认 |

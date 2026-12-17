@@ -34,9 +34,9 @@ public class DemoSlowJob {
      * 超时任务体：睡 4 秒，等待期间可被停机中断提前唤醒。
      */
     @FixedRate(period = DemoJobCatalog.SLOW_PERIOD_MILLIS)
-    public void slow() {
+    public void runSlow() {
         boolean interrupted = DemoWork.pause(WORK_MILLIS);
-        log.info("DemoSlowJob#slow 执行结束，耗时约 " + WORK_MILLIS + " ms（> 节拍 2000 ms，本轮记 SKIPPED）"
+        log.info("DemoSlowJob#runSlow 执行结束，耗时约 " + WORK_MILLIS + " ms（> 节拍 2000 ms，本轮记 SKIPPED）"
                 + (interrupted ? "，等待期间收到停机中断" : ""));
     }
 }

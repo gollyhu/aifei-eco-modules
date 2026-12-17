@@ -167,20 +167,14 @@ public class SaTokenInterceptorTest {
         }
     }
 
-    @Test
-    public void ruleListsAreUnmodifiable() {
-        SaTokenInterceptor interceptor = new SaTokenInterceptor(e -> "denied").addInclude("/a/**");
-        try {
-            interceptor.getIncludeList().add("/b/**");
-            Assert.fail("规则列表应为只读视图");
-        } catch (UnsupportedOperationException expected) {
-        }
-        Assert.assertTrue(interceptor.getExcludeList().isEmpty());
-    }
-
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNullErrorHandler() {
         new SaTokenInterceptor(null);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNullAuthChecker() {
+        new SaTokenInterceptor(e -> "denied").setAuth(null);
     }
 
     @Test

@@ -142,6 +142,17 @@ if (lock == null) {
 
 抢不到锁返回 `null`，等待期间被中断也返回 `null` 并**恢复中断位**、不抛异常；`wait == 0` 时不检查中断位（对齐 `ReentrantLock#tryLock()`）。
 
+**持锁执行**：只需「抢到锁就跑一段逻辑、结束自动释放」时用 `withLock`，不必自己写 `try (Lock ...)`：
+
+```java
+String result = LockKit.withLock("order:pay:" + orderId, Duration.ofSeconds(30), () -> doPay(orderId));
+if (result == null) {
+    // 抢不到锁：动作未执行
+}
+```
+
+`withLock` 等价于 `tryLock(name, lease)` 成功后执行动作、`finally` 中 `close()`：抢不到锁返回 `null` 且不执行动作；动作的返回值原样返回、抛出的异常原样传播且锁仍释放；加锁阶段存储故障照抛 `LockException`；释放失败按 `close()` 口径记 ERROR 吞掉，不覆盖动作结果。动作不得为 `null`。
+
 ## 长任务分段续期
 
 租约过短时用 `renew()` 续期；返回 `false` 表示锁已丢失，**必须立即停手**：
@@ -191,7 +202,7 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 - **异常 ≠ 丢失**：`LockException` 只表示「结果未知」，可重试或放弃并由租约自然过期兜底；只有 `renew()` 返回 `false` 才是「确认丢失」。
 - **`release()` 也遵守「异常 ≠ 丢失」**：抛异常只表示「是否删除未知」，重试安全（CAS 不会误删他人锁）。
 - **竞争失败与故障必须可区分**：抢不到锁返回 `null` / `false`（DEBUG），存储故障抛 `LockException`（ERROR）。
-- `LockException` 继承 `RuntimeException`，公共方法不声明 `throws`；参数非法抛 `IllegalArgumentException` 且不被包装（锁名为空、含空白、超过 128 字符，`lease < 1ms`，`wait < 0`）。
+- `LockException` 继承 `RuntimeException`，公共方法不声明 `throws`；参数非法抛 `IllegalArgumentException` 且不被包装（锁名为空、含空白、超过 128 字符，`lease < 1ms`，`wait < 0`，`withLock` 的 `action` 为 `null`）。
 - `close()` 永不抛异常：try-with-resources 退出时抛异常会抑制业务真实异常。需感知释放失败（告警）时显式调用 `release()` 并自行 try/catch。
 
 ## 日志

@@ -45,7 +45,7 @@ public class PayVerifier {
                 || body == null || signatureBase64 == null) {
             return false;
         }
-        PublicKey key = keys.bySerial(serialNo);
+        PublicKey key = keys.getBySerial(serialNo);
         if (key == null) {
             return false;
         }

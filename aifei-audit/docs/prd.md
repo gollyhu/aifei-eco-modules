@@ -21,7 +21,7 @@
 | 4 | 能力边界可机械守护：零 `java.sql`、零线程创建、零生态模块引用、零日志绑定 | AC-24 / AC-25 / AC-28 门禁 |
 | 5 | 模块目录内 `mvn clean verify` 0 failure / 0 error | AC-27 |
 | 6 | `aifei-audit-demo` 端口 **18160** 可启动，8 个演示场景均可见且离线可跑 | AC-30 |
-| 7 | 事件模型可机械核对：20 个字段级 getter + 6 个分类访问器（`getIdentity` / `getActor` / `getActionInfo` / `getSource` / `getOutcome` / `getParams`）取值恒一致，且与 §3.1 字段清单逐项对应；动作类型与访问渠道为闭集且 `code()` 稳定 | AC-56 / AC-38 / AC-44 |
+| 7 | 事件模型可机械核对：20 个字段级 getter（无分组访问器）与 §3.1 字段清单逐项对应；动作类型与访问渠道为闭集且 `code()` 稳定 | AC-56 / AC-38 / AC-44 |
 
 **事件流总览**：
 
@@ -82,12 +82,12 @@ graph LR
 
 ### 3.1 R-01 审计事件模型（P0）
 
-**需求要义**：一条事件承载 **20 个字段 / 19 类要素**（计数口径：「操作人 id」与「操作人名」为两个字段、合并计为一类要素，其余一一对应），按 **7 个分类**归组承载：标识 / 时间、主体、动作、来源、结果、参数、兜底。**分组只是组织方式与访问路径**——不新增业务语义、不改变采集时机、不改变空值纪律、不改变任一字段的可空性，字段集合与落库列集合（除入参摘要列名为 `in_summary`）均不变。事件为**值对象**，构造完成即交付落点：全字段 `final`、无 setter、不覆写 `equals` / `hashCode`，消费方不得自行创建事件。事件号仅需**模块内唯一**（不承诺跨实例全局唯一）；发生时刻取**动作开始时刻**；耗时 `≥ 0` 且不计采集自身耗时；结果、动作类型、访问渠道均以**枚举**承载，枚举类型作为 `AuditEvent` 的嵌套类型存在，不新增根包顶层 public 类型。
+**需求要义**：一条事件承载 **20 个字段 / 19 类要素**（计数口径：「操作人 id」与「操作人名」为两个字段、合并计为一类要素，其余一一对应），20 个字段**平铺承载**（不设 6 个分组访问器与 6 个分组值对象，公共面只保留 20 个扁平 getter）。事件不改变采集时机、不改变空值纪律、不改变任一字段的可空性，字段集合与落库列集合（除入参摘要列名为 `in_summary`）均不变。事件为**值对象**，构造完成即交付落点：全字段 `final`、无 setter、不覆写 `equals` / `hashCode`，消费方不得自行创建事件。事件号仅需**模块内唯一**（不承诺跨实例全局唯一）；发生时刻取**动作开始时刻**；耗时 `≥ 0` 且不计采集自身耗时；结果、动作类型、访问渠道均以**枚举**承载，枚举类型作为 `AuditEvent` 的嵌套类型存在，不新增根包顶层 public 类型。
 
-**字段清单（按 7 分类归组；`#` = 字段声明顺序 = 构造器参数顺序 = getter 顺序，分组不改变编号，只允许在其后追加）**：
+**字段清单（平铺；`#` = 字段声明顺序 = 构造器参数顺序 = getter 顺序，只允许在其后追加）**：
 
-| 分类 | # | 字段 | 类型 | 可空 | 说明 |
-| --- | --- | --- | --- | --- | --- |
+| # | 字段 | 类型 | 可空 | 说明 |
+| --- | --- | --- | --- | --- |
 | 标识 / 时间 | 1 | `eventId` | `String` | 否 | 事件号（模块内唯一） |
 | 标识 / 时间 | 2 | `occurredAt` | `long` | 否（`> 0`） | 动作开始时刻（epoch 毫秒） |
 | 标识 / 时间 | 16 | `traceId` | `String` | 是 | 链路标识 |
@@ -109,13 +109,13 @@ graph LR
 | 参数 | 11 | `outSummary` | `String` | 是 | 返回值摘要（默认不采集） |
 | 兜底 | 20 | `extensions` | `Map<String,String>` | 否（空 map 表示无） | 业务私有维度，不可变 |
 
-**两套访问路径（同一份字段，取值恒一致）**：20 个字段级 getter（`getEventId()` / `getOccurredAt()` / `getAction()` / `getActionType()` / `getResult()` / `getInSummary()` …）原签名保留，6 个分类访问器 `getIdentity` / `getActor` / `getActionInfo` / `getSource` / `getOutcome` / `getParams` 为**并列新增**的第二条读取路径，字段归属与逐字签名见 `design.md` §3.1.2。三条约束：① 动作分组的访问器为 `getActionInfo()`，`getAction()` 恒返回业务码 `String`、**不得**改为返回分组对象；② **视图恒非 `null`**——组内字段全为空时视图对象仍存在，字段保持各自可空性、以 `null` 表达缺失，不产生「未知 / 空串」占位；③ **视图不落额外状态**——视图为 `AuditEvent` 的嵌套类型（类型名由 `design.md` 定稿）、同文件承载、不计入根包顶层 public 类型，按需由 20 字段派生，事件仍只持 20 字段、全 `final`、无 setter。任一视图取值与其字段的扁平 getter 恒相等。
+**单套访问路径**：20 个只读 getter 与 20 个字段一一对应（`getEventId()` / `getOccurredAt()` / `getActionCode()` / `getActionType()` / `getResult()` / `getInSummary()` …），直接读各自 `final` 字段；`action` 字段的读取入口命名为 `getActionCode()`（与 `getActionType()` 同族，恒返回业务码 `String`）。**不设** 6 个分组访问器（`getIdentity` / `getActor` / `getActionInfo` / `getSource` / `getOutcome` / `getParams`）与 `getAction()`，也不设分组值对象；事件仍只持 20 个 `final` 字段、无 setter、不覆写 `equals` / `hashCode`。逐字签名见 `design.md` §3.1.2。
 
-**落库列口径（消费方约定，模块不建表、不写库、不提供序列化）**：列集合恒为 20 列、与 §3.1 字段清单一一对应、按 7 分类归组排序；列名 = 字段名转 snake_case（`eventId` → `event_id`、`serverInstance` → `server_instance`、`elapsedMillis` → `elapsed_ms` 为唯一例外），`action_type` / `result` 存 `code()` 稳定机器码。**入参摘要列名为 `in_summary`**，与返回值摘要列 `out_summary` 对称命名；**入参摘要列不保留旧列名、不做新旧双列并存**（旧 `client` 列的去留由消费方自行决定）。`terminal` / `access` 的物理形态（拆列或单列）与全部物理类型、索引、字符集由消费方决定，但不得把两个字段合并为一列。
+**落库列口径（消费方约定，模块不建表、不写库、不提供序列化）**：列集合恒为 20 列、与 §3.1 字段清单一一对应、按字段清单顺序排列；列名 = 字段名转 snake_case（`eventId` → `event_id`、`serverInstance` → `server_instance`、`elapsedMillis` → `elapsed_ms` 为唯一例外），`action_type` / `result` 存 `code()` 稳定机器码。**入参摘要列名为 `in_summary`**，与返回值摘要列 `out_summary` 对称命名；**入参摘要列不保留旧列名、不做新旧双列并存**（旧 `client` 列的去留由消费方自行决定）。`terminal` / `access` 的物理形态（拆列或单列）与全部物理类型、索引、字符集由消费方决定，但不得把两个字段合并为一列。
 
 **枚举类型契约**：`Result`（成功 / 失败）、`ActionType`（11 个常量：登录、登出、查询、新增、修改、删除、导出、导入、授权、权限回收、其他）、`Channel`（8 个常量：Web 控制台、移动端、小程序、开放 API、批量任务、消息消费、定时任务、其他）。三者统一暴露 `String code()` 与 `String label()`：`code()` 为**稳定机器码**（统计、检索、落库的唯一键，封版后不得变更），`label()` 为简体中文可读名（仅供展示，可随文案调整）；统计与检索键一律取 `code()`，**禁止**以 `label()` 或中文字面量作统计键。`ActionType` / `Channel` 均为**闭集**，业务自定义维度走 `action` 码与 `extensions`，不得为此扩充枚举值。`Result#isFailure()` 语义不变。
 
-**动作类型只能显式声明**：注解路径由 `@Audit#type()` 声明，手动埋点由显式重载入参声明；**严禁从 `action` 码字符串推导或做映射表**（`action="login"` 不得被推断为登录）。未声明即兜底 `OTHER`，不抛异常、不启动失败、不产生告警；`action` 与 `actionType` 互不推导、互不改写。
+**动作类型只能显式声明**：注解路径由 `@Audit#type()` 声明，手动埋点由带 `type` 的方法入参声明；**严禁从 `action` 码字符串推导或做映射表**（`action="login"` 不得被推断为登录）。未声明即兜底 `OTHER`，不抛异常、不启动失败、不产生告警；`action` 与 `actionType` 互不推导、互不改写。
 
 **来源信息由接入方注入**：`terminal` 的 7 个子项（客户端 IP、浏览器、浏览器版本、操作系统、设备标识、客户端版本、User-Agent）与 `access` 的渠道 + 具体入口（控制台路由、API 路径或任务名）全部由接入方经注入点或显式声明提供。模块**零 HTTP 能力**（无 HTTP 客户端类型、无 Servlet / 容器 API、不调 `getHeader`、不解析 User-Agent；`java.net` 仅允许 `InetAddress`，且只用于 `audit.instance` 缺省取本机主机名），其余要素**不内置** `unknown` / `0.0.0.0` 等占位默认值。未注入时 `terminal` / `access` 为 `null`（不是空对象）；`Access#channel` 不得为 `null`，显式声明渠道而入口为空串时入口归一为 `null`。`terminal` 子项与 `channel` 原样保留、不截断（UA 原串照存，超长由注入侧控制）；`access.entry` 按 §3.6 的摘要长度上限截断，超长不抛错。
 
@@ -129,8 +129,8 @@ graph LR
 | G-01-2 | 一条已构造完成的事件对象 | 反射枚举其 setter 与字段并尝试置值 | 不存在 setter；全部字段为 `final`；置值尝试抛异常（构造后不可变） | AC-05 |
 | G-01-3 | 一个计数 / 收集型 sink；4 个线程各采集 25 次（共 100 次，测试代码内建线程） | 全部采集完成 | 收集到的 100 个事件号去重后 `size == 100` | AC-06 |
 | G-01-4 | 一份构造完成的 20 字段事件 | 反射枚举其 public 方法名并检查 `toString()` | 不存在 `getClient`；getter 中无以 `client` 命名的字段；`toString()` 输出**不含** `client=` 段 | AC-33 |
-| G-01-5 | 一份构造完成的 20 字段事件（`extensions` 非空） | 反射枚举 public getter 与字段声明；再逐项比对分类视图与该字段的扁平 getter | 字段级 getter 恰 20 个、与字段清单编号 1~20 逐项对应；另有恰 6 个分类访问器 `getIdentity` / `getActor` / `getActionInfo` / `getSource` / `getOutcome` / `getParams`，无其它 public getter；每个视图内取值与其字段的扁平 getter 一一相等（如 `getActionInfo().getActionType() == getActionType()`、`getOutcome().getResult() == getResult()`），`getAction()` 返回类型为 `String`；字段全 `final`、无 setter；无清单外的额外状态字段 | AC-56 |
-| G-01-6 | 同一动作分别经注解路径与手动埋点路径采集（其余注入相同） | 比对两条事件 | 20 个字段取值规则一致；除已声明差异（`elapsedMillis`、`inSummary` / `outSummary` 来源）外，`actionType` / `terminal` / `access` / `serverInstance` / `extensions` 逐项相同；两路的 6 个分类视图同样逐项一致（分组不引入路径差异）；两者落到同一 sink、同一事件类型 | AC-57 |
+| G-01-5 | 一份构造完成的 20 字段事件（`extensions` 非空） | 反射枚举 public getter 与字段声明 | 字段级 getter 恰 20 个、与字段清单编号 1~20 逐项对应，无其它 public getter；不设 6 个分组访问器与 `getAction()`，`getActionCode()` 返回类型为 `String`；嵌套类型恰 5 个（3 枚举 + `Terminal` / `Access`）；字段全 `final`、无 setter；无清单外的额外状态字段 | AC-56 |
+| G-01-6 | 同一动作分别经注解路径与手动埋点路径采集（其余注入相同） | 比对两条事件 | 20 个字段取值规则一致；除已声明差异（`elapsedMillis`、`inSummary` / `outSummary` 来源）外，`actionType` / `terminal` / `access` / `serverInstance` / `extensions` 逐项相同；两者落到同一 sink、同一事件类型 | AC-57 |
 | G-01-7 | 20 字段事件（含非空 `extensions`） | 反射尝试置值，并对 `getExtensions()` 返回值执行 `put` / `remove` / `clear` | 全部字段 `final`、无 setter、置值抛异常；扩展内容不可修改（写操作抛不支持操作异常）；不出现「集合活视图」 | AC-58 |
 | G-01-8 | `ActionType` 枚举类型 | 反射枚举其常量 | 常量数 ≥ 11，至少覆盖登录 / 登出 / 查询 / 新增 / 修改 / 删除 / 导出 / 导入 / 授权 / 权限回收 / 其他；每个常量 `code()` 与 `label()` 均非空白，`code()` 在枚举内唯一 | AC-38 |
 | G-01-9 | 一份 20 字段事件，`terminal` 由接入方注入（IP、浏览器、浏览器版本、操作系统、设备标识、客户端版本、UA 共 7 项） | 调用被标注方法 | `terminal` 非空，7 个子项与注入值**逐字符相等**；其余字段不受影响 | AC-40 |
@@ -161,14 +161,14 @@ graph LR
 
 ### 3.3 R-03 手动埋点（P0）
 
-**需求要义**：`AuditKit.record(...)` 供无法加注解的场景（异步回调、非 AOP 覆盖的代码、批处理循环）使用，**与注解共用同一事件模型与同一 sink**、字段口径一致，不要求方法上有注解；业务异常场景由调用方自行在 catch 内埋点（模块不替手动埋点捕获异常）。门面按「显式声明」与「最小签名」两组共 8 个重载：**4 个显式重载**（成功 + 动作类型 + 目标；成功 + 动作类型 + 目标 + 扩展 map；失败 + 动作类型，错误码取异常类全名与消息；失败 + 动作类型，错误码与消息由调用方给出）；**4 个不含动作类型的重载**语义等同声明 `OTHER`，调用方只给动作码 / 描述即可埋点。显式重载传 `type == null` 抛 `IllegalArgumentException`（参数错误，不属采集链路异常）；`extensions` 传 `null` 视同无（事件上为空 map）。`AuditKit` 属 **Kit**（有状态门面，需先装配才能干活），不得改名为 `AuditUtil`。
+**需求要义**：`AuditKit.record(...)` 供无法加注解的场景（异步回调、非 AOP 覆盖的代码、批处理循环）使用，**与注解共用同一事件模型与同一 sink**、字段口径一致，不要求方法上有注解；业务异常场景由调用方自行在 catch 内埋点（模块不替手动埋点捕获异常）。门面共 **4 个方法**，参数序统一为 `(action, type, desc, target, ...)`：`record(action, desc, target)`、`record(action, type, desc, target, extensions)`、`recordFailure(action, desc, target, error)`、`recordFailure(action, type, desc, target, errorCode, errorMessage)`。不带 `type` 的两个方法语义等同声明 `OTHER`；带 `type` 的方法传 `type == null` 抛 `IllegalArgumentException`（参数错误，不属采集链路异常）；`extensions` 传 `null` 视同无（事件上为空 map）。`AuditKit` 属 **Kit**（有状态门面，需先装配才能干活），不得改名为 `AuditUtil`。
 
 | 编号 | Given | When | Then | AC |
 | --- | --- | --- | --- | --- |
 | G-03-1 | 已启动插件、已装配计数 sink；调用点所在方法**无** `@Audit` | 调 `AuditKit.record(...)` 并赋动作码 / 描述 / 结果 | 产生 1 条事件，与注解路径落到**同一个 sink**、同一 `AuditEvent` 类型、动作码 / 描述 / 结果可赋同值（字段口径一致） | AC-07 |
 | G-03-2 | 插件**已 stop()** | 调 `AuditKit.record(...)` | 抛模块异常，消息含「插件未启动或已停止」；同状态下注解路径不产事件、业务返回值不变 | AC-18b |
 | G-03-3 | 插件**从未 start()**（或 `start()` 因配置非法失败） | 调 `AuditKit.record(...)` | 抛模块异常，消息含「插件未启动或已停止」；同状态下注解路径不产事件、业务返回值不变 | AC-09b |
-| G-03-4 | 手动埋点调用方 | 分别以「显式声明动作类型」与「沿用不含动作类型的既有重载」两路埋点 | 前者事件 `actionType` 为声明值；后者为 `OTHER`；两路产出的事件类型、sink 与注解路径完全一致，其余字段取值规则同 AC-57 | AC-39 |
+| G-03-4 | 手动埋点调用方 | 分别以「带 `type` 的方法声明动作类型」与「不带 `type` 的方法」两路埋点 | 前者事件 `actionType` 为声明值；后者为 `OTHER`；两路产出的事件类型、sink 与注解路径完全一致，其余字段取值规则同 AC-57 | AC-39 |
 
 ### 3.4 R-04 落点交付 `AuditSink`（P0）
 
@@ -328,7 +328,7 @@ stateDiagram-v2
 | 20 | 来源信息的 SPI 化 | 不新增终端 / 渠道 / 实例名的独立 provider 接口；来源信息复用装配期 supplier 注入点，`spi` 包恒 3 类型 | 不扩 SPI 数量 |
 | 21 | 请求级来源缓存与上下文传递 | 不缓存请求级来源信息、不引入 ThreadLocal 传递模型 | 零线程、零上下文透传 |
 | 22 | 枚举文案国际化 | `label()` 固定简体中文常量，不做多语言与可配置文案；统计键只用 `code()` | 不提供文案配置 |
-| 23 | 事件字段的分组化 | 7 分类分组只是组织方式与访问路径：不改变 20 个字段的集合与语义、不改变落库列集合（唯一变化是入参摘要列名为 `in_summary`）、不改变事件产出时机与触发点、不改变空值纪律、不改变 `spi` 包类型数（恒 3 个）与 `AuditKit` 重载数量（恒 8 个）；不为分组新增状态字段、不新增根包顶层 public 类型 | 只做组织与读取路径拆分 |
+| 23 | 事件字段平铺（原分组化方案已收缩） | 20 个字段平铺为 20 个实例字段 + 20 个只读 getter，不设分组访问器与分组值对象：不改变 20 个字段的集合与语义、不改变落库列集合（唯一变化是入参摘要列名为 `in_summary`）、不改变事件产出时机与触发点、不改变空值纪律、不改变 `spi` 包类型数（恒 3 个），`AuditKit` 方法数恒 4 个；不新增根包顶层 public 类型 | 只保留一套扁平读取路径 |
 
 ### 5.2 P1 清单（暂不实现）
 
@@ -352,7 +352,7 @@ stateDiagram-v2
 | `cn.hg.aifei.audit.spi`（约 3 类） | `AuditSink` / `AuditActorProvider` / `AuditResultJudge` | 公共承诺 API（消费方实现） |
 | `cn.hg.aifei.audit.aifei`（2 类） | `AuditInterceptor` / `AuditPlugin` | 接入构件，**非承诺 API** |
 
-命名纪律：`AuditKit` 属 Kit，不得改名 `AuditUtil`（AC-31）；`Result`、`ActionType`、`Channel`、`Terminal`、`Access` 均为 `AuditEvent` 的嵌套类型、与 `AuditEvent` 同文件承载，不计入根包顶层类型计数（AC-22 / AC-56）；6 个分类视图类型同属 `AuditEvent` 嵌套类型、同文件承载，同样不计入根包顶层类型计数；不得为任一嵌套类型在根包新建独立文件，也不得把枚举挪入 `spi`（AC-23）。
+命名纪律：`AuditKit` 属 Kit，不得改名 `AuditUtil`（AC-31）；`Result`、`ActionType`、`Channel`、`Terminal`、`Access` 均为 `AuditEvent` 的嵌套类型、与 `AuditEvent` 同文件承载，不计入根包顶层类型计数（AC-22 / AC-56）；不得为任一嵌套类型在根包新建独立文件，也不得把枚举挪入 `spi`（AC-23）。
 
 ---
 
@@ -364,7 +364,7 @@ stateDiagram-v2
 
 | # | 场景 | 必须证明什么 |
 | --- | --- | --- |
-| 1 | 注解采集 | 标注动作 → 事件列表新增 1 条，按 7 分类展示 20 个字段（19 类要素），含动作类型、来源终端、访问入口与扩展字段；旁边**未标注**动作点击后列表不新增（对照可见） |
+| 1 | 注解采集 | 标注动作 → 事件列表新增 1 条，展示 20 个字段（19 类要素），含动作类型、来源终端、访问入口与扩展字段；旁边**未标注**动作点击后列表不新增（对照可见） |
 | 2 | 手动埋点 | 不经注解的动作（循环批处理）经 `AuditKit.record(...)` 产出事件，字段形状与场景 1 一致 |
 | 3 | 脱敏前后对照 | 同一动作两种配置（`args=false` / `args=true` + `mask`）并列展示「摘要为空」与「部分参数被剔除、其余可见」 |
 | 4 | sink 切换 | 下拉切换内存 sink / 控制台 sink / 经 `aifei-mq`（memory 后端）投递的 sink，落点不同而业务代码不变，可展示 sink 侧计数 |
@@ -422,7 +422,7 @@ stateDiagram-v2
 | AC-36 | R-02 | 注解显式声明的动作类型逐字符落到事件，`action` 不被改写 | 单测 |
 | AC-37 | R-02 | 未声明动作类型 → `OTHER`，且不按 `action` 字符串推导、不告警 | 单测 |
 | AC-38 | R-01 | 动作类型枚举 ≥ 11 常量，覆盖 11 类动作；`code()` / `label()` 非空且 `code()` 唯一 | 单测 + 反射 |
-| AC-39 | R-03 | 手动埋点显式声明生效、旧重载兜底 `OTHER`，与注解同事件类型、同 sink | 单测 |
+| AC-39 | R-03 | 手动埋点带 `type` 的方法显式声明生效、不带 `type` 的方法兜底 `OTHER`，与注解同事件类型、同 sink | 单测 |
 | AC-40 | R-01 | 注入的终端 7 个子项逐字符相等 | 单测 |
 | AC-41 | R-01 | 未注入终端 → `terminal` 为 `null`，不抛错、不告警、业务不受影响 | 单测 |
 | AC-42 | R-07 | 来源信息注入取值抛异常 → 事件照出、字段为 `null`、返回值不变、日志恰一条 warn；主源码无 HTTP 读取 | 单测 + 门禁 |
@@ -439,7 +439,7 @@ stateDiagram-v2
 | AC-53 | R-01 | `getExtensions()` 写操作抛异常、字段 `final`、未提供时为空 map | 单测 + 反射 |
 | AC-54 | R-01 | `Result` 两常量补齐 `code()` / `label()`，`isFailure()` 语义不变 | 单测 |
 | AC-55 | R-01 | 全部枚举 `code()` 非空且枚举内唯一、`label()` 非空；统计键只用 `code()` | 单测 + 反射 |
-| AC-56 | R-01 | 字段级 getter 恰 20 个且与 §3.1 清单编号 1~20 对应；6 个分类访问器取值与扁平 getter 一致、`getAction()` 返回 `String`；字段全 `final`、无 setter、无额外状态字段 | 单测 + 反射 |
+| AC-56 | R-01 | 字段级 getter 恰 20 个且与 §3.1 清单编号 1~20 对应；不设 6 个分类访问器与分组值对象，`getActionCode()` 返回 `String`；字段全 `final`、无 setter、无额外状态字段 | 单测 + 反射 |
 | AC-57 | R-01 | 注解路径与手动埋点 20 字段及 6 个分类视图口径逐项一致（除已声明差异） | 单测 |
 | AC-58 | R-01 | 20 字段不可变，`extensions` 无活视图（写操作抛异常） | 单测 + 反射 |
 | AC-59 | R-01 / R-06 | 入参摘要列名 `in_summary`、返回值摘要列 `out_summary`（对称）、旧列名不保留；列集合 20 列与字段一一对应 | 契约核对 |

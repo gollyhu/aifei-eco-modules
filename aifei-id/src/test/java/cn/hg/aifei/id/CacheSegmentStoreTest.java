@@ -43,7 +43,7 @@ public class CacheSegmentStoreTest {
     public void usesReservedPartitionAndSegmentKey() {
         FakeCounter counter = new FakeCounter();
         CacheSegmentStore store = new CacheSegmentStore(counter);
-        assertEquals(500L, store.nextSegmentMax(KEY, STEP, Duration.ofMillis(1234L)));
+        assertEquals(500L, store.nextSegment(KEY, STEP, Duration.ofMillis(1234L)));
         assertEquals("计数器必须落在保留分区", "__ID__", counter.lastCounterName());
         assertEquals("段键格式属冻结数据格式", "segment.orders", counter.lastKey());
         assertEquals(STEP, counter.lastStep());
@@ -60,9 +60,9 @@ public class CacheSegmentStoreTest {
         FakeCounter counter = new FakeCounter();
         CacheSegmentStore store = new CacheSegmentStore(counter);
         Duration ttl = Duration.ofMillis(60000L);
-        assertEquals(500L, store.nextSegmentMax(KEY, STEP, ttl));
-        assertEquals(1000L, store.nextSegmentMax(KEY, STEP, ttl));
-        assertEquals(1500L, store.nextSegmentMax(KEY, STEP, ttl));
+        assertEquals(500L, store.nextSegment(KEY, STEP, ttl));
+        assertEquals(1000L, store.nextSegment(KEY, STEP, ttl));
+        assertEquals(1500L, store.nextSegment(KEY, STEP, ttl));
         assertEquals(1500L, counter.valueOf(IdNames.CACHE_NAME, IdNames.segmentKey(KEY)));
     }
 
@@ -76,9 +76,9 @@ public class CacheSegmentStoreTest {
         FakeCounter counter = new FakeCounter();
         CacheSegmentStore store = new CacheSegmentStore(counter);
         Duration ttl = Duration.ofMillis(60000L);
-        assertEquals(10L, store.nextSegmentMax("orders", 10, ttl));
-        assertEquals(10L, store.nextSegmentMax("invoices", 10, ttl));
-        assertEquals(20L, store.nextSegmentMax("orders", 10, ttl));
+        assertEquals(10L, store.nextSegment("orders", 10, ttl));
+        assertEquals(10L, store.nextSegment("invoices", 10, ttl));
+        assertEquals(20L, store.nextSegment("orders", 10, ttl));
     }
 
     /**
@@ -90,7 +90,7 @@ public class CacheSegmentStoreTest {
         FakeCounter counter = new FakeCounter().failWith(failure);
         CacheSegmentStore store = new CacheSegmentStore(counter);
         try {
-            store.nextSegmentMax(KEY, STEP, Duration.ofMillis(60000L));
+            store.nextSegment(KEY, STEP, Duration.ofMillis(60000L));
             fail("计数器故障应向上抛出");
         } catch (IllegalStateException e) {
             assertSame("本实现不包装异常，根因必须原样上抛", failure, e);

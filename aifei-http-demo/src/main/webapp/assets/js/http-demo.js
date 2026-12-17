@@ -558,7 +558,7 @@
                     self.stateLoading = false;
                 });
             },
-            resetEchoState: function () {
+            resetEcho: function () {
                 var self = this;
                 if (this.resetBusy) {
                     return;

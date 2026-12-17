@@ -13,7 +13,7 @@ import com.alibaba.fastjson2.JSONObject;
  * 微信接口统一返回。
  *
  * <p>错误契约：HTTP 正常时一律返回 ApiResult；微信 errcode != 0 时不抛异常，
- * 由调用方通过 {@link #isSucceed()} / {@link #getErrorCode()} 判断。
+ * 由调用方通过 {@link #isSuccess()} / {@link #getErrorCode()} 判断。
  */
 public class ApiResult {
 
@@ -48,7 +48,7 @@ public class ApiResult {
     /**
      * errcode == 0 或无 errcode 字段即为成功
      */
-    public boolean isSucceed() {
+    public boolean isSuccess() {
         return !data.containsKey("errcode") || data.getIntValue("errcode", 0) == 0;
     }
 
@@ -67,18 +67,11 @@ public class ApiResult {
     }
 
     /**
-     * @return 微信接口返回的原始 JSON 文本
-     */
-    public String getJson() {
-        return json;
-    }
-
-    /**
      * 取结构化响应数据，用于读取接口业务字段（如 {@code access_token}、{@code openid}）。
      *
-     * @return 恒为非空 JSON 对象（构造时已校验）；成功与否需另用 {@link #isSucceed()} 判断
+     * @return 恒为非空 JSON 对象（构造时已校验）；成功与否需另用 {@link #isSuccess()} 判断
      */
-    public JSONObject getData() {
+    public JSONObject getJsonObject() {
         return data;
     }
 

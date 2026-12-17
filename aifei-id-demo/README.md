@@ -62,6 +62,7 @@ stop-demo.bat            :: 按端口 18140 找到监听进程并结束，Window
 - `id.*` 键（`id.strategy` / `id.worker.source` / `id.workerId` / `id.segment.step` / `id.segment.store`）的含义与合法取值见 [aifei-id README 配置节](../aifei-id/README.md)；解析与校验在 `IdPlugin.start()` 完成，配置有误即应用启动失败。
 - 非 `id.*` 的演示开关 `enjoyDevMode=true` 仅控制模板热加载。
 - HTTP 端口不在配置文件里，由启动脚本的 `-Dundertow.port=18140` 传入。
+- **装配与运行态读取分离**：`DemoAppConfig` 只负责装配；`DemoRuntimeConfig` 在装配期缓存 `id.*` 的只读镜像（`init(Prop)` + 静态 getter），供 `IdDemoService` 展示与段边界计算。
 
 ## 停止
 

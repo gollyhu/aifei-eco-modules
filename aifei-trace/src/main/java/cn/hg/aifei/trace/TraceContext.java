@@ -22,8 +22,10 @@ package cn.hg.aifei.trace;
  * </ol>
  *
  * <p>本类型是全模块 ThreadLocal 的唯一持有点，不得在别处复制 ThreadLocal 状态。</p>
+ *
+ * <p>包级可见：只由同包的 {@link TraceKit} / {@link TraceLog} 与同包测试使用，业务代码只经 {@link TraceKit} 访问。</p>
  */
-public final class TraceContext {
+final class TraceContext {
 
     private static final ThreadLocal<String> traceIdTL = new ThreadLocal<String>();
     private static final ThreadLocal<String> spanIdTL = new ThreadLocal<String>();
@@ -36,7 +38,7 @@ public final class TraceContext {
      *
      * @return 当前线程绑定的 TraceId，未绑定时返回 null
      */
-    public static String getTraceId() {
+    static String getTraceId() {
         return traceIdTL.get();
     }
 
@@ -45,7 +47,7 @@ public final class TraceContext {
      *
      * @return 当前线程绑定的 SpanId，未绑定时返回 null
      */
-    public static String getSpanId() {
+    static String getSpanId() {
         return spanIdTL.get();
     }
 
@@ -54,7 +56,7 @@ public final class TraceContext {
      *
      * @param traceId 待绑定的 TraceId；传 null 等价于移除（ThreadLocal.remove），重复调用安全
      */
-    public static void setTraceId(String traceId) {
+    static void setTraceId(String traceId) {
         if (traceId == null) {
             traceIdTL.remove();
         } else {
@@ -67,7 +69,7 @@ public final class TraceContext {
      *
      * @param spanId 待绑定的 SpanId；传 null 等价于移除（ThreadLocal.remove），重复调用安全
      */
-    public static void setSpanId(String spanId) {
+    static void setSpanId(String spanId) {
         if (spanId == null) {
             spanIdTL.remove();
         } else {
@@ -78,7 +80,7 @@ public final class TraceContext {
     /**
      * 清理当前线程的全部链路上下文（TraceId 与 SpanId），防止线程池复用串号；对未绑定线程调用幂等安全。
      */
-    public static void clear() {
+    static void clear() {
         traceIdTL.remove();
         spanIdTL.remove();
     }

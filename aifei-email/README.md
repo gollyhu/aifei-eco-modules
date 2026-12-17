@@ -110,11 +110,11 @@ MailMessage message = MailMessage.builder()
         .build();
 
 MailResult result = MailKit.send(message);
-System.out.println(result.getChannelName() + " -> " + result.isSuccess() + " / " + result.getMessage());
-// 期望输出：qq -> true / sent
+System.out.println(result.getChannelName());
+// 期望输出：__MAIN__（主实例的通道标识）
 ```
 
-发送成功返回 `MailResult`；**任何失败都抛 `MailException`**（不返回失败结果对象），消息可读且不含第三方类名。
+发送成功返回 `MailResult`（仅承载通道标识 `getChannelName()`）；**任何失败都抛 `MailException`**（不返回失败结果对象），消息可读且不含第三方类名。
 
 ```mermaid
 flowchart LR
@@ -162,7 +162,7 @@ MailMessage message = MailMessage.builder()
         .build();
 ```
 
-`htmlContent` 与 `htmlTemplate` **互斥**，同时设置会在发送前被拒绝。
+`htmlContent` 与 `htmlTemplateName` **互斥**，同时设置会在 `build()` 构建期被拒绝。
 
 ### 附件（字节数组）
 
@@ -255,7 +255,7 @@ public class SignupMailer {
         mailClient.send(MailMessage.builder()
                 .to(email)
                 .subject("注册验证码")
-                .htmlTemplate("verify-code.html")        // 相对 classpath 的 template/ 目录
+                .htmlTemplateName("verify-code.html")        // 相对 classpath 的 template/ 目录
                 .templateVariable("code", code)
                 .templateVariable("minutes", "10")
                 .build());
@@ -266,7 +266,7 @@ public class SignupMailer {
 **语义差异（只列影响这段业务的）**：
 
 - 模板由**上下文类加载器**从 `template/` 读取——打成 JAR 也能读到消费方的模板；
-- `templateVariables` **只对 `htmlTemplate` 生效**，对 `htmlContent` 不做事后替换；
+- `templateVariables` **只对 `htmlTemplateName` 生效**，对 `htmlContent` 不做事后替换；
 - 模板不存在时发送前即抛 `MailException`（`html template not found: <name> on classpath template/`），不会发出空邮件。
 
 ### 场景三：通知邮箱与营销邮箱双账号切换（主实例 + 扩展实例）
@@ -343,50 +343,9 @@ public class ReportMailer {
 
 ## 五、高级使用
 
-### 扩展新通道类型（`MailProvider` SPI）
+### 扩展通道类型（首期仅 SMTP，无公共 SPI）
 
-首期唯一的通道类型是 `smtp`。若要把厂商 HTTP API（SendGrid / SES / Mailgun / 阿里云邮件推送等）接进来，实现 SPI 即可，**公共面无需变更**：
-
-```java
-package com.acme.mail;
-
-import cn.hg.aifei.email.MailClient;
-import cn.hg.aifei.email.spi.MailProvider;
-import java.util.Map;
-
-public class SendGridMailProvider implements MailProvider {
-
-    @Override
-    public String type() {
-        return "sendgrid";                 // 通道类型标识，须全局唯一
-    }
-
-    @Override
-    public MailClient createClient(String channelName, Map<String, String> options) {
-        return new SendGridMailClient(channelName, options.get("api-key"));
-    }
-}
-```
-
-在 `src/main/resources/META-INF/services/cn.hg.aifei.email.spi.MailProvider` 里声明实现类全限定名：
-
-```
-com.acme.mail.SendGridMailProvider
-```
-
-装配期按 `type()` 建索引（`smtp` 为内建实现，随包提供），业务代码无需感知 Provider：
-
-```java
-// 业务仍然只认门面：装配入口负责按配置构建每通道客户端
-MailKit.use("marketing").send(message);
-```
-
-约定：
-
-- `type()` 必须唯一——同一 type 出现多个实现属装配期错误（启动即失败）；
-- 找不到所需 type 的实现（资源文件缺失 / 未打包）→ 启动失败并提示检查该服务资源文件；
-- `createClient` 的 `options` 是该实例的原始配置项（主实例为 `email.*`、扩展实例为 `email.<name>.*` 去掉实例前缀，kebab-case 键名）；
-- SPI 签名不得引用内核或内部类型（`cn.hg.aifei.email.internal.*` 非承诺实现层，可随时重构）。
+首期唯一通道类型是 `smtp`：`EmailPlugin.start()` 直接经 `internal.smtp.SmtpClientFactory.create` 逐实例构建 SMTP 客户端并登记到 `internal.MailChannelManager`，不设 `MailProvider` 等公共 SPI，也不使用 `META-INF/services` 发现。若未来接入厂商 HTTP API（SendGrid / SES / Mailgun / 阿里云邮件推送等），须另过设计决策新增扩展点，不在本版承诺范围。
 
 ### 与框架注入配合
 
@@ -415,8 +374,8 @@ email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your depe
 **3. 附件走系统临时目录，发送后清理。**
 `byte[]` 先写入 `java.io.tmpdir` 下的随机临时文件供内核读取，`send` 的 `finally` 中按本次清单删除（成功与失败都删）；并发发送时各次调用只清理自己的临时文件。
 
-**4. `htmlContent` 与 `htmlTemplate` 互斥；`templateVariables` 只对模板生效。**
-同时设置会在发送前抛 `MailException`；给 `htmlContent` 配的变量**不会**被替换（避免二义性）。想用模板变量就传模板名，想用现成 HTML 就传 `htmlContent`。
+**4. `htmlContent` 与 `htmlTemplateName` 互斥；`templateVariables` 只对模板生效。**
+同时设置会在 `MailMessage.Builder.build()` 构建期抛 `MailException`；给 `htmlContent` 配的变量**不会**被替换（避免二义性）。想用模板变量就传模板名（`htmlTemplateName`），想用现成 HTML 就传 `htmlContent`。
 
 **5. 模板必须放在消费方 classpath 的 `template/` 下。**
 模板经**上下文类加载器**读取并在发送前一次性载入，打进 JAR 也可用；模板缺失在发送前即失败（不会发出空白邮件）。模板只做 `#{变量名}` 字面替换，**不引模板引擎**（FreeMarker / Thymeleaf / Enjoy 都不在依赖里）；复杂逻辑请在业务侧渲染好再走 `htmlContent`。
@@ -456,7 +415,7 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 | `{prefix}retry-interval` | 否 | `5` | 重试间隔（秒，配置层可调；公共 API 不暴露重试） |
 | `{prefix}max-retries` | 否 | `0` | 最大重试次数，**默认 0 = 不重试** |
 
-### 异常对照表（16 条，消息逐字稳定）
+### 异常对照表（15 条，消息逐字稳定）
 
 | # | 类别 | 场景 | 消息 |
 | --- | --- | --- | --- |
@@ -471,17 +430,16 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 | 9 | 装配 | 整数项格式非法 | `email: config {fullKey} must be an integer but was: {rawValue}` |
 | 10 | SMTP | SMTP 返回错误（认证失败 / 收件人拒绝） | `email: smtp error on channel {name}, cause: {causeMsg}` |
 | 11 | 网络 | 网络异常（连接 / 超时 / IO） | `email: network error on channel {name}, cause: {causeMsg}` |
-| 12 | 参数 | `htmlContent` 与 `htmlTemplate` 同时非空 | `email: htmlContent and htmlTemplate are mutually exclusive` |
-| 13 | 装配 | 找不到 `smtp` 类型 Provider | `email: no MailProvider found for type smtp, check META-INF/services/cn.hg.aifei.email.spi.MailProvider` |
-| 14 | IO | 附件临时文件写入失败 | `email: failed to write attachment {name} to temp file, cause: {causeMsg}` |
-| 15 | IO | 模板在 classpath 上不存在 | `email: html template not found: {name} on classpath template/` |
-| 16 | 装配 | 装配期构建 SMTP 客户端失败 | `email: failed to build smtp client for channel {name}, cause: {causeMsg}` |
+| 12 | 参数 | `htmlContent` 与 `htmlTemplateName` 同时非空（构建期校验） | `email: htmlContent and htmlTemplateName are mutually exclusive` |
+| 13 | IO | 附件临时文件写入失败 | `email: failed to write attachment {name} to temp file, cause: {causeMsg}` |
+| 14 | IO | 模板在 classpath 上不存在 | `email: html template not found: {name} on classpath template/` |
+| 15 | 装配 | 装配期构建 SMTP 客户端失败 | `email: failed to build smtp client for channel {name}, cause: {causeMsg}` |
 
 场景 10 / 11 按**原因链类型**分类：链上任一层为网络类（套接字 / 连接 / 超时 / `IOException`）判网络错误，否则判 SMTP 错误；两类都保留 `cause`，且消息正文不含第三方类名。另有装配入口配置源为空时的一条表外消息：`email: prop can not be null`。
 
 ### 公共面与依赖
 
-- 根包 `cn.hg.aifei.email` 精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；`spi` 包 1 个：`MailProvider`。公共签名零第三方 / 零框架类型。
+- 根包 `cn.hg.aifei.email` 精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`（无 `spi` 包）。公共签名零第三方 / 零框架类型。
 - `cn.aifei:aifei:1.1.2` 为 `provided`（消费方自带）；`org.dromara.sms4j:sms4j-Email-core:3.3.6` 为 `optional`（**不向下游传递**，见第 6 条注意事项）；零 DB、零 Web 容器、零日志绑定、零 starter。
 
 ### 文档索引
@@ -496,7 +454,7 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 
 ```bash
 cd aifei-email
-mvn clean verify                                  # 编译 + 87 个测试（含 14 例架构门禁），0/0
+mvn clean verify                                  # 编译 + 83 个测试（含 14 例架构门禁），0/0
 mvn test -Dtest=ArchitectureBoundaryTest          # 仅跑架构门禁
 mvn dependency:tree                               # 仅 aifei(provided) / sms4j-Email-core(optional) / junit(test)
 ```

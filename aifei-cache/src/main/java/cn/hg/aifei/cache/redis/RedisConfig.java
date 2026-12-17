@@ -10,7 +10,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import redis.clients.jedis.ConnectionPoolConfig;
 import redis.clients.jedis.DefaultJedisClientConfig;
 import redis.clients.jedis.DefaultRedisCredentials;
@@ -26,7 +26,7 @@ import redis.clients.jedis.util.JedisURIHelper;
  * 值）；非 {@code null} 时先校验后赋值，失败抛统一格式的配置错误。配置项读取只做语法解析，范围校验
  * 只此一处。</p>
  */
-public class RedisConfig extends Config {
+public class RedisConfig extends CacheConfig {
 
     /**
      * 连接池等待上限的默认值，刻意不同于 commons-pool 的无限等待默认值。
@@ -96,7 +96,7 @@ public class RedisConfig extends Config {
      */
     public RedisConfig host(String host) {
         if (host != null) {
-            this.host = Config.requireConfigText(configKey(".host"), host);
+            this.host = CacheConfig.requireConfigText(configKey(".host"), host);
         }
         return this;
     }
@@ -414,7 +414,7 @@ public class RedisConfig extends Config {
     }
 
     /**
-     * 协变重写 {@link Config#allowedPackages(List)}，使其在 {@code RedisConfig} 的链式调用中不打断类型。
+     * 协变重写 {@link CacheConfig#allowedPackages(List)}，使其在 {@code RedisConfig} 的链式调用中不打断类型。
      */
     @Override
     public RedisConfig allowedPackages(List<String> allowedPackages) {

@@ -8,7 +8,7 @@ package cn.hg.aifei.weixin.core.api;
 
 import cn.hg.aifei.weixin.WxApiConfig;
 import cn.hg.aifei.weixin.common.ApiResult;
-import cn.hg.aifei.weixin.core.cache.AccessTokenCache;
+import cn.hg.aifei.weixin.core.cache.TokenCache;
 import cn.hg.aifei.weixin.core.encrypt.Sha1Util;
 import cn.hg.aifei.weixin.spi.WeixinAccount;
 import com.alibaba.fastjson2.JSONObject;
@@ -20,7 +20,7 @@ import java.util.Map;
  *
  * <p>官方文档：https://developers.weixin.qq.com/doc/offiaccount/OA_Web_Apps/JS-SDK.html
  *
- * <p>jsapi_ticket 复用 {@link AccessTokenCache} 同一实例缓存，key 前缀 {@code jsapi_ticket:{appId}}，
+ * <p>jsapi_ticket 复用 {@link TokenCache} 同一实例缓存，key 前缀 {@code jsapi_ticket:{appId}}，
  * 不新增第二套缓存接口。
  */
 public class JsTicketApi {
@@ -30,7 +30,7 @@ public class JsTicketApi {
     static final String TICKET_CACHE_PREFIX = "jsapi_ticket:";
 
     public static ApiResult getTicket(WeixinAccount account) {
-        AccessTokenCache cache = WxApiConfig.tokenCache();
+        TokenCache cache = WxApiConfig.tokenCache();
         String cacheKey = TICKET_CACHE_PREFIX + account.getAppId();
         String cached = cache.get(cacheKey);
         if (cached != null) {
@@ -44,14 +44,14 @@ public class JsTicketApi {
 
         Map<String, Object> params = new HashMap<>();
         params.put("type", "jsapi");
-        ApiResult result = ApiCaller.get(account, TICKET_PATH, params);
-        if (result.isSucceed()) {
-            JSONObject data = result.getData();
+        ApiResult result = ApiKit.get(account, TICKET_PATH, params);
+        if (result.isSuccess()) {
+            JSONObject data = result.getJsonObject();
             String ticket = data.getString("ticket");
             if (ticket != null && !ticket.isEmpty()) {
                 int expiresIn = data.getIntValue("expires_in", 7200);
                 cache.set(cacheKey, ticket, System.currentTimeMillis()
-                        + expiresIn * 1000L - ApiCaller.TOKEN_EXPIRE_AHEAD_MILLIS);
+                        + expiresIn * 1000L - ApiKit.TOKEN_EXPIRE_AHEAD_MILLIS);
             }
         }
         return result;

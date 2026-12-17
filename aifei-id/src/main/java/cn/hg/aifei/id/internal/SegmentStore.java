@@ -22,12 +22,12 @@ import java.time.Duration;
 public interface SegmentStore {
 
     /**
-     * 领走一个新号段，返回其末端。
+     * 领走一个新号段，返回该段上界（末端，含）。
      *
      * @param key 号段键（{@code id.segment.key} 的取值），非空
      * @param step 号段长度，{@code 1..1000000}
      * @param ttl 号段计数器的有效期，每次取段顺带续期（闲置过期语义）
      * @return 新号段末端（含），号段即 {@code [返回值 - step + 1, 返回值]}
      */
-    long nextSegmentMax(String key, int step, Duration ttl);
+    long nextSegment(String key, int step, Duration ttl);
 }

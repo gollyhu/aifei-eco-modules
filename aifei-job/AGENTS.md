@@ -75,10 +75,10 @@
 | 拒绝记账（`RejectedExecutionException` → `SKIPPED`） | `internal.JobWakeTask#run` 的 `catch` 块（**唯一入口**，不另设自定义 `RejectedExecutionHandler` 记账） |
 | 节拍基准重置（`isFirst=false` + 同一 `now` 采样） | `internal.JobWakeTask` 的同一 `catch` 块 |
 | 状态记录顺序（终态先记账再回调，`STARTED` 不记账） | 调用顺序在 `internal.JobRunner`，只收终态在 `internal.JobStore#record` |
-| `JobEvent` 构造（不可变装配点） | `internal.JobEvents#assemble`（内部只经 `JobEvent#of`） |
+| `JobEvent` 构造（不可变装配点） | `JobEvent#of`（跨包公开，非承诺 API） |
 | 监听器解析（按类型取一次、缺失即无监听器、多例即失败） | `internal.JobInstances#optionalSingle` |
 | 监听器分发与回调异常捕获 | `internal.JobEvents#dispatch` |
-| 容器实例获取与多例判定实现 | `internal.JobInstances`；容器语义映射在 `aifei.AifeiJobContainer#isSingleton`（先 `AopKit.get().getAopFactory().getMappingClass(type)` 解析实际类型，再读该类型上的 `@Singleton`，未声明回落 `AopKit.get().isSingleton()`——与 `AopFactory#doGet` 逐条一致，见 `docs/design.md` §5.2） |
+| 容器实例获取与多例判定实现 | `internal.JobInstances`；容器语义映射在 `aifei.AifeiJobContainer#isSingleton`（先 `AopKit.get().getAopFactory().getMappingClass(type)` 解析实际类型，再读该类型上的 `@Singleton`，未声明回落 `AopKit.get().isSingleton()`——与 `AopFactory#doGet` 逐条一致，见 `docs/design.md` §5.2）。`AifeiJobContainer` 的 `Aifei` 即「实现前缀」（表示基于 aifei 容器的实现），与所在装配包名重复属命名约定内的有意保留，不改名 |
 | 配置域常量、默认值与解析校验 | `internal.JobConfig` |
 | 任务名判重 | `internal.JobStore` 构造期 |
 | 续排投递（含「无下次触发」放弃） | `internal.JobScheduler#reschedule` |

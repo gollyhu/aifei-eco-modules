@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /** 演示 Service：端点均为 GET，HTTP 恒 200、业务状态由 {@code code} 承载，演示建连、收发与断线重连。 */
-@Path("/ws/demo")
+@Path("/websocket/demo")
 public class WebSocketDemoService {
 
     @Inject
@@ -31,6 +31,16 @@ public class WebSocketDemoService {
 
     @Inject
     WebSocketServer server;
+
+    /**
+     * 演示页视图：由 Enjoy 从 {@code webapp/view/ws/index.html} 渲染。
+     *
+     * @return 模板名，必须以 {@code /} 开头
+     */
+    @Path("page")
+    public String page() {
+        return "/ws/index.html";
+    }
 
     /**
      * 返回客户端状态、服务端状态、会话清单与事件日志，是现场验证的主入口。
@@ -82,7 +92,7 @@ public class WebSocketDemoService {
         }
         if (!client.isOpen()) {
             return Out.fail("客户端当前未连接（state=" + client.state()
-                    + "），无法发送；请先等待自动重连或调用 /ws/demo/client/connect");
+                    + "），无法发送；请先等待自动重连或调用 /websocket/demo/client/connect");
         }
         DemoEventLog.record("DEMO_CLIENT_SEND", "通过客户端发送: " + text);
         try {
@@ -116,7 +126,7 @@ public class WebSocketDemoService {
     }
 
     /**
-     * 启动服务端（演示用：先 {@code /ws/demo/server/stop} 再调用本端点，客户端会自动重连成功）。
+     * 启动服务端（演示用：先 {@code /websocket/demo/server/stop} 再调用本端点，客户端会自动重连成功）。
      *
      * @return 操作结果；已启动时返回失败
      */
@@ -178,11 +188,11 @@ public class WebSocketDemoService {
         } catch (RuntimeException e) {
             return Out.fail("客户端建连失败: " + describe(e));
         }
-        return Out.ok("已发起建连（异步），请稍后查看 /ws/demo/state");
+        return Out.ok("已发起建连（异步），请稍后查看 /websocket/demo/state");
     }
 
     /**
-     * 手动关闭客户端；关闭后**不再自动重连**，直到再次调用 {@code /ws/demo/client/connect}。
+     * 手动关闭客户端；关闭后**不再自动重连**，直到再次调用 {@code /websocket/demo/client/connect}。
      *
      * @return 操作结果
      */
@@ -206,11 +216,9 @@ public class WebSocketDemoService {
         data.put("clientState", client.state().name());
         data.put("clientOpen", client.isOpen());
         data.put("clientRemoteAddress", client.remoteAddress());
-        data.put("clientBackendType", client.backendType());
 
         data.put("serverStarted", server.isStarted());
         data.put("serverPort", server.port());
-        data.put("serverBackendType", server.backendType());
 
         Collection<WebSocketSession> sessions = server.sessions();
         data.put("serverSessionCount", sessions.size());

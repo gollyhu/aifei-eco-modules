@@ -29,7 +29,7 @@ public final class PathPatternMatcher {
      * @return 匹配器实例
      * @throws IllegalArgumentException 表达式为空
      */
-    public static PathPatternMatcher get(String expr) {
+    public static PathPatternMatcher of(String expr) {
         if (expr == null || expr.trim().isEmpty()) {
             throw new IllegalArgumentException("path expression can not be blank.");
         }

@@ -9,10 +9,10 @@
 | 架构门禁 | `ArchitectureBoundaryTest`（14 例） | 全绿；按源码文本断言分层边界与唯一定义点，**不得删减或放宽** |
 | 发送契约 | `SendContractTest`（10 例） | 纯文本 / HTML / 模板 / 附件 / 主实例与扩展实例 / 换配置；结果字段与内核收到内容逐项断言 |
 | 装配生命周期 | `PluginLifecycleTest`（7 例） | 启动可用、停止拒绝、双幂等、失败无残留、重装配刷新 |
-| 配置校验 | `ConfigValidationTest`（17 例） | 主实例声明 / 扩展实例名单 / 必填 / 整数 / Provider 缺失，消息含键名与原值 |
+| 配置校验 | `ConfigValidationTest`（16 例） | 主实例声明 / 扩展实例名单 / 必填 / 整数，消息含键名与原值 |
 | 依赖缺失 | `DependencyMissingTest`（4 例） | 可读异常、无 `NoClassDefFoundError` 逸出、隔离手段有效 |
-| 异常契约 | `ExceptionContractTest`（23 例） | §7.5 场景 1–16 逐字消息 + cause 链 + 分类判据 + 不泄漏第三方类名 |
-| 公共面契约 | `PublicApiContractTest`（12 例） | 根包 5 + spi 1、门面形态、反射零第三方/框架类型、不可变与字节克隆 |
+| 异常契约 | `ExceptionContractTest`（22 例） | §7.5 场景 1–15 逐字消息 + cause 链 + 分类判据 + 不泄漏第三方类名 |
+| 公共面契约 | `PublicApiContractTest`（10 例） | 根包 5、门面形态、反射零第三方/框架类型、不可变与字节克隆、结果对象仅通道标识 |
 | 字节码 | `javap -verbose`（构建期人工抽查） | `MailClient` / `MailKit` / `EmailPlugin` / `MailDeps` 均 major 52 |
 | 依赖树 | `mvn dependency:tree`（构建期人工核对） | 仅 `aifei`(provided) / `sms4j-Email-core`(optional) / `junit`(test) |
 
@@ -20,19 +20,19 @@
 
 ```text
 Tests run: 14, Failures: 0, Errors: 0  -- ArchitectureBoundaryTest
-Tests run: 17, Failures: 0, Errors: 0  -- ConfigValidationTest
+Tests run: 16, Failures: 0, Errors: 0  -- ConfigValidationTest
 Tests run:  4, Failures: 0, Errors: 0  -- DependencyMissingTest
-Tests run: 23, Failures: 0, Errors: 0  -- ExceptionContractTest
+Tests run: 22, Failures: 0, Errors: 0  -- ExceptionContractTest
 Tests run:  7, Failures: 0, Errors: 0  -- PluginLifecycleTest
-Tests run: 12, Failures: 0, Errors: 0  -- PublicApiContractTest
+Tests run: 10, Failures: 0, Errors: 0  -- PublicApiContractTest
 Tests run: 10, Failures: 0, Errors: 0  -- SendContractTest
-Tests run: 87, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 83, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
 **离线纪律**：全部用例零外网。内核发送客户端由 `support/MockSms4jMailClient` 替代（`send` 不抛异常即模拟成功），不真实发邮件；门禁 ⑭ 扫描测试源码的 host，只允许 `127.0.0.1` / `localhost`。
 
-**隔离纪律**：`MailClients`（通道注册表）、`MailProviderManager`（Provider 发现缓存）、`SmtpClientFactory`（构建函数）均为进程内静态状态，每个测试类 `@After` 三项一并复位，故**测试类必须串行执行**（不得开启 surefire 并行）。
+**隔离纪律**：`MailChannelManager`（通道注册表）、`SmtpClientFactory`（构建函数）均为进程内静态状态，每个测试类 `@After` 两项一并复位，故**测试类必须串行执行**（不得开启 surefire 并行）。
 
 ## 二、用例清单与 AC 映射
 
@@ -40,7 +40,7 @@ BUILD SUCCESS
 
 | 用例 | 断言要点 | AC |
 | --- | --- | --- |
-| `sendsPlainTextWithRecipientsAndCopies` | 多收件人 / 抄送 / 密送 / 正文进入内核消息；`MailResult{channel=__MAIN__, success=true, message="sent"}`；纯文本不带 HTML | AC-01 |
+| `sendsPlainTextWithRecipientsAndCopies` | 多收件人 / 抄送 / 密送 / 正文进入内核消息；`MailResult{channel=__MAIN__}`（结果对象仅承载通道标识）；纯文本不带 HTML | AC-01 |
 | `sendsHtmlContentDirectly` | `htmlContent` 直传内核；不产生模板流、不走按路径读取；`templateVariables` 对 HTML 内容不生效 | AC-01 |
 | `sendsHtmlTemplateWithVariables` | 模板以**流**交给内核（`getHtmlInputStream()` 非空、`getHtmlPath()` 为空）；`getHtmlValues()` 等于传入变量；流内容由上下文类加载器读到 `template/notice.html` | AC-01 |
 | `convertsAttachmentsAndCleansTempFiles` | 发送时刻临时文件真实存在且字节一致；`send` 返回后同路径已删除 | AC-01 |
@@ -63,7 +63,7 @@ BUILD SUCCESS
 | `stopThenStartRefreshesDynamicProxy` | 停止 → 改主实例 SMTP 服务器 → 重启后 `DefaultMailClientProxy` 指向新主实例；旧 SMTP 服务器不再收到新邮件 | AC-05（P1 #10） |
 | `injectedSingletonFollowsCurrentMainInstance` | 框架注入的单例（`AopKit.get().getAopFactory().get(MailClient.class)`）为动态代理，重装配后 `channelName()` 仍为 `__MAIN__`，`send()` 落到新主实例 | AC-04（P1 #10） |
 
-### `ConfigValidationTest`（17 例）— AC-05 + 场景 4/7/9/13
+### `ConfigValidationTest`（16 例）— AC-05 + 场景 4/7/9
 
 | 用例 | 断言要点 | AC / 场景 |
 | --- | --- | --- |
@@ -81,7 +81,6 @@ BUILD SUCCESS
 | `acceptsSingleMainWithoutChannelNames` | 无 `email.channelNames` 时仅主实例 `__MAIN__` | AC-05 |
 | `declaresExtensionChannelsInOrder` | `email.channelNames=corp,ali` → 顺序 `__MAIN__,corp,ali`，各自构建客户端 | §6.2 规则 1 |
 | `ignoresUndeclaredExtensionConfig` | 未声明 `email.orphan.*` 不装配 | §6.2 规则 1 |
-| `rejectsMissingProvider` | 屏蔽服务资源后启动失败（场景 13 逐字消息）；`reset()` 后正常类路径可发现 `smtp` | 场景 13 |
 | `ignoresUnknownOptionKeys` | 拼写错误 / 未来参数静默忽略，不影响合法装配 | §6.2 规则 6 |
 | `appliesConfigDefaults` | 默认值填充（SSL / 认证 / 重试） | §6.2 规则 7 |
 
@@ -94,7 +93,7 @@ BUILD SUCCESS
 | `isolatedLoaderReallyHidesMailCore` | 隔离加载器确实屏蔽内核类（验证隔离手段有效） |
 | `missingDependencyIsNeverSilent` | 缺失不被静默吞掉，且不留下装配状态 |
 
-### `ExceptionContractTest`（23 例）— AC-07（§7.5 场景 1–16 全覆盖）
+### `ExceptionContractTest`（22 例）— AC-07（§7.5 场景 1–15 全覆盖）
 
 | 用例 | 场景 | 断言要点 |
 | --- | --- | --- |
@@ -114,34 +113,31 @@ BUILD SUCCESS
 | `scenario10Or11ClassificationWithoutNetworkCause` | 10/11 边界 | 无网络类根因时按 SMTP 错误归类 |
 | `scenario11NetworkErrorInNestedException` | 11 | **next-only 形态**：`new MessagingException("send failed")` + `setNextException(new SocketTimeoutException("read timed out"))` → 判网络错误，`cause: read timed out`；cause 保留、`getNextException()` 链被显式断言遍历。**定位是覆盖该真实链路形态，不声称证明实现的 next 分支必要**（`javax.mail 1.6.2` 的 `getCause()` 已返回 next） |
 | `scenario10SmtpErrorInNestedException` | 10 | **next-only 形态**：同结构但 next 为 `AuthenticationFailedException("535 auth failed")` → 仍判 SMTP 错误，`cause: 535 auth failed`；定位同上 |
-| `scenario12MutuallyExclusiveHtml` | 12 | 发送前拦截，不调用内核 |
-| `scenario13ProviderMissing` | 13 | 屏蔽服务资源真实触发 |
-| `scenario14AttachmentWriteFailureMessage` | 14 | 消息逐字 + `assertSame` cause（**覆盖层级见第四节**） |
-| `scenario15HtmlTemplateNotFound` | 15 | 模板缺失时拦截且不调用内核 |
-| `scenario16BuildClientFailed` | 16 | 装配期构建失败，`cause: boom`，原因类型为邮件协议构建异常 |
+| `scenario12MutuallyExclusiveHtml` | 12 | 构建期拒绝（`MailMessage.Builder.build()`），不调用内核 |
+| `scenario13AttachmentWriteFailureMessage` | 13 | 消息逐字 + `assertSame` cause（**覆盖层级见第四节**） |
+| `scenario14HtmlTemplateNotFound` | 14 | 模板缺失时拦截且不调用内核 |
+| `scenario15BuildClientFailed` | 15 | 装配期构建失败，`cause: boom`，原因类型为邮件协议构建异常 |
 | `propNullMessage` | 表外（已批准） | `email: prop can not be null` |
-| `allMessagesSharePrefixAndLeakNoTypeNames` | 全量 | 16 条消息均以 `email: ` 开头且不含 `org.dromara.email` / `javax.mail` / `com.sun.mail` |
+| `allMessagesSharePrefixAndLeakNoTypeNames` | 全量 | 15 条消息均以 `email: ` 开头且不含 `org.dromara.email` / `javax.mail` / `com.sun.mail` |
 
-### `PublicApiContractTest`（12 例）— AC-08 / AC-09
+### `PublicApiContractTest`（10 例）— AC-08 / AC-09
 
 | 用例 | 断言要点 |
 | --- | --- |
 | `rootPackageHasExactlyFiveTypes` | 根包 `.java` 集合精确等于 5 个文件 |
-| `spiPackageHasExactlyOneType` | `spi` 精确等于 `MailProvider.java` |
 | `mailClientIsMinimalInterface` | 接口；仅 `send` / `channelName`；无受检异常；`send` 返回 `MailResult` |
 | `mailKitIsStatefulStaticFacade` | `final` + 私有构造 + 公共方法全 `static`；方法名集合精确 |
 | `mailMessageIsImmutableWithInternalBuilder` | `final`；无公共构造器；唯一内部类 `cn.hg.aifei.email.MailMessage$Builder` 且 `public static` |
-| `mailResultIsImmutableValueObject` | `final`；字段私有 final；三个取值方法 |
+| `mailResultIsImmutableValueObject` | `final`；字段私有 final 且仅 `channelName` 一个字段；`getChannelName()` |
 | `mailExceptionIsUnchecked` | `final` + `RuntimeException` 子类 |
-| `mailProviderSpiShape` | 接口；仅 `type` / `createClient`；签名只用 JDK 与本模块类型 |
-| `publicSignaturesUseOnlyJdkAndModuleTypes` | 反射遍历根包 + spi + Builder 的公共方法：返回 / 参数类型只允许 `java.*` 与 `cn.hg.aifei.email.*`，且无受检异常 |
+| `publicSignaturesUseOnlyJdkAndModuleTypes` | 反射遍历根包 + Builder 的公共方法：返回 / 参数类型只允许 `java.*` 与 `cn.hg.aifei.email.*`，且无受检异常 |
 | `builderEnforcesImmutability` | 列表 / 变量 / 附件 Map 结构不可变；附件字节在构建期与每次读取均复制 |
-| `builderRejectsInvalidMessages` | 构建期拒绝空收件人与空白主题 |
+| `builderRejectsInvalidMessages` | 构建期拒绝空收件人、空白主题与 `htmlContent` / `htmlTemplateName` 同时非空 |
 | `mailResultFieldsAreSimpleValues` | 结果对象不持有集合字段 |
 
 ### `ArchitectureBoundaryTest`（14 例）— AC-08 / AC-10 / AC-11 / AC-12 / AC-13
 
-断言清单见 [AGENTS.md](../AGENTS.md) 第八节（①–⑭），本文不重复；要点：`org.dromara.email.*` 与 `javax.mail.*` 仅限 `internal/smtp/`，`cn.aifei.*` 仅限 `aifei/`，全模块禁 `java.sql.` / `io.undertow.` / `org.slf4j.`，根包 5 + spi 1 精确相等，`Class.forName` 与异常前缀唯一，Java 8 底线，pom 无 starter，配置键唯一，测试零外网。
+断言清单见 [AGENTS.md](../AGENTS.md) 第八节（①–⑭），本文不重复；要点：`org.dromara.email.*` 与 `javax.mail.*` 仅限 `internal/smtp/`，`cn.aifei.*` 仅限 `aifei/`，全模块禁 `java.sql.` / `io.undertow.` / `org.slf4j.`，根包 5 精确相等，`Class.forName` 与异常前缀唯一，Java 8 底线，pom 无 starter，配置键唯一，测试零外网。
 
 ## 三、AC 覆盖总表
 
@@ -155,7 +151,7 @@ BUILD SUCCESS
 | AC-06 | 缺内核时可读异常，无裸 `NoClassDefFoundError` | `DependencyMissingTest` + 门禁 ⑧ |
 | AC-07 | 参数 / SMTP / 网络 / IO / 装配异常逐字消息 + cause 保留 + 不泄漏类名 | `ExceptionContractTest` + 门禁 ⑨ |
 | AC-08 | 公共签名零第三方 / 零框架类型 | `PublicApiContractTest` + 门禁 ① ② ⑦ |
-| AC-09 | 根包精确 5、spi 精确 1 | `PublicApiContractTest` + 门禁 ⑥ |
+| AC-09 | 根包精确 5 | `PublicApiContractTest` + 门禁 ⑥ |
 | AC-10 | `cn.aifei.*` 仅在接入包 | 门禁 ③ |
 | AC-11 | `java.sql.*` / `io.undertow.*` 全模块禁止 | 门禁 ④ |
 | AC-12 | class major 52；无 Java 8 之后的语法 / API | 门禁 ⑩ + `javap` 抽查 |
@@ -166,7 +162,7 @@ BUILD SUCCESS
 
 > AC-12 / AC-13 由「门禁 + 构建期人工核对」双通道验证，属工具链断言而非 JUnit 用例。
 
-## 四、场景 14（附件临时文件写入失败）的覆盖方式
+## 四、场景 13（附件临时文件写入失败）的覆盖方式
 
 **覆盖方式：消息工厂级（逐字消息 + cause 保留），未做真实 IO 失败路径重放。**
 
@@ -181,11 +177,10 @@ BUILD SUCCESS
 
 | 局限 | 说明 |
 | --- | --- |
-| 场景 13 的触发方式 | 通过 `MailProviderManager.setDiscoveryClassLoader(...)` 传入屏蔽服务资源的类加载器（覆盖模式下不做事后回退），属真实 `ServiceLoader` 调用，但依赖内部非承诺钩子；`reset()` 恢复默认策略后另断言正常可发现，避免「services 文件缺失」假通过 |
 | 场景 2 / 3 的触发时机 | 收件人为空与主题空白在 `MailMessage.build()` 校验（设计 §5.3），故用例在构建期断言；发送期不再重复校验 |
 | 框架单例用例 | `injectedSingletonFollowsCurrentMainInstance` 依赖 aifei `AopKit` 单例缓存语义（`addSingletonObject` 存对象、`get` 原样返回）；框架变更需同步调整 |
 | 真实 SMTP 未验证 | 全部用例走模拟内核，未对真实 SMTP 服务器做过端到端联调（受零外网纪律约束）；demo 亦为 mock 发送 |
-| 静态状态隔离 | 三个静态注册表按类复位，**不支持测试类并行** |
+| 静态状态隔离 | 两个静态状态按类复位，**不支持测试类并行** |
 
 ## 六、依赖树核对表（`mvn dependency:tree` 实测）
 
@@ -212,15 +207,15 @@ io.github.gollyhu:aifei-email:jar:1.0.0-SNAPSHOT
 
 | 事项 | 现状 |
 | --- | --- |
-| 单机测试类并行 | 不支持（三个静态状态共享），已在第五节列明 |
+| 单机测试类并行 | 不支持（两个静态状态共享），已在第五节列明 |
 
 ## 九、复现命令
 
 ```bash
 cd aifei-email
-mvn clean verify                                # 87 例，期望 0 failure / 0 error
+mvn clean verify                                # 83 例，期望 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest        # 门禁 14 例
-mvn test -Dtest=ExceptionContractTest           # 异常契约 23 例
+mvn test -Dtest=ExceptionContractTest           # 异常契约 22 例
 mvn test -Dtest=SendContractTest#convertsAttachmentsAndCleansTempFiles   # 单用例
 mvn dependency:tree                             # 依赖口径核对
 ```

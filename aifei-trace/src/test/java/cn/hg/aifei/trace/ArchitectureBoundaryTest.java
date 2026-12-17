@@ -32,7 +32,7 @@ import org.junit.Test;
  * <pre>
  * ① noThirdPartyReference              import 只能来自 JDK / aifei 框架 / 本模块
  * ② frameworkScopeRules                cn.aifei.core.* 仅限 web 包；cn.aifei.log.* 仅限根包（非 web）；其余框架包一律禁止
- * ③ publicSurfaceExact                 根包公共类型精确 6 个、web 包精确 2 个，文件名集合精确相等
+ * ③ publicSurfaceExact                 根包公共类型精确 5 个（另 1 个包级 TraceContext，共 6 个文件）、web 包精确 2 个，文件名集合精确相等
  * ④ noSqlReference                     全模块禁止 import java.sql.
  * ⑤ noJvmGlobalPropertyWrite           禁止改写 JVM 全局状态
  * ⑥ threadLocalOnlyInTraceContext      ThreadLocal 字面量仅限 TraceContext.java
@@ -70,7 +70,12 @@ public class ArchitectureBoundaryTest {
     /**
      * 根包公共类型的期望个数。
      */
-    private static final int EXPECTED_PUBLIC_TYPES = 6;
+    private static final int EXPECTED_PUBLIC_TYPES = 5;
+
+    /**
+     * 根包直接子文件的期望个数（含包级可见的 TraceContext）。
+     */
+    private static final int EXPECTED_ROOT_FILES = 6;
 
     /**
      * web 包公共类型的期望个数。
@@ -78,11 +83,23 @@ public class ArchitectureBoundaryTest {
     private static final int EXPECTED_WEB_TYPES = 2;
 
     /**
-     * 根包公共类型的期望文件名集合（唯一事实来源，防同名替换）。
+     * 根包公共类型的期望文件名集合（唯一事实来源，防同名替换；TraceContext 为包级可见，不在此列）。
      */
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "TraceKit.java", "TraceContext.java", "TraceIdGenerator.java",
+            "TraceKit.java", "TraceIdGenerator.java",
             "DefaultTraceIdGenerator.java", "TraceLog.java", "TraceLogFactory.java"));
+
+    /**
+     * 根包包级可见类型的期望文件名集合（非公共面）。
+     */
+    private static final Set<String> EXPECTED_PACKAGE_PRIVATE_TYPES = new LinkedHashSet<>(Arrays.asList(
+            "TraceContext.java"));
+
+    /**
+     * 顶格 public 类型声明识别式（包级类型声明不以 public 开头）。
+     */
+    private static final Pattern PUBLIC_TYPE_DECLARATION = Pattern.compile(
+            "(?m)^public\\s+(?:final\\s+|abstract\\s+)?(?:class|interface|enum)\\s+\\w+");
 
     /**
      * web 包公共类型的期望文件名集合（唯一事实来源，防同名替换）。
@@ -204,27 +221,40 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁③：根包直接子文件精确 6 个、web 包直接子文件精确 2 个，文件名集合均精确相等。
+     * 门禁③：根包直接子文件精确 6 个（其中 public 类型 5 个、包级 1 个 TraceContext）、
+     * web 包直接子文件精确 2 个，文件名集合均精确相等。
      *
      * @throws IOException 遍历目录失败
      */
     @Test
     public void publicSurfaceExact() throws IOException {
-        List<String> rootTypes = new ArrayList<>();
+        List<String> rootFiles = new ArrayList<>();
+        Set<String> rootPublicTypes = new LinkedHashSet<>();
+        Set<String> rootPackagePrivateTypes = new LinkedHashSet<>();
         List<String> webTypes = new ArrayList<>();
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String path = normalize(file);
             if (isDirectPackageFile(path, ROOT_PACKAGE)) {
-                rootTypes.add(fileName(path));
+                String name = fileName(path);
+                rootFiles.add(name);
+                if (PUBLIC_TYPE_DECLARATION.matcher(read(file)).find()) {
+                    rootPublicTypes.add(name);
+                } else {
+                    rootPackagePrivateTypes.add(name);
+                }
             }
             if (isDirectPackageFile(path, WEB_PACKAGE)) {
                 webTypes.add(fileName(path));
             }
         }
-        assertEquals("根包公共类型应精确为 " + EXPECTED_PUBLIC_TYPES + " 个，实际为 " + rootTypes,
-                EXPECTED_PUBLIC_TYPES, rootTypes.size());
-        assertEquals("根包文件名集合应精确匹配，实际为 " + rootTypes,
-                EXPECTED_ROOT_TYPES, new LinkedHashSet<>(rootTypes));
+        assertEquals("根包直接子文件应精确为 " + EXPECTED_ROOT_FILES + " 个，实际为 " + rootFiles,
+                EXPECTED_ROOT_FILES, rootFiles.size());
+        assertEquals("根包公共类型应精确为 " + EXPECTED_PUBLIC_TYPES + " 个，实际为 " + rootPublicTypes,
+                EXPECTED_PUBLIC_TYPES, rootPublicTypes.size());
+        assertEquals("根包公共文件名集合应精确匹配，实际为 " + rootPublicTypes,
+                EXPECTED_ROOT_TYPES, rootPublicTypes);
+        assertEquals("根包包级类型应精确匹配，实际为 " + rootPackagePrivateTypes,
+                EXPECTED_PACKAGE_PRIVATE_TYPES, rootPackagePrivateTypes);
         assertEquals("web 包公共类型应精确为 " + EXPECTED_WEB_TYPES + " 个，实际为 " + webTypes,
                 EXPECTED_WEB_TYPES, webTypes.size());
         assertEquals("web 包文件名集合应精确匹配，实际为 " + webTypes,

@@ -32,7 +32,7 @@ public final class TokenGenerator {
      *
      * @return Base64 URL 无填充令牌
      */
-    public static String newToken() {
+    public static String createToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -44,7 +44,7 @@ public final class TokenGenerator {
      * @param type 题目类型
      * @return 题目文本与标准答案
      */
-    public static Question newQuestion(CaptchaType type) {
+    public static Question buildQuestion(CaptchaType type) {
         if (type == CaptchaType.ARITHMETIC) {
             int a = 1 + RANDOM.nextInt(9);
             int b = 1 + RANDOM.nextInt(9);

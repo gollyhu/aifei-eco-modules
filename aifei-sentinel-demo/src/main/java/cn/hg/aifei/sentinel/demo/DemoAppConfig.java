@@ -38,14 +38,11 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
     Prop p;
 
-    /** 装配期持有的配置源，供页面端点读取；与实例字段 p 指向同一对象 */
-    private static Prop runtimeProp;
-
     @Override
     public void config(Settings<In, Out> settings) {
         // 用 -Ddemo.config=app-config-dashboard.txt 切换为 Dashboard 模式
         p = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
-        runtimeProp = p;
+        DemoRuntimeConfig.init(p);
         settings.setLogFactory(new Log4jLogFactory());
         settings.setServer(new UndertowServer(), new IoDispatcher());
         settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
@@ -62,33 +59,10 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         // demo 无数据库 / 缓存插件
     }
 
-    /**
-     * 模式判断唯一定义点：是否配置了 Dashboard 地址（空白视为未配置，按本地模式处理）。
-     *
-     * @param prop 配置源；为 {@code null} 视为本地模式
-     * @return 配置了非空 Dashboard 地址返回 {@code true}
-     */
-    public static boolean isDashboardMode(Prop prop) {
-        if (prop == null) {
-            return false;
-        }
-        String server = prop.get(DASHBOARD_SERVER_KEY);
-        return server != null && !server.trim().isEmpty();
-    }
-
-    /**
-     * 页面端点读取装配期配置源。
-     *
-     * @return 装配期持有的配置源；装配未完成时为 {@code null}
-     */
-    public static Prop prop() {
-        return runtimeProp;
-    }
-
     @Override
     public void onStart() {
         SentinelKit.loadRules(p);
-        String mode = isDashboardMode(p) ? "Dashboard" : "本地(local)";
+        String mode = DemoRuntimeConfig.isDashboardMode() ? "Dashboard" : "本地(local)";
         System.out.println("[aifei-sentinel-demo] Sentinel 模式: " + mode
                 + "，规则文件: " + p.get(RULES_FILE_KEY, DEFAULT_RULES_FILE));
     }

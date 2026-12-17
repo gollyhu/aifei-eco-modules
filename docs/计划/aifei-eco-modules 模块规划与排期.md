@@ -75,14 +75,14 @@
 | `aifei-http` | `io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` | 出站 HTTP：超时、重试、拦截器、请求/响应编解码 | 根包 6 类：`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor` | 零第三方；纯 JDK `HttpURLConnection` |
 | `aifei-excel` | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写：注解映射、一次性与流式分批 | 根包 6 类：`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore` | EasyExcel `optional` |
 | `aifei-id` | `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` | 分布式 ID：雪花 + 号段 | 4 类：`IdGenerator` / `IdKit` / `IdException` + `aifei.IdPlugin` | 零第三方；`aifei-cache` / `aifei-lock` 均 `optional` |
-| `aifei-trace` | `io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` | traceId 全链路贯穿 | 8 类：根包 6 类 + `web` 2 类（`TraceHandler` / `TraceIdExtractor`） | 零第三方；依赖 `aifei-log` 门面（已登记例外） |
+| `aifei-trace` | `io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` | traceId 全链路贯穿 | 7 类（公共）：根包 5 类（`TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`，另包级 `TraceContext`）+ `web` 2 类（`TraceHandler` / `TraceIdExtractor`） | 零第三方；依赖 `aifei-log` 门面（已登记例外） |
 | `aifei-job` | `io.github.gollyhu:aifei-job:1.0.0-SNAPSHOT` | 应用内定时任务 | 根包 7 类 | quartz + slf4j-api `compile`（已登记例外） |
 | `aifei-audit` | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：结构化事件 + 落点 SPI | 根包 + `spi` 3 类 + `aifei` 插件 | 零第三方 compile/runtime（junit 仅 test） |
-| `aifei-i18n` | `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT` | 多语言：后端取文案 + 前端语言包下发 + Enjoy 三指令 | 根包 7 + `web` 2 + `aifei` 1 = 精确 10 类 | 零第三方；`aifei-cache` 为 `optional`（KV 来源） |
+| `aifei-i18n` | `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT` | 多语言：后端取文案 + 前端语言包下发 + Enjoy 三指令 | 根包 6 + `web` 2 + `aifei` 1 = 精确 9 类 | 零第三方；`aifei-cache` 为 `optional`（KV 来源） |
 | `aifei-tools` | `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT` | 极简工具集：IP 归属地 / 验证码 / 二维码 / 脱敏 / 密钥派生 / 摘要与认证码 / 安全随机 / XML 解析 / gzip 解压（九子包 ipdb / captcha / qr / mask / kdf / crypto / random / xml / codec） | 根包零类型，公共 API 全在 `ipdb` / `captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec` 九个子包 | ip2region `3.3.7` / ZXing core `3.5.3` / aifei-cache 均 `optional` |
-| `aifei-sms` | `io.github.gollyhu:aifei-sms:1.0.0-SNAPSHOT` | 短信通道：模板化发送 + 回执接收验签 | 根包 5 类 + `spi` 2 类 | sms4j-core `3.3.6` 为 `optional`；同步发送、零存储 |
+| `aifei-sms` | `io.github.gollyhu:aifei-sms:1.0.0-SNAPSHOT` | 短信通道：模板化发送 + 回执接收验签 | 根包 4 类 + `spi` 2 类 | sms4j-core `3.3.6` 为 `optional`；同步发送、零存储 |
 | `aifei-pay` | `io.github.gollyhu:aifei-pay:1.0.0-SNAPSHOT` | 多渠道支付：支付宝 V2 / V3、QQ、京东、银联、PayPal、Stripe、富友、XPay 的下单 + 查单 + 退款 + 回调验签 | 根包 4 类 + `model` 4 类 | 各渠道 IJPay 构件均 `optional`；零存储、不做幂等 |
-| `aifei-email` | `io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT` | 出站邮件：纯文本 / HTML / 模板发送，多收件人 + 抄送密送 + 字节附件，多 SMTP 配置池 | 根包 5 类 + `spi` 1 类 + `aifei` 插件 2 类 | sms4j-Email-core `3.3.6` 为 `optional`；同步发送、零存储 |
+| `aifei-email` | `io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT` | 出站邮件：纯文本 / HTML / 模板发送，多收件人 + 抄送密送 + 字节附件，多 SMTP 配置池 | 根包 5 类 + `aifei` 插件 2 类（无 `spi` 包） | sms4j-Email-core `3.3.6` 为 `optional`；同步发送、零存储 |
 
 > **`aifei-http` 依赖口径**：零第三方纯 JDK，不引入 okhttp、不设 provider 扩展点；另有同仓一手可选模块 `io.github.gollyhu:aifei-tools`（`optional`，gzip 解压委托其 `CodecUtil.gunzip`）。四条能力边界：① 不支持 HTTP/2；② 连接池受 JVM 全局属性 `http.maxConnections` / `http.keepAlive` 约束、不可按实例调参，模块不得改写；③ 超时仅 connect / read 两段，无整体 deadline、不可取消在途请求；④ gzip 委托 aifei-tools、Cookie 由业务经请求头管理、重定向固定不跟随。资源名唯一拼装点 `internal.HttpResource`，模块零 `aifei-sentinel` 依赖。
 
@@ -131,7 +131,7 @@ graph TD
 | --- | --- | --- | --- |
 | `aifei-lock` | `aifei-cache` | `optional`，硬引用 | `CacheLockStore` 引用 `Cache` / `CacheKit`，基于 `putIfAbsent` / `removeIfEquals` / `expireIfEquals` / `supportsCas` 实现原子锁 |
 | `aifei-id` | `aifei-cache` + `aifei-lock` | `optional`，运行期按配置探测 | `IdDeps` 用 `Class.forName(name, false, loader)` 探测 `CounterKit` / `LockKit`，仅 `id.segment.store=cache` 或 `id.worker.source=cache/lock` 时需要 |
-| `aifei-sa-token` | `aifei-cache` | `optional`，硬引用 | `SaTokenDaoForCache` 实现 `SaTokenDao`，以 `Cache` 作登录态持久层 |
+| `aifei-sa-token` | `aifei-cache` | `optional`，硬引用 | `CacheSaTokenDao` 实现 `SaTokenDao`，以 `Cache` 作登录态持久层 |
 
 `cache` 是事实上的底层基座，`lock` / `id` / `sa-token` 只向它单向依赖，`cache` 从不反向引用兄弟模块。所有跨模块依赖均为 `optional`、阻断传递，缺失时由 `IdDeps` / `LockErrors` 给出可读错误，而非直接 `NoClassDefFoundError`。`sms` / `pay` 的 sms4j / IJPay 内核依赖同为第三方 `optional`（缺失时经 `SmsPlugin` / `AliPayPlugin` 给可读错误），不构成生态模块间依赖。
 

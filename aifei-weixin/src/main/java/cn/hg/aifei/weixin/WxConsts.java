@@ -72,10 +72,12 @@ public class WxConsts {
         public static final String MASS_SEND_FINISH = "MASSSENDJOBFINISH";
 
         /** 客服会话事件：kf_create_session / kf_close_session / kf_switch_session */
-        public static final String[] CUSTOM = {"kf_create_session", "kf_close_session", "kf_switch_session"};
+        private static final String[] CUSTOM_EVENTS = {
+                "kf_create_session", "kf_close_session", "kf_switch_session"
+        };
 
         /** 微信认证事件：qualification_verify_success/fail、naming_verify_success/fail */
-        public static final String[] VERIFY = {
+        private static final String[] CERTIFICATION_EVENTS = {
                 "qualification_verify_success", "qualification_verify_fail",
                 "naming_verify_success", "naming_verify_fail"
         };
@@ -97,14 +99,14 @@ public class WxConsts {
      * event 参数是否属于客服会话事件族
      */
     public static boolean isCustomEvent(String event) {
-        return contains(EventType.CUSTOM, event);
+        return contains(EventType.CUSTOM_EVENTS, event);
     }
 
     /**
      * event 参数是否属于微信认证事件族
      */
-    public static boolean isVerifyEvent(String event) {
-        return contains(EventType.VERIFY, event);
+    public static boolean isCertificationEvent(String event) {
+        return contains(EventType.CERTIFICATION_EVENTS, event);
     }
 
     private static boolean contains(String[] candidates, String value) {
@@ -117,6 +119,21 @@ public class WxConsts {
             }
         }
         return false;
+    }
+
+    /** 支付回调通知头名（读取时按头名大小写不敏感匹配） */
+    public static class PayHeader {
+        /** 时间戳头 */
+        public static final String TIMESTAMP = "Wechatpay-Timestamp";
+        /** 随机串头 */
+        public static final String NONCE = "Wechatpay-Nonce";
+        /** 签名头 */
+        public static final String SIGNATURE = "Wechatpay-Signature";
+        /** 平台证书 / 公钥序列号头 */
+        public static final String SERIAL = "Wechatpay-Serial";
+
+        private PayHeader() {
+        }
     }
 
     private WxConsts() {

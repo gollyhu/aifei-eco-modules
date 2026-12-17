@@ -123,13 +123,13 @@ public class WeixinHandlerTest {
     }
 
     @Test
-    public void customPrefixAndAccountIdOverrideAreSupported() throws Exception {
+    public void customPrefixAndResolveAppIdOverrideAreSupported() throws Exception {
         io.getRequest = true;
         signWithEchostr("echostr-value");
 
         WeixinHandler<Input, Output> handler = new WeixinHandler<Input, Output>("/wx", io, provider, msgHandler) {
             @Override
-            protected String accountId(Input in, String path) {
+            protected String resolveAppId(String path, Input in) {
                 return APP_ID;
             }
         };

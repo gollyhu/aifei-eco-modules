@@ -11,7 +11,7 @@ import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.oss.OssClient;
 import cn.hg.aifei.oss.OssException;
-import cn.hg.aifei.oss.internal.OssClients;
+import cn.hg.aifei.oss.internal.OssClientManager;
 import cn.hg.aifei.oss.internal.OssConfig;
 import cn.hg.aifei.oss.internal.OssStorageFactory;
 import java.util.List;
@@ -76,15 +76,15 @@ public class OssPlugin implements Plugin {
             String defaultPlatform = OssConfigLoader.defaultPlatform(prop, configs);
             Map<String, OssClient> clients = OssStorageFactory.buildClients(defaultPlatform, configs);
             for (Map.Entry<String, OssClient> client : clients.entrySet()) {
-                OssClients.register(client.getKey(), client.getValue());
+                OssClientManager.register(client.getKey(), client.getValue());
             }
             OssClient defaultClient = clients.get(defaultPlatform);
-            OssClients.registerDefault(defaultClient);
+            OssClientManager.registerDefault(defaultClient);
             // @Inject OssClient 对应默认平台；框架按类型注册、无按名通道，命名平台只能经 OssKit.use(name) 取用
             AopKit.get().addSingletonObject(OssClient.class, defaultClient);
             started = true;
         } catch (RuntimeException | Error e) {
-            OssClients.clear();
+            OssClientManager.clear();
             throw e;
         }
     }
@@ -97,7 +97,7 @@ public class OssPlugin implements Plugin {
         if (!started) {
             return;
         }
-        OssClients.clear();
+        OssClientManager.clear();
         started = false;
     }
 }

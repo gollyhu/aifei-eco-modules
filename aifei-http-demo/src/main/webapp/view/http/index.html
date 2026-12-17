@@ -37,7 +37,7 @@
                 <button class="btn" type="button" :disabled="stateLoading" @click="loadState(false)">
                     {{ stateLoading ? '读取中…' : '刷新状态快照' }}
                 </button>
-                <button class="btn btn-danger-ghost" type="button" :disabled="resetBusy" @click="resetEchoState">
+                <button class="btn btn-danger-ghost" type="button" :disabled="resetBusy" @click="resetEcho">
                     {{ resetBusy ? '重置中…' : '重置 echo 计数' }}
                 </button>
             </div>

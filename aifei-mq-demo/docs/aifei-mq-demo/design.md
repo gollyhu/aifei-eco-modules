@@ -25,11 +25,6 @@ classDiagram
         +onStop() void
     }
 
-    class MqPageService {
-        <<Service, 类级 Path 为根 "/">>
-        +index() String
-    }
-
     class MqDemoService {
         <<Service, 类级 Path 为 /mq/demo>>
         +Producer producer
@@ -44,6 +39,11 @@ classDiagram
         +unsubscribe(String instance, String topic) Out
         +page() String
         -sendAndReport(String instance, Message msg, String topic, String text) Out
+    }
+
+    class RootPageService {
+        <<Service, 类级 Path 为根 "/"，仅做跳转页入口>>
+        +index() Out
     }
 
     class MqInstanceCatalog {
@@ -115,9 +115,9 @@ classDiagram
         +onMessage(Message m) void
     }
 
-    class PageDemoListener {
+    class DemoPageListener {
         +String NAME
-        +PageDemoListener(String instanceName)
+        +DemoPageListener(String instanceName)
         +onMessage(Message m) void
     }
 
@@ -138,12 +138,10 @@ classDiagram
     DemoAppConfig ..> DemoMessageListener : new（装配期，仅主实例）
     DemoAppConfig ..> Consumer : ConsumerKit.use().subscribe
 
-    MqPageService ..> DemoAppConfig : 复用 DEMO_TOPIC 常量（仅注释引用）
-
     MqDemoService ..> MqInstanceCatalog : resolve/list
     MqDemoService ..> DemoSubscriptions : topics/subscribers/attachPage/detachPage
     MqDemoService ..> DemoMessageLog : of(instance)
-    MqDemoService ..> PageDemoListener : new(instance)
+    MqDemoService ..> DemoPageListener : new(instance)
     MqDemoService ..> Consumer : subscribe/unsubscribe
     MqDemoService ..> Producer : send
 
@@ -151,41 +149,32 @@ classDiagram
     DemoSubscriptions *-- Entry
 
     DemoMessageListener ..> DemoMessageLog : of(MAIN).record
-    PageDemoListener ..> DemoMessageLog : of(instance).record
+    DemoPageListener ..> DemoMessageLog : of(instance).record
 ```
 
 **关系要点**
 
-1. `MqDemoService` 是**唯一**对外 JSON 的 Service；`MqPageService` 只返回 view 字符串，二者都只写「取数据 → 组装 `Out`」，不维护任何状态。
+1. `MqDemoService` 是**唯一** Service：JSON 端点与主页面视图 `page()`（返回 view 字符串 `/mq/demo.html`）都在此类，只写「取数据 → 组装 `Out` / 返回模板名」，不维护任何状态；根路径 `/` 由 `RootPageService.index()` 返回跳转页 `Out.of().view("/demo/redirect.html")`。
 2. 三类状态各一处定义点：**配置/就绪** → `MqInstanceCatalog`；**订阅事实** → `DemoSubscriptions`；**消息记录与计数** → `DemoMessageLog`。Service 里出现的 `subscribedTopicCount` / `messageLogSize` 都是**转调**，不得自算。
-3. `PageDemoListener` 与 `DemoMessageListener` 是**两个不同实例**，二者都只做「写入自己实例的分片」，无其它副作用。
+3. `DemoPageListener` 与 `DemoMessageListener` 是**两个不同实例**，二者都只做「写入自己实例的分片」，无其它副作用。
 
 ---
 
 ## 3. 时序图
 
-### 3.1 打开入口页 → `instances` → 渲染
+### 3.1 打开实例列表页 → `instances` → 渲染
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant B as 浏览器
-    participant D as IoDispatcher
     participant H as IoHandler
-    participant R as Router
-    participant S as MqPageService
     participant J as mq-index.js
     participant MS as MqDemoService
     participant C as MqInstanceCatalog
 
-    B->>D: GET /
-    D->>H: handle(exchange.getRequestPath()="/", In, null)
-    H->>R: getAction("/")
-    R-->>H: Action(actionPath="/", targetPath="/", method=index)
-    H->>S: new Invocation(...).invoke()
-    S-->>H: return "/mq/index.html"
-    Note over H: 返回值以 .html 结尾 → out.view("/mq/index.html")<br/>handleEnjoyView: 以 / 开头 → 原样；targetPath="/" 长度 1 不再拼接
-    H->>B: 200 text/html（Enjoy 渲染 webapp/view/mq/index.html）
+    B->>H: GET /view/mq/index.html（静态模板）
+    H-->>B: 200 text/html（Enjoy 渲染 webapp/view/mq/index.html）
     B->>B: 加载 /assets/css/mq-test.css、/assets/lib/vue.global.prod.js、/assets/js/mq-index.js
     J->>MS: GET /mq/demo/instances
     MS->>C: list()
@@ -201,6 +190,8 @@ sequenceDiagram
     end
     B->>B: 点卡片 → location.href = "/mq/demo/page?instance=" + encodeURIComponent(instanceName)
 ```
+
+> 根路径 `GET /` 由 `RootPageService.index()` 返回 `Out.of().view("/demo/redirect.html")`，页面 meta refresh 到 `/mq/demo/page`（`MqDemoService.page()`）。
 
 ### 3.2 打开演示页 → `state` + `messages` 轮询
 
@@ -259,7 +250,7 @@ sequenceDiagram
     participant MS as MqDemoService
     participant C as MqInstanceCatalog
     participant SUB as DemoSubscriptions
-    participant PL as PageDemoListener
+    participant PL as DemoPageListener
     participant K as Consumer
     participant P as Producer
     participant L as DemoMessageLog
@@ -277,10 +268,10 @@ sequenceDiagram
         SUB-->>MS: attachPage=false
         MS-->>J: {code:0, msg:"该主题已订阅（本页）", data:{subscribedTopics, subscribers, alreadySubscribed:true}}
     else 正常订阅
-        MS->>PL: new PageDemoListener("demoA")
+        MS->>PL: new DemoPageListener("demoA")
         MS->>K: subscribe("demo.extra", listener)
         K-->>MS: void（内存后端不抛；总线已停止抛 IllegalStateException）
-        MS->>SUB: attachPage("demoA","demo.extra","PageDemoListener",listener)
+        MS->>SUB: attachPage("demoA","demo.extra","DemoPageListener",listener)
         SUB-->>MS: true
         MS-->>J: {code:0, msg:"已订阅 demo.extra（影响该实例的所有浏览器会话）", data:{…}}
         Note over J: 若该 topic 已有 source=STARTUP 记录，UI 追加提示<br/>「该主题已由装配期监听器订阅，本次订阅会使同一消息被记录多次」
@@ -294,7 +285,7 @@ sequenceDiagram
     MS->>L: of("demoA").receivedCount() → before
     MS->>P: send("aifei.mq.demo.topic","hello")
     P->>PL: onMessage(message)（同步投递，调用线程内）
-    PL->>L: of("demoA").record("PageDemoListener", message)
+    PL->>L: of("demoA").record("DemoPageListener", message)
     P-->>MS: SendResult(topic, messageId)
     MS->>L: receivedCount() → after；markSent(topic)
     MS-->>J: {code:0, msg:"已发送到主题 …", data:{topic,messageId,text,delivered=after-before,deliveredRefTopic,receivedCount}}
@@ -314,7 +305,7 @@ sequenceDiagram
     Note over J: UI 对「装配期」chip 不提供 ×（只读）；若用户误通过按钮触发，如实显示该错误，<br/>绝不提示「已取消」
     J->>MS: GET /mq/demo/unsubscribe?instance=demoA&topic=demo.extra
     MS->>SUB: detachPage("demoA","demo.extra")
-    SUB-->>MS: PageDemoListener 实例
+    SUB-->>MS: DemoPageListener 实例
     MS->>K: unsubscribe("demo.extra", listener)（按实例身份移除）
     MS-->>J: {code:0, msg:"已取消订阅 demo.extra（影响该实例的所有浏览器会话）", data:{subscribedTopics:["order-events","pay-events"]}}
     Note over J: 仅移除 page 订阅 demo.extra，startup 主题 order-events / pay-events 保留
@@ -338,7 +329,7 @@ sequenceDiagram
     participant CFG as DemoAppConfig
     participant CAT as MqInstanceCatalog
     participant PLG as MqPlugin
-    participant HLD as MqHolder
+    participant HLD as MqInstanceManager
     participant SUB as DemoSubscriptions
     participant LOG as DemoMessageLog
 
@@ -348,7 +339,7 @@ sequenceDiagram
     Note over CAT: 仅保存 Properties 引用，names/list/resolve 惰性解析（异常不外抛）
     CFG->>CFG: setLogFactory / setServer(Undertow) / addHandler(IoHandler(print, "view"))
     A->>CFG: config(Routes)
-    CFG->>CFG: routes.scan("cn.hg.aifei.mq.demo")（覆盖 MqPageService + MqDemoService）
+    CFG->>CFG: routes.scan("cn.hg.aifei.mq.demo")（覆盖 RootPageService 与 MqDemoService 等子包 Service）
     A->>CFG: config(Plugins)
     CFG->>PLG: plugins.add(new MqPlugin(p))
     A->>PLG: start()
@@ -374,7 +365,7 @@ sequenceDiagram
 
 | 路径 | 方法 | 参数 | 成功返回 | 失败 |
 | --- | --- | --- | --- | --- |
-| `GET /` | `MqPageService.index()` | — | 返回 view 字符串 `/mq/index.html` → 200 `text/html` | 无（静态模板缺失会由 Enjoy 抛错 → 20000） |
+| `GET /` | `RootPageService.index()` | — | 返回 `Out.of().view("/demo/redirect.html")` → 200 `text/html`（meta refresh 到 `/mq/demo/page`） | 无 |
 | `GET /mq/demo/page` | `MqDemoService.page()` | `instance`（**仅前端读**，服务端不参与渲染） | 返回 view 字符串 `/mq/demo.html` → 200 `text/html` | 无 |
 
 ### 4.2 `GET /mq/demo/instances`（新增）
@@ -437,7 +428,7 @@ sequenceDiagram
 | 项 | 内容 |
 | --- | --- |
 | 参数 | `instance`（默认 `__MAIN__`）、`topic`（**必填**） |
-| 行为 | 校验 → 幂等检查（该实例该 topic 已有 page 槽则**不再调库**，直接成功并置 `alreadySubscribed=true`）→ `new PageDemoListener(instance)` → `Consumer.subscribe(topic, listener)` → `DemoSubscriptions.attachPage(...)` |
+| 行为 | 校验 → 幂等检查（该实例该 topic 已有 page 槽则**不再调库**，直接成功并置 `alreadySubscribed=true`）→ `new DemoPageListener(instance)` → `Consumer.subscribe(topic, listener)` → `DemoSubscriptions.attachPage(...)` |
 | 成功 `data` | `instance`、`topic`、`alreadySubscribed`(bool)、`subscribedTopics`(string[])、`subscribedTopicCount`(int)、`subscribers`(array) |
 | 成功 msg | `已订阅 {topic}（影响该实例的所有浏览器会话）`；幂等命中时 `该主题已订阅（本页）` |
 | 失败 | `10001` 未知实例 /「topic 不能为空」；`90000` 未装配或总线已停止（msg：`订阅失败: MqException…`） |
@@ -462,7 +453,7 @@ sequenceDiagram
 | `10001` | `text` 空白（send） | `text 不能为空` |
 | `10001` | `Message.of` 校验失败 | `发送参数不合法: {reason}` |
 | `10001` | 无 page 槽可取回 listener | `未登记该主题的页面订阅: {topic}` |
-| `90000` | `MqHolder` 未初始化 | `MQ 尚未装配完成，请确认 config(Plugins) 已注册 MqPlugin` |
+| `90000` | `MqInstanceManager` 未初始化 | `MQ 尚未装配完成，请确认 config(Plugins) 已注册 MqPlugin` |
 | `90000` | 其它运行期异常 | `{动作}失败: {ExceptionSimpleName}: {message}` |
 
 ---
@@ -506,7 +497,7 @@ mq.demoB.type = memory
 | R1 | **静态资源目录必须在启动前落盘** | `ResourceManagerBuilder.buildFileResourceManager` 只收录启动时已存在的目录（`Files.isDirectory`），启动后新建 `webapp/` 永不收录。**处置**：先落盘目录骨架再启动；新增目录（不止新增文件）必须重启。 |
 | R2 | **运行期订阅的全局副作用** | `MemoryMessageBus` 的 `subscriptions` 是**每实例一份**、进程级共享：任一会话的 `subscribe`/`unsubscribe` 立刻影响访问**同一实例**的所有会话（且 `messages/clear` 同样全局）。**处置**：UI 固定徽标「影响所有浏览器会话（全局副作用）」+ 清空二次确认文案含实例名；文案绝不承诺「仅影响本页」。这是有意保留的能力，不是缺陷。 |
 | R3 | **`delivered` 在多 listener 下叠加** | `delivered` 口径 = 该实例 `receivedCount` 增量；`MemoryMessageBus.publish` 对同 topic 的**每个** listener 各回调一次，故「装配期 listener + 页面 listener 同 topic」时 `delivered=2`、日志出现两条记录。**处置**：口径不变；`subscribe` 命中「该 topic 已有 startup 槽」时 UI 追加提示「该主题已由装配期监听器订阅，本次订阅会使同一消息被记录多次」；`subscribe` 端点对**同实例同 topic 的重复页面订阅做幂等**（`alreadySubscribed`），避免双击把 `delivered` 变 3、4…… |
-| R4 | **页面订阅用独立 listener 导致重复记录** | 页面用 `PageDemoListener`、装配期用 `DemoMessageListener`，二者是不同实例 → 同一 topic 两条记录、`delivered` 叠加。**取舍**：不与装配期复用同一 listener（复用后再 `unsubscribe` 会把装配期订阅一起摘掉，后果更严重）。**处置**：日志行 `subscriber` 字段如实区分两个 listener 名；chip 标「装配期 / 本页」；文档与 UI 都说明「看起来重复 ≠ bug」。 |
+| R4 | **页面订阅用独立 listener 导致重复记录** | 页面用 `DemoPageListener`、装配期用 `DemoMessageListener`，二者是不同实例 → 同一 topic 两条记录、`delivered` 叠加。**取舍**：不与装配期复用同一 listener（复用后再 `unsubscribe` 会把装配期订阅一起摘掉，后果更严重）。**处置**：日志行 `subscriber` 字段如实区分两个 listener 名；chip 标「装配期 / 本页」；文档与 UI 都说明「看起来重复 ≠ bug」。 |
 | R5 | **`unsubscribe` 静默 no-op 被误读为成功** | 库对「未登记/重复取消」是幂等静默 no-op。**处置**：demo 侧登记表做唯一事实来源，**先查表再调库**：无 page 槽一律 `10001`，绝不返回 `code=0`；装配期主题永久 `10001`，UI 不提供 `×`。 |
 | R6 | **`@Path("/")` 根路径在个别实现下不可达** | 判定手段为 `printAction` / 404 日志。**处置**：验收包含 `curl /` 200；若个别实现下根路径不可达，可把类注解改为 `@Path("/mq")`、方法写 `@Path("page")`，入口页改为 `GET /mq/page` 并同步前端常量。 |
 | R7 | **Enjoy 渲染与前端模板语法冲突** | 页面经 Enjoy 渲染（不是静态直出），`#(` / 行首 `#if` 会被当指令。**处置**：页面不得出现 `#(` / 行首 `#if` 等 Enjoy 指令序列，自检时 `findstr "#(" 无命中；`{{ }}`/`@click`/`:class` 已验证安全（`ws-demo` 先例）。 |

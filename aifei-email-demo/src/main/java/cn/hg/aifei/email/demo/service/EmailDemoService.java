@@ -13,10 +13,10 @@ import cn.hg.aifei.email.MailException;
 import cn.hg.aifei.email.MailKit;
 import cn.hg.aifei.email.MailMessage;
 import cn.hg.aifei.email.MailResult;
-import cn.hg.aifei.email.aifei.ConfigBridge;
+import cn.hg.aifei.email.aifei.DemoConfigBridge;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
-import cn.hg.aifei.email.internal.smtp.MailMockBridge;
+import cn.hg.aifei.email.internal.smtp.DemoMailMockBridge;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -84,7 +84,7 @@ public class EmailDemoService {
         invalid.getProperties().setProperty("email.smtp-server", "smtp.qq.test");
         invalid.getProperties().setProperty("email.port", "465");
         try {
-            ConfigBridge.validate(invalid);
+            DemoConfigBridge.validate(invalid);
             return Out.fail("unexpected: invalid config accepted");
         } catch (MailException e) {
             return Out.of("error", e.getMessage());
@@ -95,7 +95,7 @@ public class EmailDemoService {
     @Path("dependency-missing")
     public Out dependencyMissing() {
         try {
-            MailMockBridge.requireSms4j(new ClassLoader(null) {
+            DemoMailMockBridge.requireSms4j(new ClassLoader(null) {
             });
             return Out.fail("unexpected: dependency probe succeeded");
         } catch (MailException e) {
@@ -105,7 +105,7 @@ public class EmailDemoService {
 
     /** HTML 模板渲染：返回 demo 侧预览（同名变量替换）与真实发送结果。 */
     @Path("html-template")
-    public Out htmlTemplate(In in) {
+    public Out htmlTemplateName(In in) {
         Map<String, Object> body = bodyOf(in);
         String templateName = isBlank(text(body.get("templateName")))
                 ? DEFAULT_TEMPLATE : text(body.get("templateName"));
@@ -133,8 +133,7 @@ public class EmailDemoService {
             data.putAll(resultOf(result));
         } catch (MailException e) {
             data.put("channel", "");
-            data.put("success", Boolean.FALSE);
-            data.put("message", e.getMessage());
+            data.put("error", e.getMessage());
         }
         return Out.ok().data(data);
     }
@@ -144,7 +143,7 @@ public class EmailDemoService {
     public Out state() {
         boolean available;
         try {
-            MailMockBridge.requireSms4j(EmailDemoService.class.getClassLoader());
+            DemoMailMockBridge.requireSms4j(EmailDemoService.class.getClassLoader());
             available = true;
         } catch (MailException e) {
             available = false;
@@ -165,19 +164,17 @@ public class EmailDemoService {
     private static Map<String, Object> resultOf(MailResult result) {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("channel", result.getChannelName());
-        data.put("success", Boolean.valueOf(result.isSuccess()));
-        data.put("message", result.getMessage());
         return data;
     }
 
     private static MailMessage messageOf(Map<String, Object> body) {
         String bodyType = text(body.get("bodyType"));
         MailMessage.Builder builder = MailMessage.builder()
-                .to(recipientsOf(body.get("to")))
+                .to(recipientsOf(body.get("to")).toArray(new String[0]))
                 .subject(text(body.get("subject")));
 
         if ("template".equals(bodyType)) {
-            builder.htmlTemplate(text(body.get("templateName")))
+            builder.htmlTemplateName(text(body.get("templateName")))
                     .templateVariables(variablesOf(body.get("variables")));
         } else if ("html".equals(bodyType)) {
             builder.htmlContent(text(body.get("content")));

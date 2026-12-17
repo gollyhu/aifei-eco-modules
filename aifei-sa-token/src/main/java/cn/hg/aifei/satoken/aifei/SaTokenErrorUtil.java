@@ -18,14 +18,14 @@ import cn.dev33.satoken.exception.StopMatchException;
 final class SaTokenErrorUtil {
 
     /**
-     * 尝试把异常转换为 action 的返回值。
+     * 把异常转换为 action 的返回值；不归本类处理的异常返回 {@code false} 由调用方原样上抛。
      *
      * @param inv 当前调用上下文
      * @param e 捕获到的异常
      * @param errorHandler 鉴权失败策略
-     * @return true 表示异常已转换完毕，调用方无需再抛出；false 表示不归本类处理
+     * @return {@code true} 表示异常已转换完毕，调用方无需再抛出；{@code false} 表示不归本类处理
      */
-    static boolean handle(Invocation inv, Throwable e, SaTokenErrorHandler errorHandler) {
+    static boolean translate(Invocation inv, Throwable e, SaTokenErrorHandler errorHandler) {
         if (e instanceof StopMatchException) {
             return false;
         }

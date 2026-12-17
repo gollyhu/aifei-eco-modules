@@ -11,7 +11,7 @@ import cn.aifei.core.Input;
 import cn.aifei.core.Output;
 import cn.hg.aifei.sms.SmsException;
 import cn.hg.aifei.sms.internal.SmsChannelConfig;
-import cn.hg.aifei.sms.internal.SmsClients;
+import cn.hg.aifei.sms.internal.SmsChannelManager;
 import cn.hg.aifei.sms.internal.sms4j.AliyunReceiptVerifier;
 import cn.hg.aifei.sms.internal.sms4j.SmsMappers;
 import cn.hg.aifei.sms.internal.sms4j.SmsSupplierTypes;
@@ -34,7 +34,7 @@ import java.util.Objects;
 public final class SmsHandler<I extends Input, O extends Output> extends Handler<I, O> {
 
     /** 默认回调前缀。 */
-    public static final String DEFAULT_PREFIX = "/sms/callback";
+    private static final String DEFAULT_PREFIX = "/sms/callback";
 
     private static final String SUCCESS_JSON = "{\"Status\":\"SUCCESS\"}";
     private static final String FAIL_JSON = "{\"Status\":\"FAIL\"}";
@@ -80,8 +80,8 @@ public final class SmsHandler<I extends Input, O extends Output> extends Handler
             return;
         }
         String channel = channelOf(path);
-        SmsChannelConfig config = channel == null ? null : SmsClients.config(channel);
-        if (config == null || !SmsClients.isStarted()) {
+        SmsChannelConfig config = channel == null ? null : SmsChannelManager.config(channel);
+        if (config == null || !SmsChannelManager.isStarted()) {
             io.reply(in, 404, FAIL_JSON);
             return;
         }
@@ -118,9 +118,11 @@ public final class SmsHandler<I extends Input, O extends Output> extends Handler
     }
 
     /**
-     * @return 最近一次监听器异常（无则为 {@code null}），便于消费方排障
+     * 包级诊断访问器：仅供同包测试与接入层排障读取。
+     *
+     * @return 最近一次监听器异常（无则为 {@code null}）
      */
-    public Throwable lastListenerError() {
+    Throwable lastListenerError() {
         return lastListenerError;
     }
 

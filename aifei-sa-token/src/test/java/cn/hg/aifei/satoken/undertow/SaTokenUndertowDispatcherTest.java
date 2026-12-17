@@ -67,7 +67,7 @@ public class SaTokenUndertowDispatcherTest {
 
     @Test
     public void defaultErrorHandlerToleratesMissingExchange() {
-        Assert.assertNull(SaTokenUndertowError.defaultHandler().handle(new SaTokenException("x")));
+        Assert.assertNull(SaTokenUndertowErrorHandler.defaultHandler().handle(new SaTokenException("x")));
     }
 
     @Test(expected = IllegalArgumentException.class)

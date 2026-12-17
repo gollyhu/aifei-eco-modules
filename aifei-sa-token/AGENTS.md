@@ -11,16 +11,18 @@
 ## 硬性约束
 
 - 保持分层边界：`cn.aifei.aop.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.aifei` 包。
+- 根包不直接放置任何类型：装配入口 `SaTokenPlugin` 位于 `cn.hg.aifei.satoken.aifei`，公共面全部落在子包（`KernelBindingTest` 门禁⑤）。
+- 鉴权拦截器唯一：`SaTokenInterceptor` 同时承担路径鉴权与方法注解校验。只做注解鉴权时不调用 `addInclude` 与 `setAuth`；只做路径鉴权时用 `setAnnotationCheck(false)` 关闭注解层。`setAuth(null)` 抛 `IllegalArgumentException`；规则列表不对外暴露。
 - `io.undertow.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.undertow` 包；不得放宽该门禁来「兼容」错误用法。
 - `cn.hg.aifei.cache.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.dao` 包；持久层不得反向引用 Web Server 与拦截器。
-- 持久层的委托层（`SaTokenDaoForCache` 的 `delegate`）只允许以 `SaTokenDao` 接口形态出现：不得引入 JDBC、消费方表结构或任何具体持久化实现类型。
-- `SaTokenDaoForCache` **不转发** `init()` / `destroy()` 属既定决策；如需改为转发，先更新 `docs/design.md` 再改代码。
+- 持久层的委托层（`CacheSaTokenDao` 的 `delegate`）只允许以 `SaTokenDao` 接口形态出现：不得引入 JDBC、消费方表结构或任何具体持久化实现类型。
+- `CacheSaTokenDao` **不转发** `init()` / `destroy()` 属既定决策；如需改为转发，先更新 `docs/design.md` 再改代码。
 - `cn.aifei.vip.*`、`java.sql.*` 零引用。
 - **不得擅自更换上下文挂载点**（当前为装饰 `Dispatcher`）。挂载点的选择直接决定请求/响应能力边界，属设计决策，见 `docs/design.md` §4.1。
 - 上下文清理必须在 `finally` 中完成（`clearContext` + `clearInput` + `clearExchange`），否则线程复用会串号。
 - 桥接对象（`SaRequest` / `SaResponse` / `SaStorage` 实现）必须无状态，请求相关数据放线程变量或 `exchange`。
 - 不得在桥接层调用 `exchange.endExchange()`：响应输出由消费方 IoHandler 统一负责。
-- 每类规则只允许一个唯一定义点：配置映射（`SaTokenConfigLoader`）、异常分类（`SaTokenErrorUtil`）、路径匹配（`PathPatternMatcher`）、鉴权失败语义（`spi.SaTokenErrorHandler`）、超时换算与搜索分页（`SaTokenDaoForCache`）。实现类不得复制这些规则。
+- 每类规则只允许一个唯一定义点：配置映射（`SaTokenConfigLoader`）、异常分类（`SaTokenErrorUtil`）、路径匹配（`PathPatternMatcher`）、鉴权失败语义（`spi.SaTokenErrorHandler`）、超时换算与搜索分页（`CacheSaTokenDao`）。实现类不得复制这些规则。
 - 未经设计决策，不得自行确定：失败响应的状态码语义、上下文清理顺序、路径匹配语义、插件启动/停止的还原范围、Sa-Token 超时值与缓存 TTL 的换算语义。
 - 公共 API 保持极简：不暴露 Undertow 与 Sa-Token 的内部数据结构，不新增转发型工具类。
 - 项目代码、依赖和 API 必须兼容 Java 8。

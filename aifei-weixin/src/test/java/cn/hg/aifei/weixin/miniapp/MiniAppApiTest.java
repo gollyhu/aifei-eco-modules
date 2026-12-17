@@ -15,8 +15,8 @@ import static org.junit.Assert.fail;
 
 import cn.hg.aifei.weixin.WxApiConfig;
 import cn.hg.aifei.weixin.common.WxApiException;
-import cn.hg.aifei.weixin.core.api.ApiCaller;
-import cn.hg.aifei.weixin.core.cache.MemoryAccessTokenCache;
+import cn.hg.aifei.weixin.core.api.ApiKit;
+import cn.hg.aifei.weixin.core.cache.MemoryTokenCache;
 import cn.hg.aifei.weixin.core.http.FakeHttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -35,13 +35,13 @@ public class MiniAppApiTest {
 
     private MiniAppAccount account;
     private FakeHttpClient http;
-    private MemoryAccessTokenCache cache;
+    private MemoryTokenCache cache;
 
     @Before
     public void setUp() {
         account = MiniAppAccount.of(APP_ID, "mini-secret");
         http = new FakeHttpClient();
-        cache = new MemoryAccessTokenCache();
+        cache = new MemoryTokenCache();
         WxApiConfig.set(http, cache);
     }
 
@@ -49,10 +49,10 @@ public class MiniAppApiTest {
     public void code2SessionParsesOpenidUnionidSessionKey() {
         http.getSupplier = () -> "{\"openid\":\"oABC\",\"unionid\":\"uABC\",\"session_key\":\"sk==\"}";
 
-        Code2Session session = MiniAppApi.code2Session(account, "js-code-1");
+        Code2SessionResult session = MiniAppApi.code2Session(account, "js-code-1");
 
-        assertEquals("oABC", session.getOpenid());
-        assertEquals("uABC", session.getUnionid());
+        assertEquals("oABC", session.getOpenId());
+        assertEquals("uABC", session.getUnionId());
         assertEquals("sk==", session.getSessionKey());
         assertEquals(1, http.getUrls.size());
         String url = http.getUrls.get(0);
@@ -66,7 +66,7 @@ public class MiniAppApiTest {
     public void code2SessionWithoutUnionidReturnsNull() {
         http.getSupplier = () -> "{\"openid\":\"oABC\",\"session_key\":\"sk==\"}";
 
-        assertNull(MiniAppApi.code2Session(account, "js-code-1").getUnionid());
+        assertNull(MiniAppApi.code2Session(account, "js-code-1").getUnionId());
     }
 
     @Test
@@ -94,14 +94,14 @@ public class MiniAppApiTest {
     }
 
     @Test
-    public void subscribeSendPostsWithToken() {
+    public void sendSubscribeMessagePostsWithToken() {
         Map<String, Object> payload = new HashMap<>();
         payload.put("touser", "oABC");
 
-        MiniAppApi.subscribeSend(account, payload);
+        MiniAppApi.sendSubscribeMessage(account, payload);
 
         assertEquals("取 token 走 GET，POST 列表仅一条", 1, http.postUrls.size());
-        assertEquals(ApiCaller.API_BASE + "cgi-bin/message/subscribe/send?access_token=TOKEN-1",
+        assertEquals(ApiKit.API_BASE + "cgi-bin/message/subscribe/send?access_token=TOKEN-1",
                 http.postUrls.get(0));
         assertEquals("{\"touser\":\"oABC\"}", http.postBodies.get(0));
     }
@@ -110,22 +110,22 @@ public class MiniAppApiTest {
     public void getUserPhoneNumberPostsWithCode() {
         MiniAppApi.getUserPhoneNumber(account, "phone-code-1");
 
-        assertEquals(ApiCaller.API_BASE + "wxa/business/getuserphonenumber?access_token=TOKEN-1",
+        assertEquals(ApiKit.API_BASE + "wxa/business/getuserphonenumber?access_token=TOKEN-1",
                 http.postUrls.get(0));
         assertEquals("{\"code\":\"phone-code-1\"}", http.postBodies.get(0));
     }
 
     @Test
-    public void getWxacodeUnlimitReturnsBinary() {
+    public void getWxaCodeUnlimitReturnsBinary() {
         byte[] image = {(byte) 0x89, 'P', 'N', 'G'};
         http.postDownloadSupplier = () -> image;
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("scene", "a=1");
-        byte[] result = MiniAppApi.getWxacodeUnlimit(account, payload);
+        byte[] result = MiniAppApi.getWxaCodeUnlimit(account, payload);
 
         assertArrayEquals(image, result);
-        assertEquals(ApiCaller.API_BASE + "wxa/getwxacodeunlimit?access_token=TOKEN-1",
+        assertEquals(ApiKit.API_BASE + "wxa/getwxacodeunlimit?access_token=TOKEN-1",
                 http.postDownloadUrls.get(0));
         assertEquals("{\"scene\":\"a=1\"}", http.postDownloadBodies.get(0));
     }
@@ -137,7 +137,7 @@ public class MiniAppApiTest {
                 ? "{\"errcode\":40001,\"errmsg\":\"invalid credential\"}".getBytes(StandardCharsets.UTF_8)
                 : new byte[]{1, 2, 3};
 
-        byte[] result = MiniAppApi.getWxacodeUnlimit(account, new HashMap<String, Object>());
+        byte[] result = MiniAppApi.getWxaCodeUnlimit(account, new HashMap<String, Object>());
 
         assertArrayEquals(new byte[]{1, 2, 3}, result);
         assertEquals("清缓存后应重新取 token", 2, http.tokenRequestCount);
