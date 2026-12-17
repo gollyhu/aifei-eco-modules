@@ -9,7 +9,7 @@ package cn.hg.aifei.email;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderRegistry;
+import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.MockSms4jMailClient;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -60,7 +60,7 @@ public class SendContractTest {
     @Before
     public void setUp() {
         MailClients.clear();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
         prop = TestProps.twoChannels(QQ_SERVER, CORP_SERVER);
@@ -78,7 +78,7 @@ public class SendContractTest {
         }
         MailClients.clear();
         TestHooks.resetClientFactory();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
     }
 
     /** 纯文本 + 多收件人 + 抄送 + 密送，返回成功结果与通道标识。 */

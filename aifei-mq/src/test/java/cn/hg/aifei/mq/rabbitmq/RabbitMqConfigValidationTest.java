@@ -12,7 +12,7 @@ import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderRegistry;
+import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -35,7 +35,7 @@ public class RabbitMqConfigValidationTest {
     /**
      * 已注册类型集合，取真实注册表，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = new MqProviderRegistry().types();
+    private static final Set<String> REGISTERED = new MqProviderManager().types();
 
     /**
      * 本后端的配置键前缀（模拟使用者的真实写法）。

@@ -59,7 +59,7 @@ cn.hg.aifei.email.internal        适配层（非承诺）：注册表 / 错误�
 | 1 | 异常消息措辞（`email: ` 前缀，16 条逐字） | `internal/MailErrors.java` | ⑨ |
 | 2 | 依赖探测（全模块唯一 `Class.forName`） | `internal/smtp/MailDeps.java` | ⑧ |
 | 3 | 配置键名解析（`email.` 前缀、扩展实例名单键 `email.channelNames`、校验规则） | `aifei/EmailConfigLoader.java` | ⑬ |
-| 4 | Provider 发现（`ServiceLoader` + 同 type 去重） | `internal/MailProviderRegistry.java` | — |
+| 4 | Provider 发现（`ServiceLoader` + 同 type 去重） | `internal/MailProviderManager.java` | — |
 | 5 | 客户端构建（配置项 → 内核配置 → 内核客户端 → 模块发送实现、mock 注入点）+ kebab 配置键名与默认值常量（`EmailConfigLoader` 复用，不重写第二份） | `internal/smtp/SmtpClientFactory.java` | — |
 | 6 | 附件映射与临时文件清理（`byte[]` → 临时文件 → 显示名映射；`finally` 按本次清单清理） | `internal/smtp/SmtpMappers.java` + `MappedMessage` | — |
 
@@ -122,7 +122,7 @@ cn.hg.aifei.email.internal        适配层（非承诺）：注册表 / 错误�
 ## 九、测试纪律
 
 - 全部单测**零外网**：内核发送客户端用模拟实现（`send` 不抛异常即成功），不真实发邮件；不提交二进制或以外网地址为依赖的用例。
-- 每个测试类 `@After` 必须 `MailClients.clear()` + `TestHooks.resetClientFactory()` + `MailProviderRegistry.reset()`（三者均为进程内静态状态，串扰会让失败变成随机）。
+- 每个测试类 `@After` 必须 `MailClients.clear()` + `TestHooks.resetClientFactory()` + `MailProviderManager.reset()`（三者均为进程内静态状态，串扰会让失败变成随机）。
 - 不得开启 surefire 并行执行测试类（静态状态共享）。
 - 门禁失败**只能**修测试实现细节（注释剥离 / 路径归一化），不得删减断言或放宽口径。
 - 修复缺陷须固化为回归测试；新增异常路径须同时补「逐字消息 + cause 保留」断言。

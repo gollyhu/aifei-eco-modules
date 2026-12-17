@@ -11,7 +11,7 @@ import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.internal.ResultPolicy;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import cn.hg.aifei.audit.support.StubActorProvider;
@@ -64,9 +64,9 @@ public class IsolationTest {
     @Test
     public void missingActorProviderKeepsEventWithoutActor() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
 
@@ -80,10 +80,10 @@ public class IsolationTest {
     @Test
     public void actorProviderFailureIsSwallowedWithOneWarning() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, StubActorProvider.failingId(),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, StubActorProvider.failingId(),
                 null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
         inv.invoke();
 
@@ -97,10 +97,10 @@ public class IsolationTest {
     @Test
     public void actorNameFailureKeepsIdAndLogsOnce() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, StubActorProvider.failingName(),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, StubActorProvider.failingName(),
                 null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-3"}, new AuditInterceptor());
         inv.invoke();
 
@@ -113,10 +113,10 @@ public class IsolationTest {
     @Test
     public void judgeFailureFallsBackToDefaultResult() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, StubResultJudge.throwing(),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, StubResultJudge.throwing(),
                 null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-4"}, new AuditInterceptor());
         inv.invoke();
 
@@ -130,10 +130,10 @@ public class IsolationTest {
     @Test
     public void judgeCanDowngradeSuccessfulReturnToFailure() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, StubResultJudge.failure(),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, StubResultJudge.failure(),
                 null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-5"}, new AuditInterceptor());
         inv.invoke();
 

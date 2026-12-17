@@ -11,7 +11,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import cn.hg.aifei.audit.support.StubActorProvider;
@@ -77,15 +77,15 @@ public class AnnotationCollectTest {
     @Test
     public void unannotatedMethodProducesNoEventWhileAnnotatedProducesOne() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation plain = AuditTestSupport.invocation(AnnotatedService.class, "plain",
+        Invocation plain = AuditTestUtil.invocation(AnnotatedService.class, "plain",
                 new Object[]{"o-1"}, new AuditInterceptor());
         plain.invoke();
         Assert.assertEquals("未标注方法不得产事件", 0, sink.count());
         Assert.assertEquals("plain-o-1", plain.getReturnValue());
 
-        Invocation annotated = AuditTestSupport.invocation(AnnotatedService.class, "cancel",
+        Invocation annotated = AuditTestUtil.invocation(AnnotatedService.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
         annotated.invoke();
         Assert.assertEquals("标注方法每次调用恰 1 条", 1, sink.count());
@@ -94,10 +94,10 @@ public class AnnotationCollectTest {
     @Test
     public void successEventCarriesActorAndNoError() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, StubActorProvider.of("alice", "Alice"),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, StubActorProvider.of("alice", "Alice"),
                 null, null, null, null, "audit.module", "demo-module"));
 
-        Invocation inv = AuditTestSupport.invocation(AnnotatedService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(AnnotatedService.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
         inv.invoke();
 
@@ -119,9 +119,9 @@ public class AnnotationCollectTest {
     @Test
     public void failureEventIsRecordedAndBusinessExceptionIsRethrown() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(AnnotatedService.class, "boom",
+        Invocation inv = AuditTestUtil.invocation(AnnotatedService.class, "boom",
                 new Object[]{"o-3"}, new AuditInterceptor());
         IllegalStateException caught = null;
         try {
@@ -144,9 +144,9 @@ public class AnnotationCollectTest {
     @Test
     public void innerInterceptorFailureStillProducesOneFailureEvent() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(AnnotatedService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(AnnotatedService.class, "cancel",
                 new Object[]{"o-4"}, new AuditInterceptor(), new VetoInterceptor());
         IllegalStateException caught = null;
         try {

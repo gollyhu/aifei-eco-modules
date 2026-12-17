@@ -88,7 +88,7 @@ mvn test -Dtest=JobScheduleTest#nextDelayOfFixedRateIsBasedOnLastStart   # 单�
 
 **时间字面量约定**：用例统一用 `at("yyyy-MM-dd HH:mm:ss")` 把字面量转为 epoch 毫秒——`SimpleDateFormat` + **固定默认时区**（`@BeforeClass` 设 `TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))`，`@AfterClass` 还原原值）。
 
-**硬性纪律**：期望值**一律以硬编码时刻字面量书写**；用例内**不得**用被测实现（`QuartzCronSupport` 或任何 `CronExpression` 调用）推导期望值，否则断言恒真、锁不住语义。
+**硬性纪律**：期望值**一律以硬编码时刻字面量书写**；用例内**不得**用被测实现（`QuartzCronCalculator` 或任何 `CronExpression` 调用）推导期望值，否则断言恒真、锁不住语义。
 
 ### 4.1 合法表达式（22 条）
 
@@ -354,7 +354,7 @@ stop-demo.bat     # 停：taskkill 目标 PID，端口立即释放，无残留 j
 | --- | --- | --- | --- |
 | 1 | `ArchitectureBoundaryTest` 6 条断言 | PASS | `Tests run: 6, Failures: 0` |
 | 2 | 根包顶层公共类型 = 7 | PASS | `src/main/java/cn/hg/aifei/job/*.java` 恰 7：`Cron` / `FixedDelay` / `FixedRate` / `JobEvent` / `JobException` / `JobKit` / `JobListener` |
-| 3 | `org.quartz.*` 仅在 `local/QuartzCronSupport.java` | PASS | 全量 grep 命中 2 行，均在该文件（import + 使用） |
+| 3 | `org.quartz.*` 仅在 `local/QuartzCronCalculator.java` | PASS | 全量 grep 命中 2 行，均在该文件（第 15 行 `import` + 第 18 行 javadoc 提及）；`src/main` 全仓其余文件命中数 **0** |
 | 4 | `org.slf4j.*` 零引用 | PASS | `src/main/java` 命中数 **0** |
 | 5 | `java.sql.*` 零引用 | PASS | `src/main/java` 命中数 **0** |
 | 6 | `aifei` 为 `provided` | PASS | `dependency:tree` → `cn.aifei:aifei:jar:1.1.2:provided`；`pom.xml` 显式 `<scope>provided</scope>` |

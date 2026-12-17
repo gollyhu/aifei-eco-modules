@@ -18,7 +18,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.log.LogFactory;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.pay.aifei.PayPlugin;
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.support.NoOpLogFactory;
 import cn.hg.aifei.pay.support.PayTestProps;
 import java.util.Properties;
@@ -43,7 +43,7 @@ public class PayPluginTest {
         previousFactory = AopKit.get().getAopFactory();
         AopKit.get().setAopFactory(new AopFactory());
         previousLogFactory = NoOpLogFactory.install();
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
         plugin = null;
     }
 
@@ -52,7 +52,7 @@ public class PayPluginTest {
         if (plugin != null) {
             plugin.stop();
         }
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
         AopKit.get().setAopFactory(previousFactory);
         NoOpLogFactory.restore(previousLogFactory);
     }

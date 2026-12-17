@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.util.function.Supplier;
@@ -64,9 +64,9 @@ public class TraceSupplierTest {
                 return FIXED_TRACE;
             }
         };
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, trace, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, trace, null, null));
 
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-1"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-1"},
                 new AuditInterceptor()).invoke();
 
         Assert.assertEquals(FIXED_TRACE, sink.first().getTraceId());
@@ -75,9 +75,9 @@ public class TraceSupplierTest {
     @Test
     public void missingSupplierLeavesTraceIdEmptyWithoutFailure() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
         inv.invoke();
 
@@ -90,9 +90,9 @@ public class TraceSupplierTest {
     @Test
     public void uninjectedTerminalAndAccessStayNull() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-3"}, new AuditInterceptor());
         inv.invoke();
 
@@ -111,9 +111,9 @@ public class TraceSupplierTest {
                 throw new IllegalStateException("supplier-failure");
             }
         };
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, broken, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, broken, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-5"}, new AuditInterceptor());
         inv.invoke();
 

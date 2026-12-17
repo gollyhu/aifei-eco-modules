@@ -12,7 +12,7 @@ import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderRegistry;
+import cn.hg.aifei.mq.internal.MqProviderManager;
 import cn.hg.aifei.mq.memory.MemoryMessageBus;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -245,7 +245,7 @@ public class MemoryMessageBusContractTest extends MessageBusContractTest {
      * @return 新的内存消息总线
      */
     private static MemoryMessageBus newMemoryBus() {
-        MqConfig config = MqConfig.parse(new Properties(), new MqProviderRegistry().types(),
+        MqConfig config = MqConfig.parse(new Properties(), new MqProviderManager().types(),
                 MqConfig.MAIN_INSTANCE_NAME);
         return new MemoryMessageBus(config);
     }

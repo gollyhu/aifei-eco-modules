@@ -27,7 +27,7 @@ import java.util.Set;
  * 靠反射实例化），且无状态（不持有实例字段，可被多线程复用）。同一 {@code type} 只允许一个实现，重复即
  * 视为装配期错误而非静默择一。</p>
  */
-public final class MqProviderRegistry {
+public final class MqProviderManager {
 
     /**
      * 未发现后端实现时追加的提示：说明如何排查配置。编译期内联到调用方，不触发本类初始化。

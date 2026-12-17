@@ -14,7 +14,7 @@ import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
 import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
-import cn.hg.aifei.job.local.QuartzCronSupport;
+import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
 import cn.hg.aifei.job.support.TestJobs;
 import cn.hg.aifei.job.support.TestLogs;
@@ -215,7 +215,7 @@ public class InitialDelayTest {
         JobStore store = TestJobs.store(tasks);
         JobStore.install(store);
         scheduler = new JobScheduler(TestJobs.config(poolSize, poolQueue, shutdownTimeoutMillis), store,
-                new JobEvents(probe), new JobSchedule(new QuartzCronSupport()));
+                new JobEvents(probe), new JobSchedule(new QuartzCronCalculator()));
         scheduler.start();
     }
 

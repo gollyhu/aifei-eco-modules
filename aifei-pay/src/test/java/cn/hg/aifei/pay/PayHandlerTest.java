@@ -11,7 +11,7 @@ import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.pay.aifei.PayHandler;
 import cn.hg.aifei.pay.aifei.PayIo;
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.UnimplementedPayClient;
 import cn.hg.aifei.pay.model.PayNotifyRequest;
 import cn.hg.aifei.pay.spi.PayNotify;
@@ -37,19 +37,19 @@ public class PayHandlerTest {
 
     @Before
     public void setUp() {
-        PayChannelRegistry.clear();
-        PayChannelRegistry.register(ALIPAY, new UnimplementedPayClient(ALIPAY, ALIPAY),
+        PayChannelManager.clear();
+        PayChannelManager.register(ALIPAY, new UnimplementedPayClient(ALIPAY, ALIPAY),
                 (merchantId, params) -> true);
-        PayChannelRegistry.register(WXPAY, new UnimplementedPayClient(WXPAY, WXPAY),
+        PayChannelManager.register(WXPAY, new UnimplementedPayClient(WXPAY, WXPAY),
                 (merchantId, params) -> true);
-        PayChannelRegistry.registerDefault(ALIPAY);
-        PayChannelRegistry.setStarted(true);
+        PayChannelManager.registerDefault(ALIPAY);
+        PayChannelManager.setStarted(true);
         received.clear();
     }
 
     @After
     public void tearDown() {
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
     }
 
     @Test
@@ -67,7 +67,7 @@ public class PayHandlerTest {
 
     @Test
     public void shouldNotDispatchWhenVerifyFails() {
-        PayChannelRegistry.register(ALIPAY, new UnimplementedPayClient(ALIPAY, ALIPAY),
+        PayChannelManager.register(ALIPAY, new UnimplementedPayClient(ALIPAY, ALIPAY),
                 (merchantId, params) -> false);
         FakeIo io = new FakeIo("/pay/notify/" + ALIPAY, true);
         PayHandler handler = new PayHandler(io, Collections.<PayNotifyListener>singletonList(received::add));

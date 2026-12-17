@@ -38,7 +38,7 @@
 | ③ | 全模块禁止 `import java.sql.` |
 | ④ | 接入包存在且含 `MqPlugin.java` |
 | ⑤ | 根包公共类型**精确 8 个**且文件名集合精确相等 |
-| ⑥ | `META-INF/services/...MqProvider` 恰 7 行、无重复，每行 provider 的 `type()` 与其实现包同名，且类型集合与 `MqProviderRegistry.types()` 一致 |
+| ⑥ | `META-INF/services/...MqProvider` 恰 7 行、无重复，每行 provider 的 `type()` 与其实现包同名，且类型集合与 `MqProviderManager.types()` 一致 |
 
 门禁**不得为兼容错误用法而放宽或绕过**；扫描依赖相对路径 `src/main/java`，必须在 `aifei-mq/` 根目录执行。
 
@@ -54,7 +54,7 @@
 | 生产视图的 3 个 `send` 重载 | `internal.BusProducer` |
 | 消费视图的 `subscribe` / `unsubscribe` | `internal.BusConsumer` |
 | 后端扩展点契约 | `internal.MqProvider` |
-| provider 发现（`ServiceLoader` + 按 `type` 索引）与未注册提示 | `internal.MqProviderRegistry` |
+| provider 发现（`ServiceLoader` + 按 `type` 索引）与未注册提示 | `internal.MqProviderManager` |
 | 本地订阅登记表、按实例身份取消、顺序派发与监听器异常隔离、关闭状态校验与清理 | `internal.LocalSubscriptions` |
 | 后端共用的配置取值读取（text / string / boolean / int / long）与取值校验（非负 / 正数） | `internal.MqConfig` |
 | 各后端标识字面量、专有配置键名、协议对接 / 建连 / `close()` 资源清理（**一后端一处**） | 各实现包的 `XxxProvider.TYPE` 与 `XxxMessageBus` |
@@ -78,7 +78,7 @@
 
 ## provider 扩展点
 
-新增后端 = **在本 JAR 内新增实现包**：`XxxProvider implements MqProvider`（`public` 无参构造 + `type()` + `createBus(MqConfig)`）+ `XxxMessageBus implements MessageBus` + 在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.internal.MqProvider` 追加一行 provider 全限定类名，并重新发布。`MqProviderRegistry` **不提供** `register` 公开方法。
+新增后端 = **在本 JAR 内新增实现包**：`XxxProvider implements MqProvider`（`public` 无参构造 + `type()` + `createBus(MqConfig)`）+ `XxxMessageBus implements MessageBus` + 在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.internal.MqProvider` 追加一行 provider 全限定类名，并重新发布。`MqProviderManager` **不提供** `register` 公开方法。
 
 新增后端的**行为差异须在 `docs/design.md` §5.6 (B) 逐项列明**；后端集成测试默认关闭，开启须连上（见 `docs/testing.md`）。
 

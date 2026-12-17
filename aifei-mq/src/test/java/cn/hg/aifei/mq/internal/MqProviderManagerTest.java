@@ -22,12 +22,12 @@ import java.util.Properties;
 import org.junit.Test;
 
 /**
- * {@link MqProviderRegistry} 的按类型建索引、重复类型冲突、缺失类型报错与消息不泄露配置取值。
+ * {@link MqProviderManager} 的按类型建索引、重复类型冲突、缺失类型报错与消息不泄露配置取值。
  *
- * <p>本类位于 {@code internal} 包，以便直接使用包内可见的 {@link MqProviderRegistry#index(Iterable)} 构造
+ * <p>本类位于 {@code internal} 包，以便直接使用包内可见的 {@link MqProviderManager#index(Iterable)} 构造
  * 无法经 classpath 复现的场景（如同一 type 多实现）。</p>
  */
-public class MqProviderRegistryTest {
+public class MqProviderManagerTest {
 
     /**
      * 假配置中的凭据取值：异常消息里不得出现。
@@ -39,7 +39,7 @@ public class MqProviderRegistryTest {
      */
     @Test
     public void shouldIndexProvidersByType() {
-        Map<String, MqProvider> indexed = MqProviderRegistry.index(Arrays.asList(
+        Map<String, MqProvider> indexed = MqProviderManager.index(Arrays.asList(
                 new FixedTypeProvider("alpha"),
                 new FixedTypeProvider("beta")
         ));
@@ -49,7 +49,7 @@ public class MqProviderRegistryTest {
         assertEquals("beta", indexed.get("beta").type());
         assertFalse(indexed.containsKey("gamma"));
 
-        MqProviderRegistry registry = new MqProviderRegistry();
+        MqProviderManager registry = new MqProviderManager();
         for (String type : registry.types()) {
             assertNotNull("类型不得为空", type);
             assertEquals("types() 中的每个类型都应能取到同类型 provider", type, registry.getProvider(type).type());
@@ -65,7 +65,7 @@ public class MqProviderRegistryTest {
     public void shouldRejectDuplicateType() {
         List<MqProvider> providers = Arrays.asList(new DuplicateTypeProviderA(), new DuplicateTypeProviderB());
 
-        MqException failure = assertThrows(MqException.class, () -> MqProviderRegistry.index(providers));
+        MqException failure = assertThrows(MqException.class, () -> MqProviderManager.index(providers));
 
         String message = failure.getMessage();
         assertTrue("消息应含后端类型，实际：" + message, message.contains("dup"));
@@ -80,7 +80,7 @@ public class MqProviderRegistryTest {
      */
     @Test
     public void shouldFailWithoutLeakingCredentialsWhenTypeMissing() {
-        MqProviderRegistry registry = new MqProviderRegistry();
+        MqProviderManager registry = new MqProviderManager();
 
         MqException fromRegistry = assertThrows(MqException.class, () -> registry.getProvider("nosuch"));
         assertTrue("消息应含 mq.type=nosuch，实际：" + fromRegistry.getMessage(),

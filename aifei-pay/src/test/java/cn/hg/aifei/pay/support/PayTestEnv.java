@@ -8,7 +8,7 @@ package cn.hg.aifei.pay.support;
 
 import cn.hg.aifei.pay.PayClient;
 import cn.hg.aifei.pay.internal.AliPayChannelVerifier;
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.internal.PayVerifier;
 import cn.hg.aifei.pay.model.PayOrderResult;
@@ -64,11 +64,11 @@ public final class PayTestEnv {
      */
     public static PayConfig install(Properties properties) {
         PayConfig config = PayConfig.parse(properties);
-        PayChannelRegistry.clear();
-        PayChannelRegistry.register(CHANNEL, UNUSED_CLIENT,
+        PayChannelManager.clear();
+        PayChannelManager.register(CHANNEL, UNUSED_CLIENT,
                 new AliPayChannelVerifier(new PayVerifier(config.apps())));
-        PayChannelRegistry.registerDefault(CHANNEL);
-        PayChannelRegistry.setStarted(true);
+        PayChannelManager.registerDefault(CHANNEL);
+        PayChannelManager.setStarted(true);
         return config;
     }
 
@@ -76,6 +76,6 @@ public final class PayTestEnv {
      * 清空门面持有器，恢复「未装配」状态。
      */
     public static void clear() {
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
     }
 }

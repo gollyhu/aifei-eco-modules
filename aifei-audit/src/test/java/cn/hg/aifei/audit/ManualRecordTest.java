@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import org.junit.After;
@@ -59,7 +59,7 @@ public class ManualRecordTest {
     @Test
     public void manualEventUsesSameSinkAndSameShape() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.module", "demo-module"));
 
         AuditKit.record("order.batch", "批量任务项", "item-1");
@@ -112,7 +112,7 @@ public class ManualRecordTest {
         }
         Assert.assertNotNull("error 为 null 应抛参数异常", nullError);
 
-        Invocation inv = AuditTestSupport.invocation(PlainService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(PlainService.class, "cancel",
                 new Object[]{"o-5"}, new AuditInterceptor());
         inv.invoke();
         Assert.assertEquals("未启动时注解路径零采集、业务返回不变", "cancelled-o-5", inv.getReturnValue());

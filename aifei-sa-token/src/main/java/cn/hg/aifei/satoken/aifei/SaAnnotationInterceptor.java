@@ -41,7 +41,7 @@ public class SaAnnotationInterceptor implements Interceptor {
             checkAnnotation(inv);
             inv.invoke();
         } catch (Exception e) {
-            if (!SaTokenErrorSupport.handle(inv, e, errorHandler)) {
+            if (!SaTokenErrorUtil.handle(inv, e, errorHandler)) {
                 throw e;
             }
         }

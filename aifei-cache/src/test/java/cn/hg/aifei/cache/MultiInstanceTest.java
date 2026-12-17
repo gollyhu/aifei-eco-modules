@@ -15,7 +15,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import static cn.hg.aifei.cache.TestSupport.prop;
+import static cn.hg.aifei.cache.CacheTestUtil.prop;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;

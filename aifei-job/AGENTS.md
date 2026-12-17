@@ -68,7 +68,7 @@
 | 规则 | 唯一定义点 |
 | --- | --- |
 | 任务名生成（`类全名#方法名`） | `internal.JobNames#of` |
-| cron 表达式校验与下次触发计算（唯一 `org.quartz.*` 触点） | `local.QuartzCronSupport`（`internal.CronCalculator` 契约） |
+| cron 表达式校验与下次触发计算（唯一 `org.quartz.*` 触点） | `local.QuartzCronCalculator`（`internal.CronCalculator` 契约） |
 | 下次触发延迟纯函数（三触发方式唯一分叉点；`initialDelay` 只读一次） | `internal.JobSchedule#nextDelay` |
 | fixedRate 超时跳过判定与跳过事件时间 | `internal.JobSchedule#overduePlanTime` |
 | 三类 `SKIPPED` 的事件时间口径 | 被拒 / 停机取 `plannedTime`（`JobWakeTask` / `JobRunner` 的 `plannedTime`）；超时取 `overduePlanTime` 返回值 |
@@ -118,7 +118,7 @@
 
 ```bash
 mvn clean verify                              # 必须 0 failure / 0 error
-mvn test -Dtest=QuartzCronSupportTest         # 单用例：类名或 类名#方法名
+mvn test -Dtest=CronExpressionCasesTest       # 单用例：类名或 类名#方法名
 mvn dependency:tree -Dverbose                 # 依赖核对：与 docs/design.md §10.3 允许清单逐行比对（实测 8 节点 / 6 构件、零日志绑定）
 ```
 

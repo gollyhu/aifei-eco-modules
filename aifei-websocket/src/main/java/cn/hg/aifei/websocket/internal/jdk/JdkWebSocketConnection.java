@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 单条连接的传输体：读线程收帧、写侧发帧、心跳调度与探活、关闭握手与关闭码映射都在此实现一次。
  *
  * <p>握手由 {@link Rfc6455Handshake} 完成、帧编解码由 {@link Rfc6455FrameCodec} 完成、Socket 创建与关闭由
- * {@link JdkSocketSupport} 完成，本类只负责把它们编排成一条连接的生命周期：</p>
+ * {@link JdkSocketUtil} 完成，本类只负责把它们编排成一条连接的生命周期：</p>
  *
  * <ul>
  * <li>客户端角色：{@link #connectAsync()} 异步完成建连与握手，成功后回调 {@code onOpen} 并转入读循环；</li>
@@ -356,7 +356,7 @@ public final class JdkWebSocketConnection {
         if (current == null) {
             return null;
         }
-        return JdkSocketSupport.formatAddress(current.getRemoteSocketAddress());
+        return JdkSocketUtil.formatAddress(current.getRemoteSocketAddress());
     }
 
     /**
@@ -378,10 +378,10 @@ public final class JdkWebSocketConnection {
             String requestTarget = query == null ? path : path + "?" + query;
             String hostHeader = port == defaultPort ? host : host + ":" + port;
 
-            Socket connected = JdkSocketSupport.connect(host, port, connectTimeoutMillis, secure);
+            Socket connected = JdkSocketUtil.connect(host, port, connectTimeoutMillis, secure);
             synchronized (lock) {
                 if (aborted) {
-                    JdkSocketSupport.closeQuietly(connected);
+                    JdkSocketUtil.closeQuietly(connected);
                     return;
                 }
                 socket = connected;
@@ -781,7 +781,7 @@ public final class JdkWebSocketConnection {
         synchronized (lock) {
             current = socket;
         }
-        JdkSocketSupport.closeQuietly(current);
+        JdkSocketUtil.closeQuietly(current);
     }
 
     /**

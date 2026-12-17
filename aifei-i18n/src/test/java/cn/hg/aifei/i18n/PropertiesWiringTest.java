@@ -19,7 +19,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 装配级（端到端）验证：{@code i18n.defaultLocale} 配置经 {@code SourceRegistry} 落到
+ * 装配级（端到端）验证：{@code i18n.defaultLocale} 配置经 {@code SourceManager} 落到
  * {@code PropertiesSource} 的默认语言，进而由 {@code i18n.properties} 承载默认语言文案。
  *
  * <p>{@link PropertiesSourceTest} 只验证来源自身语义；本类验证「配置 → 装配 → 门面取文案」这一层，

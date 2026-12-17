@@ -537,7 +537,7 @@ public AuditEvent build() {
 | `toString` 断言 | 含 `eventId` 与 `action`；`inSummary` / `outSummary` 为 `null` 时不出现原文（`SECRET-XYZ` / `SECRET-OUT-XYZ`）；`extensions` 为空时渲染 `{}`；不出现任何分组段名（`Identity{` / `Actor{` / `ActionInfo{` / `Source{` / `Outcome{` / `Params{`） |
 | 告警计数 | 「恰一条 `warn`」用 `support/RecordingLogFactory#count("warn")` 断言，不抓标准输出 |
 | 枚举码值快照 | `ActionTypeContractTest#codeValuesAreSnapshotLocked` 用字面量数组逐字锁定 21 个 `code()` 值（`Result` 2 / `ActionType` 11 / `Channel` 8）与 3 个枚举的常量总数，防重命名常量静默改落库码 |
-| 装快照 | `support/AuditTestSupport.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)` 提供 **6 个可空槽位**（对应 `AuditRuntime` 的 7 参构造器），不提供参数个数不同的兼容重载：调用点必须显式给出 `terminal` / `access` 槽位 |
+| 装快照 | `support/AuditTestUtil.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)` 提供 **6 个可空槽位**（对应 `AuditRuntime` 的 7 参构造器），不提供参数个数不同的兼容重载：调用点必须显式给出 `terminal` / `access` 槽位 |
 
 #### 3.4.8 7 分类分组（值对象）与构造形态
 

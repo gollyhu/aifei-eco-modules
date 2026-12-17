@@ -7,7 +7,7 @@
 package cn.hg.aifei.email;
 
 import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderRegistry;
+import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.IsolatedClassLoaders;
 import org.junit.After;
@@ -36,7 +36,7 @@ public class DependencyMissingTest {
     public void tearDown() {
         MailClients.clear();
         TestHooks.resetClientFactory();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
     }
 
     /** 内核不可见时抛可读异常，消息含依赖坐标与引入提示。 */

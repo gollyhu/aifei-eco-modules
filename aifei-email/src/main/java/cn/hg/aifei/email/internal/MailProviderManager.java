@@ -21,14 +21,14 @@ import java.util.Set;
  * <p>首个调用触发一次发现并缓存结果；同类型存在多实现视为装配期错误。找不到指定类型返回
  * {@code null}，由装配入口明确判空并抛可读异常，避免空指针。</p>
  */
-public final class MailProviderRegistry {
+public final class MailProviderManager {
 
     private static final Object LOCK = new Object();
 
     private static volatile Map<String, MailProvider> providers;
     private static volatile ClassLoader discoveryClassLoader;
 
-    private MailProviderRegistry() {
+    private MailProviderManager() {
     }
 
     /**
@@ -93,7 +93,7 @@ public final class MailProviderRegistry {
             return load(override);
         }
         // 默认：优先用上下文类加载器（消费方自带 Provider 可被发现），不可用时回退本类加载器
-        ClassLoader own = MailProviderRegistry.class.getClassLoader();
+        ClassLoader own = MailProviderManager.class.getClassLoader();
         ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
         Map<String, MailProvider> indexed = load(contextLoader == null ? own : contextLoader);
         if (indexed.isEmpty() && contextLoader != own) {

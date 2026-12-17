@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.io.IOException;
@@ -94,9 +94,9 @@ public class TerminalAccessTest {
     @Test
     public void sevenTerminalItemsLandCharByChar() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, terminal(), null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, terminal(), null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
 
@@ -123,9 +123,9 @@ public class TerminalAccessTest {
     @Test
     public void uninjectedTerminalAndAccessStayNull() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
         inv.invoke();
 
@@ -145,10 +145,10 @@ public class TerminalAccessTest {
     @Test
     public void throwingTerminalSupplierKeepsEventWithOneWarning() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, throwingTerminal(),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, throwingTerminal(),
                 null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-3"}, new AuditInterceptor());
         inv.invoke();
 
@@ -168,10 +168,10 @@ public class TerminalAccessTest {
     @Test
     public void throwingAccessSupplierKeepsEventWithOneWarning() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null,
                 throwingAccess()));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-4"}, new AuditInterceptor());
         inv.invoke();
 
@@ -191,9 +191,9 @@ public class TerminalAccessTest {
     @Test
     public void channelCodeAndLabelWithEntryVerbatim() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, access()));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, access()));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-5"}, new AuditInterceptor());
         inv.invoke();
 
@@ -241,10 +241,10 @@ public class TerminalAccessTest {
     @Test
     public void blankEntryIsNormalizedToNull() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null,
                 blankEntryAccess()));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-6"}, new AuditInterceptor());
         inv.invoke();
 
@@ -273,10 +273,10 @@ public class TerminalAccessTest {
     @Test
     public void longEntryIsTruncatedToSummaryLimit() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null,
                 longEntryAccess()));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-7"}, new AuditInterceptor());
         inv.invoke();
 
@@ -299,10 +299,10 @@ public class TerminalAccessTest {
     @Test
     public void nonPositiveLimitDropsEntryWithoutPlaceholder() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, access(),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, access(),
                 "audit.args.max-length", "0"));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-8"}, new AuditInterceptor());
         inv.invoke();
 

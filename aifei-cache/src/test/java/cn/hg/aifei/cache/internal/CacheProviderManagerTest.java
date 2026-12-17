@@ -7,7 +7,7 @@
 package cn.hg.aifei.cache.internal;
 
 import cn.hg.aifei.cache.Cache;
-import cn.hg.aifei.cache.TestSupport;
+import cn.hg.aifei.cache.CacheTestUtil;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import org.junit.Test;
@@ -19,22 +19,22 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link CacheProviderRegistry} 的内置后端、按类型复用、异常用例与「无注册通道」用例。
+ * {@link CacheProviderManager} 的内置后端、按类型复用、异常用例与「无注册通道」用例。
  */
-public class CacheProviderRegistryTest {
+public class CacheProviderManagerTest {
 
     /**
-     * 注册表<b>内置</b> {@code jedis} 与 {@code caffeine} 两个后端，无需外部注册。
+     * 管理器<b>内置</b> {@code jedis} 与 {@code caffeine} 两个后端，无需外部注册。
      *
      * <p>只断言「包含」而不断言「恰好等于」：内置后端集合是进程级静态的。</p>
      */
     @Test
     public void shouldHaveBuiltInBackends() {
-        CacheProviderRegistry registry = new CacheProviderRegistry();
+        CacheProviderManager manager = new CacheProviderManager();
 
-        assertTrue(registry.types().containsAll(Arrays.asList("jedis", "caffeine")));
-        assertEquals("jedis", registry.getProvider("jedis").type());
-        assertEquals("caffeine", registry.getProvider("caffeine").type());
+        assertTrue(manager.types().containsAll(Arrays.asList("jedis", "caffeine")));
+        assertEquals("jedis", manager.getProvider("jedis").type());
+        assertEquals("caffeine", manager.getProvider("caffeine").type());
     }
 
     /**
@@ -42,10 +42,10 @@ public class CacheProviderRegistryTest {
      */
     @Test
     public void shouldReturnReusableProvider() {
-        CacheProviderRegistry registry = new CacheProviderRegistry();
+        CacheProviderManager manager = new CacheProviderManager();
 
-        assertSame(registry.getProvider("caffeine"), registry.getProvider("caffeine"));
-        assertSame(registry.getProvider("jedis"), registry.getProvider("jedis"));
+        assertSame(manager.getProvider("caffeine"), manager.getProvider("caffeine"));
+        assertSame(manager.getProvider("jedis"), manager.getProvider("jedis"));
     }
 
     /**
@@ -57,24 +57,24 @@ public class CacheProviderRegistryTest {
      */
     @Test
     public void shouldBuildIndependentCachesFromReusedProvider() {
-        CacheProvider reusable = new CacheProviderRegistry().getProvider("caffeine");
+        CacheProvider reusable = new CacheProviderManager().getProvider("caffeine");
 
         Cache first = reusable.buildCache("first", "cache.first",
-                TestSupport.prop("cache.first.type", "caffeine", "cache.first.namespace", "ns-first"));
+                CacheTestUtil.prop("cache.first.type", "caffeine", "cache.first.namespace", "ns-first"));
         Cache second = reusable.buildCache("second", "cache.second",
-                TestSupport.prop("cache.second.type", "caffeine", "cache.second.namespace", "ns-second"));
+                CacheTestUtil.prop("cache.second.type", "caffeine", "cache.second.namespace", "ns-second"));
 
         assertEquals("ns-first", first.namespace());
         assertEquals("ns-second", second.namespace());
     }
 
     /**
-     * 后端集合是编译期事实：注册表不提供运行期注册通道，避免「谁都能往全局表里加后端」。
+     * 后端集合是编译期事实：管理器不提供运行期注册通道，避免「谁都能往全局表里加后端」。
      */
     @Test
     public void shouldExposeNoRegistrationChannel() {
-        for (Method method : CacheProviderRegistry.class.getDeclaredMethods()) {
-            assertFalse("CacheProviderRegistry 不得暴露运行期注册通道: " + method.getName(),
+        for (Method method : CacheProviderManager.class.getDeclaredMethods()) {
+            assertFalse("CacheProviderManager 不得暴露运行期注册通道: " + method.getName(),
                     "register".equals(method.getName()));
         }
     }
@@ -84,10 +84,10 @@ public class CacheProviderRegistryTest {
      */
     @Test
     public void shouldListSupportedTypesForUnknownType() {
-        CacheProviderRegistry registry = new CacheProviderRegistry();
+        CacheProviderManager manager = new CacheProviderManager();
 
         IllegalArgumentException exception =
-                assertThrows(IllegalArgumentException.class, () -> registry.getProvider("ghost"));
+                assertThrows(IllegalArgumentException.class, () -> manager.getProvider("ghost"));
         assertTrue(exception.getMessage().contains("unsupported cache type: ghost"));
         assertTrue(exception.getMessage().contains("jedis"));
         assertTrue(exception.getMessage().contains("caffeine"));
@@ -98,7 +98,7 @@ public class CacheProviderRegistryTest {
      */
     @Test
     public void shouldExposeUnmodifiableTypes() {
-        CacheProviderRegistry registry = new CacheProviderRegistry();
-        assertThrows(UnsupportedOperationException.class, () -> registry.types().add("gamma"));
+        CacheProviderManager manager = new CacheProviderManager();
+        assertThrows(UnsupportedOperationException.class, () -> manager.types().add("gamma"));
     }
 }

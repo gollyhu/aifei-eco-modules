@@ -13,9 +13,9 @@ import java.time.Duration;
 /**
  * 测试共用工具：可控时钟与 {@link Prop} 构造。
  */
-public final class TestSupport {
+public final class CacheTestUtil {
 
-    private TestSupport() {
+    private CacheTestUtil() {
     }
 
     /**

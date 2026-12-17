@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.pay;
 
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import java.util.Set;
 
 /**
@@ -24,7 +24,7 @@ public final class PayKit {
      * @return 默认通道客户端
      */
     public static PayClient defaultClient() {
-        return PayChannelRegistry.defaultClient();
+        return PayChannelManager.defaultClient();
     }
 
     /**
@@ -32,13 +32,13 @@ public final class PayKit {
      * @return 命名通道客户端
      */
     public static PayClient use(String channelName) {
-        return PayChannelRegistry.use(channelName);
+        return PayChannelManager.use(channelName);
     }
 
     /**
      * @return 已装配的通道名集合
      */
     public static Set<String> channels() {
-        return PayChannelRegistry.channels();
+        return PayChannelManager.channels();
     }
 }

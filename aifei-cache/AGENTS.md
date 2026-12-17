@@ -43,7 +43,7 @@
 - **计数物理 key 的格式**属数据格式（`namespace:COUNTER:counterName:key`，保留前缀常量是 `internal.Config.COUNTER_KEY_PREFIX`）；但**计数名称集合（`counterNames()`）的登记与 `clear(counterName)` 的遍历没有跨实现定义点** —— 两后端的存储载体不同，一律留在实现类，不得下沉到 `internal.AbstractCounter`。
 - **启动期排他判定的唯一名**：能力接口 `internal.UniqueNameAware`（实现即声明「我所在存储的身份」，不实现即不参与排他）。`CacheManager.register` 据此按「唯一名 + `namespace`」判重，冲突抛 `IllegalArgumentException`；不得把判据简化成只看 `namespace` 或 `type`。jedis 的取值定义点是 `redis.RedisConfig#uniqueName()`，实现类只做转发。
 - **Fury 反序列化白名单**：唯一定义点在 `redis.FuryRedisValueCodec`，拒绝项先于放行项判定，框架自身类型（哨兵 `NullValue`）与**数组维度**在类内登记，业务类型由根级 `cache.jedis.allowedPackages` 声明。数组只放行**维度**、不放开**元素**：元素类仍逐个走白名单，不得为「修数组」而放宽拒绝项，也不得让数组形态绕过元素判定。
-- **后端扩展点**：`internal.CacheProvider` + `internal.CacheProviderRegistry` + `internal.AbstractCacheProvider`。新增后端 = 新增 provider 实现 + 在注册表静态初始化里注册一行，不得回头改 `CachePlugin` 的装配逻辑；类型白名单由 `CacheProviderRegistry#types()` 派生。
+- **后端扩展点**：`internal.CacheProvider` + `internal.CacheProviderManager` + `internal.AbstractCacheProvider`。新增后端 = 新增 provider 实现 + 在管理器静态初始化里登记一行，不得回头改 `CachePlugin` 的装配逻辑；类型白名单由 `CacheProviderManager#types()` 派生。
 - **回源单飞的登记与「回源 + 回写」**：`internal.SingleFlight`，登记键取自 `AbstractCache.physicalKey`；实现类不得自行维护在途状态或复制该流程。
 - **`keys` 的筛选、排序与分页**：`internal.KeyRanges`（按业务 key 匹配、字典序排序、offset/limit 分页），两后端实现共用，不得各自复制。
 - **条件操作的期望值字节装配**：`RedisCache` 内的包私有装配方法（返回 `byte[]`，两处 CAS 共用）是唯一定义点，不得在方法体内再写一份序列化或经字符串转换。2 条 Lua 脚本常量分别留在 `RedisCache` 内（`private static final String`），不抽公共常量类。

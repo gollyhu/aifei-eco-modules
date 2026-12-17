@@ -137,7 +137,7 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | ZXing 依赖探测（禁用 `Class.forName`） | `qr.internal.QrDeps`（方法内延迟符号解析 + catch `NoClassDefFoundError`/`LinkageError`） |
 | `QrException` 构造与全部 `qr: ` 消息 | `qr.internal.QrErrors` |
 | `BitMatrix`↔PNG 编解码与空串哨兵 | `qr.internal.ImageCodec` |
-| mask 注册表（唯一 `ConcurrentHashMap`） | `mask.internal.MaskRegistry` |
+| mask 注册表（唯一 `ConcurrentHashMap`） | `mask.internal.MaskManager` |
 | `MaskException` 构造与全部 `mask: ` 消息 | `mask.internal.MaskErrors` |
 | 9 默认规则初始注册（不可删） | `mask.internal.DefaultMasks` |
 | `KdfException` 构造与全部 `kdf: ` 消息 | `kdf.internal.KdfErrors` |
@@ -155,7 +155,7 @@ cn.hg.aifei.tools.codec       codec：2 公共类型 + internal（非承诺）
 | `CodecException` 构造与全部 `codec: ` 消息 | `codec.internal.CodecErrors` |
 | gzip 解压 | `codec.internal.GzipEngine` |
 
-- **命名后缀**：`XxxUtil` 无状态工具（全 static、结果只由入参决定；如 `QrUtil` / `KdfUtil` / 通用按位打码的 `MaskUtil`）；`XxxKit` 有状态门面（操作有生命周期的会话/注册表，全 static；如读注册表的 `MaskKit`，含九条具名默认脱敏方法）；会话对象/值对象用名词（`IpSearcher`/`Captcha`/`IpRegion`/`QrOptions` 等命名例外，已登记 design §7.1）；`internal` 用 `Deps/Errors/Session/Parser/Store/Generator/Registry/Codec/Masks`。
+- **命名后缀**：`XxxUtil` 无状态工具（全 static、结果只由入参决定；如 `QrUtil` / `KdfUtil` / 通用按位打码的 `MaskUtil`）；`XxxKit` 有状态门面（操作有生命周期的会话/注册表，全 static；如读注册表的 `MaskKit`，含九条具名默认脱敏方法）；会话对象/值对象用名词（`IpSearcher`/`Captcha`/`IpRegion`/`QrOptions` 等命名例外，已登记 design §7.1）；`internal` 用 `Deps/Errors/Session/Parser/Store/Generator/Manager/Codec/Masks`。
 - **消息前缀唯一定义点**：`ip: ` 仅在 `IpErrors`、`captcha: ` 仅在 `CaptchaErrors`、`qr: ` 仅在 `QrErrors`、`mask: ` 仅在 `MaskErrors`、`kdf: ` 仅在 `KdfErrors`、`crypto: ` 仅在 `CryptoErrors`、`random: ` 仅在 `RandomErrors`、`xml: ` 仅在 `XmlErrors`、`codec: ` 仅在 `CodecErrors`（门禁⑪及新增四例 + 测试断言与公共 javadoc 除外）。
 
 ## 已定档行为契约红线（QA 与后续改动的依据）

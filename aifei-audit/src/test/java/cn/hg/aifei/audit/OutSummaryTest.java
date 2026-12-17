@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.io.ByteArrayInputStream;
@@ -139,9 +139,9 @@ public class OutSummaryTest {
     @Test
     public void defaultOffKeepsOutSummaryNullAndToStringClean() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(OutService.class, "secret",
+        Invocation inv = AuditTestUtil.invocation(OutService.class, "secret",
                 new Object[0], new AuditInterceptor());
         inv.invoke();
 
@@ -161,9 +161,9 @@ public class OutSummaryTest {
     @Test
     public void annotationSwitchEnablesOutSummary() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditTestSupport.invocation(OutService.class, "annotated", new Object[0],
+        AuditTestUtil.invocation(OutService.class, "annotated", new Object[0],
                 new AuditInterceptor()).invoke();
 
         AuditEvent event = sink.first();
@@ -183,10 +183,10 @@ public class OutSummaryTest {
     @Test
     public void globalSwitchEnablesOutSummary() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.out.enabled", "true"));
 
-        AuditTestSupport.invocation(OutService.class, "secret", new Object[0],
+        AuditTestUtil.invocation(OutService.class, "secret", new Object[0],
                 new AuditInterceptor()).invoke();
 
         String summary = sink.first().getOutSummary();
@@ -202,10 +202,10 @@ public class OutSummaryTest {
     @Test
     public void configuredOutMaxLengthIsHonoured() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.out.enabled", "true", "audit.out.max-length", "32"));
 
-        Invocation inv = AuditTestSupport.invocation(OutService.class, "longText", new Object[0],
+        Invocation inv = AuditTestUtil.invocation(OutService.class, "longText", new Object[0],
                 new AuditInterceptor());
         inv.invoke();
 
@@ -223,15 +223,15 @@ public class OutSummaryTest {
     @Test
     public void fileBinaryAndStreamAreExcluded() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation fileCall = AuditTestSupport.invocation(OutService.class, "file", new Object[0],
+        Invocation fileCall = AuditTestUtil.invocation(OutService.class, "file", new Object[0],
                 new AuditInterceptor());
         fileCall.invoke();
-        Invocation bytesCall = AuditTestSupport.invocation(OutService.class, "bytes",
+        Invocation bytesCall = AuditTestUtil.invocation(OutService.class, "bytes",
                 new Object[0], new AuditInterceptor());
         bytesCall.invoke();
-        Invocation streamCall = AuditTestSupport.invocation(OutService.class, "stream",
+        Invocation streamCall = AuditTestUtil.invocation(OutService.class, "stream",
                 new Object[0], new AuditInterceptor());
         streamCall.invoke();
 
@@ -255,13 +255,13 @@ public class OutSummaryTest {
     @Test
     public void collectionArrayAndMapOnlyRecordSize() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditTestSupport.invocation(OutService.class, "list", new Object[0],
+        AuditTestUtil.invocation(OutService.class, "list", new Object[0],
                 new AuditInterceptor()).invoke();
-        AuditTestSupport.invocation(OutService.class, "array", new Object[0],
+        AuditTestUtil.invocation(OutService.class, "array", new Object[0],
                 new AuditInterceptor()).invoke();
-        AuditTestSupport.invocation(OutService.class, "map", new Object[0],
+        AuditTestUtil.invocation(OutService.class, "map", new Object[0],
                 new AuditInterceptor()).invoke();
 
         List<AuditEvent> events = sink.events();
@@ -298,9 +298,9 @@ public class OutSummaryTest {
     @Test
     public void longReturnValueIsTruncated() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(OutService.class, "longText", new Object[0],
+        Invocation inv = AuditTestUtil.invocation(OutService.class, "longText", new Object[0],
                 new AuditInterceptor());
         inv.invoke();
 
@@ -319,9 +319,9 @@ public class OutSummaryTest {
     @Test
     public void failedBusinessCallHasNullOutSummary() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(OutService.class, "boom", new Object[0],
+        Invocation inv = AuditTestUtil.invocation(OutService.class, "boom", new Object[0],
                 new AuditInterceptor());
         IllegalStateException caught = null;
         try {

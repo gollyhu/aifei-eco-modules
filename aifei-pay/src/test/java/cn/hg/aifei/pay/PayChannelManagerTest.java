@@ -12,7 +12,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.UnimplementedPayClient;
 import cn.hg.aifei.pay.internal.UnimplementedPayVerifier;
 import java.util.Map;
@@ -23,22 +23,22 @@ import org.junit.Test;
 /**
  * 多通道注册：默认通道、命名通道、未知通道与未落地通道的可读失败。
  */
-public class PayChannelRegistryTest {
+public class PayChannelManagerTest {
 
     @Before
     public void setUp() {
-        PayChannelRegistry.clear();
-        PayChannelRegistry.register("alipay3", new UnimplementedPayClient("alipay3", "alipay3"),
+        PayChannelManager.clear();
+        PayChannelManager.register("alipay3", new UnimplementedPayClient("alipay3", "alipay3"),
                 new UnimplementedPayVerifier());
-        PayChannelRegistry.register("wxpay", new UnimplementedPayClient("wxpay", "wxpay"),
+        PayChannelManager.register("wxpay", new UnimplementedPayClient("wxpay", "wxpay"),
                 new UnimplementedPayVerifier());
-        PayChannelRegistry.registerDefault("alipay3");
-        PayChannelRegistry.setStarted(true);
+        PayChannelManager.registerDefault("alipay3");
+        PayChannelManager.setStarted(true);
     }
 
     @After
     public void tearDown() {
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
     }
 
     @Test

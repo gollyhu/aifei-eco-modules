@@ -11,7 +11,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.DefaultMailClientProxy;
 import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderRegistry;
+import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.MockSms4jMailClient;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -48,7 +48,7 @@ public class PluginLifecycleTest {
     @Before
     public void setUp() {
         MailClients.clear();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
         prop = TestProps.twoChannels(QQ_SERVER, CORP_SERVER);
@@ -65,7 +65,7 @@ public class PluginLifecycleTest {
         }
         MailClients.clear();
         TestHooks.resetClientFactory();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
     }
 
     /** 启动后门面可用。 */

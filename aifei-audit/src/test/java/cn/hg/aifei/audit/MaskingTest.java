@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import org.junit.After;
@@ -74,9 +74,9 @@ public class MaskingTest {
     @Test
     public void defaultConfigKeepsArgumentsOutOfEvent() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(MaskService.class, "defaultArgs",
+        Invocation inv = AuditTestUtil.invocation(MaskService.class, "defaultArgs",
                 new Object[]{SECRET}, new AuditInterceptor());
         inv.invoke();
 
@@ -91,9 +91,9 @@ public class MaskingTest {
     @Test
     public void maskRemovesOnlyTheConfiguredPosition() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(MaskService.class, "masked",
+        Invocation inv = AuditTestUtil.invocation(MaskService.class, "masked",
                 new Object[]{VISIBLE, SECRET}, new AuditInterceptor());
         inv.invoke();
 
@@ -107,10 +107,10 @@ public class MaskingTest {
     @Test
     public void globalSwitchAlsoEnablesArgumentSummary() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.args.enabled", "true"));
 
-        Invocation inv = AuditTestSupport.invocation(MaskService.class, "defaultArgs",
+        Invocation inv = AuditTestUtil.invocation(MaskService.class, "defaultArgs",
                 new Object[]{SECRET}, new AuditInterceptor());
         inv.invoke();
 
@@ -122,13 +122,13 @@ public class MaskingTest {
     @Test
     public void longArgumentIsTruncatedNotRejected() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < 10000; i++) {
             builder.append('a');
         }
-        Invocation inv = AuditTestSupport.invocation(MaskService.class, "longArgs",
+        Invocation inv = AuditTestUtil.invocation(MaskService.class, "longArgs",
                 new Object[]{builder.toString()}, new AuditInterceptor());
         inv.invoke();
 
@@ -142,9 +142,9 @@ public class MaskingTest {
     @Test
     public void outOfRangeMaskIndexIsIgnored() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(MaskService.class, "outOfRangeMask",
+        Invocation inv = AuditTestUtil.invocation(MaskService.class, "outOfRangeMask",
                 new Object[]{VISIBLE, SECRET}, new AuditInterceptor());
         inv.invoke();
 

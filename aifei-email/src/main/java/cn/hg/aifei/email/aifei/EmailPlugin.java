@@ -14,7 +14,7 @@ import cn.hg.aifei.email.internal.DefaultMailClientProxy;
 import cn.hg.aifei.email.internal.MailChannelConfig;
 import cn.hg.aifei.email.internal.MailClients;
 import cn.hg.aifei.email.internal.MailErrors;
-import cn.hg.aifei.email.internal.MailProviderRegistry;
+import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.MailDeps;
 import cn.hg.aifei.email.spi.MailProvider;
 import java.util.List;
@@ -61,7 +61,7 @@ public final class EmailPlugin implements Plugin {
         try {
             MailDeps.requireSms4j();
             List<MailChannelConfig> configs = EmailConfigLoader.load(prop);
-            MailProvider provider = MailProviderRegistry.getProvider(PROVIDER_TYPE);
+            MailProvider provider = MailProviderManager.getProvider(PROVIDER_TYPE);
             if (provider == null) {
                 throw MailErrors.providerMissing(PROVIDER_TYPE);
             }

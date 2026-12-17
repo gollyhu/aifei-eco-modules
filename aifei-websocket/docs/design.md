@@ -109,7 +109,7 @@ cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ �
 | --- | --- |
 | `Rfc6455Handshake` | HTTP Upgrade 握手的**唯一定义点**：客户端请求头生成与响应校验、服务端请求解析与 `Sec-WebSocket-Accept` 计算（`Base64(SHA1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))`） |
 | `Rfc6455FrameCodec` | 帧编解码的**唯一定义点**：opcode / FIN / 掩码、7 / 16 / 64 位长度字段、控制帧处理、分片（`continuation`）聚合（含 16 MiB 上限） |
-| `JdkSocketSupport` | Socket 创建与连接超时、`wss` 的 `SSLSocket` 与**主机名校验**、远端地址格式化、安全关闭 |
+| `JdkSocketUtil` | Socket 创建与连接超时、`wss` 的 `SSLSocket` 与**主机名校验**、远端地址格式化、安全关闭 |
 | `JdkWebSocketConnection` | 单条连接的传输体：读线程收帧 / 写侧发帧、心跳调度与探活、关闭握手与关闭码映射 |
 | `JdkWebSocketClient` | 客户端实现：状态机、发送前置校验、编解码与自动重连编排都在本类；每次建连新建连接对象 |
 | `JdkWebSocketServer` | 服务端实现：会话登记 / 注销、广播、空闲回收与启停都在本类；`ServerSocket` 接受连接并登记会话 |

@@ -19,7 +19,7 @@ import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
 import cn.hg.aifei.job.internal.JobScanner;
 import cn.hg.aifei.job.internal.JobStore;
-import cn.hg.aifei.job.local.QuartzCronSupport;
+import cn.hg.aifei.job.local.QuartzCronCalculator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -83,7 +83,7 @@ public class JobPlugin implements Plugin {
         JobScheduler created = null;
         try {
             JobConfig config = JobConfig.parse(prop.getProperties());
-            CronCalculator cron = new QuartzCronSupport();
+            CronCalculator cron = new QuartzCronCalculator();
             JobContainer container = new AifeiJobContainer();
             JobScanner scanner = new JobScanner(container, cron, config.scanPackages());
             JobStore store = new JobStore(scanner.scan(scanCandidates(config.scanPackages())));

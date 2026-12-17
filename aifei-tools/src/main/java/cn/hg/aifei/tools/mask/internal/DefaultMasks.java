@@ -23,18 +23,18 @@ public final class DefaultMasks {
     }
 
     /**
-     * 把九条默认规则装入注册表；由 MaskRegistry 静态初始化调用一次。
+     * 把九条默认规则装入注册表；由 MaskManager 静态初始化调用一次。
      */
     static void install() {
-        MaskRegistry.register("phone", v -> MaskUtil.mask(v, 3, 4));
-        MaskRegistry.register("idCard", v -> MaskUtil.mask(v, 6, 4));
-        MaskRegistry.register("bankCard", v -> MaskUtil.mask(v, 6, 4));
-        MaskRegistry.register("email", DefaultMasks::maskEmail);
-        MaskRegistry.register("name", v -> MaskUtil.mask(v, 1, 0));
-        MaskRegistry.register("fixedPhone", DefaultMasks::maskFixedPhone);
-        MaskRegistry.register("password", v -> v == null || v.isEmpty() ? v : "******");
-        MaskRegistry.register("address", DefaultMasks::maskAddress);
-        MaskRegistry.register("ip", DefaultMasks::maskIp);
+        MaskManager.register("phone", v -> MaskUtil.mask(v, 3, 4));
+        MaskManager.register("idCard", v -> MaskUtil.mask(v, 6, 4));
+        MaskManager.register("bankCard", v -> MaskUtil.mask(v, 6, 4));
+        MaskManager.register("email", DefaultMasks::maskEmail);
+        MaskManager.register("name", v -> MaskUtil.mask(v, 1, 0));
+        MaskManager.register("fixedPhone", DefaultMasks::maskFixedPhone);
+        MaskManager.register("password", v -> v == null || v.isEmpty() ? v : "******");
+        MaskManager.register("address", DefaultMasks::maskAddress);
+        MaskManager.register("ip", DefaultMasks::maskIp);
     }
 
     private static String maskEmail(String value) {

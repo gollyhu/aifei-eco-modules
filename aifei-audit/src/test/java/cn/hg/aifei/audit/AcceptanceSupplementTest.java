@@ -13,7 +13,7 @@ import cn.hg.aifei.audit.aifei.AuditPlugin;
 import cn.hg.aifei.audit.internal.AuditAnnotations;
 import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.internal.AuditRuntime;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import cn.hg.aifei.audit.support.StubActorProvider;
@@ -108,11 +108,11 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac04AnnotationPathFillsEveryElement() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, StubActorProvider.of("alice", "Alice"),
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, StubActorProvider.of("alice", "Alice"),
                 null, fixed(FIXED_TRACE), terminal(), access(),
                 "audit.module", "demo-module", "audit.instance", "demo-instance"));
 
-        Invocation inv = AuditTestSupport.invocation(ElementService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(ElementService.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
 
@@ -148,17 +148,17 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac04ArgumentSummaryFollowsRecordingSwitch() throws Exception {
         CountingSink annotationOn = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(annotationOn, null, null, null, null, null));
-        AuditTestSupport.invocation(ElementService.class, "withArgs",
+        AuditTestUtil.install(AuditTestUtil.runtime(annotationOn, null, null, null, null, null));
+        AuditTestUtil.invocation(ElementService.class, "withArgs",
                 new Object[]{"o-2"}, new AuditInterceptor()).invoke();
         String override = annotationOn.first().getInSummary();
         Assert.assertNotNull("注解 args=true 可逐方法覆盖全局默认", override);
         Assert.assertTrue("摘要应含入参原文: " + override, override.contains("o-2"));
 
         CountingSink annotationOff = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(annotationOff, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(annotationOff, null, null, null, null, null,
                 "audit.args.enabled", "true"));
-        AuditTestSupport.invocation(ElementService.class, "cancel",
+        AuditTestUtil.invocation(ElementService.class, "cancel",
                 new Object[]{"o-3"}, new AuditInterceptor()).invoke();
         String global = annotationOff.first().getInSummary();
         Assert.assertNotNull("全局开关打开后应生成入参摘要", global);
@@ -168,10 +168,10 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac07ManualAndAnnotationShareSinkAndEventType() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.module", "demo-module"));
 
-        AuditTestSupport.invocation(ElementService.class, "cancel",
+        AuditTestUtil.invocation(ElementService.class, "cancel",
                 new Object[]{"o-4"}, new AuditInterceptor()).invoke();
         AuditKit.record("order.batch", "批量任务项", "item-1");
 
@@ -191,7 +191,7 @@ public class AcceptanceSupplementTest {
 
     @Test
     public void ac09bFailedStartBehavesAsNotStarted() throws Exception {
-        AuditPlugin bad = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin bad = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", ElementService.class.getName(),
                 "audit.args.max-length", "-1"));
         AuditException startFailure = null;
@@ -213,7 +213,7 @@ public class AcceptanceSupplementTest {
         Assert.assertTrue("消息应含「插件未启动或已停止」: " + recordFailure.getMessage(),
                 recordFailure.getMessage().contains("插件未启动或已停止"));
 
-        Invocation inv = AuditTestSupport.invocation(ElementService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(ElementService.class, "cancel",
                 new Object[]{"o-5"}, new AuditInterceptor());
         inv.invoke();
         Assert.assertEquals("启动失败后注解路径零采集、返回值不变", "cancelled-o-5", inv.getReturnValue());
@@ -226,8 +226,8 @@ public class AcceptanceSupplementTest {
                 AuditEvent.class, AuditEvent.class.getMethod("toString").getDeclaringClass());
 
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
-        AuditTestSupport.invocation(ElementService.class, "cancel",
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.invocation(ElementService.class, "cancel",
                 new Object[]{SECRET}, new AuditInterceptor()).invoke();
 
         AuditEvent event = sink.first();
@@ -241,9 +241,9 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac14MaskIsZeroBased() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditTestSupport.invocation(ZeroBasedService.class, "run",
+        AuditTestUtil.invocation(ZeroBasedService.class, "run",
                 new Object[]{SECRET, VISIBLE}, new AuditInterceptor()).invoke();
 
         String summary = sink.first().getInSummary();
@@ -256,14 +256,14 @@ public class AcceptanceSupplementTest {
     @Test
     public void ac15MaxLengthZeroKeepsPlaceholderWithoutFailure() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.args.enabled", "true", "audit.args.max-length", "0"));
 
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < 10000; i++) {
             builder.append('a');
         }
-        Invocation inv = AuditTestSupport.invocation(LongService.class, "run",
+        Invocation inv = AuditTestUtil.invocation(LongService.class, "run",
                 new Object[]{builder.toString()}, new AuditInterceptor());
         inv.invoke();
 
@@ -277,7 +277,7 @@ public class AcceptanceSupplementTest {
 
     @Test
     public void ac18RepeatedStartKeepsSameSnapshot() {
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", ElementService.class.getName()));
         plugin.start();
         AuditRuntime first = AuditHolder.snapshot();

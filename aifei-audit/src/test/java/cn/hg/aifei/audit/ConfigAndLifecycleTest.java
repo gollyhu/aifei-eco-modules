@@ -15,7 +15,7 @@ import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.internal.AuditSpi;
 import cn.hg.aifei.audit.internal.AuditRuntime;
 import cn.hg.aifei.audit.spi.AuditSink;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import org.junit.After;
@@ -83,9 +83,9 @@ public class ConfigAndLifecycleTest {
     @Test
     public void a01StartWithoutSinkWarnsOnceAndCollectsNothing() throws Exception {
         AuditHolder.clear();
-        Assert.assertNull("用例前置：容器内不得有落点实现", AuditSpi.sink(AuditTestSupport.emptyEnvironment()));
+        Assert.assertNull("用例前置：容器内不得有落点实现", AuditSpi.sink(AuditTestUtil.emptyEnvironment()));
 
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", LifecycleService.class.getName()));
         plugin.start();
 
@@ -94,7 +94,7 @@ public class ConfigAndLifecycleTest {
         Assert.assertNotNull("应安装快照（三态②）", runtime);
         Assert.assertNull(runtime.sink());
 
-        Invocation inv = AuditTestSupport.invocation(LifecycleService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(LifecycleService.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
         Assert.assertEquals("无落点：业务返回值不变", "cancelled-o-1", inv.getReturnValue());
@@ -113,7 +113,7 @@ public class ConfigAndLifecycleTest {
         Assert.assertNotNull("停止后手动埋点抛模块异常", stopped);
         Assert.assertTrue(stopped.getMessage().contains("插件未启动或已停止"));
 
-        Invocation afterStop = AuditTestSupport.invocation(LifecycleService.class, "cancel",
+        Invocation afterStop = AuditTestUtil.invocation(LifecycleService.class, "cancel",
                 new Object[]{"o-2"}, new AuditInterceptor());
         afterStop.invoke();
         Assert.assertEquals("停止后注解路径零采集、返回值不变", "cancelled-o-2", afterStop.getReturnValue());
@@ -127,25 +127,25 @@ public class ConfigAndLifecycleTest {
         CountingSink shared = new CountingSink();
         AopKit.get().addSingletonObject(AuditSink.class, shared);
 
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", LifecycleService.class.getName(),
                 "audit.module", "demo-module"));
         plugin.start();
         Assert.assertEquals("有落点时不产生启动告警", 0, RecordingLogFactory.count("warn"));
 
-        AuditTestSupport.invocation(LifecycleService.class, "cancel", new Object[]{"o-3"},
+        AuditTestUtil.invocation(LifecycleService.class, "cancel", new Object[]{"o-3"},
                 new AuditInterceptor()).invoke();
         Assert.assertEquals(1, shared.count());
         Assert.assertEquals("demo-module", shared.first().getModule());
 
         plugin.stop();
-        AuditTestSupport.invocation(LifecycleService.class, "cancel", new Object[]{"o-4"},
+        AuditTestUtil.invocation(LifecycleService.class, "cancel", new Object[]{"o-4"},
                 new AuditInterceptor()).invoke();
         Assert.assertEquals("停止后不再产事件", 1, shared.count());
 
         plugin.start();
         Assert.assertEquals("重复 start() 幂等且可再次生效", 0, RecordingLogFactory.count("warn"));
-        AuditTestSupport.invocation(LifecycleService.class, "cancel", new Object[]{"o-5"},
+        AuditTestUtil.invocation(LifecycleService.class, "cancel", new Object[]{"o-5"},
                 new AuditInterceptor()).invoke();
         Assert.assertEquals(2, shared.count());
         plugin.stop();
@@ -155,7 +155,7 @@ public class ConfigAndLifecycleTest {
     public void b01InvalidConfigFailsFastWithoutResidue() throws Exception {
         AuditHolder.clear();
 
-        AuditPlugin badLength = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin badLength = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", LifecycleService.class.getName(),
                 "audit.args.max-length", "-1"));
         AuditException lengthFailure = null;
@@ -171,7 +171,7 @@ public class ConfigAndLifecycleTest {
                 lengthFailure.getMessage().contains("-1"));
         Assert.assertNull("启动失败不得残留快照", AuditHolder.snapshot());
 
-        AuditPlugin badFlag = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin badFlag = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", LifecycleService.class.getName(),
                 "audit.fail-fast", "1"));
         AuditException flagFailure = null;
@@ -185,7 +185,7 @@ public class ConfigAndLifecycleTest {
         Assert.assertTrue(flagFailure.getMessage().contains("1"));
         Assert.assertNull(AuditHolder.snapshot());
 
-        AuditPlugin good = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin good = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", LifecycleService.class.getName()));
         good.start();
         Assert.assertNotNull("合法配置可再次启动", AuditHolder.snapshot());
@@ -196,7 +196,7 @@ public class ConfigAndLifecycleTest {
     public void b02OutMaxLengthFailsWhileInstanceIsNormalized() {
         AuditException badLength = null;
         try {
-            AuditTestSupport.config("audit.out.max-length", "-1");
+            AuditTestUtil.config("audit.out.max-length", "-1");
         } catch (AuditException e) {
             badLength = e;
         }
@@ -208,7 +208,7 @@ public class ConfigAndLifecycleTest {
 
         AuditException badOutFlag = null;
         try {
-            AuditTestSupport.config("audit.out.enabled", "on");
+            AuditTestUtil.config("audit.out.enabled", "on");
         } catch (AuditException e) {
             badOutFlag = e;
         }
@@ -216,26 +216,26 @@ public class ConfigAndLifecycleTest {
         Assert.assertTrue(badOutFlag.getMessage().contains("audit.out.enabled"));
         Assert.assertTrue(badOutFlag.getMessage().contains("on"));
 
-        AuditRuntime defaults = AuditTestSupport.runtime(null, null, null, null, null, null);
+        AuditRuntime defaults = AuditTestUtil.runtime(null, null, null, null, null, null);
         Assert.assertFalse("返回值记录默认关闭", defaults.config().outEnabled());
         Assert.assertEquals("返回值摘要上限默认 512", 512, defaults.config().outMaxLength());
         Assert.assertEquals("未配置实例标识取本机主机名",
-                AuditTestSupport.localHostName(), defaults.config().instance());
+                AuditTestUtil.localHostName(), defaults.config().instance());
 
-        AuditRuntime blankInstance = AuditTestSupport.runtime(null, null, null, null, null, null,
+        AuditRuntime blankInstance = AuditTestUtil.runtime(null, null, null, null, null, null,
                 "audit.instance", "   ", "audit.out.enabled", "true", "audit.out.max-length", "256");
         Assert.assertEquals("空白实例标识同取本机主机名",
-                AuditTestSupport.localHostName(), blankInstance.config().instance());
+                AuditTestUtil.localHostName(), blankInstance.config().instance());
         Assert.assertTrue(blankInstance.config().outEnabled());
         Assert.assertEquals(256, blankInstance.config().outMaxLength());
 
-        AuditRuntime named = AuditTestSupport.runtime(null, null, null, null, null, null,
+        AuditRuntime named = AuditTestUtil.runtime(null, null, null, null, null, null,
                 "audit.instance", " audit-demo-01 ");
         Assert.assertEquals("实例标识去空白后原样保留", "audit-demo-01", named.config().instance());
 
         boolean tolerated;
         try {
-            AuditTestSupport.config("audit.client.enabled", "yes");
+            AuditTestUtil.config("audit.client.enabled", "yes");
             tolerated = true;
         } catch (AuditException e) {
             tolerated = false;
@@ -247,7 +247,7 @@ public class ConfigAndLifecycleTest {
     public void c01EmptyActionFailsStartAndReportsSignature() {
         AuditHolder.clear();
 
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop())
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop())
                 .addScanClasses(EmptyActionService.class);
         AuditException failure = null;
         try {
@@ -261,7 +261,7 @@ public class ConfigAndLifecycleTest {
                 failure.getMessage().contains(signature));
         Assert.assertNull("启动失败不得残留快照", AuditHolder.snapshot());
 
-        AuditPlugin good = new AuditPlugin(AuditTestSupport.prop())
+        AuditPlugin good = new AuditPlugin(AuditTestUtil.prop())
                 .addScanClasses(LifecycleService.class);
         good.start();
         Assert.assertNotNull("改用合法扫描范围可正常启动", AuditHolder.snapshot());
@@ -272,7 +272,7 @@ public class ConfigAndLifecycleTest {
     public void d01ScanRangeIsMandatory() {
         AuditHolder.clear();
 
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop());
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop());
         AuditException failure = null;
         try {
             plugin.start();
@@ -289,13 +289,13 @@ public class ConfigAndLifecycleTest {
     public void e01DisabledPluginInstallsNoSnapshot() throws Exception {
         AuditHolder.clear();
 
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop(
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop(
                 "audit.scan.classes", LifecycleService.class.getName(),
                 "audit.enabled", "false"));
         plugin.start();
         Assert.assertNull("关闭采集时不装快照", AuditHolder.snapshot());
 
-        Invocation inv = AuditTestSupport.invocation(LifecycleService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(LifecycleService.class, "cancel",
                 new Object[]{"o-6"}, new AuditInterceptor());
         inv.invoke();
         Assert.assertEquals("cancelled-o-6", inv.getReturnValue());

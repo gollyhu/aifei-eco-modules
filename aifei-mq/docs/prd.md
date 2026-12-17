@@ -75,7 +75,7 @@
 - **公共不可变类范式**：`aifei-websocket/src/main/java/cn/hg/aifei/websocket/Message.java`
 - **Plugin 装配范式**：`aifei-websocket/src/main/java/cn/hg/aifei/websocket/aifei/WebSocketClientPlugin.java`
 - **provider 扩展点范式**：`aifei-cache/src/main/java/cn/hg/aifei/cache/internal/`
-  （`CacheProvider` + `CacheProviderRegistry` + `AbstractCacheProvider`）
+  （`CacheProvider` + `CacheProviderManager` + `AbstractCacheProvider`）
 - **门面范式**：`aifei-cache/.../CacheKit.java`、`aifei-websocket/.../WebSocketUtil.java`
 - **全体底线**：仓库根 `AGENTS.md`；模块约束范例：`aifei-websocket/AGENTS.md`、`aifei-cache/AGENTS.md`
 - **模块总览**：`CODEBUDDY.md`

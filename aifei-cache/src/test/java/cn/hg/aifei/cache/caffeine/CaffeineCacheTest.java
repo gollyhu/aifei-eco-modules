@@ -8,7 +8,7 @@ package cn.hg.aifei.cache.caffeine;
 
 import cn.hg.aifei.cache.internal.Config;
 import cn.hg.aifei.cache.internal.UniqueNameAware;
-import cn.hg.aifei.cache.TestSupport.FakeTicker;
+import cn.hg.aifei.cache.CacheTestUtil.FakeTicker;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;

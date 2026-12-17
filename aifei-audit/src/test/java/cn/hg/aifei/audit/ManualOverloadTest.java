@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import cn.hg.aifei.audit.support.StubActorProvider;
@@ -72,7 +72,7 @@ public class ManualOverloadTest {
     @Test
     public void legacyOverloadsFallBackToOtherWithEmptyExtensions() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         AuditKit.record("legacy.a", "旧重载 A");
         AuditKit.record("legacy.b", "旧重载 B", "target-b");
@@ -104,7 +104,7 @@ public class ManualOverloadTest {
     @Test
     public void explicitTypeOverloadsLandDeclaredValues() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("tenant", "T-01");
@@ -145,7 +145,7 @@ public class ManualOverloadTest {
     @Test
     public void nullTypeIsRejectedByExplicitOverloads() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         int rejected = 0;
         try {
@@ -184,9 +184,9 @@ public class ManualOverloadTest {
     @Test
     public void annotationPathExtensionsAreAlwaysEmpty() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-1"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-1"},
                 new AuditInterceptor()).invoke();
 
         Assert.assertEquals(1, sink.count());
@@ -202,11 +202,11 @@ public class ManualOverloadTest {
     @Test
     public void annotationAndManualEventsShareTwentyFieldOrigins() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink,
                 StubActorProvider.of("alice", "Alice"), null, fixedTrace(), terminal(), access(),
                 "audit.module", "demo-module", "audit.instance", "demo-instance"));
 
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-9"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-9"},
                 new AuditInterceptor()).invoke();
         AuditKit.record("order.cancel", AuditEvent.ActionType.DELETE, "取消订单", null);
 
@@ -254,7 +254,7 @@ public class ManualOverloadTest {
     @Test
     public void blankDescIsNormalizedToNull() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         AuditKit.record("blank.empty", "");
         AuditKit.record("blank.spaces", "   ");

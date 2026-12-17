@@ -3,7 +3,7 @@ classDiagram
 
     %% ═══ aifei-mq 1.0.0 目标态：父 pom（packaging=pom，本图不画类）聚合 8 个子模块 ═══
     %% 稳定/发布：core、memory、rocketmq ｜ 实验性/不发布：mqtt、mqtt5、rabbitmq、kafka、redisstream
-    %% 发现：各后端模块在 META-INF/services/cn.hg.aifei.mq.internal.MqProvider 各声明一行 XxxProvider，由 MqProviderRegistry 经 ServiceLoader.load(MqProvider.class) 读取并按 type() 建索引（core 无该文件）
+    %% 发现：各后端模块在 META-INF/services/cn.hg.aifei.mq.internal.MqProvider 各声明一行 XxxProvider，由 MqProviderManager 经 ServiceLoader.load(MqProvider.class) 读取并按 type() 建索引（core 无该文件）
     %% ─── aifei-mq-core ｜ 根包 cn.hg.aifei.mq：精确 8 个公共类型 ───
     class Message {
         -String topic / byte[] payload
@@ -77,7 +77,7 @@ classDiagram
         +type() String
         +createBus(MqConfig config) MessageBus
     }
-    class MqProviderRegistry {
+    class MqProviderManager {
         -static Map~String,MqProvider~ PROVIDERS
         +types() Set~String~
         +getProvider(String type) MqProvider
@@ -86,7 +86,7 @@ classDiagram
     %% ─── aifei-mq-core ｜ aifei：装配接入，框架类型唯一落点 ───
     class MqPlugin {
         -Prop prop
-        -MqProviderRegistry registry
+        -MqProviderManager registry
         -List~MessageBus~ buses
         +start() void
         +stop() void
@@ -121,14 +121,14 @@ classDiagram
 
     %% ─── 关系：装配（MqPlugin.start / stop；start 从注册表取 provider 后调其 createBus）───
     MqPlugin ..|> Plugin : 框架接口
-    MqPlugin ..> MqProviderRegistry : types / getProvider
+    MqPlugin ..> MqProviderManager : types / getProvider
     MqPlugin ..> MqConfig : parse / parseInstanceNames
     MqPlugin ..> BusProducer : new
     MqPlugin ..> BusConsumer : new
     MqPlugin ..> MqHolder : register / clear
     MqPlugin ..> MessageBus : close
     MqPlugin ..> AopKit : addSingletonObject（框架，provided）
-    MqProviderRegistry ..> MqProvider : ServiceLoader.load
+    MqProviderManager ..> MqProvider : ServiceLoader.load
 
     %% ─── 关系：4 方法总线视图 ───
     BusProducer ..> MessageBus : publish

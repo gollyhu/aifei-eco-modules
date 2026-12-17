@@ -7,7 +7,7 @@
 package cn.hg.aifei.job.internal;
 
 /**
- * cron 计算契约：把 Quartz 类型挡在 {@code internal} 之外，实现见 {@code local.QuartzCronSupport}。
+ * cron 计算契约：把 Quartz 类型挡在 {@code internal} 之外，实现见 {@code local.QuartzCronCalculator}。
  *
  * <p>两个方法都以「任务名」（类全名#方法名）与「表达式原文」作为定位信息，实现方在失败时须把这两项写进
  * 启动期异常消息，业务方据此定位到具体方法。表达式语义一律为 Quartz 语义（6 段含秒，可选第 7 段年），

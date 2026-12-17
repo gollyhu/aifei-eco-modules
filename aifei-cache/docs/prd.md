@@ -13,7 +13,7 @@
 - 新增 **3 个公共方法**：`removeIfEquals` / `expireIfEquals` / `supportsCas`
 - 内部新增 2 处（非承诺 API）：`CacheValidator.requireExpectedValue`（`null` 期望值的唯一定义点）、`RedisCache` 的包私有 ARGV 装配点（供离线单测断言字节）
 
-**不做**：不改任何既有方法的签名与行为；不动冻结数据格式（哨兵类型、key 前缀、物理 key 格式、Fury 编码）；不改 `CacheProvider` / `CacheProviderRegistry` 扩展契约；不做 `default` 兜底；caffeine 不实现 CAS。
+**不做**：不改任何既有方法的签名与行为；不动冻结数据格式（哨兵类型、key 前缀、物理 key 格式、Fury 编码）；不改 `CacheProvider` / `CacheProviderManager` 扩展契约；不做 `default` 兜底；caffeine 不实现 CAS。
 
 ## 三、新增方法
 

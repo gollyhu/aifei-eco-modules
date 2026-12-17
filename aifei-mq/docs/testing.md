@@ -26,7 +26,7 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 | `MqValidatorTest` | 单元 | 参数校验规则与异常类型 |
 | `MqHolderTest` | 单元 | 多实例登记 / 按名取用 / 清除，取用期异常顺序 |
 | `ProducerKitTest` / `ConsumerKitTest` | 单元 | 未启动状态异常、`use(name)` 校验顺序、静态短写转发 |
-| `internal.MqProviderRegistryTest` | 单元 | 按 `type()` 建索引、同类型重复实现报错、类型缺失报错且不泄露配置取值 |
+| `internal.MqProviderManagerTest` | 单元 | 按 `type()` 建索引、同类型重复实现报错、类型缺失报错且不泄露配置取值 |
 | `MemoryMessageBusContractTest` | 契约实现 | 内存后端继承共同底线 + 内存专有用例（单主题 FIFO、多订阅者顺序、`messageId` 递增、同一消息对象、取消末个监听器后保留空列表等） |
 | `MqPluginTest` | 单元（装配） | 装配生命周期、多实例隔离、幂等、未注册后端 / 非法实例名 / 命名实例失败 / 框架桥失败均不留半装配 |
 | `XxxMessageBusContractTest`（6 个） | 契约实现（集成） | 各后端继承共同底线；**默认关闭**；差异断言不入基类 |

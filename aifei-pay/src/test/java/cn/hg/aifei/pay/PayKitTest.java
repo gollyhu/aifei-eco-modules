@@ -12,7 +12,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.UnimplementedPayVerifier;
 import cn.hg.aifei.pay.model.PayOrderResult;
 import cn.hg.aifei.pay.model.PayQueryResult;
@@ -35,12 +35,12 @@ public class PayKitTest {
 
     @Before
     public void clearBefore() {
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
     }
 
     @After
     public void clearAfter() {
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
     }
 
     @Test
@@ -69,7 +69,7 @@ public class PayKitTest {
     @Test
     public void shouldFailAfterStop() {
         install(client, CHANNEL);
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
 
         PayException e = assertThrows(PayException.class, PayKit::defaultClient);
         assertEquals(NOT_INSTALLED, e.getMessage());
@@ -87,10 +87,10 @@ public class PayKitTest {
     }
 
     private static void install(PayClient payClient, String name) {
-        PayChannelRegistry.clear();
-        PayChannelRegistry.register(name, payClient, new UnimplementedPayVerifier());
-        PayChannelRegistry.registerDefault(name);
-        PayChannelRegistry.setStarted(true);
+        PayChannelManager.clear();
+        PayChannelManager.register(name, payClient, new UnimplementedPayVerifier());
+        PayChannelManager.registerDefault(name);
+        PayChannelManager.setStarted(true);
     }
 
     private static final class UnsupportedPayClient implements PayClient {

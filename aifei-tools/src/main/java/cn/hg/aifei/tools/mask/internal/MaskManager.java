@@ -13,7 +13,7 @@ import java.util.function.UnaryOperator;
  *
  * <p>类初始化时由 {@link DefaultMasks} 装入九条默认规则；默认规则可被替换但不可删除。</p>
  */
-public final class MaskRegistry {
+public final class MaskManager {
 
     private static final ConcurrentHashMap<String, UnaryOperator<String>> RULES =
             new ConcurrentHashMap<String, UnaryOperator<String>>();
@@ -22,7 +22,7 @@ public final class MaskRegistry {
         DefaultMasks.install();
     }
 
-    private MaskRegistry() {
+    private MaskManager() {
     }
 
     /**

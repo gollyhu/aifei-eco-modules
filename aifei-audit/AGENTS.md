@@ -25,9 +25,9 @@
 
 - 每个测试类 `@BeforeClass` 装 `RecordingLogFactory`，`@AfterClass` 还原（框架默认 `NoLogFactory` 取日志直接抛异常）。
 - 断言「恰一条告警」用 `RecordingLogFactory.count("warn")`，不要抓标准输出。
-- 注解路径单测不启动 HTTP：`AuditTestSupport.invocation(...)` 按 `Action + Invocation` 真实形态驱动。
+- 注解路径单测不启动 HTTP：`AuditTestUtil.invocation(...)` 按 `Action + Invocation` 真实形态驱动。
 - 框架拒绝同类型二次注册：`AuditSink` 只在 `ConfigAndLifecycleTest` 里注册一次，其余用例直接装运行期快照（`AuditHolder`）。
-- 装快照统一走 `AuditTestSupport.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)`：**6 个可空参数**（对应 `AuditRuntime` 的 7 参构造器），不提供其它参数个数的兼容重载；`terminal` / `access` 无需注入时显式传 `null`。
+- 装快照统一走 `AuditTestUtil.runtime(sink, actor, judge, trace, terminal, access, 配置键值对...)`：**6 个可空参数**（对应 `AuditRuntime` 的 7 参构造器），不提供其它参数个数的兼容重载；`terminal` / `access` 无需注入时显式传 `null`。
 
 ## 门禁
 

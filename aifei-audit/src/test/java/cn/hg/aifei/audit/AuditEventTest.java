@@ -9,7 +9,7 @@ package cn.hg.aifei.audit;
 import cn.aifei.aop.Invocation;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.lang.reflect.Field;
@@ -231,7 +231,7 @@ public class AuditEventTest {
     @Test
     public void eventIdsAreUniqueUnderConcurrentCollection() throws Exception {
         final CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         final int threads = 4;
         final int perThread = 25;
@@ -248,7 +248,7 @@ public class AuditEventTest {
                         try {
                             go.await();
                             for (int j = 0; j < perThread; j++) {
-                                Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+                                Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                                         new Object[]{"o-" + j}, new AuditInterceptor());
                                 inv.invoke();
                             }
@@ -280,9 +280,9 @@ public class AuditEventTest {
     @Test
     public void toStringCarriesIdentifiersAndNoArgumentText() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
         try {
-            Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+            Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                     new Object[]{"SECRET-XYZ"}, new AuditInterceptor());
             inv.invoke();
             AuditEvent event = sink.first();

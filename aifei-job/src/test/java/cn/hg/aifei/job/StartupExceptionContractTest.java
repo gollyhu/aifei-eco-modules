@@ -18,7 +18,7 @@ import cn.hg.aifei.job.internal.JobScanner;
 import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
-import cn.hg.aifei.job.local.QuartzCronSupport;
+import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.StubCronCalculator;
 import cn.hg.aifei.job.support.TestJobContainer;
 import cn.hg.aifei.job.support.TestLogs;
@@ -151,7 +151,7 @@ public class StartupExceptionContractTest {
      */
     @Test
     public void illegalCronKeepsCause() {
-        QuartzCronSupport cron = new QuartzCronSupport();
+        QuartzCronCalculator cron = new QuartzCronCalculator();
         JobException e = expectJobException("非法 cron 表达式", () -> cron.validate(ILLEGAL_CRON, TASK));
         assertLocates(e, TASK, ILLEGAL_CRON);
         assertNotNull("表达式解析失败应保留底层异常为 cause", e.getCause());
@@ -189,7 +189,7 @@ public class StartupExceptionContractTest {
     public void scanIllegalCronIsJobExceptionWithCause() {
         TestJobContainer container = new TestJobContainer().register(IllegalCronJob.class, new IllegalCronJob());
         JobException e = expectJobException("扫描到非法表达式", () -> new JobScanner(container,
-                new QuartzCronSupport(), Collections.singletonList(SCAN_PACKAGE))
+                new QuartzCronCalculator(), Collections.singletonList(SCAN_PACKAGE))
                 .scan(Collections.<Class<?>>singletonList(IllegalCronJob.class)));
         assertLocates(e, name(IllegalCronJob.class, "bad"), ILLEGAL_CRON);
         assertNotNull("表达式解析失败应保留底层异常为 cause", e.getCause());

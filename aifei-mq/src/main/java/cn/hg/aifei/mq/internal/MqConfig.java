@@ -184,7 +184,7 @@ public final class MqConfig {
         String raw = properties.getProperty(prefix + "." + TYPE_RELATIVE_KEY);
         String type = (raw == null || raw.trim().isEmpty()) ? DEFAULT_TYPE : raw.trim();
         if (!registeredTypes.contains(type)) {
-            throw MqProviderRegistry.unsupportedType(type, registeredTypes);
+            throw MqProviderManager.unsupportedType(type, registeredTypes);
         }
         return new MqConfig(instanceName, type, prefix, properties);
     }

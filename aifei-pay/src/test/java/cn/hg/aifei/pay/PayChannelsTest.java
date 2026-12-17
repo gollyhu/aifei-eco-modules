@@ -21,7 +21,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.pay.PayNotifyKit;
 import cn.hg.aifei.pay.aifei.PayPlugin;
 import cn.hg.aifei.pay.internal.PayChannelConfigLoader;
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.PayTypes;
 import cn.hg.aifei.pay.internal.UnimplementedPayClient;
 import cn.hg.aifei.pay.internal.channels.ChannelAdapters;
@@ -59,7 +59,7 @@ public class PayChannelsTest {
         previousFactory = AopKit.get().getAopFactory();
         AopKit.get().setAopFactory(new AopFactory());
         previousLogFactory = NoOpLogFactory.install();
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
         plugin = null;
     }
 
@@ -68,7 +68,7 @@ public class PayChannelsTest {
         if (plugin != null) {
             plugin.stop();
         }
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
         AopKit.get().setAopFactory(previousFactory);
         NoOpLogFactory.restore(previousLogFactory);
     }

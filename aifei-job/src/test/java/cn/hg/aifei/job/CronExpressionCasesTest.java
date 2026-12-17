@@ -11,7 +11,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import cn.hg.aifei.job.local.QuartzCronSupport;
+import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.TestLogs;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -27,7 +27,7 @@ import org.junit.Test;
  * {@code Asia/Shanghai} 转 epoch 毫秒；用例内<b>不得</b>用被测实现或任何 {@code CronExpression} 调用推导期望值，
  * 否则断言恒真、锁不住语义。</p>
  *
- * <p>被测对象是表达式语义的唯一落点 {@link QuartzCronSupport}（本模块唯一使用 {@code org.quartz.*} 的类），
+ * <p>被测对象是表达式语义的唯一落点 {@link QuartzCronCalculator}（本模块唯一使用 {@code org.quartz.*} 的类），
  * 故本类同时锁住「6 段含秒（可选第 7 段年）」与「不做 5 段兼容」两个口径。</p>
  */
 public class CronExpressionCasesTest {
@@ -55,7 +55,7 @@ public class CronExpressionCasesTest {
     /**
      * 被测实现。
      */
-    private static QuartzCronSupport cron;
+    private static QuartzCronCalculator cron;
 
     /**
      * 固定默认时区后再构造被测实现：{@code CronExpression} 的默认时区取自构造时刻的 JVM 默认时区。
@@ -65,7 +65,7 @@ public class CronExpressionCasesTest {
         TestLogs.install();
         originalTimeZone = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone(ZONE));
-        cron = new QuartzCronSupport();
+        cron = new QuartzCronCalculator();
     }
 
     /**

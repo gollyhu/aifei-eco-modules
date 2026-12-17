@@ -32,7 +32,7 @@ BUILD SUCCESS
 
 **离线纪律**：全部用例零外网。内核发送客户端由 `support/MockSms4jMailClient` 替代（`send` 不抛异常即模拟成功），不真实发邮件；门禁 ⑭ 扫描测试源码的 host，只允许 `127.0.0.1` / `localhost`。
 
-**隔离纪律**：`MailClients`（通道注册表）、`MailProviderRegistry`（Provider 发现缓存）、`SmtpClientFactory`（构建函数）均为进程内静态状态，每个测试类 `@After` 三项一并复位，故**测试类必须串行执行**（不得开启 surefire 并行）。
+**隔离纪律**：`MailClients`（通道注册表）、`MailProviderManager`（Provider 发现缓存）、`SmtpClientFactory`（构建函数）均为进程内静态状态，每个测试类 `@After` 三项一并复位，故**测试类必须串行执行**（不得开启 surefire 并行）。
 
 ## 二、用例清单与 AC 映射
 
@@ -181,7 +181,7 @@ BUILD SUCCESS
 
 | 局限 | 说明 |
 | --- | --- |
-| 场景 13 的触发方式 | 通过 `MailProviderRegistry.setDiscoveryClassLoader(...)` 传入屏蔽服务资源的类加载器（覆盖模式下不做事后回退），属真实 `ServiceLoader` 调用，但依赖内部非承诺钩子；`reset()` 恢复默认策略后另断言正常可发现，避免「services 文件缺失」假通过 |
+| 场景 13 的触发方式 | 通过 `MailProviderManager.setDiscoveryClassLoader(...)` 传入屏蔽服务资源的类加载器（覆盖模式下不做事后回退），属真实 `ServiceLoader` 调用，但依赖内部非承诺钩子；`reset()` 恢复默认策略后另断言正常可发现，避免「services 文件缺失」假通过 |
 | 场景 2 / 3 的触发时机 | 收件人为空与主题空白在 `MailMessage.build()` 校验（设计 §5.3），故用例在构建期断言；发送期不再重复校验 |
 | 框架单例用例 | `injectedSingletonFollowsCurrentMainInstance` 依赖 aifei `AopKit` 单例缓存语义（`addSingletonObject` 存对象、`get` 原样返回）；框架变更需同步调整 |
 | 真实 SMTP 未验证 | 全部用例走模拟内核，未对真实 SMTP 服务器做过端到端联调（受零外网纪律约束）；demo 亦为 mock 发送 |

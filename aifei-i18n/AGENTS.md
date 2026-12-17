@@ -16,7 +16,7 @@
 - 公共签名零第三方类型、零框架类型；`cn.aifei.*` 只允许在 `web`（core）与 `aifei`（Prop/Plugin）包。
 - **取文案四个入口**：`message(key, args...)` / `message(Locale, key, args...)` / `messageOrDefault(key, defaultMessage, args...)` / `messageOrDefault(Locale, key, defaultMessage, args...)`；「有无 locale」由 `Locale` 类型区分、「有无兜底」由方法名区分，不依赖参数个数或 `null` 占位。
 - **locale 公共类型统一 `java.util.Locale`**（取文案、格式化、语言包一致）；`null` / `Locale.ROOT` = 未提供。BCP 47 串只在内部链路出现，公共面无 `String` locale：`LanguageBundle#locale` 亦为 `Locale`，写 JSON 时调用方取 `toLanguageTag()`。`FormatKit` 恰 7 个方法、首参同为 `Locale`。
-- `I18nKit` / `FormatKit` 均 `final` + 私有构造、零实例字段，纯转发 `internal.I18nHolder` 取到的引擎，本类零复制规则。
+- `I18nKit` 纯转发 `internal.I18nHolder` 取到的引擎；`FormatKit` 是有状态格式化门面，`locale` 未提供（`null` / `Locale.ROOT`）经 `LocaleResolver` 回退运行期默认 locale，规则数据全部由 JDK 提供、模块零自建。两者均 `final` + 私有构造、零实例字段，本类零复制规则。
 - **形参名纪律**：公共入口与内部规则类的 locale 形参名一律 `locale`；其余形参名固定为 `key` / `defaultMessage` / `args` / `value` / `amount` / `ratio` / `currencyCode` / `zone` / `style`。
 
 ## 三、唯一定义点（实现类不得复制）
@@ -26,7 +26,7 @@
 - `key` 非空校验 → `internal.I18nEngine#message`；配置键解析与校验 → `internal.I18nConfig`。
 - locale 规范化 → `LocaleNormalizer`；四级优先级与「空白 = 未提供」→ `LocaleResolver#resolve`。
 - 回退链 → `FallbackChain`；缓存键 / TTL / 全清 → `CacheLayer`；纯 `{n}` 插值 → `MessageInterpolator#format`。
-- 整包排序与合并 → `BundleExporter`；`localeName` / `dir` → `LocaleMeta`；档位归一 → `FormatSupport#styleOrDefault`。
+- 整包排序与合并 → `BundleExporter`；`localeName` / `dir` → `LocaleMeta`；档位归一 → `FormatKit#styleOrDefault`。
 - 异常消息逐字表见 `docs/design.md` §7.2，各抛出点按表实现，不各写措辞。
 
 ## 四、硬性编码纪律

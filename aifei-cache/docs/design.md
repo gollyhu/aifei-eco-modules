@@ -289,18 +289,18 @@ public interface Counter {
 
 - 代码落在 `cn.hg.aifei.cache` 及其 `internal` / `caffeine` / `redis` 子包。
 - 两个实现包各自独立：`caffeine` 用 Caffeine 本地存储 + 分段锁，`redis` 用 Jedis + Fury value 编解码；包内辅助类型（组合键、过期策略、分段锁、value codec）均为包级私有，不跨包复用。
-- `internal` 包承载非承诺 API：`AbstractCache`、`AbstractCounter`、`NullValue`、`CacheValidator`、`Config`、`SingleFlight`、`KeyRanges`、`CacheManager`、`CounterFactory`、`UniqueNameAware`、`CacheProvider`、`AbstractCacheProvider`、`CacheProviderRegistry`。其中 `CacheProviderRegistry` 引用 `caffeine` / `redis` 两个子包（组合根落在这里），但只引用 provider 类本身，方法签名不含第三方后端类型，因此不破坏 `optional` 隔离。
+- `internal` 包承载非承诺 API：`AbstractCache`、`AbstractCounter`、`NullValue`、`CacheValidator`、`Config`、`SingleFlight`、`KeyRanges`、`CacheManager`、`CounterFactory`、`UniqueNameAware`、`CacheProvider`、`AbstractCacheProvider`、`CacheProviderManager`。其中 `CacheProviderManager` 引用 `caffeine` / `redis` 两个子包（组合根落在这里），但只引用 provider 类本身，方法签名不含第三方后端类型，因此不破坏 `optional` 隔离。
 - 配置域常量与键空间保留名集中在 `internal.Config`（`ROOT_PREFIX` / `MAIN_INSTANCE_NAME` / `ALLOWED_PACKAGES_KEY` / `NAMES_KEY` / `DEFAULT_NAMESPACE` / `DEFAULT_TTL` / `MAX_TTL_MILLIS` / `COUNTER_KEY_PREFIX` / `CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME`）；**`Cache` / `Counter` 接口不声明任何常量与 `static` 方法** —— 属数据格式的保留前缀与保留名也放在 `internal.Config`，公共面只留行为契约。
 
 ### 后端扩展点
 
-- `internal.CacheProvider` 只有两个方法：`type()` 与 `buildCache(instanceName, prefix, prop)`；`internal.CacheProviderRegistry` 内置 `jedis` / `caffeine` 两个后端，持有 `type → 可复用的无状态 provider`，不提供运行期注册通道。
-- 新增后端 = 新增 provider 实现 + 在注册表静态初始化里注册一行；不得回头修改 `CachePlugin` 的装配逻辑或 `CacheManager`。
+- `internal.CacheProvider` 只有两个方法：`type()` 与 `buildCache(instanceName, prefix, prop)`；`internal.CacheProviderManager` 内置 `jedis` / `caffeine` 两个后端，持有 `type → 可复用的无状态 provider`，不提供运行期注册通道。
+- 新增后端 = 新增 provider 实现 + 在管理器静态初始化里登记一行；不得回头修改 `CachePlugin` 的装配逻辑或 `CacheManager`。
 - **provider 必须无状态**：不得声明实例字段保存解析结果；配置在 `buildCache` 内经 `buildConfig(cfg, prefix, prop)` 现读现用，否则同一后端的多实例会互相串配置。
 - provider 在 `buildConfig(cfg, prefix, prop)` 内读取本后端专有字段，键名由本后端的键分段拼装（jedis 走 `RedisConfig.jedisKey(prefix, ".port")`，caffeine 走 `prefix + ".caffeine.maxSize"`），取值校验交配置类 setter；实例名、类型、前缀与通用字段（`namespace` / `ttlMillis` / `cacheNull`）由 `AbstractCacheProvider#initConfig` 统一写入。配置键必须由 `prefix` 拼装，不得硬编码 `cache` 字面前缀。
 - 配置对象（`Config` 子类实例）是**瞬时对象**：在 `buildCache` 内创建、用完即弃，不得存进 provider 字段，也不得跨「构造期 → `start()`」传递。
 - 缓存实例由各子类在自己的 `buildCache` 内创建；`AbstractCacheProvider` 只提供 `initConfig`，不提供实例创建钩子。
-- `cache.type` 的允许取值由 `CacheProviderRegistry#types()` 派生，不得硬编码。
+- `cache.type` 的允许取值由 `CacheProviderManager#types()` 派生，不得硬编码。
 
 ## 跨实现契约：共同底线与允许差异
 
@@ -406,7 +406,7 @@ public interface Counter {
 | 行为契约 | 名称集合由「只增不减」改为「`clear` 精确移除同名、`remove` 不动」 | Caffeine 侧写回保留条目、Redis 侧 `SREM`；`remove` 路径完全不触碰集合。集合不再只增不减，但仍**不反映** TTL 过期与容量淘汰；Redis 侧跨实例并发 `clear` 与写入时可能漏报 |
 | 结构 | `Cache` / `Counter` 实现类各共用无行为元数据基类 | 两者都落在 `internal`、不扩张公共 API 面；`Counter` 那条相应放宽了原先「`Counter` 实现类不得引入跨实现基类」的限定 |
 | 结构 | Caffeine 侧 `cacheNames()` 的载体由「缓存内保留条目」改为「实例字段」 | 名册不再与业务条目共用 `maximumSize`，也不再需要保留名守卫；`clear("__CACHE_NAMES__")` 与普通名称同等对待，两端口径一致。`CACHE_NAMES_NAME` 取值不变，用途收窄为 Redis 侧 |
-| 结构 | `internal.CacheProviderRegistry` 引用后端子包 | 组合根落在此处；不影响 `optional` 隔离 |
+| 结构 | `internal.CacheProviderManager` 引用后端子包 | 组合根落在此处；不影响 `optional` 隔离 |
 | 数据格式 | 键空间保留名与保留前缀集中在 `internal.Config` | `CACHE_NAMES_NAME` 是缓存名集合 key 的一段、`COUNTER_NAMES_NAME` 是计数名称集合 key 的一段，故收敛到单一定义点；Caffeine 侧的两个名称集合都是实例字段，不使用保留名 |
 | 数据格式 | 计数物理 key 为 `namespace:COUNTER:counterName:key` | `Config.COUNTER_KEY_PREFIX` 取值为 `COUNTER:`（自带结尾的分隔符）；1.0.0 发布后升级需走迁移 —— 旧前缀的键在 TTL 到期前既读不到、也不被 `clear(counterName)` 的扫描模式命中 |
 | 数据格式 | 哨兵类型为 `internal.NullValue` | 哨兵的全限定名会写入 Fury 字节流，包名与枚举名同属数据格式，发布后不得更改 |
@@ -416,7 +416,7 @@ public interface Counter {
 | 装配 | 无 valueCodec / SSL 注入出口 | 唯一装配入口只接受 `Prop`，四类 JDK 或扩展点对象无法用配置表达 |
 | 装配 | 配置解析在 `start()` 而非构造期 | 构造函数只保留 `Prop` 引用；配置错误的表现是启动失败 |
 | 生命周期 | `start()` 失败路径不逐个关闭实例 | 依赖框架捕获异常后终止 JVM |
-| 生命周期 | 进程级注册表 | `CacheManager` 与 `CacheProviderRegistry` 的映射表为 `static`，同 JVM 内插件不可重启 |
+| 生命周期 | 进程级注册表 | `CacheManager` 与 `CacheProviderManager` 的映射表为 `static`，同 JVM 内插件不可重启 |
 | 行为限制 | `put(key, null, ttl)` 不抛异常 | `cacheNull = false` 时不写入、保持现状，不拒绝 `null` |
 | 行为限制 | 门面提供省略 TTL 的写重载 | `CacheKit` 镜像 `put` / `putIfAbsent` / `expire` 的省略 TTL 重载，缺省取实例 `ttl()`，与接口保持一致 |
 | 行为限制 | 回源单飞只覆盖单个 JVM | 跨实例不收敛：多实例部署时每个 JVM 各自装载一次。要跨实例收敛须引入分布式互斥，会牵出锁 TTL 与回源耗时的耦合，本轮未采纳 |

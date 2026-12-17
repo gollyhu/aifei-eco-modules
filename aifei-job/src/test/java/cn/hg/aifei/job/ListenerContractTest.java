@@ -18,7 +18,7 @@ import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
 import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
-import cn.hg.aifei.job.local.QuartzCronSupport;
+import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
 import cn.hg.aifei.job.support.TestJobs;
 import cn.hg.aifei.job.support.TestLogs;
@@ -251,7 +251,7 @@ public class ListenerContractTest {
         JobStore store = TestJobs.store(task);
         JobStore.install(store);
         scheduler = new JobScheduler(TestJobs.config(2, 4, 500L), store, new JobEvents(listener),
-                new JobSchedule(new QuartzCronSupport()));
+                new JobSchedule(new QuartzCronCalculator()));
         scheduler.start();
     }
 

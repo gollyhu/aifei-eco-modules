@@ -328,7 +328,7 @@ public final class JdkWebSocketServer implements WebSocketServer {
      */
     private void unbindAndCloseSessions() {
         running = false;
-        JdkSocketSupport.closeQuietly(serverSocket);
+        JdkSocketUtil.closeQuietly(serverSocket);
         this.serverSocket = null;
         Thread acceptor = this.acceptThread;
         this.acceptThread = null;
@@ -396,7 +396,7 @@ public final class JdkWebSocketServer implements WebSocketServer {
                 return;
             }
             if (!running) {
-                JdkSocketSupport.closeQuietly(accepted);
+                JdkSocketUtil.closeQuietly(accepted);
                 return;
             }
             Thread initializer = new Thread(new ConnectionInitializer(accepted),
@@ -503,10 +503,10 @@ public final class JdkWebSocketServer implements WebSocketServer {
                     }
                 }
                 handleError(null, e);
-                JdkSocketSupport.closeQuietly(socket);
+                JdkSocketUtil.closeQuietly(socket);
             } catch (RuntimeException e) {
                 handleError(null, e);
-                JdkSocketSupport.closeQuietly(socket);
+                JdkSocketUtil.closeQuietly(socket);
             }
         }
     }

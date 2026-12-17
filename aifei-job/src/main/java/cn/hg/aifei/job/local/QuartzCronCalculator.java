@@ -25,7 +25,7 @@ import org.quartz.CronExpression;
  * 命中缓存后只调用 {@code getNextValidTimeAfter}，该调用只读、可被多个执行线程并发共用同一实例。
  * 解析失败不写缓存，异常原样保留为 {@code cause}，供启动期失败定位。</p>
  */
-public final class QuartzCronSupport implements CronCalculator {
+public final class QuartzCronCalculator implements CronCalculator {
 
     /**
      * 表达式原文到已解析对象的缓存，只增不改。

@@ -9,7 +9,7 @@ package cn.hg.aifei.mq.rabbitmq;
 import cn.hg.aifei.mq.MessageBusContractTest;
 import cn.hg.aifei.mq.internal.MessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderRegistry;
+import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.After;
@@ -119,7 +119,7 @@ public class RabbitMqMessageBusContractTest extends MessageBusContractTest {
         properties.setProperty("mq.rabbitmq.port", PORT);
 
         MessageBus created = new RabbitMqMessageBus(MqConfig.parse(properties,
-                new MqProviderRegistry().types(), MqConfig.MAIN_INSTANCE_NAME));
+                new MqProviderManager().types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

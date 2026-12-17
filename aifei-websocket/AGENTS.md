@@ -61,7 +61,7 @@
 | 后端标识（`"jdk"`） | `internal.WebSocketBackend` |
 | HTTP Upgrade 握手（`Sec-WebSocket-Accept` 计算） | `internal.jdk.Rfc6455Handshake` |
 | RFC6455 帧编解码（掩码 / 长度 / opcode / 控制帧 / 分片聚合，上限 16 MiB → 关闭码 `1009`） | `internal.jdk.Rfc6455FrameCodec` |
-| Socket 创建与连接超时、`wss` 主机名校验、地址格式化、安全关闭 | `internal.jdk.JdkSocketSupport` |
+| Socket 创建与连接超时、`wss` 主机名校验、地址格式化、安全关闭 | `internal.jdk.JdkSocketUtil` |
 | 配置键名与解析（`Prop` → 配置对象） | `aifei.WebSocketConfigLoader`（包级私有） |
 
 > 传输实现**唯一且内建**（`internal.jdk`，纯 JDK 自实现 RFC6455）：**无 provider 扩展点、无注册表、无 `type` 配置**。`WebSocketUtil` 与两个 `Plugin` 直接 `new` JDK 实现。旧版 `javawebsocket.JavaWebSocketSupport`（状态映射 / `ByteBuffer` 拷贝 / 地址格式化 / 关闭码取值）已随该包删除，其职责由 `internal.jdk` 各类型承接。

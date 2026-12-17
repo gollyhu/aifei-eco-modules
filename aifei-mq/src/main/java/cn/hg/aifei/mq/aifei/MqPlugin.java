@@ -16,7 +16,7 @@ import cn.hg.aifei.mq.internal.BusProducer;
 import cn.hg.aifei.mq.internal.MqConfig;
 import cn.hg.aifei.mq.internal.MqHolder;
 import cn.hg.aifei.mq.internal.MqProvider;
-import cn.hg.aifei.mq.internal.MqProviderRegistry;
+import cn.hg.aifei.mq.internal.MqProviderManager;
 import cn.hg.aifei.mq.internal.MessageBus;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +30,7 @@ public class MqPlugin implements Plugin {
 
     private final Prop prop;
 
-    private final MqProviderRegistry registry = new MqProviderRegistry();
+    private final MqProviderManager registry = new MqProviderManager();
 
     /** 本次装配建成的全部总线；{@link #start()} 与 {@link #stop()} 据此保持幂等。 */
     private final List<MessageBus> buses = new ArrayList<>();

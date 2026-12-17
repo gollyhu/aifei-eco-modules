@@ -19,7 +19,7 @@ import java.util.Map;
  *
  * <p>用途是把「表达式语义」与「依赖它的上层规则」解耦：</p>
  * <ul>
- *   <li>{@code CronExpressionCasesTest} 用<b>真实实现</b> {@code local.QuartzCronSupport} 验证表达式语义；</li>
+ *   <li>{@code CronExpressionCasesTest} 用<b>真实实现</b> {@code local.QuartzCronCalculator} 验证表达式语义；</li>
  *   <li>{@code JobScheduleTest} / {@code JobScannerTest} 用本替身预置「下次时刻」与「非法表达式」，
  *       从而只验证「委托校验」「分叉计算」这些上层规则，断言值都是用例写死的字面量。</li>
  * </ul>

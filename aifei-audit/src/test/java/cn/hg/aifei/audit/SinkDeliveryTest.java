@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.FailingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
@@ -72,17 +72,17 @@ public class SinkDeliveryTest {
         CountingSink a = new CountingSink();
         CountingSink b = new CountingSink();
 
-        AuditTestSupport.install(AuditTestSupport.runtime(a, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(a, null, null, null, null, null));
         for (int i = 0; i < 3; i++) {
-            AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-" + i},
+            AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-" + i},
                     new AuditInterceptor()).invoke();
         }
         Assert.assertEquals(3, a.count());
         Assert.assertEquals("未装配的落点不得收到事件", 0, b.count());
 
-        AuditTestSupport.install(AuditTestSupport.runtime(b, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(b, null, null, null, null, null));
         for (int i = 0; i < 3; i++) {
-            AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"n-" + i},
+            AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"n-" + i},
                     new AuditInterceptor()).invoke();
         }
         Assert.assertEquals("换落点后事件全进新落点", 3, b.count());
@@ -91,9 +91,9 @@ public class SinkDeliveryTest {
 
     @Test
     public void startedWithoutSinkCollectsNothingAndLogsNothing() throws Exception {
-        AuditTestSupport.install(AuditTestSupport.runtime(null, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(null, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-9"}, new AuditInterceptor());
         inv.invoke();
 
@@ -105,10 +105,10 @@ public class SinkDeliveryTest {
     @Test
     public void failingSinkIsSwallowedWithExactlyOneWarning() throws Exception {
         FailingSink sink = new FailingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.fail-fast", "false"));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-6"}, new AuditInterceptor());
         inv.invoke();
 
@@ -121,10 +121,10 @@ public class SinkDeliveryTest {
     public void failFastRethrowsSinkExceptionAfterDelivery() throws Exception {
         IllegalStateException sinkThrown = new IllegalStateException("sink-boom");
         CountingSink sink = CountingSink.recordingThenFailing(sinkThrown);
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.fail-fast", "true"));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                 new Object[]{"o-7"}, new AuditInterceptor());
         RuntimeException caught = null;
         try {
@@ -142,10 +142,10 @@ public class SinkDeliveryTest {
     public void failFastKeepsBusinessExceptionPriority() throws Exception {
         IllegalStateException sinkThrown = new IllegalStateException("sink-boom");
         CountingSink sink = CountingSink.recordingThenFailing(sinkThrown);
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.fail-fast", "true"));
 
-        Invocation inv = AuditTestSupport.invocation(Service.class, "boom",
+        Invocation inv = AuditTestUtil.invocation(Service.class, "boom",
                 new Object[]{"o-8"}, new AuditInterceptor());
         IllegalStateException caught = null;
         try {

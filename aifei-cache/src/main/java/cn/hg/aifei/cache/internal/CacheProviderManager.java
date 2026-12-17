@@ -14,11 +14,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 后端 provider 注册表：{@code type} 到复用的无状态 provider 的映射。
+ * 后端 provider 管理器：按 {@code type} 取复用的无状态 provider。
  *
  * <p>内置后端在静态初始化里登记，不提供运行期注册通道：后端集合是编译期事实，扩充后端等于改本类。</p>
  */
-public final class CacheProviderRegistry {
+public final class CacheProviderManager {
 
     /**
      * 类型标识到无状态 provider 的映射；保持注册顺序以便异常消息稳定。

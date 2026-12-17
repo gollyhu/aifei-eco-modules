@@ -34,9 +34,9 @@ import java.util.function.Supplier;
  * <p>注解路径不经 HTTP：按框架真实形态 {@code new Action(...) + new Invocation(action, target, null, null)}
  * 驱动拦截器（与前序探针用例使用相同装配）。</p>
  */
-public final class AuditTestSupport {
+public final class AuditTestUtil {
 
-    private AuditTestSupport() {
+    private AuditTestUtil() {
     }
 
     /**

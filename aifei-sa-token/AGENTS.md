@@ -20,7 +20,7 @@
 - 上下文清理必须在 `finally` 中完成（`clearContext` + `clearInput` + `clearExchange`），否则线程复用会串号。
 - 桥接对象（`SaRequest` / `SaResponse` / `SaStorage` 实现）必须无状态，请求相关数据放线程变量或 `exchange`。
 - 不得在桥接层调用 `exchange.endExchange()`：响应输出由消费方 IoHandler 统一负责。
-- 每类规则只允许一个唯一定义点：配置映射（`SaTokenConfigLoader`）、异常分类（`SaTokenErrorSupport`）、路径匹配（`PathPatternMatcher`）、鉴权失败语义（`spi.SaTokenErrorHandler`）、超时换算与搜索分页（`SaTokenDaoForCache`）。实现类不得复制这些规则。
+- 每类规则只允许一个唯一定义点：配置映射（`SaTokenConfigLoader`）、异常分类（`SaTokenErrorUtil`）、路径匹配（`PathPatternMatcher`）、鉴权失败语义（`spi.SaTokenErrorHandler`）、超时换算与搜索分页（`SaTokenDaoForCache`）。实现类不得复制这些规则。
 - 未经设计决策，不得自行确定：失败响应的状态码语义、上下文清理顺序、路径匹配语义、插件启动/停止的还原范围、Sa-Token 超时值与缓存 TTL 的换算语义。
 - 公共 API 保持极简：不暴露 Undertow 与 Sa-Token 的内部数据结构，不新增转发型工具类。
 - 项目代码、依赖和 API 必须兼容 Java 8。

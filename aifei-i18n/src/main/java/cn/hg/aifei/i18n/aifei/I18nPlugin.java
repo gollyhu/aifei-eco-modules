@@ -13,7 +13,7 @@ import cn.hg.aifei.i18n.MessageSource;
 import cn.hg.aifei.i18n.internal.I18nConfig;
 import cn.hg.aifei.i18n.internal.I18nEngine;
 import cn.hg.aifei.i18n.internal.I18nHolder;
-import cn.hg.aifei.i18n.internal.SourceRegistry;
+import cn.hg.aifei.i18n.internal.SourceManager;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -68,8 +68,8 @@ public class I18nPlugin implements Plugin {
         }
         try {
             I18nConfig config = I18nConfig.parse(prop.getProperties());
-            SourceRegistry registry = SourceRegistry.build(config, sources);
-            I18nEngine engine = new I18nEngine(config, registry.orderedSources());
+            SourceManager manager = SourceManager.build(config, sources);
+            I18nEngine engine = new I18nEngine(config, manager.orderedSources());
             I18nHolder.install(engine);
             this.started = true;
         } catch (RuntimeException | Error e) {

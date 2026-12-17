@@ -12,7 +12,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.internal.MqProvider;
-import cn.hg.aifei.mq.internal.MqProviderRegistry;
+import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -207,7 +207,7 @@ public class ArchitectureBoundaryTest {
             declaredTypes.add(provider.type());
         }
         assertEquals("声明类型集合应与注册表发现结果一致",
-                new LinkedHashSet<>(new MqProviderRegistry().types()), declaredTypes);
+                new LinkedHashSet<>(new MqProviderManager().types()), declaredTypes);
     }
 
     /**

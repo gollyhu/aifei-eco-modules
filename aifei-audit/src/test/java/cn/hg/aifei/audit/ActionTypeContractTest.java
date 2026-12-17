@@ -10,7 +10,7 @@ import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.lang.reflect.Method;
@@ -215,9 +215,9 @@ public class ActionTypeContractTest {
     @Test
     public void explicitAnnotationTypeLandsVerbatim() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(TypeService.class, "cancel",
+        Invocation inv = AuditTestUtil.invocation(TypeService.class, "cancel",
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
 
@@ -237,9 +237,9 @@ public class ActionTypeContractTest {
     @Test
     public void missingAnnotationTypeFallsBackToOtherWithoutDerivation() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        Invocation inv = AuditTestSupport.invocation(TypeService.class, "login",
+        Invocation inv = AuditTestUtil.invocation(TypeService.class, "login",
                 new Object[]{"alice"}, new AuditInterceptor());
         inv.invoke();
 

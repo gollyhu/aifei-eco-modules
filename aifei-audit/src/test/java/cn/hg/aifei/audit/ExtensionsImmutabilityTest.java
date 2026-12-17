@@ -8,7 +8,7 @@ package cn.hg.aifei.audit;
 
 import cn.aifei.log.LogFactory;
 import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.util.HashMap;
@@ -56,7 +56,7 @@ public class ExtensionsImmutabilityTest {
     @Test
     public void mutatingSourceMapDoesNotAffectDeliveredEvent() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         Map<String, String> source = new LinkedHashMap<String, String>();
         source.put("tenant", "T-01");
@@ -86,7 +86,7 @@ public class ExtensionsImmutabilityTest {
     @Test
     public void writeOperationsOnDeliveredMapAreRejected() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         Map<String, String> source = new HashMap<String, String>();
         source.put("tenant", "T-01");
@@ -142,7 +142,7 @@ public class ExtensionsImmutabilityTest {
     @Test
     public void missingOrEmptyExtensionsBecomeEmptyMap() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         AuditKit.record("order.a", AuditEvent.ActionType.OTHER, "未提供扩展", null);
         AuditKit.record("order.b", AuditEvent.ActionType.OTHER, "传入 null", null, null);
@@ -168,7 +168,7 @@ public class ExtensionsImmutabilityTest {
     @Test
     public void blankKeysAndValuesAreDiscarded() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         Map<String, String> source = new LinkedHashMap<String, String>();
         source.put("  ", "blank-key");
@@ -194,7 +194,7 @@ public class ExtensionsImmutabilityTest {
     @Test
     public void allBlankEntriesDegradeToEmptyMap() {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
         Map<String, String> source = new LinkedHashMap<String, String>();
         source.put(" ", "x");

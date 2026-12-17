@@ -10,7 +10,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.MailClients;
 import cn.hg.aifei.email.internal.MailErrors;
-import cn.hg.aifei.email.internal.MailProviderRegistry;
+import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.IsolatedClassLoaders;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -52,7 +52,7 @@ public class ExceptionContractTest {
     @Before
     public void setUp() {
         MailClients.clear();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
         prop = TestProps.singleChannel(QQ_SERVER);
@@ -70,7 +70,7 @@ public class ExceptionContractTest {
         }
         MailClients.clear();
         TestHooks.resetClientFactory();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
     }
 
     /** 场景 1：发送消息为空。 */
@@ -324,7 +324,7 @@ public class ExceptionContractTest {
     /** 场景 13：找不到通道 Provider。 */
     @Test
     public void scenario13ProviderMissing() {
-        MailProviderRegistry.setDiscoveryClassLoader(IsolatedClassLoaders.hidingMailProviderServices());
+        MailProviderManager.setDiscoveryClassLoader(IsolatedClassLoaders.hidingMailProviderServices());
         assertStartMessage(TestProps.singleChannel(QQ_SERVER),
                 "email: no MailProvider found for type smtp,"
                         + " check META-INF/services/cn.hg.aifei.email.spi.MailProvider");

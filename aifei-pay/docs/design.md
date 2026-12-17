@@ -534,7 +534,7 @@ aifei-pay/
     │   │   ├── PayHandler.java                 【接入层】入站回调 Handler
     │   │   └── PayIo.java                      【接入层】传输桥接
     │   └── internal/                           【非承诺】实现层
-    │       ├── PayConfig / PayTypes / PayChannelConfigLoader / PayChannelRegistry
+    │       ├── PayConfig / PayTypes / PayChannelConfigLoader / PayChannelManager
     │       ├── PayClients / AliPayV2Clients / DefaultPayClient / UnimplementedPayClient
     │       ├── PayVerifier / AliPayV2Verifier / AliPayChannelVerifier / PayChannelVerifier
     │       ├── PayDeps / PayErrors / PayMask / PayAmounts / PayResults / PayForms
@@ -605,7 +605,7 @@ public final class PayKit {
 - `defaultClient()`：返回默认通道客户端，与 `@Inject PayClient` **同一个对象**；未装配 → `PayException`。
 - `use(channelName)`：按通道名取客户端；通道不存在 → `PayException`。
 - `channels()`：返回已装配通道名集合（只读）；未装配 → `PayException`。
-- 三个方法均委托 `internal.PayChannelRegistry`；两个网关常量是支付宝通道 `gateway-url` 的合法取值来源。
+- 三个方法均委托 `internal.PayChannelManager`；两个网关常量是支付宝通道 `gateway-url` 的合法取值来源。
 
 ### 6.3 `PayNotifyKit`（`cn.hg.aifei.pay`，公共有状态验签门面）
 
@@ -1074,7 +1074,7 @@ sequenceDiagram
     participant Plugin as PayPlugin
     participant Loader as internal.PayChannelConfigLoader
     participant Types as internal.PayTypes
-    participant Reg as internal.PayChannelRegistry
+    participant Reg as internal.PayChannelManager
     participant Deps as internal.PayDeps
     participant Aop as AopKit
 
@@ -1105,7 +1105,7 @@ sequenceDiagram
 ```
 
 **幂等与顺序约束**：
-- 重复 `start()` 无副作用（`started` 标志短路）；`stop()` 只 `PayChannelRegistry.clear()`，重复 `stop()` 无副作用。
+- 重复 `start()` 无副作用（`started` 标志短路）；`stop()` 只 `PayChannelManager.clear()`，重复 `stop()` 无副作用。
 - 已注入字段仍持旧实例属已知边界（框架无注销 API）。
 
 ### 9.2 下单时序（`createOrder`，各通道同构）
@@ -1114,7 +1114,7 @@ sequenceDiagram
 sequenceDiagram
     participant Biz as 业务 Service
     participant Client as PayClient
-    participant Reg as internal.PayChannelRegistry
+    participant Reg as internal.PayChannelManager
     participant Impl as DefaultPayClient / ChannelPayClient
     participant Ker as 通道内核（IjpayPayKernel / XxxKernel）
     participant Res as internal.PayResults / ChannelResponses
@@ -1140,7 +1140,7 @@ sequenceDiagram
 sequenceDiagram
     participant Biz as 业务 / PayHandler
     participant Util as PayNotifyKit
-    participant Reg as internal.PayChannelRegistry
+    participant Reg as internal.PayChannelManager
     participant Ver as PayChannelVerifier（通道验签器）
     participant Forms as internal.PayForms
     participant Sdk as 各通道验签核心
@@ -1209,7 +1209,7 @@ sequenceDiagram
 
 | AC | 需求 | 实现点 | 门禁 / 用例 | 闭环说明 |
 | --- | --- | --- | --- | --- |
-| `AC-01` | R-01 装配 | `aifei/PayPlugin` + `internal/PayChannelRegistry` + `internal/DefaultPayClient` | `PayPluginTest`、`PayKitTest` | `start()` 后 `@Inject PayClient` 非 null；已停止抛 `PayException`；重复 `start()`/`stop()` 幂等 |
+| `AC-01` | R-01 装配 | `aifei/PayPlugin` + `internal/PayChannelManager` + `internal/DefaultPayClient` | `PayPluginTest`、`PayKitTest` | `start()` 后 `@Inject PayClient` 非 null；已停止抛 `PayException`；重复 `start()`/`stop()` 幂等 |
 | `AC-02` | R-11 / Java 8 | `pom.xml`（§8.1）+ 全部源码 | `PayDepsBytecodeTest`、`G-05` | 主 JAR 全部 class major == 52；依赖树逐 JAR 断言（跳过 `module-info.class` 与 `META-INF/versions/**`）；无 `dom4j:dom4j`、无 `bcprov-jdk15on` 残留 |
 | `AC-03` | R-11 公共面 | §5.1 包结构 | `G-01` | 根包 4 类型集合精确相等 + `model` 包 4 类型集合精确相等 + 嵌套枚举 public |
 | `AC-04` | R-11 / §7.3 零第三方类型 | §6 全部签名 | `G-02` + `G-04` | 根包与 `model` 包零第三方/框架 import；第三方类型只在 `internal` 的 4 个指定文件 |
@@ -1224,7 +1224,7 @@ sequenceDiagram
 | `AC-13` | R-06 证书轮换 | `internal/PayAppConfig#verifyKeys`（有序列表）+ `internal/PayVerifier`（任一通过即通过） | `PayVerifyKeyTest`、`PayVerifyCertTest` | 新旧并存均通过；仅配新凭据时旧签名失败 |
 | `AC-14` | R-07 幂等边界 | `spi.PayNotify`（`outTradeNo()` / `outRequestNo()`）+ `PayForms#copy` | `PayIdempotencyTest` | N 次结果一致；入参 `Map` 未被修改；源码扫描无 `Cache`/去重容器 |
 | `AC-15` | R-08 环境切换 | `internal/PayConfig`（`env` + `gateway-url` host 一致校验）+ `internal/PayClients`（`setBasePath`） | `PayEnvTest`、`PayConfigTest` | 沙箱/生产分别指向对应网关（伪内核断言 `PayAppConfig.gatewayUrl`）；`gateway-url` host 与 `env` 不一致 → 启动失败；限制声明见 §14 |
-| `AC-16` | R-09 多商户 / 多通道 | `PayConfig`（`Map<appId, PayAppConfig>`）+ `PayChannelRegistry`（多通道）+ 各方法 `merchantId` 首参 | `PayMultiAppTest` | 两通道各自使用对应配置与 `merchantId`、互不串扰；未配置通道默认商户时抛 `PayException` |
+| `AC-16` | R-09 多商户 / 多通道 | `PayConfig`（`Map<appId, PayAppConfig>`）+ `PayChannelManager`（多通道）+ 各方法 `merchantId` 首参 | `PayMultiAppTest` | 两通道各自使用对应配置与 `merchantId`、互不串扰；未配置通道默认商户时抛 `PayException` |
 | `AC-17` | R-10 依赖缺失 | `internal/PayDeps`（唯一 `Class.forName` 点） | `PayDepsTest` | 隔离类加载器模拟缺失 → `PayException`，消息含缺失坐标；无裸 `NoClassDefFoundError` |
 | `AC-18` | R-12 异常收敛 | `internal/PayErrors`（唯一构造点）+ `DefaultPayClient` 的 `catch` 收口 | `PayErrorsTest` | 调用方只收到 `PayException`；`code()` 与 `cause` 可见；无 `com.alipay.v3.ApiException` 出现在 `catch` 之外 |
 | `AC-19` | §7.2 依赖 scope | `pom.xml`（§8.1） | `G-06` | 直接依赖集合精确等于 18 项；IJPay/SDK/dom4j/bcprov 全为 `optional`；`aifei` 为 `provided`；无需 `compile` 例外 |
@@ -1244,7 +1244,7 @@ sequenceDiagram
 | 敏感值脱敏规则 | `internal/PayMask` |
 | 异常构造与消息格式 | `internal/PayErrors` |
 | 可选依赖探测（`Class.forName`） | `internal/PayDeps` |
-| 运行期实例持有与「未装配」消息 | `internal/PayChannelRegistry` |
+| 运行期实例持有与「未装配」消息 | `internal/PayChannelManager` |
 | 分 ↔ 元字符串换算、金额正数校验 | `internal/PayAmounts` |
 | 凭据文本读取（`@file:` / 内联） | `internal/PayResource` |
 | 证书序列号计算与公钥提取 | `internal/PayVerifyKey` |
@@ -1261,7 +1261,7 @@ sequenceDiagram
 | 类别 | 约定 |
 | --- | --- |
 | 公共接口 | `XxxClient`（`PayClient`） |
-| 公共静态门面 | `XxxKit`（有状态门面，委托 `PayChannelRegistry`）→ `PayKit` / `PayNotifyKit`；本模块**不提供** `AliPayUtil` |
+| 公共静态门面 | `XxxKit`（有状态门面，委托 `PayChannelManager`）→ `PayKit` / `PayNotifyKit`；本模块**不提供** `AliPayUtil` |
 | 公共异常 | `XxxException` → `PayException` |
 | 值对象 | `Pay` 前缀 + 语义名 + `Result` / `Request`（`PayOrderResult` / `PayQueryResult` / `PayRefundResult` / `PayNotifyRequest`）；验签结果为 `spi.PayNotify` |
 | 内部件 | 无 `XxxImpl` 后缀；唯一实现用语义名（`DefaultPayClient` / `IjpayPayKernel`） |
@@ -1277,7 +1277,7 @@ aifei/PayPlugin  ──> internal/*  ──> model/*  ──> （JDK 仅）
         └──────────────> 根包 4 类型（PayClient / PayKit / PayNotifyKit / PayException）
 ```
 
-- `internal` 可依赖根包与 `model`；根包与 `model` **不得**依赖 `internal`（`PayKit` / `PayNotifyKit` 唯一例外：它们委托 `internal.PayChannelRegistry`——这是「门面委托实现」的必需方向，`G-04` 不把它算作违反，但**不得**出现 `internal` 类型出现在公共签名中）。
+- `internal` 可依赖根包与 `model`；根包与 `model` **不得**依赖 `internal`（`PayKit` / `PayNotifyKit` 唯一例外：它们委托 `internal.PayChannelManager`——这是「门面委托实现」的必需方向，`G-04` 不把它算作违反，但**不得**出现 `internal` 类型出现在公共签名中）。
 - `model` 只依赖 JDK；不得依赖根包（避免循环）。
 - `aifei/PayPlugin` 只依赖 `internal` 与根包。
 

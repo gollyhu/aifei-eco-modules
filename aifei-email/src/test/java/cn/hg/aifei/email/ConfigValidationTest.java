@@ -9,7 +9,7 @@ package cn.hg.aifei.email;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.MailClients;
-import cn.hg.aifei.email.internal.MailProviderRegistry;
+import cn.hg.aifei.email.internal.MailProviderManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
 import cn.hg.aifei.email.support.IsolatedClassLoaders;
 import cn.hg.aifei.email.support.RecordingClientFactory;
@@ -45,7 +45,7 @@ public class ConfigValidationTest {
     @Before
     public void setUp() {
         MailClients.clear();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
         factory = new RecordingClientFactory();
         TestHooks.installClientFactory(factory);
     }
@@ -57,7 +57,7 @@ public class ConfigValidationTest {
     public void tearDown() {
         MailClients.clear();
         TestHooks.resetClientFactory();
-        MailProviderRegistry.reset();
+        MailProviderManager.reset();
     }
 
     /** 场景 4：空配置缺少主实例必填项。 */
@@ -194,14 +194,14 @@ public class ConfigValidationTest {
     /** 场景 13：Provider 缺失（服务声明资源不可见时真实触发），并断言正常类路径下可发现。 */
     @Test
     public void rejectsMissingProvider() {
-        MailProviderRegistry.setDiscoveryClassLoader(IsolatedClassLoaders.hidingMailProviderServices());
+        MailProviderManager.setDiscoveryClassLoader(IsolatedClassLoaders.hidingMailProviderServices());
         assertStartMessage(TestProps.singleChannel(QQ_SERVER),
                 "email: no MailProvider found for type smtp,"
                         + " check META-INF/services/cn.hg.aifei.email.spi.MailProvider");
 
-        MailProviderRegistry.reset();
-        assertNotNull("正常类路径下必须能发现 smtp Provider", MailProviderRegistry.getProvider("smtp"));
-        assertEquals("smtp", MailProviderRegistry.getProvider("smtp").type());
+        MailProviderManager.reset();
+        assertNotNull("正常类路径下必须能发现 smtp Provider", MailProviderManager.getProvider("smtp"));
+        assertEquals("smtp", MailProviderManager.getProvider("smtp").type());
         assertFalse("失败后不应留下装配状态", MailClients.isStarted());
     }
 

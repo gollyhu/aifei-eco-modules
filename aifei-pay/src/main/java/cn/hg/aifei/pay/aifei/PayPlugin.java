@@ -18,7 +18,7 @@ import cn.hg.aifei.pay.internal.channels.ChannelAdapters;
 import cn.hg.aifei.pay.internal.channels.ChannelConfig;
 import cn.hg.aifei.pay.internal.channels.ChannelConfigLoader;
 import cn.hg.aifei.pay.internal.PayChannelConfigLoader;
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.PayClients;
 import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.internal.PayDeps;
@@ -63,21 +63,21 @@ public class PayPlugin implements Plugin {
                 } else if (PayTypes.ALIPAY2.equals(spec.type())) {
                     registerAlipay2(spec, properties);
                 } else if (PayTypes.WXPAY.equals(spec.type())) {
-                    PayChannelRegistry.register(spec.name(),
+                    PayChannelManager.register(spec.name(),
                             new UnimplementedPayClient(spec.name(), spec.type()),
                             new UnimplementedPayVerifier());
                 } else {
                     registerChannel(spec, properties);
                 }
                 if (spec.name().equals(defaultName)) {
-                    PayChannelRegistry.registerDefault(spec.name());
+                    PayChannelManager.registerDefault(spec.name());
                 }
             }
-            PayChannelRegistry.setStarted(true);
-            AopKit.get().addSingletonObject(PayClient.class, PayChannelRegistry.use(defaultName));
+            PayChannelManager.setStarted(true);
+            AopKit.get().addSingletonObject(PayClient.class, PayChannelManager.use(defaultName));
             this.started = true;
         } catch (RuntimeException | Error e) {
-            PayChannelRegistry.clear();
+            PayChannelManager.clear();
             throw e;
         }
     }
@@ -87,7 +87,7 @@ public class PayPlugin implements Plugin {
         if (!started) {
             return;
         }
-        PayChannelRegistry.clear();
+        PayChannelManager.clear();
         this.started = false;
     }
 
@@ -99,7 +99,7 @@ public class PayPlugin implements Plugin {
         }
         PayClients clients = new PayClients(config);
         clients.preload();
-        PayChannelRegistry.register(spec.name(), DefaultPayClient.create(config, clients, spec.name()),
+        PayChannelManager.register(spec.name(), DefaultPayClient.create(config, clients, spec.name()),
                 new AliPayChannelVerifier(new PayVerifier(config.apps())));
     }
 
@@ -111,13 +111,13 @@ public class PayPlugin implements Plugin {
         }
         AliPayV2Clients clients = new AliPayV2Clients(config);
         clients.preload();
-        PayChannelRegistry.register(spec.name(), DefaultPayClient.createV2(config, clients, spec.name()),
+        PayChannelManager.register(spec.name(), DefaultPayClient.createV2(config, clients, spec.name()),
                 new AliPayV2Verifier(config.apps()));
     }
 
     private static void registerChannel(PayChannelConfigLoader.ChannelSpec spec, Properties properties) {
         ChannelConfig config = ChannelConfigLoader.load(properties, spec.name(), spec.type(), spec.merchantId());
-        PayChannelRegistry.register(spec.name(), ChannelAdapters.createClient(config),
+        PayChannelManager.register(spec.name(), ChannelAdapters.createClient(config),
                 ChannelAdapters.createVerifier(config));
     }
 

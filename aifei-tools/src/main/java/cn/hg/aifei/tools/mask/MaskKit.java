@@ -7,7 +7,7 @@ package cn.hg.aifei.tools.mask;
 
 import java.util.function.UnaryOperator;
 
-import cn.hg.aifei.tools.mask.internal.MaskRegistry;
+import cn.hg.aifei.tools.mask.internal.MaskManager;
 
 /**
  * 脱敏规则注册表门面：新增、覆盖、按名取用规则，并提供九条默认规则的具名脱敏方法。
@@ -28,7 +28,7 @@ public final class MaskKit {
      * @throws MaskException 参数为空或同名已存在
      */
     public static void register(String name, UnaryOperator<String> fn) {
-        MaskRegistry.register(name, fn);
+        MaskManager.register(name, fn);
     }
 
     /**
@@ -39,7 +39,7 @@ public final class MaskKit {
      * @throws MaskException 参数为空或规则未注册
      */
     public static void replace(String name, UnaryOperator<String> fn) {
-        MaskRegistry.replace(name, fn);
+        MaskManager.replace(name, fn);
     }
 
     /**
@@ -50,7 +50,7 @@ public final class MaskKit {
      * @throws MaskException 参数为空或规则未注册
      */
     public static UnaryOperator<String> use(String name) {
-        return MaskRegistry.use(name);
+        return MaskManager.use(name);
     }
 
     /**

@@ -24,7 +24,7 @@ import java.util.Map;
  * 未注册名 / 重名 / 已声明来源依赖缺失 → {@link I18nException}（消息含稳定名）；
  * 未声明的来源一律不实例化、不探测。</p>
  */
-public final class SourceRegistry {
+public final class SourceManager {
 
     private static final String NAME_PROPERTIES = "properties";
     private static final String NAME_DB = "db";
@@ -33,7 +33,7 @@ public final class SourceRegistry {
 
     private final List<MessageSource> sources;
 
-    private SourceRegistry(List<MessageSource> sources) {
+    private SourceManager(List<MessageSource> sources) {
         this.sources = sources;
     }
 
@@ -45,7 +45,7 @@ public final class SourceRegistry {
      * @return 注册表
      * @throws I18nException 重名 / 未注册 / 已声明来源依赖缺失 / 来源无法实例化
      */
-    public static SourceRegistry build(I18nConfig config, List<MessageSource> explicitSources) {
+    public static SourceManager build(I18nConfig config, List<MessageSource> explicitSources) {
         Map<String, MessageSource> byName = new HashMap<String, MessageSource>();
         byName.put(NAME_PROPERTIES, new PropertiesSource(PropertiesSource.DEFAULT_RESOURCE, config.defaultLocale()));
         byName.put(NAME_DB, new DbSource());
@@ -77,7 +77,7 @@ public final class SourceRegistry {
             }
             ordered.add(source);
         }
-        return new SourceRegistry(Collections.unmodifiableList(ordered));
+        return new SourceManager(Collections.unmodifiableList(ordered));
     }
 
     /** 按叠加顺序排列的来源（只读）。 */

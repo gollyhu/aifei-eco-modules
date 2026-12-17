@@ -25,12 +25,12 @@ import javax.net.ssl.SSLSocketFactory;
  *
  * <p>线程安全：本类无状态，方法可被多线程并发调用。</p>
  */
-public final class JdkSocketSupport {
+public final class JdkSocketUtil {
 
     /**
      * 禁止创建工具类实例。
      */
-    private JdkSocketSupport() {
+    private JdkSocketUtil() {
     }
 
     /**

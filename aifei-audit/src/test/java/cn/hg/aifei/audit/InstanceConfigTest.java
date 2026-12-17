@@ -13,7 +13,7 @@ import cn.hg.aifei.audit.aifei.AuditInterceptor;
 import cn.hg.aifei.audit.aifei.AuditPlugin;
 import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.internal.AuditRuntime;
-import cn.hg.aifei.audit.support.AuditTestSupport;
+import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.util.List;
@@ -73,12 +73,12 @@ public class InstanceConfigTest {
     @Test
     public void instanceLandsVerbatimAndStaysStable() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.instance", INSTANCE));
 
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-1"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-1"},
                 new AuditInterceptor()).invoke();
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-2"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-2"},
                 new AuditInterceptor()).invoke();
 
         Assert.assertEquals(2, sink.count());
@@ -101,15 +101,15 @@ public class InstanceConfigTest {
     @Test
     public void unconfiguredInstanceFallsBackToHostName() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
 
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-3"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-3"},
                 new AuditInterceptor()).invoke();
 
-        String expected = AuditTestSupport.localHostName();
+        String expected = AuditTestUtil.localHostName();
         Assert.assertEquals(1, sink.count());
         Assert.assertEquals("未配置时落到本机主机名", expected, sink.first().getServerInstance());
-        Assert.assertEquals("配置层同取本机主机名", expected, AuditTestSupport.config().instance());
+        Assert.assertEquals("配置层同取本机主机名", expected, AuditTestUtil.config().instance());
         Assert.assertEquals("未配置不应告警", 0, RecordingLogFactory.count("warn"));
     }
 
@@ -118,11 +118,11 @@ public class InstanceConfigTest {
      */
     @Test
     public void blankInstanceFallsBackToHostNameAndStartupSucceeds() {
-        String expected = AuditTestSupport.localHostName();
+        String expected = AuditTestUtil.localHostName();
         Assert.assertEquals("空白实例标识在配置层同取本机主机名", expected,
-                AuditTestSupport.config("audit.instance", "   ").instance());
+                AuditTestUtil.config("audit.instance", "   ").instance());
 
-        AuditPlugin plugin = new AuditPlugin(AuditTestSupport.prop("audit.instance", "   "))
+        AuditPlugin plugin = new AuditPlugin(AuditTestUtil.prop("audit.instance", "   "))
                 .addScanClasses(Service.class);
         plugin.start();
         try {
@@ -143,14 +143,14 @@ public class InstanceConfigTest {
     @Test
     public void separateStartupsDoNotCrossContaminate() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.instance", "node-A"));
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-a"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-a"},
                 new AuditInterceptor()).invoke();
 
-        AuditTestSupport.install(AuditTestSupport.runtime(sink, null, null, null, null, null,
+        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null,
                 "audit.instance", "node-B"));
-        AuditTestSupport.invocation(Service.class, "cancel", new Object[]{"o-b"},
+        AuditTestUtil.invocation(Service.class, "cancel", new Object[]{"o-b"},
                 new AuditInterceptor()).invoke();
 
         Assert.assertEquals(2, sink.count());
@@ -167,7 +167,7 @@ public class InstanceConfigTest {
      */
     @Test
     public void configurationIsSnapshottedAtStart() {
-        Prop prop = AuditTestSupport.prop("audit.instance", "node-A");
+        Prop prop = AuditTestUtil.prop("audit.instance", "node-A");
         AuditPlugin plugin = new AuditPlugin(prop).addScanClasses(Service.class);
         plugin.start();
         try {

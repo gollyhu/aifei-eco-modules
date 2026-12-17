@@ -30,7 +30,7 @@ aifei-sa-token/src/main/java/cn/hg/aifei/satoken/
 │              PathPatternMatcher    Ant 风格路径匹配（非承诺 API）
 ├── aifei/  SaTokenInterceptor       路径鉴权
 │           SaAnnotationInterceptor  注解鉴权
-│           SaTokenErrorSupport      异常分类转换（唯一定义点）
+│           SaTokenErrorUtil          异常分类转换（唯一定义点）
 ├── dao/    SaTokenDaoForCache       持久层：唯一 import cn.hg.aifei.cache.* 的包
 └── undertow/                        桥接层：唯一 import io.undertow.* 的包
             SaTokenUndertowDispatcher
@@ -153,7 +153,7 @@ public void intercept(Invocation inv) throws Exception {
         }
         inv.invoke();
     } catch (Exception e) {
-        if (!SaTokenErrorSupport.handle(inv, e, errorHandler)) {
+        if (!SaTokenErrorUtil.handle(inv, e, errorHandler)) {
             throw e;
         }
     }
@@ -164,7 +164,7 @@ public void intercept(Invocation inv) throws Exception {
 - 路径取自 `SaHolder.getRequest().getRequestPath()`，即 **HTTP 路径维度**（含 path 参数的真实 URL），与消费方按 URL 写规则的直觉一致。
 - 两个拦截器**二选一**：`SaTokenInterceptor` 默认会执行注解校验，与 `SaAnnotationInterceptor` 同时注册会导致同一方法的注解鉴权执行两次；如需并用，须 `setAnnotationCheck(false)`。
 
-### 4.6 异常转换：`SaTokenErrorSupport`
+### 4.6 异常转换：`SaTokenErrorUtil`
 
 三类异常分派，两个拦截器共用：
 

@@ -11,7 +11,7 @@ import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.cache.internal.CacheProvider;
-import cn.hg.aifei.cache.internal.CacheProviderRegistry;
+import cn.hg.aifei.cache.internal.CacheProviderManager;
 import cn.hg.aifei.cache.internal.Config;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +25,7 @@ import java.util.List;
  */
 public class CachePlugin implements Plugin {
 
-    private final CacheProviderRegistry registry = new CacheProviderRegistry();
+    private final CacheProviderManager providerManager = new CacheProviderManager();
 
     /**
      * 构造期保留的配置引用，解析发生在 {@link #start()}。
@@ -69,7 +69,7 @@ public class CachePlugin implements Plugin {
         try {
             for (String instanceName : instanceNames()) {
                 String prefix = prefixOf(instanceName);
-                CacheProvider provider = registry.getProvider(parseType(prop, prefix));
+                CacheProvider provider = providerManager.getProvider(parseType(prop, prefix));
                 Cache cache = provider.buildCache(instanceName, prefix, prop);
                 CacheManager.register(instanceName, cache);
                 if (cache instanceof AutoCloseable) {
@@ -139,6 +139,6 @@ public class CachePlugin implements Plugin {
      */
     private String parseType(Prop prop, String prefix) {
         String key = prefix + ".type";
-        return Config.requireCacheType(prop, key, registry.types());
+        return Config.requireCacheType(prop, key, providerManager.types());
     }
 }

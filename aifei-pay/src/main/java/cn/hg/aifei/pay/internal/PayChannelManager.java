@@ -14,9 +14,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 通道注册表：按通道标识保存客户端与验签器，并维护默认通道与装配状态。
+ * 通道管理器：按通道标识保存客户端与验签器，并维护默认通道与装配状态。
  */
-public final class PayChannelRegistry {
+public final class PayChannelManager {
 
     private static final ConcurrentHashMap<String, PayClient> CLIENTS =
             new ConcurrentHashMap<String, PayClient>();
@@ -25,7 +25,7 @@ public final class PayChannelRegistry {
     private static volatile String defaultChannel;
     private static volatile boolean started;
 
-    private PayChannelRegistry() {
+    private PayChannelManager() {
     }
 
     public static void register(String name, PayClient client, PayChannelVerifier verifier) {

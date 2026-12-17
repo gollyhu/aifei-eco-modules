@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.pay;
 
-import cn.hg.aifei.pay.internal.PayChannelRegistry;
+import cn.hg.aifei.pay.internal.PayChannelManager;
 import cn.hg.aifei.pay.internal.PayErrors;
 import cn.hg.aifei.pay.internal.PayForms;
 import cn.hg.aifei.pay.model.PayNotifyRequest;
@@ -34,7 +34,7 @@ public final class PayNotifyKit {
      */
     public static boolean verify(String channelName, String merchantId, PayNotifyRequest request) {
         Map<String, String> params = params(request);
-        return PayChannelRegistry.verifier(channelName).verify(merchantId, params);
+        return PayChannelManager.verifier(channelName).verify(merchantId, params);
     }
 
     /**
@@ -75,7 +75,7 @@ public final class PayNotifyKit {
      */
     public static PayNotify verifyAndParse(String channelName, String merchantId, PayNotifyRequest request) {
         Map<String, String> params = params(request);
-        if (!PayChannelRegistry.verifier(channelName).verify(merchantId, params)) {
+        if (!PayChannelManager.verifier(channelName).verify(merchantId, params)) {
             throw PayErrors.verifyFailed(merchantId, "签名校验不通过");
         }
         Map<String, String> copy = PayForms.copy(params);
@@ -93,7 +93,7 @@ public final class PayNotifyKit {
     }
 
     private static String defaultChannel() {
-        return PayChannelRegistry.defaultClient().channelName();
+        return PayChannelManager.defaultClient().channelName();
     }
 
     private static Map<String, String> params(PayNotifyRequest request) {

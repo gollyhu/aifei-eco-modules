@@ -209,18 +209,18 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 
 | 类型 | 形态 | 职责 |
 | --- | --- | --- |
-| `local.QuartzCronSupport` | final `implements CronCalculator` | **全模块唯一出现 `org.quartz.*` 的类**：校验（构造 `CronExpression`）+ 下次触发计算（`getNextValidTimeAfter`）；`CronExpression` 按**表达式字符串**缓存在 `ConcurrentHashMap`，命中失败时构造并缓存（同一构造点） |
+| `local.QuartzCronCalculator` | final `implements CronCalculator` | **全模块唯一出现 `org.quartz.*` 的类**：校验（构造 `CronExpression`）+ 下次触发计算（`getNextValidTimeAfter`）；`CronExpression` 按**表达式字符串**缓存在 `ConcurrentHashMap`，命中失败时构造并缓存（同一构造点） |
 | `aifei.JobPlugin` | `implements cn.aifei.plugin.Plugin` | **唯一 import aifei 插件 / 容器 / 扫描器类型的类**（`Prop` / `Aop` / `AopKit` / `Singleton` / `Scanner`）；构造只持 `Prop`，`start()` 全量解析校验装配，`stop()` 收敛；另含候选类发现的私有方法 |
 | `aifei.AifeiJobContainer` | final `implements internal.JobContainer` | **容器语义映射唯一定义点**：`get(type)` → `Aop.get(type)`；`isSingleton(type)` → 先 `AopKit.get().getAopFactory().getMappingClass(type)` 解析出实际类型，再取其上的 `@Singleton#value()`，未声明则回落 `AopKit.get().isSingleton()` |
 
-> **命名口径说明**：`QuartzCronSupport` 是 **`CronCalculator` 的实现类**（实现类按 Java 习惯名词化并冠以实现前缀「Quartz」），不属仓库根 `AGENTS.md`「无状态工具类用 `Util`」的适用范围；该名称保持不变。
+> **命名口径说明**：`QuartzCronCalculator` 是 **`CronCalculator` 的实现类**（实现类冠以实现前缀「Quartz」，后缀沿用接口的名词性 `Calculator`），不属仓库根 `AGENTS.md`「无状态工具类用 `Util`」的适用范围。
 
 ### 5.3 每类规则的唯一定义点（实现类不得复制）
 
 | # | 规则 | 唯一定义点 | 禁用的复制位置（示例） |
 | --- | --- | --- | --- |
 | 1 | 任务名生成（`类全名#方法名`） | `internal.JobNames#of` | 扫描 / 记账 / 错误消息各自拼字符串 |
-| 2 | cron 表达式校验与下次触发计算 | `local.QuartzCronSupport`（`CronCalculator` 契约） | `JobScanner` 自行 try/catch `ParseException` |
+| 2 | cron 表达式校验与下次触发计算 | `local.QuartzCronCalculator`（`CronCalculator` 契约） | `JobScanner` 自行 try/catch `ParseException` |
 | 3 | 下次触发延迟纯函数（三触发方式的唯一分叉点，`initialDelay` 只读一次） | `internal.JobSchedule#nextDelay` | `JobRunner` / `JobWakeTask` 各自算 `period - elapsed` |
 | 4 | 跳过判定与三类 `SKIPPED` 事件时间口径 | 判定：`JobSchedule#overduePlanTime`（fixedRate）；事件时间：被拒 / 停机取 `plannedTime`、超时取 `overduePlanTime` 返回值；记账入口：`JobStore#record` | 任一 `catch` 里自行 `now` 当事件时间 |
 | 5 | 拒绝记账（`RejectedExecutionException` → `SKIPPED`） | `internal.JobWakeTask#run` 的 `catch` 块 | 自定义 `RejectedExecutionHandler` 再记一次 |
@@ -271,7 +271,7 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 | 任务在队列等待 | 等待**不计入** `lastStart` | `lastStart` 在 `JobRunner` 内采样 |
 | 应用停机 | 停止新触发，等待在途任务；超时后中断并记录未完成 | `JobScheduler#stop` 固定顺序（§6.1） |
 | 同一方法多个触发注解 | 配置错误，启动即失败（避免语义歧义） | `JobScanner` + `JobErrors#multipleTriggers` |
-| 非法 cron 表达式 | 启动即失败，指出方法全名与表达式原文 | `QuartzCronSupport#validate` + `JobErrors#illegalCron` |
+| 非法 cron 表达式 | 启动即失败，指出方法全名与表达式原文 | `QuartzCronCalculator#validate` + `JobErrors#illegalCron` |
 
 **只读观测面补充**（需求第五节第 3 小节）：
 
@@ -282,7 +282,7 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 
 **双层线程模型**：唤醒层为 `ScheduledThreadPoolExecutor` 固定 **1 线程**（不暴露配置，线程名 `aifei-job-wake`）；执行层为 `ThreadPoolExecutor`（`job.pool.size` 线程 + `job.pool.queue` 有界 `ArrayBlockingQueue`，线程名 `aifei-job-worker-N`）。两层线程均为 **daemon**（插件未被 `stop()` 时不拖住 JVM 退出；停机收敛仍由 `stop()` 负责）。
 
-**cron 语义**：6 段含秒、可选第 7 段年；字段与特殊字符 `* , - / ? L W #` 全按 Quartz 语义；校验与下次触发计算一律委托 `CronExpression`，不自实现解析器，不做 5 段兼容写法（写错即启动失败）。`local.QuartzCronSupport` 构造 `CronExpression` 即校验（`ParseException` → `JobException`，原异常作 `cause`）。
+**cron 语义**：6 段含秒、可选第 7 段年；字段与特殊字符 `* , - / ? L W #` 全按 Quartz 语义；校验与下次触发计算一律委托 `CronExpression`，不自实现解析器，不做 5 段兼容写法（写错即启动失败）。`local.QuartzCronCalculator` 构造 `CronExpression` 即校验（`ParseException` → `JobException`，原异常作 `cause`）。
 
 **同一任务恒串行**：自续排结构保证同任务不重叠、不排队、不堆叠；不提供「允许重叠」开关。同一任务只有一个待触发实例，下一个实例只在「上一个执行结束」或「上一个提交被拒」时投递。
 
@@ -480,7 +480,7 @@ classDiagram
         +nextAfter(String, long, String) long
     }
 
-    class QuartzCronSupport {
+    class QuartzCronCalculator {
         <<final>>
         -Map cache
         +validate(String, String) void
@@ -511,7 +511,7 @@ classDiagram
 
     JobEvent *-- Phase
     JobKit ..> JobStore : 只读取用
-    CronCalculator <|.. QuartzCronSupport : 实现
+    CronCalculator <|.. QuartzCronCalculator : 实现
     JobContainer <|.. AifeiJobContainer : 实现
     JobPlugin ..> JobConfig : parse
     JobPlugin ..> JobScanner : scan
@@ -519,7 +519,7 @@ classDiagram
     JobPlugin ..> JobEvents : 装配监听器
     JobPlugin ..> JobScheduler : start/stop
     JobPlugin ..> AifeiJobContainer : 容器访问
-    JobPlugin ..> QuartzCronSupport : 新建
+    JobPlugin ..> QuartzCronCalculator : 新建
     JobScanner ..> JobContainer : 取实例
     JobScanner ..> JobInstances : 实例与多例判定
     JobScanner ..> JobNames : 任务名
@@ -542,7 +542,7 @@ classDiagram
 ### 7.2 类图事实要点
 
 - **依赖方向单向**：`local` → `internal`（`CronCalculator` 契约 + `JobErrors`）；`aifei` → `internal` + 框架；`internal` **不依赖** `local` / `aifei`（`CronCalculator` 与 `JobContainer` 两个内部接口把框架与第三方都挡在 `internal` 之外）。
-- **`org.quartz.*` 只在 `local.QuartzCronSupport`**；`cn.aifei.*` 只在 `aifei` 包 + `cn.aifei.log.Log`（任意包）。
+- **`org.quartz.*` 只在 `local.QuartzCronCalculator`**；`cn.aifei.*` 只在 `aifei` 包 + `cn.aifei.log.Log`（任意包）。
 - **无 provider 扩展点、无 ServiceLoader、无 `META-INF/services`**（唯一引擎）。
 - 调度状态极简：`JobScheduler` 不保存每任务的 `lastStart` / `lastEnd`（它们是 `JobRunner` 的局部变量，随每次运行传递），因此**无跨运行的可变节拍状态**、无并发共享写。
 
@@ -563,7 +563,7 @@ sequenceDiagram
     participant Inst as JobInstances
     participant Store as JobStore
     participant Sched as JobScheduler
-    participant Cron as QuartzCronSupport
+    participant Cron as QuartzCronCalculator
     participant Wake as 唤醒层（1 线程）
     participant Pool as 执行层
     participant Run as JobRunner
@@ -735,7 +735,7 @@ sequenceDiagram
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
 | `cn.aifei:aifei:1.1.2` | **provided** | 框架内核：`cn.aifei.plugin.Plugin` / `cn.aifei.aop.Aop` / `AopKit` / `Singleton` / `cn.aifei.util.Prop` / `cn.aifei.scanner.Scanner`（仅 `aifei` 包使用）+ `cn.aifei.log.Log`（任意包，模块自身记录） |
-| `org.quartz-scheduler:quartz:2.3.2` | **compile** | **仅 `CronExpression`**（表达式校验 + `getNextValidTimeAfter`）；只被 `local.QuartzCronSupport` 使用 |
+| `org.quartz-scheduler:quartz:2.3.2` | **compile** | **仅 `CronExpression`**（表达式校验 + `getNextValidTimeAfter`）；只被 `local.QuartzCronCalculator` 使用 |
 | `org.slf4j:slf4j-api:1.7.30` | **compile** | **仅 Quartz 内部日志门面**；显式直接依赖（不靠 Quartz 传递，避免 Quartz 变动后门面消失）；**模块代码零 `org.slf4j.*` 引用**（门禁③） |
 | `junit:junit:4.13.2` | **test** | 单元测试与架构门禁 |
 

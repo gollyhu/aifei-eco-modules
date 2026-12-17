@@ -15,7 +15,7 @@ import cn.dev33.satoken.exception.StopMatchException;
 /**
  * Sa-Token 异常到 aifei 返回值的转换，唯一定义点。
  */
-final class SaTokenErrorSupport {
+final class SaTokenErrorUtil {
 
     /**
      * 尝试把异常转换为 action 的返回值。
@@ -41,5 +41,5 @@ final class SaTokenErrorSupport {
         return false;
     }
 
-    private SaTokenErrorSupport() {}
+    private SaTokenErrorUtil() {}
 }
