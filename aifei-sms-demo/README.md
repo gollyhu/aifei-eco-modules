@@ -24,7 +24,7 @@ http://localhost:18180/
 
 | 场景 | 页面入口 | 说明 |
 | --- | --- | --- |
-| 1 模板化发送 | 「发送（mock）」 | 真实走 `SmsKit` → `SmsSender` → mock `SmsBlend`，展示状态与流水号 |
+| 1 模板化发送 | 「发送（mock）」 | 真实走 `SmsKit` → `Sms4jClient` → mock `SmsBlend`，展示状态与流水号 |
 | 2 多通道切换 | 通道下拉 | 切换后发送代码不变、结果落点（通道标识 / 流水号）不同 |
 | 3 配置错误态 | 「触发必填项缺失」 | 由 `SmsConfigLoader` + `SmsErrors` 真实构造消息，含键名与原值 |
 | 4 依赖缺失态 | 「模拟未引入 sms4j」 | 由 `SmsDeps` 隔离探测 + `SmsErrors` 真实构造坐标消息 |
