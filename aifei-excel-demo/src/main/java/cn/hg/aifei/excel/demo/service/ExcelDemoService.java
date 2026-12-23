@@ -6,10 +6,10 @@
 package cn.hg.aifei.excel.demo.service;
 
 import cn.aifei.core.Path;
-import cn.hg.aifei.excel.Excel;
 import cn.hg.aifei.excel.ExcelColumn;
 import cn.hg.aifei.excel.ExcelException;
-import cn.hg.aifei.excel.ExcelWriteUtil;
+import cn.hg.aifei.excel.ExcelSession;
+import cn.hg.aifei.excel.ExcelUtil;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
 
@@ -74,7 +74,7 @@ public class ExcelDemoService {
     }
 
     /**
-     * 上传解析：真实调用 {@link Excel#read} 分批回调，累计统计并取前若干行样例。
+     * 上传解析：真实调用 {@link ExcelUtil#read} 分批回调，累计统计并取前若干行样例。
      *
      * @param in        请求输入（含 multipart 文件体与 batchSize 参数）
      * @param batchSize 批大小，缺省 1000
@@ -95,7 +95,7 @@ public class ExcelDemoService {
         final List<String> headers = new ArrayList<String>();
 
         try {
-            Excel.read(new ByteArrayInputStream(bytes), UploadRow.class, size,
+            ExcelUtil.read(new ByteArrayInputStream(bytes), UploadRow.class, size,
                     new Consumer<List<UploadRow>>() {
                         @Override
                         public void accept(List<UploadRow> batch) {
@@ -132,7 +132,7 @@ public class ExcelDemoService {
     }
 
     /**
-     * 一次性导出：真实调用 {@link ExcelWriteUtil#write} 写若干示例行。
+     * 一次性导出：真实调用 {@link ExcelUtil#write} 写若干示例行。
      *
      * @return 二进制 xlsx 下载
      */
@@ -140,13 +140,13 @@ public class ExcelDemoService {
     public Out exportOnce() {
         List<OrderRow> rows = sampleRows(12);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelWriteUtil.write(out, OrderRow.class, rows);
+        ExcelUtil.write(out, OrderRow.class, rows);
         return Out.binary(out.toByteArray(), "aifei-excel-once.xlsx", XLSX_TYPE);
     }
 
     /**
-     * 流式导出：真实调用 {@link Excel#writer} 会话，分批多次 {@code write} 后 {@code finish}，
-     * 演示同流多次追加与内存边界（内存不随行数线性增长）。
+     * 流式导出：真实调用 {@link ExcelUtil#writer} 创建 {@link ExcelSession} 会话，分批多次 {@code write} 后
+     * {@code finish}，演示同流多次追加与内存边界（内存不随行数线性增长）。
      *
      * @param rows 导出行数，缺省 50000
      * @return 二进制 xlsx 下载
@@ -157,7 +157,7 @@ public class ExcelDemoService {
         total = Math.min(total, MAX_STREAM_ROWS);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel writer = Excel.writer(out, OrderRow.class, "流式明细");
+        ExcelSession writer = ExcelUtil.writer(out, OrderRow.class, "流式明细");
         try {
             int written = 0;
             while (written < total) {

@@ -30,12 +30,12 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 一次性写与模板一次填充工具类测试：
+ * 一次性写与模板一次填充测试（ExcelUtil.write / ExcelUtil.fillTemplate）：
  * write 两个重载读回一致、指定 Sheet 生效、null / 空 rows 仅写表头、不关闭输出流、
  * null 参数逐字消息（out / type 校验顺序）；fillTemplate 两个重载闭环、空列表合法、
  * null 参数与 null 元素逐字消息、模板流与输出流不关闭。
  */
-public class ExcelWriteUtilTest {
+public class ExcelUtilWriteTest {
 
     @Test
     public void write_defaultSheet_outputsXlsxAndRoundTrips() {
@@ -44,11 +44,11 @@ public class ExcelWriteUtilTest {
                 new UserRow("a", 10, 1.5D, "x"),
                 new UserRow("b", 20, 2.5D, "x"),
                 new UserRow("c", 30, 3.5D, "x"));
-        ExcelWriteUtil.write(out, UserRow.class, rows);
+        ExcelUtil.write(out, UserRow.class, rows);
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
-        List<UserRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), UserRow.class);
+        List<UserRow> back = ExcelUtil.readAll(new ByteArrayInputStream(bytes), UserRow.class);
         assertEquals(3, back.size());
         for (int i = 0; i < rows.size(); i++) {
             assertEquals(rows.get(i).getName(), back.get(i).getName());
@@ -64,13 +64,13 @@ public class ExcelWriteUtilTest {
         List<UserRow> rows = Arrays.asList(
                 new UserRow("a", 10, 1.5D, "x"),
                 new UserRow("b", 20, 2.5D, "x"));
-        ExcelWriteUtil.write(out, UserRow.class, "订单", rows);
+        ExcelUtil.write(out, UserRow.class, "订单", rows);
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
         String workbook = workbookXml(bytes);
         assertTrue("Sheet 名须写入工作簿: " + workbook, workbook.contains("name=\"订单\""));
-        List<UserRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), UserRow.class);
+        List<UserRow> back = ExcelUtil.readAll(new ByteArrayInputStream(bytes), UserRow.class);
         assertEquals(2, back.size());
         assertEquals("a", back.get(0).getName());
         assertEquals("b", back.get(1).getName());
@@ -94,7 +94,7 @@ public class ExcelWriteUtilTest {
                 closed[0] = true;
             }
         };
-        ExcelWriteUtil.write(out, UserRow.class, Arrays.asList(new UserRow("a", 1, 1D, "x")));
+        ExcelUtil.write(out, UserRow.class, Arrays.asList(new UserRow("a", 1, 1D, "x")));
         assertFalse("三参 write 不得关闭输出流", closed[0]);
 
         final boolean[] namedClosed = {false};
@@ -104,7 +104,7 @@ public class ExcelWriteUtilTest {
                 namedClosed[0] = true;
             }
         };
-        ExcelWriteUtil.write(namedOut, UserRow.class, "DemoSheet", Arrays.asList(new UserRow("b", 2, 2D, "x")));
+        ExcelUtil.write(namedOut, UserRow.class, "DemoSheet", Arrays.asList(new UserRow("b", 2, 2D, "x")));
         assertFalse("四参 write 不得关闭输出流", namedClosed[0]);
     }
 
@@ -114,27 +114,27 @@ public class ExcelWriteUtilTest {
         final List<UserRow> rows = new ArrayList<UserRow>();
 
         ExcelException outNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.write(null, UserRow.class, rows));
+                () -> ExcelUtil.write(null, UserRow.class, rows));
         assertEquals("excel: write argument out must not be null", outNull.getMessage());
         assertNull("参数错误不得携带 cause", outNull.getCause());
 
         ExcelException typeNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.write(out, null, rows));
+                () -> ExcelUtil.write(out, null, rows));
         assertEquals("excel: write argument type must not be null", typeNull.getMessage());
         assertNull("参数错误不得携带 cause", typeNull.getCause());
 
         ExcelException namedOutNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.write(null, UserRow.class, "DemoSheet", rows));
+                () -> ExcelUtil.write(null, UserRow.class, "DemoSheet", rows));
         assertEquals("excel: write argument out must not be null", namedOutNull.getMessage());
         assertNull("参数错误不得携带 cause", namedOutNull.getCause());
 
         ExcelException namedTypeNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.write(out, null, "DemoSheet", rows));
+                () -> ExcelUtil.write(out, null, "DemoSheet", rows));
         assertEquals("excel: write argument type must not be null", namedTypeNull.getMessage());
         assertNull("参数错误不得携带 cause", namedTypeNull.getCause());
 
         ExcelException outFirst = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.write(null, null, rows));
+                () -> ExcelUtil.write(null, null, rows));
         assertEquals("校验顺序须为先 out 后 type",
                 "excel: write argument out must not be null", outFirst.getMessage());
         assertEquals("参数校验失败前不得写出字节", 0, out.size());
@@ -149,11 +149,11 @@ public class ExcelWriteUtilTest {
         final boolean[] outClosed = {false};
         InputStream in = tracked(template, inClosed);
         ByteArrayOutputStream out = trackedOut(outClosed);
-        ExcelWriteUtil.fillTemplate(in, out, OrderRow.class, rows);
+        ExcelUtil.fillTemplate(in, out, OrderRow.class, rows);
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
-        assertOrders(rows, ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class));
+        assertOrders(rows, ExcelUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class));
         assertEquals("静态表头须保留", Arrays.asList("orderNo", "amount"),
                 SampleFactory.rawRows(bytes).get(0));
         assertFalse("fillTemplate 不得关闭模板流", inClosed[0]);
@@ -163,11 +163,11 @@ public class ExcelWriteUtilTest {
         final boolean[] namedOutClosed = {false};
         InputStream namedIn = tracked(SampleFactory.template(orderTemplate(), "导出页"), namedInClosed);
         ByteArrayOutputStream namedOut = trackedOut(namedOutClosed);
-        ExcelWriteUtil.fillTemplate(namedIn, namedOut, OrderRow.class, "导出页", rows);
+        ExcelUtil.fillTemplate(namedIn, namedOut, OrderRow.class, "导出页", rows);
 
         byte[] namedBytes = namedOut.toByteArray();
         assertPkHeader(namedBytes);
-        assertOrders(rows, ExcelReadUtil.readAll(new ByteArrayInputStream(namedBytes), OrderRow.class));
+        assertOrders(rows, ExcelUtil.readAll(new ByteArrayInputStream(namedBytes), OrderRow.class));
         assertFalse("指定 Sheet 的 fillTemplate 不得关闭模板流", namedInClosed[0]);
         assertFalse("指定 Sheet 的 fillTemplate 不得关闭输出流", namedOutClosed[0]);
     }
@@ -176,13 +176,13 @@ public class ExcelWriteUtilTest {
     public void fillTemplate_emptyList_isValidAndKeepsStaticContent() {
         byte[] template = SampleFactory.template(orderTemplate());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
+        ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
                 new ArrayList<OrderRow>());
 
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
         assertEquals("空列表填充读回 0 数据行", 0,
-                ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class).size());
+                ExcelUtil.readAll(new ByteArrayInputStream(bytes), OrderRow.class).size());
         List<List<String>> raw = SampleFactory.rawRows(bytes);
         assertFalse("输出须保留静态内容", raw.isEmpty());
         assertEquals("静态表头须保留", Arrays.asList("orderNo", "amount"), raw.get(0));
@@ -197,47 +197,47 @@ public class ExcelWriteUtilTest {
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         ExcelException templateInNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(null, out, OrderRow.class, rows));
+                () -> ExcelUtil.fillTemplate(null, out, OrderRow.class, rows));
         assertEquals("excel: fillTemplate argument templateIn must not be null", templateInNull.getMessage());
         assertNull("参数错误不得携带 cause", templateInNull.getCause());
 
         ExcelException outNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), null, OrderRow.class, rows));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), null, OrderRow.class, rows));
         assertEquals("excel: fillTemplate argument out must not be null", outNull.getMessage());
         assertNull("参数错误不得携带 cause", outNull.getCause());
 
         ExcelException typeNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, null, rows));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, null, rows));
         assertEquals("excel: fillTemplate argument type must not be null", typeNull.getMessage());
         assertNull("参数错误不得携带 cause", typeNull.getCause());
 
         ExcelException rowsNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class, null));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class, null));
         assertEquals("excel: fillTemplate argument rows must not be null", rowsNull.getMessage());
         assertNull("参数错误不得携带 cause", rowsNull.getCause());
 
         ExcelException namedRowsNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
                         "任意", null));
         assertEquals("excel: fillTemplate argument rows must not be null", namedRowsNull.getMessage());
         assertNull("参数错误不得携带 cause", namedRowsNull.getCause());
 
         ExcelException nullElement = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
                         Arrays.asList(rows.get(0), null, rows.get(0))));
         assertEquals("excel: fillTemplate argument rows must not contain null element at index 1",
                 nullElement.getMessage());
         assertNull("参数错误不得携带 cause", nullElement.getCause());
 
         ExcelException namedNullElement = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
                         "任意", Arrays.asList((OrderRow) null)));
         assertEquals("excel: fillTemplate argument rows must not contain null element at index 0",
                 namedNullElement.getMessage());
         assertNull("参数错误不得携带 cause", namedNullElement.getCause());
 
         ExcelException templateInFirst = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(null, null, null, null));
+                () -> ExcelUtil.fillTemplate(null, null, null, null));
         assertEquals("校验顺序须为先 templateIn 后其余入参",
                 "excel: fillTemplate argument templateIn must not be null", templateInFirst.getMessage());
         assertEquals("参数校验失败前不得写出字节", 0, out.size());
@@ -248,14 +248,14 @@ public class ExcelWriteUtilTest {
     private static void assertHeaderOnlyWrite(List<UserRow> rows, boolean named) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         if (named) {
-            ExcelWriteUtil.write(out, UserRow.class, "仅表头", rows);
+            ExcelUtil.write(out, UserRow.class, "仅表头", rows);
         } else {
-            ExcelWriteUtil.write(out, UserRow.class, rows);
+            ExcelUtil.write(out, UserRow.class, rows);
         }
         byte[] bytes = out.toByteArray();
         assertPkHeader(bytes);
         assertEquals("null / 空 rows 仅写出表头", 0,
-                ExcelReadUtil.readAll(new ByteArrayInputStream(bytes), UserRow.class).size());
+                ExcelUtil.readAll(new ByteArrayInputStream(bytes), UserRow.class).size());
     }
 
     private static List<List<Object>> orderTemplate() {

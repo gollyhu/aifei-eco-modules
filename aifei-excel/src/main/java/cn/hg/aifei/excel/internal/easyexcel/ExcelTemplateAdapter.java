@@ -56,9 +56,7 @@ public final class ExcelTemplateAdapter {
                     out.write(buffer, 0, count);
                 }
             }
-        } catch (IOException e) {
-            throw ExcelErrors.io("template read", e);
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             throw ExcelErrors.io("template read", e);
         }
         return out.toByteArray();
@@ -87,8 +85,8 @@ public final class ExcelTemplateAdapter {
     }
 
     private static WriteSheet resolveSheet(ExcelWriter writer, String sheetName) {
-        if (sheetName == null || sheetName.length() == 0) {
-            return EasyExcelFactory.writerSheet(Integer.valueOf(0)).build();
+        if (sheetName == null || sheetName.isEmpty()) {
+            return EasyExcelFactory.writerSheet(0).build();
         }
         Sheet templateSheet = writer.writeContext().writeWorkbookHolder().getWorkbook().getSheet(sheetName);
         if (templateSheet == null) {

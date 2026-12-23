@@ -73,7 +73,7 @@
 | 模块 | 坐标 | 补的缺口 | 公共面（实际） | 依赖策略 |
 | --- | --- | --- | --- | --- |
 | `aifei-http` | `io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` | 出站 HTTP：超时、重试、拦截器、请求/响应编解码 | 根包 6 类：`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor` | 零第三方；纯 JDK `HttpURLConnection` |
-| `aifei-excel` | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写：注解映射、一次性与流式分批 | 根包 6 类：`Excel` / `ExcelReadUtil` / `ExcelWriteUtil` / `ExcelException` / `ExcelColumn` / `ExcelIgnore` | EasyExcel `optional` |
+| `aifei-excel` | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写：注解映射、一次性与流式分批 | 根包 5 类：`ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore` | EasyExcel `optional` |
 | `aifei-id` | `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` | 分布式 ID：雪花 + 号段 | 4 类：`IdGenerator` / `IdKit` / `IdException` + `aifei.IdPlugin` | 零第三方；`aifei-cache` / `aifei-lock` 均 `optional` |
 | `aifei-trace` | `io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` | traceId 全链路贯穿 | 7 类（公共）：根包 5 类（`TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`，另包级 `TraceContext`）+ `web` 2 类（`TraceHandler` / `TraceIdExtractor`） | 零第三方；依赖 `aifei-log` 门面（已登记例外） |
 | `aifei-job` | `io.github.gollyhu:aifei-job:1.0.0-SNAPSHOT` | 应用内定时任务 | 根包 7 类 | quartz + slf4j-api `compile`（已登记例外） |

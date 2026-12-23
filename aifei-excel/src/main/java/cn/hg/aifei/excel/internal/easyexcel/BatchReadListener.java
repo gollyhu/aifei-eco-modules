@@ -72,9 +72,7 @@ public final class BatchReadListener<T> implements ReadListener<Map<Integer, Str
         currentBatch = new ArrayList<T>(batchSize);
         try {
             batchConsumer.accept(batch);
-        } catch (RuntimeException e) {
-            throw ExcelErrors.consumerFailed(batchIndex, e);
-        } catch (Error e) {
+        } catch (RuntimeException | Error e) {
             throw ExcelErrors.consumerFailed(batchIndex, e);
         }
         batchIndex++;

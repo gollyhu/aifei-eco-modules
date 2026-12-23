@@ -42,11 +42,11 @@ public final class ExcelWriterAdapter {
      */
     public ExcelWriterAdapter(OutputStream out, RowMapper<?> mapper, String sheetName) {
         this.mapper = mapper;
-        String name = sheetName == null || sheetName.length() == 0 ? DEFAULT_SHEET_NAME : sheetName;
+        String name = sheetName == null || sheetName.isEmpty() ? DEFAULT_SHEET_NAME : sheetName;
         this.writer = EasyExcelFactory.write(out)
                 .autoCloseStream(false)
                 .build();
-        this.sheet = EasyExcelFactory.writerSheet(Integer.valueOf(0), name)
+        this.sheet = EasyExcelFactory.writerSheet(0, name)
                 .needHead(false)
                 .build();
     }

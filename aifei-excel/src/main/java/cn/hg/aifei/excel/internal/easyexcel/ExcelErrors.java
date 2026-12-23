@@ -175,7 +175,7 @@ public final class ExcelErrors {
      * @return 已构造的参数错误异常
      */
     public static ExcelException fillOnWriterSession() {
-        return new ExcelException("excel: fill requires a template session created by Excel.template(...)");
+        return new ExcelException("excel: fill requires a template session created by ExcelUtil.template(...)");
     }
 
     /**
@@ -184,7 +184,7 @@ public final class ExcelErrors {
      * @return 已构造的参数错误异常
      */
     public static ExcelException writeOnTemplateSession() {
-        return new ExcelException("excel: write requires a writer session created by Excel.writer(...)");
+        return new ExcelException("excel: write requires a writer session created by ExcelUtil.writer(...)");
     }
 
     /**

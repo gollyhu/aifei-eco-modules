@@ -50,18 +50,18 @@ public class TemplateExceptionTest {
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         ExcelException templateInNull = assertThrows(ExcelException.class,
-                () -> Excel.template(null, out, OrderRow.class));
+                () -> ExcelUtil.template(null, out, OrderRow.class));
         assertEquals("excel: template argument templateIn must not be null", templateInNull.getMessage());
         assertNull("参数错误不得携带 cause", templateInNull.getCause());
         assertEquals(0, out.size());
 
         ExcelException outNull = assertThrows(ExcelException.class,
-                () -> Excel.template(new ByteArrayInputStream(template), null, OrderRow.class));
+                () -> ExcelUtil.template(new ByteArrayInputStream(template), null, OrderRow.class));
         assertEquals("excel: template argument out must not be null", outNull.getMessage());
         assertNull("参数错误不得携带 cause", outNull.getCause());
 
         ExcelException typeNull = assertThrows(ExcelException.class,
-                () -> Excel.template(new ByteArrayInputStream(template), out, null));
+                () -> ExcelUtil.template(new ByteArrayInputStream(template), out, null));
         assertEquals("excel: template argument type must not be null", typeNull.getMessage());
         assertNull("参数错误不得携带 cause", typeNull.getCause());
         assertEquals("参数校验失败前不得写出字节", 0, out.size());
@@ -74,33 +74,33 @@ public class TemplateExceptionTest {
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         ExcelException templateInNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(null, out, OrderRow.class, rows));
+                () -> ExcelUtil.fillTemplate(null, out, OrderRow.class, rows));
         assertEquals("excel: fillTemplate argument templateIn must not be null", templateInNull.getMessage());
         assertNull(templateInNull.getCause());
         assertEquals(0, out.size());
 
         ExcelException outNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), null, OrderRow.class, rows));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), null, OrderRow.class, rows));
         assertEquals("excel: fillTemplate argument out must not be null", outNull.getMessage());
         assertNull(outNull.getCause());
 
         ExcelException typeNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, null, rows));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, null, rows));
         assertEquals("excel: fillTemplate argument type must not be null", typeNull.getMessage());
         assertNull(typeNull.getCause());
 
         ExcelException rowsNull = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class, null));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class, null));
         assertEquals("excel: fillTemplate argument rows must not be null", rowsNull.getMessage());
         assertNull(rowsNull.getCause());
 
         ExcelException rowsNullNamed = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class, "任意", null));
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class, "任意", null));
         assertEquals("excel: fillTemplate argument rows must not be null", rowsNullNamed.getMessage());
         assertNull(rowsNullNamed.getCause());
 
         ExcelException nullElement = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), out, OrderRow.class,
                         Arrays.asList(rows.get(0), null, rows.get(0))));
         assertEquals("excel: fillTemplate argument rows must not contain null element at index 1",
                 nullElement.getMessage());
@@ -112,7 +112,7 @@ public class TemplateExceptionTest {
     public void fill_nullRowsOrNullElement_exactMessagesAndNoOutput() {
         final byte[] template = SampleFactory.template(orderTemplate());
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel session = Excel.template(new ByteArrayInputStream(template), out, OrderRow.class);
+        ExcelSession session = ExcelUtil.template(new ByteArrayInputStream(template), out, OrderRow.class);
 
         ExcelException rowsNull = assertThrows(ExcelException.class, () -> session.fill(null));
         assertEquals("excel: fill argument rows must not be null", rowsNull.getMessage());
@@ -133,7 +133,7 @@ public class TemplateExceptionTest {
                 SampleFactory.cells("orderNo", "attributes"),
                 SampleFactory.cells("{.orderNo}", "{.attributes}")));
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel session = Excel.template(new ByteArrayInputStream(template), out, UnsupportedTemplateRow.class);
+        ExcelSession session = ExcelUtil.template(new ByteArrayInputStream(template), out, UnsupportedTemplateRow.class);
         final UnsupportedTemplateRow row = new UnsupportedTemplateRow();
         row.orderNo = "U-1";
         row.attributes = Collections.singletonMap("k", "v");
@@ -152,7 +152,7 @@ public class TemplateExceptionTest {
 
         ByteArrayOutputStream utilOut = new ByteArrayOutputStream();
         ExcelException kitEx = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), utilOut,
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), utilOut,
                         UnsupportedTemplateRow.class, Collections.singletonList(row)));
         assertEquals("excel: unsupported field type java.util.Map on field attributes", kitEx.getMessage());
         assertEquals(0, utilOut.size());
@@ -163,14 +163,14 @@ public class TemplateExceptionTest {
         final byte[] template = SampleFactory.template(orderTemplate());
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.template(new ByteArrayInputStream(template), out, DupIndexTemplateRow.class));
+                () -> ExcelUtil.template(new ByteArrayInputStream(template), out, DupIndexTemplateRow.class));
         assertEquals("excel: duplicated column index 0 on fields alpha and beta", ex.getMessage());
         assertNull("参数类异常不得携带 cause", ex.getCause());
         assertEquals(0, out.size());
 
         ByteArrayOutputStream utilOut = new ByteArrayOutputStream();
         ExcelException kitEx = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), utilOut, DupIndexTemplateRow.class,
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), utilOut, DupIndexTemplateRow.class,
                         Collections.singletonList(new DupIndexTemplateRow())));
         assertEquals("excel: duplicated column index 0 on fields alpha and beta", kitEx.getMessage());
         assertEquals(0, utilOut.size());
@@ -194,7 +194,7 @@ public class TemplateExceptionTest {
             }
         };
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.template(in, out, OrderRow.class));
+                () -> ExcelUtil.template(in, out, OrderRow.class));
         assertInvalidTemplate(ex, "OLE2NotOfficeXmlFileException");
         assertEquals("模板无效时不得向输出流写出任何字节", 0, out.size());
         assertFalse("模板失败不得关闭模板流", inClosed[0]);
@@ -215,7 +215,7 @@ public class TemplateExceptionTest {
             }
         };
         ExcelException kitEx = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(utilIn, utilOut, OrderRow.class,
+                () -> ExcelUtil.fillTemplate(utilIn, utilOut, OrderRow.class,
                         Collections.singletonList(order("X-2", "2.5"))));
         assertInvalidTemplate(kitEx, "OLE2NotOfficeXmlFileException");
         assertEquals("一次模板入口失败不得向输出流写出任何字节", 0, utilOut.size());
@@ -269,7 +269,7 @@ public class TemplateExceptionTest {
                 outClosed[0] = true;
             }
         };
-        assertThrows(ExcelException.class, () -> Excel.template(in, out, OrderRow.class));
+        assertThrows(ExcelException.class, () -> ExcelUtil.template(in, out, OrderRow.class));
         assertFalse("模板校验失败不得关闭模板流", inClosed[0]);
         assertFalse("模板校验失败不得关闭输出流", outClosed[0]);
     }
@@ -288,16 +288,15 @@ public class TemplateExceptionTest {
             }
         };
         try {
-            Class<?> excel = Class.forName("cn.hg.aifei.excel.Excel", true, isolated);
-            Method template = excel.getMethod("template", InputStream.class, OutputStream.class, Class.class);
+            Class<?> util = Class.forName("cn.hg.aifei.excel.ExcelUtil", true, isolated);
+            Method template = util.getMethod("template", InputStream.class, OutputStream.class, Class.class);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             InvocationTargetException ite = assertThrows(InvocationTargetException.class,
                     () -> template.invoke(null, new ByteArrayInputStream(new byte[0]), out, OrderRow.class));
             assertMissingDependencyException(ite.getCause());
             assertEquals("依赖缺失时不得向输出流写出字节", 0, out.size());
 
-            Class<?> kit = Class.forName("cn.hg.aifei.excel.ExcelWriteUtil", true, isolated);
-            Method fillTemplate = kit.getMethod("fillTemplate", InputStream.class, OutputStream.class,
+            Method fillTemplate = util.getMethod("fillTemplate", InputStream.class, OutputStream.class,
                     Class.class, List.class);
             ByteArrayOutputStream utilOut = new ByteArrayOutputStream();
             InvocationTargetException kitIte = assertThrows(InvocationTargetException.class,
@@ -327,7 +326,7 @@ public class TemplateExceptionTest {
                 outClosed[0] = true;
             }
         };
-        Excel session = Excel.template(in, out, DoubleTemplateRow.class);
+        ExcelSession session = ExcelUtil.template(in, out, DoubleTemplateRow.class);
         DoubleTemplateRow bad = new DoubleTemplateRow();
         bad.orderNo = "W-1";
         bad.amount = Double.NaN;
@@ -382,7 +381,7 @@ public class TemplateExceptionTest {
                 outClosed[0] = true;
             }
         };
-        Excel session = Excel.template(in, out, OrderRow.class);
+        ExcelSession session = ExcelUtil.template(in, out, OrderRow.class);
         session.fill(Collections.singletonList(order("IO-1", "9.5")));
 
         ExcelException ex = assertThrows(ExcelException.class, session::finish);
@@ -410,7 +409,7 @@ public class TemplateExceptionTest {
                 throw new IOException("disk full");
             }
         };
-        Excel session = Excel.template(new ByteArrayInputStream(template), out, OrderRow.class);
+        ExcelSession session = ExcelUtil.template(new ByteArrayInputStream(template), out, OrderRow.class);
         session.fill(Collections.singletonList(order("IO-2", "1.5")));
 
         ExcelException ex = assertThrows(ExcelException.class, session::finish);
@@ -428,14 +427,14 @@ public class TemplateExceptionTest {
         final byte[] template = SampleFactory.template(orderTemplate());
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.template(new ByteArrayInputStream(template), out, OrderRow.class, "不存在"));
+                () -> ExcelUtil.template(new ByteArrayInputStream(template), out, OrderRow.class, "不存在"));
         assertEquals("excel: template sheet \"不存在\" not found", ex.getMessage());
         assertNull("参数类异常不得携带 cause", ex.getCause());
         assertEquals(0, out.size());
 
         ByteArrayOutputStream utilOut = new ByteArrayOutputStream();
         ExcelException kitEx = assertThrows(ExcelException.class,
-                () -> ExcelWriteUtil.fillTemplate(new ByteArrayInputStream(template), utilOut, OrderRow.class, "不存在",
+                () -> ExcelUtil.fillTemplate(new ByteArrayInputStream(template), utilOut, OrderRow.class, "不存在",
                         Collections.singletonList(order("S-1", "1.5"))));
         assertEquals("excel: template sheet \"不存在\" not found", kitEx.getMessage());
         assertEquals(0, utilOut.size());
@@ -444,21 +443,22 @@ public class TemplateExceptionTest {
     @Test
     public void sessionTypeMixUp_throwsScene19AndScene20WithZeroOutput() {
         final ByteArrayOutputStream writerOut = new ByteArrayOutputStream();
-        Excel writer = Excel.writer(writerOut, OrderRow.class);
+        ExcelSession writer = ExcelUtil.writer(writerOut, OrderRow.class);
         assertEquals("创建 writer 会话不写字节", 0, writerOut.size());
         ExcelException fillOnWriter = assertThrows(ExcelException.class,
                 () -> writer.fill(Collections.singletonList(order("M-1", "1.5"))));
-        assertEquals("excel: fill requires a template session created by Excel.template(...)",
+        assertEquals("excel: fill requires a template session created by ExcelUtil.template(...)",
                 fillOnWriter.getMessage());
         assertNull(fillOnWriter.getCause());
         assertEquals(0, writerOut.size());
 
         final byte[] template = SampleFactory.template(orderTemplate());
         final ByteArrayOutputStream templateOut = new ByteArrayOutputStream();
-        Excel templateSession = Excel.template(new ByteArrayInputStream(template), templateOut, OrderRow.class);
+        ExcelSession templateSession = ExcelUtil.template(new ByteArrayInputStream(template), templateOut,
+                OrderRow.class);
         ExcelException writeOnTemplate = assertThrows(ExcelException.class,
                 () -> templateSession.write(Collections.singletonList(order("M-2", "2.5"))));
-        assertEquals("excel: write requires a writer session created by Excel.writer(...)",
+        assertEquals("excel: write requires a writer session created by ExcelUtil.writer(...)",
                 writeOnTemplate.getMessage());
         assertNull(writeOnTemplate.getCause());
         assertEquals(0, templateOut.size());
@@ -492,7 +492,7 @@ public class TemplateExceptionTest {
             }
         };
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.template(in, out, OrderRow.class));
+                () -> ExcelUtil.template(in, out, OrderRow.class));
         assertEquals("excel: io error during template read, cause: template input broken", ex.getMessage());
         assertSame("cause 须为模板流读取的原始 IO 异常", failure, ex.getCause());
         assertEquals(0, ((ByteArrayOutputStream) out).size());
@@ -547,7 +547,7 @@ public class TemplateExceptionTest {
             }
         };
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.template(in, out, OrderRow.class));
+                () -> ExcelUtil.template(in, out, OrderRow.class));
         assertInvalidTemplate(ex, expectedInnermostType);
         assertEquals("模板无效时不得向输出流写出任何字节", 0, out.size());
         assertFalse("模板失败不得关闭模板流", inClosed[0]);

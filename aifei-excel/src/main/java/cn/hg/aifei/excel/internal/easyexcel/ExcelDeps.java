@@ -26,9 +26,7 @@ public final class ExcelDeps {
     public static void requireEasyExcel() {
         try {
             Class.forName(EASYEXCEL_ENTRY, false, ExcelDeps.class.getClassLoader());
-        } catch (ClassNotFoundException e) {
-            throw ExcelErrors.missingDependency();
-        } catch (NoClassDefFoundError e) {
+        } catch (ClassNotFoundException | NoClassDefFoundError e) {
             throw ExcelErrors.missingDependency();
         }
     }

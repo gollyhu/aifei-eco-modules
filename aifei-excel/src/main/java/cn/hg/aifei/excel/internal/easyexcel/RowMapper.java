@@ -70,17 +70,17 @@ public final class RowMapper<T> {
             int idx = fields.get(i).index();
             if (idx >= 0) {
                 writeColumns[i] = idx;
-                used.add(Integer.valueOf(idx));
+                used.add(idx);
             }
         }
         int next = 0;
         for (int i = 0; i < fields.size(); i++) {
             if (fields.get(i).index() < 0) {
-                while (used.contains(Integer.valueOf(next))) {
+                while (used.contains(next)) {
                     next++;
                 }
                 writeColumns[i] = next;
-                used.add(Integer.valueOf(next));
+                used.add(next);
             }
         }
 
@@ -115,7 +115,7 @@ public final class RowMapper<T> {
             int index = -1;
             ExcelColumn column = field.getAnnotation(ExcelColumn.class);
             if (column != null) {
-                if (column.value() != null && column.value().length() > 0) {
+                if (column.value() != null && !column.value().isEmpty()) {
                     header = column.value();
                 }
                 if (column.index() >= 0) {
@@ -123,7 +123,7 @@ public final class RowMapper<T> {
                 }
             }
             if (index >= 0) {
-                String previous = indexOwner.put(Integer.valueOf(index), field.getName());
+                String previous = indexOwner.put(index, field.getName());
                 if (previous != null) {
                     throw ExcelErrors.duplicatedIndex(index, previous, field.getName());
                 }
@@ -148,7 +148,7 @@ public final class RowMapper<T> {
             }
             Integer previous = byHeader.put(header, entry.getKey());
             if (previous != null) {
-                throw ExcelErrors.duplicatedHeader(header, previous.intValue(), entry.getKey().intValue());
+                throw ExcelErrors.duplicatedHeader(header, previous, entry.getKey());
             }
         }
         for (int i = 0; i < fields.size(); i++) {
@@ -157,7 +157,7 @@ public final class RowMapper<T> {
                 readColumns[i] = meta.index();
             } else {
                 Integer column = byHeader.get(meta.header());
-                readColumns[i] = column == null ? -1 : column.intValue();
+                readColumns[i] = column == null ? -1 : column;
             }
         }
     }
@@ -176,8 +176,8 @@ public final class RowMapper<T> {
             if (column < 0) {
                 continue;
             }
-            String raw = cells.get(Integer.valueOf(column));
-            if (raw == null || raw.length() == 0) {
+            String raw = cells.get(column);
+            if (raw == null || raw.isEmpty()) {
                 continue;
             }
             FieldMeta meta = fields.get(i);
@@ -220,7 +220,7 @@ public final class RowMapper<T> {
         }
         for (int i = 0; i < fields.size(); i++) {
             FieldMeta meta = fields.get(i);
-            if (!isSupportedType(meta.javaType())) {
+            if (isSupportedType(meta.javaType())) {
                 throw ExcelErrors.unsupportedType(meta.javaType(), meta.name());
             }
             Object raw;
@@ -248,9 +248,8 @@ public final class RowMapper<T> {
         if (row == null) {
             return values;
         }
-        for (int i = 0; i < fields.size(); i++) {
-            FieldMeta meta = fields.get(i);
-            if (!isSupportedType(meta.javaType())) {
+        for (FieldMeta meta : fields) {
+            if (isSupportedType(meta.javaType())) {
                 throw ExcelErrors.unsupportedType(meta.javaType(), meta.name());
             }
             Object raw;
@@ -271,7 +270,7 @@ public final class RowMapper<T> {
      * @return 支持返回 true，否则 false
      */
     public static boolean isSupportedType(Class<?> type) {
-        return type != null && SUPPORTED_TYPES.contains(type);
+        return type == null || !SUPPORTED_TYPES.contains(type);
     }
 
     /**
@@ -330,7 +329,7 @@ public final class RowMapper<T> {
             if (value.length() != 1) {
                 throw new IllegalArgumentException("expect exactly one character");
             }
-            return Character.valueOf(value.charAt(0));
+            return value.charAt(0);
         }
         if (type == BigDecimal.class) {
             return new BigDecimal(value);

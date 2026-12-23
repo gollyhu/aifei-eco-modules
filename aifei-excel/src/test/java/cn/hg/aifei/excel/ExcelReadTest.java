@@ -31,7 +31,7 @@ import static org.junit.Assert.assertTrue;
  * 流式读测试：
  * 分批回调（默认与自定义批大小、末批兜底、批次数/顺序/总量）、回调异常包装、IO 包装、
  * 前导读取失败包装、不关闭入参流、12000 行内存边界与批引用释放（弱引用可观测）；
- * 真实 .xls 经 ExcelReadUtil.readAll 与 Excel.read 两参 / 四参读回、非 mark 流可读 .xls / .xlsx；
+ * 真实 .xls 经 ExcelUtil.readAll 与 ExcelUtil.read 两参 / 四参读回、非 mark 流可读 .xls / .xlsx；
  * 空内容与截断 .xls 按读 IO 失败包装并保留 cause。
  */
 public class ExcelReadTest {
@@ -39,7 +39,7 @@ public class ExcelReadTest {
     @Test
     public void read_customBatchSize_deliversBatchesInOrderWithTail() {
         List<List<UserRow>> batches = new ArrayList<List<UserRow>>();
-        Excel.read(new ByteArrayInputStream(userSheet(7)), UserRow.class, 3,
+        ExcelUtil.read(new ByteArrayInputStream(userSheet(7)), UserRow.class, 3,
                 batch -> batches.add(batch));
 
         assertEquals("7 行 / batchSize=3 应为 3 批", 3, batches.size());
@@ -56,7 +56,7 @@ public class ExcelReadTest {
     @Test
     public void read_defaultBatchSize_isOneThousand() {
         final List<Integer> sizes = new ArrayList<Integer>();
-        Excel.read(new ByteArrayInputStream(userSheet(1005)), UserRow.class,
+        ExcelUtil.read(new ByteArrayInputStream(userSheet(1005)), UserRow.class,
                 batch -> sizes.add(Integer.valueOf(batch.size())));
 
         assertEquals("1005 行按默认 1000 应为 2 批", 2, sizes.size());
@@ -68,7 +68,7 @@ public class ExcelReadTest {
     public void read_consumerThrows_wrappedWithCauseAndBatchIndex() {
         RuntimeException boom = new RuntimeException("boom");
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.read(new ByteArrayInputStream(userSheet(5)), UserRow.class, 2,
+                () -> ExcelUtil.read(new ByteArrayInputStream(userSheet(5)), UserRow.class, 2,
                         batch -> {
                             throw boom;
                         }));
@@ -80,7 +80,7 @@ public class ExcelReadTest {
     public void read_doesNotCloseInputStream() {
         final boolean[] closed = {false};
         InputStream tracked = trackingStream(userSheet(3), closed);
-        Excel.read(tracked, UserRow.class, 2, batch -> {
+        ExcelUtil.read(tracked, UserRow.class, 2, batch -> {
         });
         assertFalse("读侧不得关闭调用方入参流", closed[0]);
     }
@@ -99,7 +99,7 @@ public class ExcelReadTest {
             }
         };
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.read(broken, UserRow.class, 1, batch -> {
+                () -> ExcelUtil.read(broken, UserRow.class, 1, batch -> {
                 }));
         assertTrue(ex.getMessage(), ex.getMessage().startsWith("excel: io error during read"));
         assertTrue("cause 须保留", ex.getCause() != null);
@@ -120,7 +120,7 @@ public class ExcelReadTest {
             }
         };
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> Excel.read(broken, UserRow.class, 1, batch -> {
+                () -> ExcelUtil.read(broken, UserRow.class, 1, batch -> {
                 }));
         assertEquals("excel: io error during read, cause: prefix read broken", ex.getMessage());
         assertSame("cause 须为前导读取的原始 IO 异常", failure, ex.getCause());
@@ -132,14 +132,14 @@ public class ExcelReadTest {
         assertXlsHeader(xls);
 
         final boolean[] readAllClosed = {false};
-        List<OrderRow> all = ExcelReadUtil.readAll(trackingStream(xls, readAllClosed), OrderRow.class);
+        List<OrderRow> all = ExcelUtil.readAll(trackingStream(xls, readAllClosed), OrderRow.class);
         assertEquals("readAll 须读回全部 5 行", 5, all.size());
         assertXlsOrders(all);
         assertFalse("readAll 读 .xls 不得关闭入参流", readAllClosed[0]);
 
         final boolean[] twoArgClosed = {false};
         final List<List<OrderRow>> twoArgBatches = new ArrayList<List<OrderRow>>();
-        Excel.read(trackingStream(xls, twoArgClosed), OrderRow.class, batch -> twoArgBatches.add(batch));
+        ExcelUtil.read(trackingStream(xls, twoArgClosed), OrderRow.class, batch -> twoArgBatches.add(batch));
         assertEquals("两参默认 batchSize=1000 时 5 行应为 1 批", 1, twoArgBatches.size());
         assertEquals(5, twoArgBatches.get(0).size());
         assertXlsOrders(twoArgBatches.get(0));
@@ -147,7 +147,7 @@ public class ExcelReadTest {
 
         final boolean[] fourArgClosed = {false};
         final List<List<OrderRow>> fourArgBatches = new ArrayList<List<OrderRow>>();
-        Excel.read(trackingStream(xls, fourArgClosed), OrderRow.class, 2, batch -> fourArgBatches.add(batch));
+        ExcelUtil.read(trackingStream(xls, fourArgClosed), OrderRow.class, 2, batch -> fourArgBatches.add(batch));
         assertEquals("四参 batchSize=2 时 5 行应为 3 批", 3, fourArgBatches.size());
         assertEquals(2, fourArgBatches.get(0).size());
         assertEquals(2, fourArgBatches.get(1).size());
@@ -168,7 +168,7 @@ public class ExcelReadTest {
                 SampleFactory.cells("X-2", "2.5")));
 
         NonMarkInputStream readAllIn = new NonMarkInputStream(xls);
-        List<OrderRow> rows = ExcelReadUtil.readAll(readAllIn, OrderRow.class);
+        List<OrderRow> rows = ExcelUtil.readAll(readAllIn, OrderRow.class);
         assertEquals(2, rows.size());
         assertEquals("X-1", rows.get(0).getOrderNo());
         assertEquals(0, new BigDecimal("1.5").compareTo(rows.get(0).getAmount()));
@@ -177,7 +177,7 @@ public class ExcelReadTest {
 
         final List<String> readOrderNos = new ArrayList<String>();
         NonMarkInputStream readIn = new NonMarkInputStream(xls);
-        Excel.read(readIn, OrderRow.class, 1, batch -> {
+        ExcelUtil.read(readIn, OrderRow.class, 1, batch -> {
             for (OrderRow row : batch) {
                 readOrderNos.add(row.getOrderNo());
             }
@@ -194,7 +194,7 @@ public class ExcelReadTest {
                 SampleFactory.cells("Y-2", "2.5")));
 
         NonMarkInputStream readAllIn = new NonMarkInputStream(xlsx);
-        List<OrderRow> rows = ExcelReadUtil.readAll(readAllIn, OrderRow.class);
+        List<OrderRow> rows = ExcelUtil.readAll(readAllIn, OrderRow.class);
         assertEquals(2, rows.size());
         assertEquals("Y-1", rows.get(0).getOrderNo());
         assertEquals(0, new BigDecimal("1.5").compareTo(rows.get(0).getAmount()));
@@ -203,7 +203,7 @@ public class ExcelReadTest {
 
         final List<String> batchOrderNos = new ArrayList<String>();
         NonMarkInputStream readIn = new NonMarkInputStream(xlsx);
-        Excel.read(readIn, OrderRow.class, 1, batch -> {
+        ExcelUtil.read(readIn, OrderRow.class, 1, batch -> {
             for (OrderRow row : batch) {
                 batchOrderNos.add(row.getOrderNo());
             }
@@ -215,14 +215,14 @@ public class ExcelReadTest {
     @Test
     public void read_emptyContent_wrappedAsIoErrorWithCause() {
         ExcelException readAllEx = assertThrows(ExcelException.class,
-                () -> ExcelReadUtil.readAll(new ByteArrayInputStream(new byte[0]), OrderRow.class));
+                () -> ExcelUtil.readAll(new ByteArrayInputStream(new byte[0]), OrderRow.class));
         assertReadIoError(readAllEx);
         assertTrue("最内层 cause 须说明内容为空",
                 innermost(readAllEx.getCause()).getMessage().toLowerCase().contains("empty"));
 
         final int[] calls = {0};
         ExcelException readEx = assertThrows(ExcelException.class,
-                () -> Excel.read(new ByteArrayInputStream(new byte[0]), OrderRow.class, 10,
+                () -> ExcelUtil.read(new ByteArrayInputStream(new byte[0]), OrderRow.class, 10,
                         batch -> calls[0]++));
         assertReadIoError(readEx);
         assertEquals("读取失败不得触发批次回调", 0, calls[0]);
@@ -239,7 +239,7 @@ public class ExcelReadTest {
         assertXlsHeader(truncated);
 
         ExcelException ex = assertThrows(ExcelException.class,
-                () -> ExcelReadUtil.readAll(new ByteArrayInputStream(truncated), OrderRow.class));
+                () -> ExcelUtil.readAll(new ByteArrayInputStream(truncated), OrderRow.class));
         assertReadIoError(ex);
         Throwable root = innermost(ex.getCause());
         assertNotNull("最内层 cause 须存在", root);
@@ -250,7 +250,7 @@ public class ExcelReadTest {
     public void read_twelveThousandRows_batchCountCorrect_andReleasesPastBatches() {
         final int[] seen = {0};
         final List<WeakReference<List<UserRow>>> batchRefs = new ArrayList<WeakReference<List<UserRow>>>();
-        Excel.read(new ByteArrayInputStream(userSheet(12000)), UserRow.class, 1000,
+        ExcelUtil.read(new ByteArrayInputStream(userSheet(12000)), UserRow.class, 1000,
                 batch -> {
                     seen[0] += batch.size();
                     batchRefs.add(new WeakReference<List<UserRow>>(batch));
@@ -342,7 +342,7 @@ public class ExcelReadTest {
             data.add(new UserRow("u" + i, i, i * 1.0D, "secret-" + i));
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ExcelWriteUtil.write(out, UserRow.class, data);
+        ExcelUtil.write(out, UserRow.class, data);
         return out.toByteArray();
     }
 

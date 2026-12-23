@@ -22,8 +22,8 @@ import cn.hg.aifei.excel.demo.console.ConsoleLogFactory;
  * 装配中心：aifei-excel 的演示装配入口。
  *
  * <p>本 demo 演示库模块（SDK）能力，库模块自身无 Plugin / 无配置键，因此本类
- * {@link #config(Plugins)} 为空实现——不装配任何插件；{@code Excel} / {@code ExcelReadUtil} / {@code ExcelWriteUtil}
- * 全静态、随取随用，无需装配期。HTTP 端口由 {@code -Dundertow.port=18150} 传入。</p>
+ * {@link #config(Plugins)} 为空实现——不装配任何插件；{@code ExcelUtil} 全静态、随取随用，
+ * {@code ExcelSession} 由 {@code ExcelUtil} 创建，均无需装配期。HTTP 端口由 {@code -Dundertow.port=18150} 传入。</p>
  *
  * <p>日志工厂用 demo 自带的 {@link ConsoleLogFactory}（System.out），零日志绑定；
  * Handler 链仅 {@link IoHandler}，静态资源（webapp/assets）由内核基于 webroot 默认提供。</p>
@@ -47,7 +47,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
     @Override
     public void config(Plugins plugins) {
-        // 库模块无 Plugin、无装配期：Excel / ExcelReadUtil / ExcelWriteUtil 全静态、随取随用，故无插件可注册。
+        // 库模块无 Plugin、无装配期：ExcelUtil 全静态、随取随用（ExcelSession 由其创建），故无插件可注册。
     }
 
     @Override

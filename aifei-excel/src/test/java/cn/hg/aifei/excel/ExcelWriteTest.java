@@ -33,13 +33,13 @@ public class ExcelWriteTest {
     @Test
     public void writer_multipleWriteAppendInOrder_headerWrittenOnce() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel writer = Excel.writer(out, UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(out, UserRow.class);
         writer.write(Arrays.asList(row("a", 1), row("b", 2)));
         writer.write(Arrays.asList(row("c", 3)));
         writer.finish();
 
         assertPkHeader(out.toByteArray());
-        List<UserRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class);
+        List<UserRow> back = ExcelUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class);
         assertEquals("三行须全部追加", 3, back.size());
         assertEquals("a", back.get(0).getName());
         assertEquals("b", back.get(1).getName());
@@ -50,32 +50,32 @@ public class ExcelWriteTest {
     @Test
     public void writer_finishWithoutWrite_stillEmitsHeaderOnly() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel writer = Excel.writer(out, UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(out, UserRow.class);
         writer.finish();
         assertTrue("仅表头也应产出非空文件", out.size() > 0);
         assertEquals("无数据行时读回空列表", 0,
-                ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
+                ExcelUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
     }
 
     @Test
     public void writer_nullOrEmptyRows_areNoOp() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel writer = Excel.writer(out, UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(out, UserRow.class);
         writer.write(null);
         writer.write(new ArrayList<UserRow>());
         writer.finish();
-        assertEquals(0, ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
+        assertEquals(0, ExcelUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
     }
 
     @Test
     public void writer_finishAndClose_areIdempotent() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Excel writer = Excel.writer(out, UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(out, UserRow.class);
         writer.write(Arrays.asList(row("a", 1)));
         writer.finish();
         writer.finish();
         writer.close();
-        assertEquals(1, ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
+        assertEquals(1, ExcelUtil.readAll(new ByteArrayInputStream(out.toByteArray()), UserRow.class).size());
     }
 
     @Test
@@ -87,7 +87,7 @@ public class ExcelWriteTest {
                 closed[0] = true;
             }
         };
-        Excel writer = Excel.writer(tracked, UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(tracked, UserRow.class);
         writer.write(Arrays.asList(row("a", 1)));
         writer.finish();
         assertFalse("写侧不得关闭调用方输出流", closed[0]);
@@ -95,7 +95,7 @@ public class ExcelWriteTest {
 
     @Test
     public void writer_writeAfterFinish_throwsWriterFinished() {
-        Excel writer = Excel.writer(new ByteArrayOutputStream(), UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(new ByteArrayOutputStream(), UserRow.class);
         writer.finish();
         ExcelException ex = assertThrows(ExcelException.class,
                 () -> writer.write(Arrays.asList(row("late", 9))));
@@ -110,7 +110,7 @@ public class ExcelWriteTest {
                 throw new IOException("flush failed");
             }
         };
-        Excel writer = Excel.writer(broken, UserRow.class);
+        ExcelSession writer = ExcelUtil.writer(broken, UserRow.class);
         writer.write(Arrays.asList(row("a", 1)));
         ExcelException ex = assertThrows(ExcelException.class, writer::finish);
         assertTrue(ex.getMessage(), ex.getMessage().startsWith("excel: io error during finish"));
@@ -123,12 +123,12 @@ public class ExcelWriteTest {
         LocalTimeRow row = new LocalTimeRow();
         row.orderNo = "T-1";
         row.time = LocalTime.of(9, 30, 15);
-        Excel writer = Excel.writer(out, LocalTimeRow.class);
+        ExcelSession writer = ExcelUtil.writer(out, LocalTimeRow.class);
         writer.write(Arrays.asList(row));
         writer.finish();
 
         assertPkHeader(out.toByteArray());
-        List<LocalTimeRow> back = ExcelReadUtil.readAll(new ByteArrayInputStream(out.toByteArray()), LocalTimeRow.class);
+        List<LocalTimeRow> back = ExcelUtil.readAll(new ByteArrayInputStream(out.toByteArray()), LocalTimeRow.class);
         assertEquals(1, back.size());
         assertEquals("T-1", back.get(0).orderNo);
         assertEquals(LocalTime.of(9, 30, 15), back.get(0).time);
