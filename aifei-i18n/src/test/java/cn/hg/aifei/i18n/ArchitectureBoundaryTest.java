@@ -41,7 +41,7 @@ import org.junit.Test;
  *  ⑧ java8Compatibility             不得使用 Java 8 之后的语法与集合工厂
  *  ⑨ localeRulesSingleDefinition    setLanguageTag 仅在 LocaleNormalizer
  *  ⑩ dirOnlyInLocaleMeta            ComponentOrientation 仅在 LocaleMeta，且无语言→方向映射表
- *  ⑪ noSelfBuiltRuleData            无日期/数字模式串、货币符号表、方向/货币硬编码集合
+ *  ⑪ noSelfBuiltRuleData            无日期/数字模式串、货币符号表、方向/货币硬编码集合；小数位仅取 Currency#getDefaultFractionDigits（仅 FormatKit）
  *  ⑫ cacheDependencyOnlyInKvSource  cn.hg.aifei.cache. 仅在 KvSource 方法体
  *  ⑬ testSourcesOfflineOnly         测试源码 URL host 只能是回环地址
  *  ⑭ noLegacyContractRemainder      无旧契约残留（MessageFormat / formatEmpty / 内联默认 / key 魔改等）
@@ -304,6 +304,7 @@ public class ArchitectureBoundaryTest {
     @Test
     public void noSelfBuiltRuleData() throws IOException {
         List<String> offenders = new ArrayList<>();
+        boolean fractionDigitsInFormatKit = false;
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String path = normalize(file);
             String code = stripComments(read(file));
@@ -312,8 +313,16 @@ public class ArchitectureBoundaryTest {
                     offenders.add(path + " -> " + fragment);
                 }
             }
+            if (code.contains("getDefaultFractionDigits(")) {
+                if (path.endsWith(ROOT_PACKAGE + "FormatKit.java")) {
+                    fractionDigitsInFormatKit = true;
+                } else {
+                    offenders.add(path + " -> getDefaultFractionDigits(");
+                }
+            }
         }
         assertTrue("禁止自建格式规则数据（模式串/货币符号表），违规：" + offenders, offenders.isEmpty());
+        assertTrue("货币小数位应取自 Currency#getDefaultFractionDigits", fractionDigitsInFormatKit);
     }
 
     @Test

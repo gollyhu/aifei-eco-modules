@@ -197,10 +197,10 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 
 | # | 键名 | 类型 | 必填 / 默认 | 语义 | 非法值 → 启动失败（`I18nException`） |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `i18n.defaultLocale` | BCP 47 串 | **必填** | 回退链终点；无显式 / 上下文 / 请求头时的生效语种 | 缺失 → `缺少必填配置项 i18n.defaultLocale`；非法 → `配置项 i18n.defaultLocale 非法: <原值>（不是合法 BCP 47）` |
-| 2 | `i18n.locales` | 逗号分隔列表 | 可选；空=不设白名单 | 请求头匹配白名单 | 任一片段非法 → `配置项 i18n.locales 非法: <原值>（含非法 BCP 47 片段）` |
-| 3 | `i18n.sources` | 逗号分隔稳定名 | 可选；默认 `properties` | 顺序 = 叠加与回退顺序 | 未注册名 → `来源未注册: <稳定名>` |
-| 4 | `i18n.cache.ttlMillis` | long（毫秒） | 可选；默认 `60000` | db / kv 懒缓存 TTL；`≤0` 不缓存 | 非整数 → `配置项 i18n.cache.ttlMillis 非法: <原值>（要求整数）` |
+| 1 | `i18n.defaultLocale` | BCP 47 串 | **必填** | 回退链终点；无显式 / 上下文 / 请求头时的生效语种 | 缺失 / 非法 → 启动失败（逐字消息见 §7.2） |
+| 2 | `i18n.locales` | 逗号分隔列表 | 可选；空=不设白名单 | 请求头匹配白名单 | 任一片段非法 → 启动失败（逐字消息见 §7.2） |
+| 3 | `i18n.sources` | 逗号分隔稳定名 | 可选；默认 `properties` | 顺序 = 叠加与回退顺序 | 未注册名 → 启动失败（逐字消息见 §7.2） |
+| 4 | `i18n.cache.ttlMillis` | long（毫秒） | 可选；默认 `60000` | db / kv 懒缓存 TTL；`≤0` 不缓存 | 非整数 → 启动失败（逐字消息见 §7.2） |
 
 `i18n.locales` 仅用于请求头过滤，**不阻断显式 locale 的整包导出**。装载位置：`I18nPlugin#start()` 内 `prop.getProperties()` → `I18nConfig.parse(Properties)`（`internal` 不得 import `Prop`）。
 
@@ -254,12 +254,14 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 | `DirectiveRegistrar#register(null)` | `engine 不能为 null` |
 | `LanguageBundle.of` 参数 null | `locale / localeName / dir / messages 均不能为 null`（按实际参数名给出具体项）；`locale` 为 `Locale.ROOT` → `locale 不能为未指定语言` |
 | 缺失 `defaultLocale` | `缺少必填配置项 i18n.defaultLocale` |
-| 配置项非法 | `配置项 <键名> 非法: <原值>（要求 <说明>）` |
+| `i18n.defaultLocale` 非法 | `配置项 i18n.defaultLocale 非法: <原值>（不是合法 BCP 47）` |
+| `i18n.locales` 含非法片段 | `配置项 i18n.locales 非法: <原值>（含非法 BCP 47 片段）` |
+| `i18n.cache.ttlMillis` 非整数 | `配置项 i18n.cache.ttlMillis 非法: <原值>（要求整数）` |
 | 来源重名 / 来源未注册 | `来源稳定名重复: <稳定名>` / `来源未注册: <稳定名>` |
 | 来源依赖缺失 | `来源 <稳定名> 依赖缺失: 缺少 aifei-cache（请显式引入 io.github.gollyhu:aifei-cache）` |
 | 未装配调用门面 | `i18n 未装配或已停止，请先注册 I18nPlugin` |
 
-`<原值>` / `<稳定名>` / `<键名>` 为运行时占位，不回显连接串等敏感配置。指令层特有消息见 §9.5。
+`<原值>` / `<稳定名>` 为运行时占位，不回显连接串等敏感配置。指令层特有消息见 §9.5。
 
 ## 8. 使用链路
 
@@ -376,7 +378,7 @@ finally { DirectivePageState.clear(); }      // 无条件清理，异常路径�
 | 依赖与包边界 | ① `noThirdPartyReference`　② `frameworkScopeRules`　⑤ `noSqlReference`　⑦ `noServiceProvider`　⑫ `cacheDependencyOnlyInKvSource` | ① 每条 `import` 的 FQN 须以 `java.` / `javax.` / `cn.aifei.` / `cn.hg.aifei.i18n.` / `cn.hg.aifei.cache.`（仅 `KvSource`）开头。② `cn.aifei.util.Prop` / `plugin.Plugin` 仅 `aifei` 包；`cn.aifei.core.*` 仅 `web` 包；`cn.aifei.log.*` 仅 WARN 记录类与 `aifei` 包；`cn.aifei.enjoy.*` 仅 `enjoy/directive/`；其余 `cn.aifei.*` 失败。⑤ 全模块无 `import java.sql.`。⑦ 无 `ServiceLoader` / `META-INF/services`，`src/main/resources` 无该目录。⑫ `cn.hg.aifei.cache.` 仅 `KvSource`，其字段声明行与 public 方法签名行不得出现该前缀（仅方法体可引用） |
 | 公共面精确 | ③ `publicSurfaceExact`　④ `publicSurfaceByReflection` | ③ 根包直接子文件数精确 = 6 且集合匹配；`web` = 2；`aifei` = 1（文件名精确相等）。④ `target/classes` 顶层 public 类型 FQN 集合精确等于 9 个 FQN |
 | JVM 与 Java 8 | ⑥ `noJvmGlobalPropertyWrite`　⑧ `java8Compatibility` | ⑥ 无 `System.setProperty` / `getProperties().put` / `setOut` / `setErr`。⑧ 无 `List.of(` / `Map.of(` / `Set.of(` / `record ` / `var ` 局部声明 / 文本块 / `sealed ` |
-| 规则唯一定义点 | ⑨ `localeRulesSingleDefinition`　⑩ `dirOnlyInLocaleMeta`　⑪ `noSelfBuiltRuleData` | ⑨ `setLanguageTag(` 仅 `LocaleNormalizer`；`parseAcceptLanguage` 仅 `LocaleResolver` 与其调用点。⑩ `ComponentOrientation` 仅 `LocaleMeta`，且无「语言码 → 方向」映射表。⑪ 无日期 / 数字 pattern 字面量、货币符号表、货币 / 方向硬编码集合；小数位只能来自 `getDefaultFractionDigits(` |
+| 规则唯一定义点 | ⑨ `localeRulesSingleDefinition`　⑩ `dirOnlyInLocaleMeta`　⑪ `noSelfBuiltRuleData` | ⑨ `setLanguageTag(` 仅 `LocaleNormalizer`；`parseAcceptLanguage` 仅 `LocaleResolver` 与其调用点。⑩ `ComponentOrientation` 仅 `LocaleMeta`，且无「语言码 → 方向」映射表。⑪ 无日期 / 数字 pattern 字面量、货币符号表、货币 / 方向硬编码集合；小数位只能来自 `getDefaultFractionDigits(`（仅允许出现在 `FormatKit`） |
 | 测试离线 | ⑬ `testSourcesOfflineOnly` | 扫描 `src/test/java`：`http://` / `https://` 的 host 只能是 `127.0.0.1` / `localhost` |
 | 旧契约残留 | ⑭ `noLegacyContractRemainder` | 生产源码不得残留 `MessageFormat` / `formatEmpty` / `DefaultTextResolver` / `Localizer` / `.local(` / `localeTag`，命中即失败 |
 

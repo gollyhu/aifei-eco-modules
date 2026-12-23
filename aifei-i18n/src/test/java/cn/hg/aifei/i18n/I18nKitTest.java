@@ -11,10 +11,14 @@ import cn.hg.aifei.i18n.internal.I18nEngine;
 import cn.hg.aifei.i18n.internal.I18nHolder;
 import cn.hg.aifei.i18n.internal.LocaleContext;
 import cn.hg.aifei.i18n.support.FakeMessageSource;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -234,6 +238,27 @@ public class I18nKitTest {
         assertEquals("无参路径保留占位符", "hello {0}", I18nKit.message("hello"));
         assertEquals("合法 locale 串作参数仍不切换 locale", "hello zh-CN",
                 I18nKit.messageOrDefault("hello", null, "zh-CN"));
+    }
+
+    /** 公共方法与设计文档逐字一致：4 个方法名、6 个签名，无旧契约载体方法。 */
+    @Test
+    public void publicMethodSurfaceMatchesDesign() {
+        Map<String, Integer> counts = new HashMap<String, Integer>();
+        for (Method method : I18nKit.class.getDeclaredMethods()) {
+            if (method.isSynthetic()) {
+                continue;
+            }
+            assertTrue("I18nKit 方法应为 public static: " + method.getName(),
+                    Modifier.isPublic(method.getModifiers()) && Modifier.isStatic(method.getModifiers()));
+            Integer old = counts.get(method.getName());
+            counts.put(method.getName(), old == null ? 1 : old + 1);
+        }
+        Map<String, Integer> expected = new HashMap<String, Integer>();
+        expected.put("message", 2);
+        expected.put("messageOrDefault", 2);
+        expected.put("bundle", 1);
+        expected.put("refresh", 1);
+        assertEquals("I18nKit 公共方法集合应与设计文档逐字一致", expected, counts);
     }
 
     private static void await(CountDownLatch latch) {

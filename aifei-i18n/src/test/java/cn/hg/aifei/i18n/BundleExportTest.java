@@ -98,6 +98,15 @@ public class BundleExportTest {
     }
 
     @Test
+    public void repeatedExportValuesEqual() {
+        FakeMessageSource source = new FakeMessageSource("properties")
+                .put("zh-CN", "k1", "v1").put("zh-CN", "k2", "v2");
+        LanguageBundle first = export(source);
+        LanguageBundle second = export(source);
+        assertEquals("同一 locale 连续两次导出 messages 应逐值相等", first.messages(), second.messages());
+    }
+
+    @Test
     public void exportIgnoresContext() {
         LocaleContext.set("en");
         LanguageBundle bundle = export(new FakeMessageSource("properties").put("zh-CN", "k", "中文"));
