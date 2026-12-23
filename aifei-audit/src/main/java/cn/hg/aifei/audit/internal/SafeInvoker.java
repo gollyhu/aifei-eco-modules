@@ -128,31 +128,21 @@ public final class SafeInvoker {
 
     /**
      * @param supplier 注入的取值器，可为 null
-     * @return 取值结果；空白归一为 {@code null}
-     */
-    public static String supply(Supplier<String> supplier) {
-        if (supplier == null) {
-            return null;
-        }
-        try {
-            return blankToNull(supplier.get());
-        } catch (Throwable t) {
-            warn("注入值取值失败，已按失败隔离吞掉: " + t);
-            return null;
-        }
-    }
-
-    /**
-     * @param supplier 注入的取值器，可为 null
      * @param label    注入点名称（用于区分告警来源）
-     * @return 取值结果；未注入或取值失败为 {@code null}
+     * @return 取值结果；未注入或取值失败为 {@code null}；结果为 {@code String} 时空白归一为 {@code null}
      */
-    public static <T> T supplyObject(Supplier<T> supplier, String label) {
+    public static <T> T supply(Supplier<T> supplier, String label) {
         if (supplier == null) {
             return null;
         }
         try {
-            return supplier.get();
+            T value = supplier.get();
+            if (value instanceof String) {
+                @SuppressWarnings("unchecked")
+                T normalized = (T) blankToNull((String) value);
+                return normalized;
+            }
+            return value;
         } catch (Throwable t) {
             warn("注入值取值失败（" + label + "），已按失败隔离吞掉: " + t);
             return null;

@@ -11,7 +11,7 @@ import java.lang.reflect.Method;
 /**
  * 调用现场端口（非承诺 API）：接入层把框架调用现场适配成本接口，{@code internal} 只认本接口。
  *
- * <p>{@link #args()} 只有在 {@link #proceed()} 走完拦截器链后才就绪，故采集落在 {@code finally}。</p>
+ * <p>{@link #args()} 只有在 {@link #proceed()} 走完拦截器链后才就绪，故采集落在 {@code proceed()} 之后（返回后或业务异常捕获处）。</p>
  */
 public interface AuditInvocation {
 

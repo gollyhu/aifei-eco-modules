@@ -28,9 +28,9 @@ public final class EventFactory {
         String actorId = SafeInvoker.actorId(rt);
         return new Builder(config.module(), config.instance(), actorId,
                 actorId == null ? null : SafeInvoker.actorName(rt),
-                SafeInvoker.supply(rt.traceIdSupplier()),
-                SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal"),
-                limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"), config.argsMaxLength()),
+                SafeInvoker.supply(rt.traceIdSupplier(), "traceId"),
+                SafeInvoker.supply(rt.terminalSupplier(), "terminal"),
+                limitEntry(SafeInvoker.supply(rt.accessSupplier(), "access"), config.argsMaxLength()),
                 Clock.epochMillis());
     }
 
@@ -181,7 +181,7 @@ public final class EventFactory {
          * @return 已构造完成的事件；事件号在此生成
          */
         public AuditEvent build() {
-            // 唯一 20 参构造点：实参顺序与 AuditEvent 字段声明顺序逐项对应
+            // main 源码内唯一 20 参构造点：实参顺序与 AuditEvent 字段声明顺序逐项对应
             return new AuditEvent(
                     EventIds.next(), occurredAt, action, actionType, module, desc, actorId,
                     actorName, target, inSummary, outSummary, result, errorCode, errorMessage,

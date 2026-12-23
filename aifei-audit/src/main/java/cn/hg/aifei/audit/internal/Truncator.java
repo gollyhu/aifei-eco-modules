@@ -25,15 +25,13 @@ import java.util.Map;
  */
 public final class Truncator {
 
-    static final String MASKED = "<masked>";
+    private static final String MASKED = "<masked>";
 
-    static final String INJECTED = "<injected>";
+    private static final String NULL_VALUE = "<null>";
 
-    static final String NULL_VALUE = "<null>";
+    private static final String ARGS_OMITTED = "[args omitted]";
 
-    static final String ARGS_OMITTED = "[args omitted]";
-
-    static final String ELLIPSIS = "...";
+    private static final String ELLIPSIS = "...";
 
     private Truncator() {
     }
@@ -90,7 +88,7 @@ public final class Truncator {
 
     /**
      * @param text      原文，可为 null
-     * @param maxLength 长度上限；{@code 0} 表示只留占位符
+     * @param maxLength 长度上限；{@code <= 0} 返回 {@code [args omitted]}（out 与 entry 调用前已自行挡掉非正上限）
      * @return 截断后的文本
      */
     public static String truncate(String text, int maxLength) {

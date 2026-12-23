@@ -13,7 +13,7 @@
 7. **日志**：只用 `SafeInvoker#warn`（惰性获取、获取失败吞掉）。禁 `System.out` / `System.err` / `printStackTrace`、禁任何日志绑定。
 8. **零线程 / 零存储**：不得创建线程、线程池、定时器；不得出现 `java.sql.`。
 9. **失败隔离口径**：一次失败一条 `warn`；`fail-fast` 只覆盖落点契约违约；业务异常永远原样上抛（`assertSame`）。
-10. **采集时机**：入参只能在 `inv.invoke()` 之后读取，返回值摘要（`outSummary`）同源同期，采集全部在 `finally`；`outSummary` 在业务失败时恒 `null`；`deliver` 先判断 `businessFailed` 再决定是否上抛落点异常。
+10. **采集时机**：入参只能在 `inv.invoke()` 之后读取，返回值摘要（`outSummary`）同源同期，采集在 `proceed()` 返回之后与捕获业务异常处两处（`try` 成功后 `record(..., null)`；`catch (Throwable businessFailure)` 内 `record(...)` 后原样 `throw`，无 `finally` 块）；`outSummary` 在业务失败时恒 `null`；`deliver` 先判断 `businessFailed` 再决定是否上抛落点异常。
 11. **`internal` 可见性与定位**：全部类型 `public` 是 Java 跨包硬约束（根包与 `aifei` 包必须调用），属**非承诺 API**；消费方不得引用 `cn.hg.aifei.audit.internal.*`，模块不保证其兼容性。
 12. **事件契约**：`AuditEvent` 恰 **20 个实例字段**（20 个要素平铺，全 `final`），顺序 `eventId, occurredAt, action, actionType, module, desc, actorId, actorName, target, inSummary, outSummary, result, errorCode, errorMessage, elapsedMillis, traceId, terminal, access, serverInstance, extensions`；**唯一 20 参 public 构造器**（参数顺序 = 字段顺序），无 Builder、无 EMPTY、无其它参数个数的重载。要点三条：
     - **访问器**：20 个只读 getter 与 20 个字段一一对应（`getEventId()`、`getActionCode()` 恒返回业务码 `String`、`getActionType()`、`getResult()` → `Result`、`getTerminal()`、`getAccess()`、`getServerInstance()`、`getExtensions()` …），直接读各自 `final` 字段；`action` 字段的 getter 命名为 `getActionCode()`（与 `getActionType()` 同族，避免与动作类型混淆）；**不设** `getIdentity()` / `getActor()` / `getActionInfo()` / `getSource()` / `getOutcome()` / `getParams()` 等分组访问器，**不设** `getAction()`，也不设分组值对象。

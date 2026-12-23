@@ -296,7 +296,7 @@ public class AuditInterceptor implements cn.aifei.aop.Interceptor {
 
 ### 3.4 事件模型（20 字段平铺 / 20 要素）与来源信息
 
-> 承载 PRD §3.1 R-01 字段清单与 R-02 / R-03 / R-06 / R-08 的对应约束（`AC-33` ~ `AC-59`）。本节补足 §3.1.2 逐字签名之外需要定稿的部分：字段顺序、平铺结构、嵌套层级、枚举常量与 `code()` / `label()`、构造与校验、out 管道、配置与装配、门禁判据对照、测试视角的字段契约。与 §3.1 / §4 / §5 / §7 / §8 / §10 / §12 / §13 / §16 互为补充，表述不一致时以本节与实现为准。
+> 承载 PRD §3.1 R-01 字段清单与 R-02 / R-03 / R-06 / R-08 的对应约束（`AC-33` ~ `AC-59`）。本节补足 §3.1.2 逐字签名之外需要定稿的部分：字段顺序、平铺结构、嵌套层级、枚举常量与 `code()` / `label()`、构造与校验、out 管道、配置与装配、门禁判据对照、测试视角的字段契约。与 §3.1 / §4 / §5 / §7 / §8 / §10 / §12 / §13 / §14 互为补充，表述不一致时以本节与实现为准。
 
 #### 3.4.1 构造与不可变纪律
 
@@ -372,18 +372,18 @@ public enum ActionType {
 | `actionType` | `spec.type()`（注解缺省即 `OTHER`） | 入参（不带 `type` 的重载恒 `OTHER`） |
 | `inSummary` | `(config.argsEnabled() \|\| spec.args()) ? Truncator.summary(inv.args(), spec.mask(), config.argsMaxLength()) : null` | 恒 `null`（手动埋点不带入参） |
 | `outSummary` | `(config.outEnabled() \|\| spec.out()) && businessFailure == null ? Truncator.out(inv.returnValue(), config.outMaxLength()) : null` | 恒 `null`（与 `inSummary` 对称） |
-| `terminal` | `EventFactory.builder(rt)` 预填：`SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal")` | 同左（同一预填点） |
-| `access` | `EventFactory.builder(rt)` 预填：`SafeInvoker.supplyObject(rt.accessSupplier(), "access")` | 同左（同一预填点） |
+| `terminal` | `EventFactory.builder(rt)` 预填：`SafeInvoker.supply(rt.terminalSupplier(), "terminal")` | 同左（同一预填点） |
+| `access` | `EventFactory.builder(rt)` 预填：`SafeInvoker.supply(rt.accessSupplier(), "access")` | 同左（同一预填点） |
 | `access.entry` | 预填时过 `limitEntry(access, config.argsMaxLength())`：`entry == null` 保持 `null`；摘要上限 `> 0` 时按 `Truncator#truncate(entry, maxLength)` 截断；上限 `<= 0` 时 `entry` 归一为 `null`（`access` 对象与 `channel` 保留，**不出现** `[args omitted]`） | 同左——两条路径同一规则，都在 `EventFactory.builder(rt)` 内截断 |
 | `serverInstance` | `config.instance()`（启动期快照，运行期不重读） | 同左 |
 | `extensions` | 空 map | 仅 `record(action, type, desc, target, extensions)` 接收（`null` → 空 map）；其余方法空 map |
 
 补充口径：
 
-1. **采集时机不破**：`inv.returnValue()` 与 `inv.args()` 同在 `proceed()` 之后就绪，故 `outSummary` 与 `inSummary` 同在 `finally` 内取值；`out` 关闭时**不得先算再清空**（`AC-48` 的 `SECRET-OUT-XYZ` 断言依赖此点）。
+1. **采集时机不破**：`inv.returnValue()` 与 `inv.args()` 同在 `proceed()` 之后就绪，故 `outSummary` 与 `inSummary` 同在 `proceed()` 返回之后（或业务异常捕获处）取值；`out` 关闭时**不得先算再清空**（`AC-48` 的 `SECRET-OUT-XYZ` 断言依赖此点）。
 2. **业务失败即 `null`**：`businessFailure != null` 时 `outSummary` 恒 `null`（不记异常路径的返回值 = 不存在返回值）。
 3. **构造走两级**：`EventFactory.builder(rt)` 预填 7 个来源类要素（`module`、`serverInstance`、`actorId` / `actorName`、`traceId`、`terminal` / `access`，另含 `occurredAt = Clock.epochMillis()` 的缺省值），`Builder` 的链式方法补动作与结果，`build()` 是**唯一 20 参调用点**（实参顺序 = 事件字段声明顺序，见 §3.4.1-1 / §3.4.8）；两条路径只在链上填各自字段，不重复取值规则。
-4. `SafeInvoker` 定义 `public static <T> T supplyObject(Supplier<T> supplier, String label)`：`supplier == null` → `null`（不记日志）；取值异常 → 吞掉 + **恰一条** `warn`（文案含 `label`，如 `terminal`）+ 返回 `null`。另有 `supply(Supplier<String>)`（空白归一 `null`）用于 `traceId` / `serverInstance`。
+4. `SafeInvoker` 定义 `public static <T> T supply(Supplier<T> supplier, String label)`：`supplier == null` → `null`（不记日志）；取值异常 → 吞掉 + **恰一条** `warn`（文案含 `label`，如 `terminal`）+ 返回 `null`；结果为 `String` 时空白归一为 `null`（用于 `traceId`），其余类型原样返回（用于 `terminal` / `access`）。
 5. **截断边界（R-01 / `AC-45` 裁定口径）**：
    - `Terminal` 的 **7 个子项一律不截断**（`userAgent` / `browserVersion` 等原样保留，截断会破坏「同一终端」的归并）；此为**已知限制**，由注入侧控制长度（PRD 非目标：不内置 UA 解析、不做请求级缓存）。
    - `Access.entry` **参与截断**：摘要上限（`config.argsMaxLength()`，默认 512）`> 0` 时按 `Truncator#truncate` 截断到该上限；上限 `<= 0` 时 `entry` 归一为 `null`（**不得**出现 `[args omitted]` 这类入参专用占位符，也不得截成空串）；`entry` 为 `null` 时保持 `null`。超长截断不抛错、不影响业务返回值。
@@ -443,7 +443,7 @@ public final class EventFactory {
 }
 ```
 
-预填要素与取值规则只此一处：`module = config.module()`、`serverInstance = config.instance()`、`actorId = SafeInvoker.actorId(rt)`、`actorName = actorId == null ? null : SafeInvoker.actorName(rt)`、`traceId = SafeInvoker.supply(rt.traceIdSupplier())`、`terminal = SafeInvoker.supplyObject(rt.terminalSupplier(), "terminal")`、`access = limitEntry(SafeInvoker.supplyObject(rt.accessSupplier(), "access"), config.argsMaxLength())`、`occurredAt = Clock.epochMillis()`；`elapsedMillis` 缺省 `0`、`result` 缺省 `SUCCESS`、`extensions` 缺省 `null`（由 `AuditEvent` 构造器归一为空 map）。
+预填要素与取值规则只此一处：`module = config.module()`、`serverInstance = config.instance()`、`actorId = SafeInvoker.actorId(rt)`、`actorName = actorId == null ? null : SafeInvoker.actorName(rt)`、`traceId = SafeInvoker.supply(rt.traceIdSupplier(), "traceId")`、`terminal = SafeInvoker.supply(rt.terminalSupplier(), "terminal")`、`access = limitEntry(SafeInvoker.supply(rt.accessSupplier(), "access"), config.argsMaxLength())`、`occurredAt = Clock.epochMillis()`；`elapsedMillis` 缺省 `0`、`result` 缺省 `SUCCESS`、`extensions` 缺省 `null`（由 `AuditEvent` 构造器归一为空 map）。
 
 `build()` 的定稿形态（**唯一 20 参构造点，实参顺序 = `AuditEvent` 字段声明顺序**）：
 
@@ -563,7 +563,7 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 | `Clock` | 时钟采样唯一（发生时刻 / 单调耗时） | `static long epochMillis()` / `static long startNanos()` / `static long elapsedMillis(long startNanos)` |
 | `EventIds` | 事件号生成唯一 | `static String next()`（`UUID` 去横线，32 位十六进制） |
 | `Truncator` | **脱敏与截断唯一实现**（args 与 out 共用 `truncate`） | `static String summary(Object[] args, int[] mask, int maxLength)`；`static String out(Object value, int maxLength)`；`static String truncate(String text, int maxLength)` |
-| `SafeInvoker` | **运行期 / 装配期失败隔离唯一实现 + 模块日志唯一写入点** | `static void deliver(AuditRuntime rt, AuditEvent event, boolean businessFailed)`；`static AuditEvent capture(Supplier<AuditEvent> builder)`；`static String actorId(AuditRuntime rt)` / `actorName(...)`；`static boolean judge(AuditResultJudge judge, String action, Object returnValue)`；`static String supply(Supplier<String> supplier)`；`static <T> T supplyObject(Supplier<T> supplier, String label)`；`static Class<?> loadClass(String className)`；`static String localHostName()`；`static void warn(String message)`；`private static Log log()` |
+| `SafeInvoker` | **运行期 / 装配期失败隔离唯一实现 + 模块日志唯一写入点** | `static void deliver(AuditRuntime rt, AuditEvent event, boolean businessFailed)`；`static AuditEvent capture(Supplier<AuditEvent> builder)`；`static String actorId(AuditRuntime rt)` / `actorName(...)`；`static boolean judge(AuditResultJudge judge, String action, Object returnValue)`；`static <T> T supply(Supplier<T> supplier, String label)`；`static Class<?> loadClass(String className)`；`static String localHostName()`；`static void warn(String message)`；`private static Log log()` |
 | `AuditSpi` | 启动期从容器探测 SPI（异常即未装配）；容器访问全部经内嵌 `Environment` 端口，本类**零 `cn.aifei.*`** | `static AuditSink sink(Environment env)` / `actorProvider(Environment env)` / `judge(Environment env)`；`public interface Environment { <T> T lookup(Class<T> type); Set<Class<?>> scan(String packageName); }`（`lookup` 取不到须抛，由本类捕获；`scan` 空包返回空集合） |
 | `AuditAnnotations` | **注解属性读取唯一** | `static Audit of(Method method)`：返回 `@Audit` 注解本身（JDK 注解代理不可变，`mask()` 每次返回新数组），未标注返回 `null` |
 | `AuditScanner` | 扫描范围展开 + 空 `action` 校验；包扫描经 `AuditSpi.Environment` 端口，本类**零 `cn.aifei.*`** | `static void validate(AuditConfig config, List<String> extraPackages, List<Class<?>> extraClasses, AuditSpi.Environment env)` |
@@ -600,8 +600,8 @@ cn.hg.aifei.audit.internal    （非承诺 API，见 §5.2）
 
 | 文件 | 允许的 `catch` | 语义 |
 | --- | --- | --- |
-| `internal/SafeInvoker.java` | 全部方法：`deliver` / `capture` / `actorId` / `actorName` / `judge` / `supply` / `supplyObject` / `loadClass` / `localHostName` / `warn` / `log`（完整清单） | 运行期与装配期隔离的唯一落点：吞异常 + 记一条模块日志（`capture` 隔离模块内部缺陷，`loadClass` 隔离扫描类加载，`localHostName` 隔离本机主机名解析（`audit.instance` 缺省值），`supplyObject` 隔离 `terminal` / `access` 注入取值，`warn` 供 `AuditPlugin` 启动告警，`log` 惰性获取） |
-| `internal/AuditSpi.java` | 仅 `sink()` / `actorProvider()` / `judge()` | 启动期探测：容器异常 = 未装配 |
+| `internal/SafeInvoker.java` | 全部方法：`deliver` / `capture` / `actorId` / `actorName` / `judge` / `supply` / `loadClass` / `localHostName` / `warn` / `log`（完整清单） | 运行期与装配期隔离的唯一落点：吞异常 + 记一条模块日志（`capture` 隔离模块内部缺陷，`loadClass` 隔离扫描类加载，`localHostName` 隔离本机主机名解析（`audit.instance` 缺省值），`supply` 隔离 `traceId` / `terminal` / `access` 注入取值，`warn` 供 `AuditPlugin` 启动告警，`log` 惰性获取） |
+| `internal/AuditSpi.java` | 仅 `sink()` / `actorProvider()` / `judge()`（共用私有 `lookup(Environment, Class<T>)`） | 启动期探测：容器异常 = 未装配 |
 | `internal/AuditCollector.java` | 仅 `intercept(...)` | 观察业务异常以生成失败事件，**必须 rethrow** |
 
 可执行断言（三条）：
@@ -703,7 +703,7 @@ sequenceDiagram
         else 正常返回
             Biz-->>AC: returnValue
         end
-        Note over AC: finally：此刻 getArgs() 与 returnValue() 均已就绪
+        Note over AC: proceed() 之后（返回后或异常捕获处）：getArgs() 与 returnValue() 均已就绪
         AC->>AC: Truncator.summary(args, mask, maxLength)
         AC->>AC: Truncator.out(returnValue, outMaxLength)（out 开启且业务成功）
         AC->>SV: actorId / actorName（隔离）
@@ -763,9 +763,9 @@ EventFactory.builder(rt)
 4. 若 sink 抛异常 且 fail-fast 且 业务未失败 → 上抛 sink 异常
 ```
 
-### 7.2 为什么采集必须在 `finally`
+### 7.2 为什么采集只能在 `proceed()` 之后
 
-AOP 路径的 `args` 只有在 `invoke()` 走完拦截器链后由 `Argument#getValue` 填充，故入参摘要与业务异常路径的采集都只能在 `finally` 内进行（此时 `args` 已就绪）；而 `finally` 中抛异常会**覆盖**正在传播的业务异常，故 `deliver` 只在 `businessFailed == false` 时才允许上抛 sink 异常（`AC-17b`）。
+AOP 路径的 `args` 只有在 `invoke()` 走完拦截器链后由 `Argument#getValue` 填充，故入参摘要、返回值摘要与业务异常路径的采集都只能在 `proceed()` 之后进行（此时 `args` 与 `returnValue` 均已就绪）：实现为 `try` 成功后 `record(..., null)` 与 `catch (Throwable businessFailure)` 内先 `record(...)` 再原样 `throw businessFailure` 两处（无 `finally` 块；`catch` 仅观察、记录后必须 rethrow，`AC-03` `assertSame`）。业务异常优先：采集路径不得**覆盖**正在传播的业务异常，故 `deliver` 只在 `businessFailed == false` 时才允许上抛 sink 异常（`AC-17b`）。
 
 ### 7.3 手动埋点路径（`AC-07`）
 
@@ -801,7 +801,7 @@ sequenceDiagram
 
 ### 7.4 嵌套采集
 
-被标注方法 A 调用被标注方法 B：B 的事件先交付（B 的 `finally` 先执行），A 的随后。不做去重、不建父子关系（非目标）。
+被标注方法 A 调用被标注方法 B：B 的事件先交付（B 的 `record(...)` 在 B 的 `proceed()` 返回之后执行），A 的随后。不做去重、不建父子关系（非目标）。
 
 ---
 
@@ -813,7 +813,7 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | `AuditSink#accept` | 吞 + `warn` 一条；业务返回值 / 异常不变（`AC-16`） | 业务**正常返回**：先交付、后上抛 sink 异常（`AC-17a`）；业务**已抛异常**：业务原异常优先，sink 异常吞 + `warn` 一条（`AC-17b`） | `SafeInvoker#deliver` |
 | `AuditActorProvider` | 吞 + `warn`；操作人字段为 `null`，事件照出（`AC-11`） | **不受 `fail-fast` 影响**（恒不阻断） | `SafeInvoker#actorId/#actorName` |
-| 注入值供应商（`traceId` / `terminal` / `access`） | 吞 + `warn`；对应字段为 `null`，事件照出（`AC-42`：`terminal` 为 `null` + 恰一条 warn） | 同上 | `SafeInvoker#supply` / `#supplyObject` |
+| 注入值供应商（`traceId` / `terminal` / `access`） | 吞 + `warn`；对应字段为 `null`，事件照出（`AC-42`：`terminal` 为 `null` + 恰一条 warn） | 同上 | `SafeInvoker#supply` |
 | `AuditResultJudge` | 吞 + `warn`；退回「异常=失败 / 返回=成功」（`AC-12`） | 同上 | `SafeInvoker#judge` + `ResultPolicy` |
 | 模块内部缺陷（事件构造 / 脱敏截断 / 时钟） | 吞 + `warn`，**不产事件**、业务不变 | 同左（`fail-fast` 只覆盖 sink 契约违约） | `SafeInvoker` 包裹后的 `deliver` |
 | 业务方法自身异常 | 原样上抛（`AC-03` `assertSame`） | 同左 | `AuditCollector#intercept`（`throw t`） |
@@ -1123,13 +1123,13 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 
 ---
 
-## 16. 跨文件约定（工程师与 QA 共同遵守）
+## 14. 跨文件约定（工程师与 QA 共同遵守）
 
 | # | 约定 |
 | --- | --- |
 | C-01 | 命名：`Audit*` 前缀；门面必须是 `AuditKit`（禁止 `AuditUtil`）；`internal` 类不加 `Audit` 前缀的仅 `Clock` / `EventIds` / `Truncator` / `SafeInvoker` |
 | C-02 | 空值：所有可空字段用 `null` 表达"无"，**不用空串**；`desc` 空串在采集期归一为 `null`（唯一落点 `EventFactory.Builder#action`，事件构造器不做二次 trim）；`module` / `instance` 空串归一为 `null`；`terminal` / `access` 未注入为 `null`（不造空对象、不用占位串）；`extensions` 无内容时为**空 map**（`isEmpty()` 为真，不为 `null`）；`access.entry` 空串归一为 `null` |
-| C-03 | 占位符常量只在 `Truncator` 定义：`<masked>` / `<injected>` / `<null>` / `[args omitted]` / `...`；out 摘要的规模形态（`<SimpleName>[size=<n>]`）同样只在 `Truncator#out` 生成，且 **`out` 不得返回 `[args omitted]`**（`maxLength <= 0` 时返回 `null`） |
+| C-03 | 占位符常量只在 `Truncator` 定义：`<masked>` / `<null>` / `[args omitted]` / `...`；out 摘要的规模形态（`<SimpleName>[size=<n>]`）同样只在 `Truncator#out` 生成，且 **`out` 不得返回 `[args omitted]`**（`maxLength <= 0` 时返回 `null`） |
 | C-04 | 错误消息：配置类固定 `"<键名> 取值非法: '<原值>'（<规则>）"`；扫描类固定 `"未提供注解扫描范围：..."`；空 action 固定 `"@Audit(action) 不能为空串: <全限定类名>#<方法名>"`；未启动固定 `"审计插件未启动或已停止，无法手动埋点"` |
 | C-05 | 日志：一律 `warn`，一条失败一条日志；文案前缀 `[aifei-audit]` |
 | C-06 | 时间：`occurredAt` 用 epoch 毫秒；`elapsedMillis` 用 `nanoTime` 差，`< 0` 归一为 `0` |
@@ -1140,15 +1140,15 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 | C-11 | 枚举：`Result` / `ActionType` / `Channel` 一律具备 `String code()`（等于常量名，稳定机器码，封版后不变）与 `String label()`（简体中文，仅展示）；不设独立 `code` 字段；统计 / 检索 / 落库只取 `code()`，禁以 `label()` 或中文字面量作键；`actionType` 与 `channel` 命名空间独立 |
 | C-12 | 入口截断：`Access.entry` 受摘要上限（`config.argsMaxLength()`，默认 512）约束——上限 `> 0` 走 `Truncator#truncate`，上限 `<= 0` 归一为 `null`（不出现 `[args omitted]`、不截成空串），`null` 保持 `null`；两条路径（注解 / 手动埋点）同规则、同在 `EventFactory.builder(rt)` 内完成（唯一实现 `EventFactory#limitEntry`）；`Terminal` 7 子项与 `Access.channel` **不截断**；截断实现只在 `Truncator`（`G-08` 不变） |
 | C-13 | 公共面计数：根包顶层 public 类型恒 4、`spi` 恒 3、`aifei` 恒 2；事件模型的枚举与值对象**只能**是 `AuditEvent` 的 `public static` 嵌套类型（`Result` / `ActionType` / `Channel` / `Terminal` / `Access`），不得为它们在根包新建 `.java` 文件，也不得挪进 `spi`（`G-01` / `G-02`）。`Terminal` / `Access` 是叶子类型：不得再嵌类型、不得带 Builder、不得提供「全空」常量；不设分组访问器与分组值对象 |
-| C-14 | 采集时机：入参与返回值只在 `proceed()` 之后读取，全部采集逻辑在 `finally`；`out` 关闭时不得先计算再清空（`outSummary` 直接为 `null`）；业务异常原样上抛（`assertSame`），`finally` 内不得覆盖它；手动埋点路径无入参 / 返回值语义（`inSummary` / `outSummary` 恒 `null`，耗时恒 `0`） |
+| C-14 | 采集时机：入参与返回值只在 `proceed()` 之后读取，采集为两处——`try` 成功后 `record(..., null)` 与 `catch (Throwable businessFailure)` 内 `record(...)` 后原样 `throw`（无 `finally` 块；`catch` 仅观察）；`out` 关闭时不得先计算再清空（`outSummary` 直接为 `null`）；业务异常原样上抛（`assertSame`），采集路径不得覆盖它；手动埋点路径无入参 / 返回值语义（`inSummary` / `outSummary` 恒 `null`，耗时恒 `0`） |
 | C-15 | 配置键面：合法键恒为 §4 的 10 个，`"audit.` 字面量只在 `internal/AuditConfig`；`audit.client.enabled` 不是合法键也不是非法键——出现即按未知键忽略（不识别、不校验、不导致启动失败）；文档、demo 配置与 README 示例均不出现该键 |
-| C-16 | 事件形态：`AuditEvent` 恰 7 个实例字段（`identity` / `actor` / `actionInfo` / `source` / `outcome` / `params` / `extensions`）、唯一 7 参 public 构造器、20 个扁平委托 getter + 6 个分组访问器；扁平 getter 的签名与返回类型**不得随分组变化**（`getAction()` 恒 `String`，动作分组类型名恒 `ActionInfo`）；`toString()` 恒扁平输出 20 段，不渲染分组对象 |
+| C-16 | 事件形态：`AuditEvent` 恰 20 个实例字段平铺（顺序即要素顺序，全 `final`）、唯一 20 参 public 构造器（参数顺序 = 字段顺序）、20 个与字段一一对应的只读 getter（`getActionCode()` 恒返回业务码 `String`，与 `getActionType()` 同族）；不设分组访问器与分组值对象（无 `getIdentity` / `getActor` / `getActionInfo` / `getSource` / `getOutcome` / `getParams` / `getAction`）；不覆写 `equals` / `hashCode`；`toString()` 恒扁平输出 20 个要素，不出现分组段 |
 
 ---
 
-## 17. 依赖清单（精确到 artifact）
+## 15. 依赖清单（精确到 artifact）
 
-### 17.1 模块 `aifei-audit/pom.xml`
+### 15.1 模块 `aifei-audit/pom.xml`
 
 | artifact | version | scope | 说明 |
 | --- | --- | --- | --- |
@@ -1159,7 +1159,7 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 
 零第三方 compile / runtime；零日志绑定（test 亦无）。
 
-### 17.2 demo `aifei-audit-demo/pom.xml`
+### 15.2 demo `aifei-audit-demo/pom.xml`
 
 | artifact | version | scope | 说明 |
 | --- | --- | --- | --- |

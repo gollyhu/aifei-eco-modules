@@ -79,7 +79,7 @@
 | AC-01 | 未标注 0 条；同批次标注恰 1 条 | `AnnotationCollectTest#unannotatedMethodProducesNoEventWhileAnnotatedProducesOne` | 通过 |
 | AC-02 | 正常返回 1 条成功事件；操作人取 provider 值、耗时 ≥ 0、错误码/消息为空 | `AnnotationCollectTest#successEventCarriesActorAndNoError` | 通过 |
 | AC-03 | 异常 → 1 条失败事件（错误码含类型名、消息含原文）；`assertSame` 原异常重抛 | `AnnotationCollectTest#failureEventIsRecordedAndBusinessExceptionIsRethrown` | 通过 |
-| AC-04 | 20 个扁平 getter 与 7 个终端子项逐项可断言 | `AuditEventTest#eventExposesAllFieldsThroughGroups`（构造层 20 要素）<br/>`AcceptanceSupplementTest#ac04AnnotationPathFillsEveryElement`（采集层全要素）<br/>`AcceptanceSupplementTest#ac04ArgumentSummaryFollowsRecordingSwitch`（开关取值） | 通过 |
+| AC-04 | 20 个扁平 getter 与 7 个终端子项逐项可断言 | `AuditEventTest#eventExposesAllFieldsThroughFlatGetters`（构造层 20 要素）<br/>`AcceptanceSupplementTest#ac04AnnotationPathFillsEveryElement`（采集层全要素）<br/>`AcceptanceSupplementTest#ac04ArgumentSummaryFollowsRecordingSwitch`（开关取值） | 通过 |
 | AC-05 | 无 setter、字段全 `final`、反射置值抛异常；集合字段以不可修改视图交付 | `AuditEventTest#eventIsImmutable` | 通过 |
 | AC-06 | 4 线程 × 25 次，100 个事件号去重后 size == 100 | `AuditEventTest#eventIdsAreUniqueUnderConcurrentCollection` | 通过 |
 | AC-07 | `record` 产 1 条，与注解路径同 sink、同事件类型、口径一致 | `ManualRecordTest#manualEventUsesSameSinkAndSameShape`<br/>`AcceptanceSupplementTest#ac07ManualAndAnnotationShareSinkAndEventType` | 通过 |

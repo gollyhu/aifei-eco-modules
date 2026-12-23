@@ -49,11 +49,7 @@ public final class AuditSpi {
      * @return 容器内的落点实现；未装配为 {@code null}
      */
     public static AuditSink sink(Environment env) {
-        try {
-            return env.lookup(AuditSink.class);
-        } catch (Throwable t) {
-            return null;
-        }
+        return lookup(env, AuditSink.class);
     }
 
     /**
@@ -61,11 +57,7 @@ public final class AuditSpi {
      * @return 容器内的操作人实现；未装配为 {@code null}
      */
     public static AuditActorProvider actorProvider(Environment env) {
-        try {
-            return env.lookup(AuditActorProvider.class);
-        } catch (Throwable t) {
-            return null;
-        }
+        return lookup(env, AuditActorProvider.class);
     }
 
     /**
@@ -73,8 +65,18 @@ public final class AuditSpi {
      * @return 容器内的结果判定实现；未装配为 {@code null}
      */
     public static AuditResultJudge judge(Environment env) {
+        return lookup(env, AuditResultJudge.class);
+    }
+
+    /**
+     * @param env  框架能力端口
+     * @param type 待取类型
+     * @param <T>  类型
+     * @return 容器内实例；容器抛异常即未装配，返回 {@code null}
+     */
+    private static <T> T lookup(Environment env, Class<T> type) {
         try {
-            return env.lookup(AuditResultJudge.class);
+            return env.lookup(type);
         } catch (Throwable t) {
             return null;
         }
