@@ -2,7 +2,7 @@
 
 > 公共 API 逐字签名、包结构与门禁细则、行为契约细节由 `aifei-email/docs/design.md` 定稿，本文只给能力诉求与可验收边界。
 > `aifei-sms` 的「不做」清单中的邮件通道由本模块承接（APP 推送仍不在本期范围）。
-> 坐标与基线：`io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT`；根包 `cn.hg.aifei.email`；aifei 接入层 `cn.hg.aifei.email.aifei`（对齐其它模块）；适配层 `cn.hg.aifei.email.internal`；Java 8（class major 52）；`cn.aifei:aifei-all` 为 `provided`。
+> 坐标与基线：`io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT`；根包 `cn.hg.aifei.email`；aifei 接入层 `cn.hg.aifei.email.aifei`（对齐其它模块）；适配层 `cn.hg.aifei.email.internal`；Java 8（class major 52）；`cn.aifei:aifei` 为 `provided`。
 > **技术路线**：基于 **`org.dromara.sms4j:sms4j-Email-core:3.3.6`**（E 大写）二次封装，对齐 aifei-sms 基于 sms4j-core 的范式。sms4j 邮件插件包名为 `org.dromara.email`（非 `org.dromara.sms4j`）。
 
 ## 一、背景
@@ -47,8 +47,8 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 - 基于 **`org.dromara.sms4j:sms4j-Email-core:3.3.6`**（E 大写）进行二次封装（**引入 sms4j 邮件插件核心，不引入 sms4j-spring-boot-starter / sms4j-solon-plugin**——aifei 非 Spring 非 Solon，须在 aifei 接入层用 `EmailPlugin(Prop)` 装配，配置走 `email.*` Prop，对齐 `aifei-oss` 的 `oss.*` / `aifei-sms` 的 `sms.*` 范式）
 - 公共面：根包精确 5（`MailClient`（发送门面接口）/ `MailKit`（有状态静态门面）/ `MailMessage`（收件人 / 主题 / 正文 / 附件值对象）/ `MailResult`（发送结果值对象，仅承载通道标识）/ `MailException`（统一异常）），无 `spi` 包
 - 首期只落地 SMTP 通道（基于 sms4j 邮件插件，由 `EmailPlugin` 直接经 `internal.smtp.SmtpClientFactory` 逐实例构建客户端并登记到 `internal.MailChannelManager`）；不设 `spi` 包与通道扩展 SPI
-- 零**强制**第三方运行依赖（sms4j-Email-core 为 `optional`，缺失时 `EmailPlugin.start()` 即抛可读 `MailException`，启动即失败）；`aifei-all` 为 `provided`
-- 配 `aifei-email-demo`（不发布）+ 文档四件套（`README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`）
+- 零**强制**第三方运行依赖（sms4j-Email-core 为 `optional`，缺失时 `EmailPlugin.start()` 即抛可读 `MailException`，启动即失败）；`aifei` 为 `provided`
+- 配 `aifei-email-demo`（不发布）+ 文档五件套（`README.md` / `docs/prd.md` / `docs/design.md` / `docs/testing.md` / `AGENTS.md`）
 
 **不做**（边界，写死）：
 
@@ -145,14 +145,14 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | --- | --- | --- |
 | 1 | **Java 8 双约束** | `source` / `target` 均 `1.8`；主 JAR 内全部 class major **52**；不使用 Java 8 之后的语法（`var` / `record` / `switch` 表达式 / text block / `sealed` / pattern matching）与 API（`List.of` / `Map.of` 等） |
 | 2 | **公共 API 实现无关** | 根包零第三方类型（`org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*`）、零框架类型（`cn.aifei.*`）；公共签名只出现 JDK 类型 + 本模块类型 |
-| 3 | **`aifei-all` 为 `provided`** | 不传递，消费方必须自带（README 声明） |
+| 3 | **`cn.aifei:aifei` 为 `provided`** | 不传递，消费方必须自带（README 声明） |
 | 4 | **第三方依赖 optional** | sms4j-Email-core 为 `optional`（见 §三-3.3），阻断传递；缺失时 `EmailPlugin.start()` 即抛可读 `MailException`（启动即失败），不得裸抛 `NoClassDefFoundError` / `ClassNotFoundException`。javax.mail 许可证（CDDL 1.1 + GPL 2.0 with CPE）CPE 豁免可接受 |
 | 5 | **根包公共类型数量精确** | 由架构门禁 `ArchitectureBoundaryTest` 断言（根包精确 **5** 个——`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；无 `spi` 包） |
 | 6 | **命名约定** | `MailKit` 属 **Kit**（有状态门面：需要先装配 `EmailPlugin.start()` 才能干活），不得改名为 `MailUtil`；`MailClient` 是接口（名词性后缀，对齐 `SmsClient` / `OssClient` / `HttpClient`） |
 | 7 | **包名** | 根包 `cn.hg.aifei.email`；aifei 接入层 `cn.hg.aifei.email.aifei`（对齐其它模块）；适配层 `cn.hg.aifei.email.internal`（或其子包，见 §四基线 7） |
 | 8 | **零存储** | `src/main/java` 禁 `import java.sql.`；不依赖 `aifei-db`；不出现任何 SQL / 表名 / 数据源概念 |
 | 9 | **零日志绑定** | 不引入 `org.slf4j.*` / `logback` / `log4j` 实现绑定（test scope 同样不得引入日志绑定实现）；模块自身记录走 `cn.aifei.log.Log`（惰性获取）或如 `aifei-excel` 先例零 `cn.aifei.*` 引用 |
-| 10 | **文档四件套 + demo** | `README.md`（用法与能力边界声明）、`docs/design.md`（契约事实来源，含公共面定稿）、`docs/testing.md`（测试策略与用例清单）、模块 `AGENTS.md`（开发约束）+ `aifei-email-demo`（不发布） |
+| 10 | **文档五件套 + demo** | `README.md`（用法与能力边界声明）、`docs/prd.md`（需求与验收诉求）、`docs/design.md`（契约事实来源，含公共面定稿）、`docs/testing.md`（测试策略与用例清单）、模块 `AGENTS.md`（开发约束）+ `aifei-email-demo`（不发布） |
 | 11 | **唯一定义点** | 配置键名解析、通道类型映射、异常消息措辞、依赖探测，各自只有一处定义点，实现类不得复制 |
 | 12 | **门禁不得放宽** | 架构门禁 `ArchitectureBoundaryTest` 以源码文本扫描断言边界，不得为「兼容错误用法」放宽或绕过 |
 | 13 | **同步发送** | 公共面只提供同步发送，不暴露异步 API、不自带线程池（sms4j 邮件插件重试以 `maxRetries=0` 关闭，不在公共面暴露，避免隐藏失败，见 §三-3.4） |
@@ -177,7 +177,7 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | --- | --- |
 | 发送调用 | 同步发送，调用线程阻塞至 SMTP 返回结果；发送成功返回 `MailResult`（仅承载通道标识 `getChannelName()`），失败抛 `MailException`。**补充说明**：sms4j `MailClient.send()` 返回 **void**（无结果对象），`MailResult` 由适配层在无异常时构造（仅含通道标识，无恒真状态 / 描述字段） |
 | 通道选择 | `@Inject MailClient` 取默认通道；`MailKit.use(channelName)` 取命名通道（对齐 `aifei-oss` 的 `OssKit.use(platformName)` / `aifei-sms` 的 `SmsKit.use(channelName)`）；未配置默认通道且未指定通道名 → 启动失败或调用时抛 `MailException` |
-| 邮件内容 | `MailMessage` 承载：收件人（`List`，多收件人）、抄送（`List`，可选）、密送（`List`，可选）、主题（`String`）、正文（`String`，纯文本或 HTML）、附件（`Map<String, byte[]>`）。`MailMessage` 字段与附件 API 形态已由 `design.md` §5.3 定稿，本文不代写 |
+| 邮件内容 | `MailMessage` 承载：收件人（`List`，多收件人）、抄送（`List`，可选）、密送（`List`，可选）、主题（`String`）、正文（`String`，纯文本或 HTML）、附件（`Map<String, byte[]>`）。`MailMessage` 字段与附件 API 形态已由 `design.md` §3.3 定稿，本文不代写 |
 | HTML 模板邮件 | 支持 sms4j 邮件插件的 HTML 模板邮件能力（模板放 `resources/template`，变量 `#{变量名}`，支持 `Map` 或实现 `Parameter` 接口的实体传参）；具体 API 暴露方式已由 `design.md` 定档——`MailMessage` 中承载 `htmlContent`（HTML 内容字符串）/ `htmlTemplateName`（模板名）+ `templateVariables`（模板变量），由适配层经 TCCL 从 classpath `template/` 加载并以 `htmlValues` 传变量映射到 sms4j。**验收口径**：库侧只断言传给 sms4j 的 `htmlValues` 与模板路径正确，`#{变量名}` 最终渲染在 sms4j `send()` 内部完成、mock 不可断言渲染后字符串，渲染预览放 demo |
 | 附件 | 消费方以字节（`byte[]`）方式传入附件，适配层 `SmtpMappers` 将 `byte[]` 写入临时文件后转为 sms4j `Map<显示名, 路径>`（sms4j 原生附件格式），发送后清理临时文件。模块不要求消费方提供文件路径，以适配无文件系统环境（云函数 / 容器临时目录受限）。附件转换的具体实现），业务代码不变（核心价值主张，同 `aifei-oss` 换存储平台只改 `oss.*` 配置、`aifei-sms` 换厂商只改 `sms.*` 配置） |
 | 并发 | `MailClient` 实现须线程安全（同一实例被并发调用）；底层 sms4j 邮件客户端的线程安全性由 sms4j 保证，模块不额外加锁 |
@@ -235,9 +235,9 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | `AC-10` | 公共面 | `cn.aifei.*` 只允许出现在 `aifei` 接入包（门禁 ③） | 门禁 `ArchitectureBoundaryTest`（门禁 ③） |
 | `AC-11` | 公共面 | `java.sql.*` / `io.undertow.*` 全模块禁止（库模块本体） | 门禁 `ArchitectureBoundaryTest` |
 | `AC-12` | Java 8 | 主 JAR 内全部 class major == **52**；源码无 `var` / `record` / `switch` 表达式 / text block / `List.of(` / `Map.of(` | `javap -verbose` 批量断言 + 门禁正则 |
-| `AC-13` | 依赖 | `mvn dependency:tree` 除 `cn.aifei:aifei-all`（provided）外，sms4j-Email-core 为 `optional`、无其它第三方 compile / runtime 依赖、无日志绑定实现、无 starter。**依赖树关键项**：javax.mail 1.6.2 / javax.activation 1.1 / com.sun.activation:javax.activation 1.2.0 / slf4j-api 1.7.36（仅 API 无绑定）/ hutool 5.8.28（core/http/cron/setting/log），全 optional，无 Spring / 无日志绑定 / 无 starter | `dependency:tree`（门禁） |
+| `AC-13` | 依赖 | `mvn dependency:tree` 除 `cn.aifei:aifei`（provided）外，sms4j-Email-core 为 `optional`、无其它第三方 compile / runtime 依赖、无日志绑定实现、无 starter。**依赖树关键项**：javax.mail 1.6.2 / javax.activation 1.1 / com.sun.activation:javax.activation 1.2.0 / slf4j-api 1.7.36（仅 API 无绑定）/ hutool 5.8.28（core/http/cron/setting/log），全 optional，无 Spring / 无日志绑定 / 无 starter | `dependency:tree`（门禁） |
 | `AC-14` | 构建 | 模块目录内 `mvn clean verify` **0 failure / 0 error** | 构建 |
-| `AC-15` | 文档 | 文档四件套齐备（`README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`）+ 根 `README.md` 模块总览补条目 | 文件检查 |
+| `AC-15` | 文档 | 文档五件套齐备（`README.md` / `docs/prd.md` / `docs/design.md` / `docs/testing.md` / `AGENTS.md`）+ 根 `README.md` 模块总览补条目 | 文件检查 |
 | `AC-16` | demo | `aifei-email-demo` 可启动（端口 **18190**——已占用：18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel / 18160 audit / 18170 i18n / 18180 sms）；发送与 HTML 模板渲染场景可见；页面与源码零外网 host（门禁） | 门禁 + 启动验证 |
 
 ## 七、`aifei-email-demo` 场景清单
@@ -250,5 +250,5 @@ aifei 生态已覆盖短信通道（`aifei-sms`），但**出站邮件通道缺�
 | 2 | 多通道切换 | 下拉切换 SMTP 通道（不同配置池标识）→ 同一发送代码不变、结果落点不同（不同通道标识） |
 | 3 | 配置错误态 | 演示必填项缺失（如 SMTP 服务器为空 / 端口非法）→ 启动失败提示（页面展示错误消息含键名与原值） |
 | 4 | 依赖缺失态 | 演示「未引入 sms4j-Email-core」时 `EmailPlugin.start()` 即抛可读 `MailException`（启动即失败，页面展示异常消息含依赖坐标与引入提示） |
-| 5 | HTML 模板渲染 | 演示 HTML 模板邮件：模板含 `#{变量名}` 占位符 → 填变量 → 展示渲染后的 HTML 内容预览 + 附件（字节传入）→ 发送。**说明**：sms4j 的 `#{变量名}` 替换在 `send()` 内部完成、不暴露渲染后字符串，此预览由 demo 展示层自行做同名替换生成（仅用于页面预览，不进入库公共面），与库侧 AC-01「只断言 `htmlValues` 与模板路径正确」口径对齐）；demo 直接依赖 sms4j-Email-core 与 `aifei-all` 属示例工程行为，不影响模块零依赖口径（sms4j-Email-core 在模块 pom 为 `optional`，demo 以 `compile` 自带验证 optional 口径）。demo 端口定档 **18190**（已占用：18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel / 18160 audit / 18170 i18n / 18180 sms）。
+| 5 | HTML 模板渲染 | 演示 HTML 模板邮件：模板含 `#{变量名}` 占位符 → 填变量 → 展示渲染后的 HTML 内容预览 + 附件（字节传入）→ 发送。**说明**：sms4j 的 `#{变量名}` 替换在 `send()` 内部完成、不暴露渲染后字符串，此预览由 demo 展示层自行做同名替换生成（仅用于页面预览，不进入库公共面），与库侧 AC-01「只断言 `htmlValues` 与模板路径正确」口径对齐）；demo 直接依赖 sms4j-Email-core 与 `aifei` 属示例工程行为，不影响模块零依赖口径（sms4j-Email-core 在模块 pom 为 `optional`，demo 以 `compile` 自带验证 optional 口径）。demo 端口定档 **18190**（已占用：18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel / 18160 audit / 18170 i18n / 18180 sms）。
 

@@ -29,29 +29,20 @@ import java.util.function.Function;
  * <p>默认经内核编程式构建 API 生成客户端（无静态注册表副作用，停止时无需清理内核全局状态）；
  * 包级注入点 {@link #setClientFactory(Function)} 供测试与示例工程注入模拟客户端，不进入公共面。
  * 装配入口 {@code EmailPlugin.start()} 直接调用 {@link #create(String, Map)} 构建每个通道的客户端
- * （首期唯一通道类型为 SMTP，无 Provider 发现层）。本类返回模块 {@link MailClient}，使内核客户端类型不出适配层。</p>
+ * （当前版本唯一通道类型为 SMTP，无 Provider 发现层）。本类返回模块 {@link MailClient}，使内核客户端类型不出适配层。</p>
  */
 public final class SmtpClientFactory {
 
-    /** 实例级配置键（不含 {@code email.} 前缀与实例名前缀）。 */
+    // 实例级配置键（kebab-case，不含实例前缀）与缺省默认值：唯一定义点，配置解析方复用同一组常量。
     public static final String KEY_SMTP_SERVER = "smtp-server";
-    /** 实例级配置键。 */
     public static final String KEY_PORT = "port";
-    /** 实例级配置键。 */
     public static final String KEY_FROM_ADDRESS = "from-address";
-    /** 实例级配置键。 */
     public static final String KEY_USERNAME = "username";
-    /** 实例级配置键。 */
     public static final String KEY_PASSWORD = "password";
-    /** 实例级配置键。 */
     public static final String KEY_IS_SSL = "is-ssl";
-    /** 实例级配置键。 */
     public static final String KEY_IS_AUTH = "is-auth";
-    /** 实例级配置键。 */
     public static final String KEY_NICK_NAME = "nick-name";
-    /** 实例级配置键。 */
     public static final String KEY_RETRY_INTERVAL = "retry-interval";
-    /** 实例级配置键。 */
     public static final String KEY_MAX_RETRIES = "max-retries";
 
     /** 布尔项缺失时的默认值。 */
@@ -107,7 +98,8 @@ public final class SmtpClientFactory {
      * @param channelName 通道标识
      * @param options     原始配置项（kebab-case 键名到值；未知键忽略；缺省键按默认值填充）
      * @return 该通道的模块发送客户端
-     * @throws MailException 整数配置项格式非法、客户端构建失败
+     * @throws MailException 客户端构建失败
+     * @throws NumberFormatException 整数项非数字（装配路径已由配置解析层前置校验，正常不可达）
      */
     public static MailClient create(String channelName, Map<String, String> options) {
         Map<String, String> values = options == null
@@ -129,7 +121,7 @@ public final class SmtpClientFactory {
         try {
             delegate = clientFactory.apply(config);
         } catch (RuntimeException e) {
-            throw MailErrors.buildClientFailed(channelName, rootCause(e));
+            throw MailErrors.buildClientFailed(channelName, unwrapCause(e));
         }
         return new SmtpMailSender(channelName, delegate);
     }
@@ -143,15 +135,12 @@ public final class SmtpClientFactory {
         if (raw == null || raw.trim().isEmpty()) {
             return defaultValue;
         }
-        try {
-            return Integer.parseInt(raw.trim());
-        } catch (NumberFormatException e) {
-            // 装配期已在配置解析层校验并报出完整键名；此处为二次防线
-            throw MailErrors.invalidInteger(key, raw);
-        }
+        // 装配路径上整数项已由配置解析层校验并报出完整键名；此处直接解析（非整数仅可能来自绕过装配的直接调用）。
+        return Integer.parseInt(raw.trim());
     }
 
-    private static Throwable rootCause(RuntimeException cause) {
+    // 只解一层：内核把构建失败的原始异常包在自身异常里，取该层即为要报出的原因（不追根因链）。
+    private static Throwable unwrapCause(RuntimeException cause) {
         Throwable current = cause.getCause();
         return current == null ? cause : current;
     }

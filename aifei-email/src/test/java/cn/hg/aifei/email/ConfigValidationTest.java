@@ -21,7 +21,6 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -159,20 +158,19 @@ public class ConfigValidationTest {
         assertEquals("__MAIN__", MailKit.defaultClient().channelName());
     }
 
-    /** 扩展实例按 channelNames 声明顺序装配，主实例恒在首位。 */
+    /** 扩展实例按 channelNames 声明顺序解析并构建（以构建顺序为证），主实例恒在首位；通道集合本身运行时无序。 */
     @Test
-    public void declaresExtensionChannelsInOrder() {
+    public void declaresExtensionChannelsAndBuildsInOrder() {
         Prop prop = TestProps.singleChannel(QQ_SERVER);
         TestProps.set(prop, "email.channelNames", "corp,ali");
         TestProps.appendValidChannel(prop, "corp", CORP_SERVER, "587", "b@corp.test");
         TestProps.appendValidChannel(prop, "ali", "smtp.ali.test", "465", "c@ali.test");
         start(prop);
 
-        assertEquals(Arrays.asList("__MAIN__", "corp", "ali"),
-                new ArrayList<String>(MailKit.channels()));
-        assertNotNull(factory.clientFor(QQ_SERVER));
-        assertNotNull(factory.clientFor(CORP_SERVER));
-        assertNotNull(factory.clientFor("smtp.ali.test"));
+        assertEquals(Arrays.asList(QQ_SERVER, CORP_SERVER, "smtp.ali.test"), builtServers());
+        assertEquals(3, MailKit.channels().size());
+        assertTrue(MailKit.channels().containsAll(Arrays.asList("__MAIN__", "corp", "ali")));
+        assertEquals("__MAIN__", MailKit.defaultClient().channelName());
         assertEquals("corp", MailKit.use("corp").channelName());
     }
 
@@ -209,6 +207,15 @@ public class ConfigValidationTest {
         assertEquals("true", config.getIsAuth());
         assertEquals(5, config.getRetryInterval());
         assertEquals(0, config.getMaxRetries());
+    }
+
+    /** @return 模拟内核按构建顺序收到的各通道 SMTP 服务器地址 */
+    private List<String> builtServers() {
+        List<String> servers = new ArrayList<String>();
+        for (org.dromara.email.comm.config.MailSmtpConfig config : factory.receivedConfigs()) {
+            servers.add(config.getSmtpServer());
+        }
+        return servers;
     }
 
     private void start(Prop prop) {

@@ -44,7 +44,7 @@ public final class MailKit {
     /**
      * 返回已装配的通道标识集合（不可变）。
      *
-     * @return 通道标识集合
+     * @return 通道标识集合（无序，顺序不保证）
      * @throws MailException 插件未启动或已停止
      */
     public static Set<String> channels() {

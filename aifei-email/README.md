@@ -343,9 +343,9 @@ public class ReportMailer {
 
 ## 五、高级使用
 
-### 扩展通道类型（首期仅 SMTP，无公共 SPI）
+### 扩展通道类型（当前版本仅 SMTP，无公共 SPI）
 
-首期唯一通道类型是 `smtp`：`EmailPlugin.start()` 直接经 `internal.smtp.SmtpClientFactory.create` 逐实例构建 SMTP 客户端并登记到 `internal.MailChannelManager`，不设 `MailProvider` 等公共 SPI，也不使用 `META-INF/services` 发现。若未来接入厂商 HTTP API（SendGrid / SES / Mailgun / 阿里云邮件推送等），须另过设计决策新增扩展点，不在本版承诺范围。
+当前版本唯一通道类型是 `smtp`：`EmailPlugin.start()` 直接经 `internal.smtp.SmtpClientFactory.create` 逐实例构建 SMTP 客户端并登记到 `internal.MailChannelManager`，不设 `MailProvider` 等公共 SPI，也不使用 `META-INF/services` 发现。若未来接入厂商 HTTP API（SendGrid / SES / Mailgun / 阿里云邮件推送等），须另过设计决策新增扩展点，不在本版承诺范围。
 
 ### 与框架注入配合
 
@@ -390,9 +390,9 @@ sms4j-Email-core 传递依赖 `com.sun.mail:javax.mail:1.6.2`（JavaMail），�
 账号密码走配置中心 / 环境变量，禁止硬编码；`is-ssl` 默认 `true`（465 常见），`is-auth` 默认 `true`。证书校验由 JDK 与 SMTP 内核负责，本模块不做例外放行。
 
 **9. 扩展实例命名限制。**
-`email.channelNames` 中的实例名不得为空白、不得含 `.` / `=` / `:` 或空白字符、不得重名、不得为保留字（根级配置键名与 `channelNames` / `default-channel`）、不得为 `__MAIN__`；非法名单在装配期直接失败，消息含完整键名与原值（参考异常表场景 7）。未写入 `email.channelNames` 的 `email.<name>.*` 配置不会装配。
+`email.channelNames` 中的实例名不得为空白、不得含 `.` / `=` / `:` 或空白字符、不得重名、不得为保留字（根级配置键名与 `channelNames`）、不得为 `__MAIN__`；非法名单在装配期直接失败，消息含完整键名与原值（参考异常表场景 7）。未写入 `email.channelNames` 的 `email.<name>.*` 配置不会装配。
 
-**10. 不支持的能力（首期明确不做）。**
+**10. 不支持的能力（当前版本明确不做）。**
 IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内容审核 / 敏感词、附件病毒扫描、多 SMTP 负载均衡 / 故障切换、批量群发优化、黑名单与附件压缩包（内核有，但未在公共面暴露）、异步 API。
 
 ## 七、参考
@@ -444,6 +444,7 @@ IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内�
 
 ### 文档索引
 
+- 需求与验收诉求：[docs/prd.md](docs/prd.md)
 - 公共面签名与架构约束：[docs/design.md](docs/design.md)
 - 测试策略与用例清单：[docs/testing.md](docs/testing.md)
 - 开发约束：[AGENTS.md](AGENTS.md)

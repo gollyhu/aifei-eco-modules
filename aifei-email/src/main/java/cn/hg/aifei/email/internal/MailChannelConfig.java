@@ -44,14 +44,4 @@ public final class MailChannelConfig {
     public Map<String, String> getOptions() {
         return options;
     }
-
-    /**
-     * 按原键名取配置项。
-     *
-     * @param key kebab-case 配置键（不含通道前缀）
-     * @return 配置值，不存在返回 {@code null}
-     */
-    public String getOption(String key) {
-        return options.get(key);
-    }
 }

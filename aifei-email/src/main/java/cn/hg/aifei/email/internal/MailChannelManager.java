@@ -7,6 +7,7 @@
 package cn.hg.aifei.email.internal;
 
 import cn.hg.aifei.email.MailClient;
+import cn.hg.aifei.email.MailException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -56,14 +57,14 @@ public final class MailChannelManager {
      * 取默认通道客户端（每次现取，不缓存）。
      *
      * @return 默认通道客户端
-     * @throws cn.hg.aifei.email.MailException 插件未启动或已停止、默认通道缺失
+     * @throws MailException 插件未启动或已停止、默认通道未登记
      */
     public static MailClient defaultClient() {
         requireStarted();
         String name = defaultChannelName;
         MailClient client = name == null ? null : CLIENTS.get(name);
         if (client == null) {
-            throw MailErrors.notStarted();
+            throw MailErrors.channelNotFound(name);
         }
         return client;
     }
@@ -73,7 +74,7 @@ public final class MailChannelManager {
      *
      * @param name 通道标识
      * @return 命名通道客户端
-     * @throws cn.hg.aifei.email.MailException 插件未启动或已停止、通道不存在
+     * @throws MailException 插件未启动或已停止、通道不存在
      */
     public static MailClient use(String name) {
         requireStarted();
@@ -85,8 +86,8 @@ public final class MailChannelManager {
     }
 
     /**
-     * @return 已登记通道标识的不可变快照（保持登记顺序）
-     * @throws cn.hg.aifei.email.MailException 插件未启动或已停止
+     * @return 已登记通道标识的不可变快照（无序：底层为 ConcurrentHashMap）
+     * @throws MailException 插件未启动或已停止
      */
     public static Set<String> channels() {
         requireStarted();

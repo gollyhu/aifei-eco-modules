@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.email.internal.smtp;
 
+import cn.hg.aifei.email.MailException;
 import cn.hg.aifei.email.internal.MailErrors;
 
 /**
@@ -24,7 +25,7 @@ public final class MailDeps {
     /**
      * 以本类类加载器探测邮件内核是否可用（装配期调用）。
      *
-     * @throws cn.hg.aifei.email.MailException 内核依赖缺失
+     * @throws MailException 内核依赖缺失
      */
     public static void requireSms4j() {
         requireSms4j(MailDeps.class.getClassLoader());
@@ -34,7 +35,7 @@ public final class MailDeps {
      * 以指定类加载器探测（包级钩子，供测试与示例工程模拟依赖缺失，不进入公共面）。
      *
      * @param loader 类加载器
-     * @throws cn.hg.aifei.email.MailException 内核依赖缺失
+     * @throws MailException 内核依赖缺失
      */
     static void requireSms4j(ClassLoader loader) {
         try {

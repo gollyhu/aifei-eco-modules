@@ -11,7 +11,7 @@
 | 装配生命周期 | `PluginLifecycleTest`（7 例） | 启动可用、停止拒绝、双幂等、失败无残留、重装配刷新 |
 | 配置校验 | `ConfigValidationTest`（16 例） | 主实例声明 / 扩展实例名单 / 必填 / 整数，消息含键名与原值 |
 | 依赖缺失 | `DependencyMissingTest`（4 例） | 可读异常、无 `NoClassDefFoundError` 逸出、隔离手段有效 |
-| 异常契约 | `ExceptionContractTest`（22 例） | §7.5 场景 1–15 逐字消息 + cause 链 + 分类判据 + 不泄漏第三方类名 |
+| 异常契约 | `ExceptionContractTest`（22 例） | §5.5 场景 1–15 逐字消息 + cause 链 + 分类判据 + 不泄漏第三方类名 |
 | 公共面契约 | `PublicApiContractTest`（10 例） | 根包 5、门面形态、反射零第三方/框架类型、不可变与字节克隆、结果对象仅通道标识 |
 | 字节码 | `javap -verbose`（构建期人工抽查） | `MailClient` / `MailKit` / `EmailPlugin` / `MailDeps` 均 major 52 |
 | 依赖树 | `mvn dependency:tree`（构建期人工核对） | 仅 `aifei`(provided) / `sms4j-Email-core`(optional) / `junit`(test) |
@@ -49,7 +49,7 @@ BUILD SUCCESS
 | `mainStaysDefaultAndExtensionsStayIndependent` | 改主实例 `email.smtp-server` + 重装配，`defaultClient()` 仍为 `__MAIN__`，扩展实例 `corp` 可独立取用 | AC-02 |
 | `switchingSmtpServerOnlyChangesConfig` | 只改 `email.smtp-server` 即用新服务器构建客户端并发送成功 | AC-03 |
 | `mapsConfigToCoreConfigWithDefaults` | 必填项直传；`is-ssl`/`is-auth`=`true`、`retry-interval`=5、`max-retries`=0；通道覆盖值生效 | AC-03 |
-| `sendsConcurrentlyWithoutCrossTalk` | 8 线程并发：每次调用只带自己的附件、无串扰、临时文件各自清理 | AC-01（§7.3 并发） |
+| `sendsConcurrentlyWithoutCrossTalk` | 8 线程并发：每次调用只带自己的附件、无串扰、临时文件各自清理 | AC-01（§5.3 并发） |
 
 ### `PluginLifecycleTest`（7 例）— AC-04 / AC-05
 
@@ -60,8 +60,8 @@ BUILD SUCCESS
 | `startIsIdempotent` | 连续两次 `start()` 不重建客户端（构建次数仍为 2） | AC-04 |
 | `stopIsIdempotent` | 连续两次 `stop()` 无副作用，注册表为空 | AC-04 |
 | `failedStartLeavesNoResidueAndCanRecover` | 主实例必填项缺失启动失败后：状态复位、注册表空、默认通道空、门面抛场景 5；补全配置后同一入口可重新装配并发送成功 | AC-05 |
-| `stopThenStartRefreshesDynamicProxy` | 停止 → 改主实例 SMTP 服务器 → 重启后 `DefaultMailClientProxy` 指向新主实例；旧 SMTP 服务器不再收到新邮件 | AC-05（P1 #10） |
-| `injectedSingletonFollowsCurrentMainInstance` | 框架注入的单例（`AopKit.get().getAopFactory().get(MailClient.class)`）为动态代理，重装配后 `channelName()` 仍为 `__MAIN__`，`send()` 落到新主实例 | AC-04（P1 #10） |
+| `stopThenStartRefreshesDynamicProxy` | 停止 → 改主实例 SMTP 服务器 → 重启后 `DefaultMailClientProxy` 指向新主实例；旧 SMTP 服务器不再收到新邮件 | AC-05 |
+| `injectedSingletonFollowsCurrentMainInstance` | 框架注入的单例（`AopKit.get().getAopFactory().get(MailClient.class)`）为动态代理，重装配后 `channelName()` 仍为 `__MAIN__`，`send()` 落到新主实例 | AC-04 |
 
 ### `ConfigValidationTest`（16 例）— AC-05 + 场景 4/7/9
 
@@ -79,10 +79,10 @@ BUILD SUCCESS
 | `rejectsDuplicateChannelName` | `corp,corp` 重名 → 场景 7 | AC-05 / 场景 7 |
 | `rejectsBlankChannelNameItem` | `corp,,ali` 空项 → 场景 7 | AC-05 / 场景 7 |
 | `acceptsSingleMainWithoutChannelNames` | 无 `email.channelNames` 时仅主实例 `__MAIN__` | AC-05 |
-| `declaresExtensionChannelsInOrder` | `email.channelNames=corp,ali` → 顺序 `__MAIN__,corp,ali`，各自构建客户端 | §6.2 规则 1 |
-| `ignoresUndeclaredExtensionConfig` | 未声明 `email.orphan.*` 不装配 | §6.2 规则 1 |
-| `ignoresUnknownOptionKeys` | 拼写错误 / 未来参数静默忽略，不影响合法装配 | §6.2 规则 6 |
-| `appliesConfigDefaults` | 默认值填充（SSL / 认证 / 重试） | §6.2 规则 7 |
+| `declaresExtensionChannelsAndBuildsInOrder` | `email.channelNames=corp,ali` → 三个通道各自构建，构建顺序 `主实例 QQ / corp / ali`（按 `receivedConfigs()` 的 `smtpServer` 断言）；`channels()` 只按集合语义断言 3 个名称（运行时无序，不依赖顺序） | §4.2 规则 1 |
+| `ignoresUndeclaredExtensionConfig` | 未声明 `email.orphan.*` 不装配 | §4.2 规则 1 |
+| `ignoresUnknownOptionKeys` | 拼写错误 / 未来参数静默忽略，不影响合法装配 | §4.2 规则 6 |
+| `appliesConfigDefaults` | 默认值填充（SSL / 认证 / 重试） | §4.2 规则 7 |
 
 ### `DependencyMissingTest`（4 例）— AC-06
 
@@ -93,7 +93,7 @@ BUILD SUCCESS
 | `isolatedLoaderReallyHidesMailCore` | 隔离加载器确实屏蔽内核类（验证隔离手段有效） |
 | `missingDependencyIsNeverSilent` | 缺失不被静默吞掉，且不留下装配状态 |
 
-### `ExceptionContractTest`（22 例）— AC-07（§7.5 场景 1–15 全覆盖）
+### `ExceptionContractTest`（22 例）— AC-07（§5.5 场景 1–15 全覆盖）
 
 | 用例 | 场景 | 断言要点 |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ BUILD SUCCESS
 | `scenario13AttachmentWriteFailureMessage` | 13 | 消息逐字 + `assertSame` cause（**覆盖层级见第四节**） |
 | `scenario14HtmlTemplateNotFound` | 14 | 模板缺失时拦截且不调用内核 |
 | `scenario15BuildClientFailed` | 15 | 装配期构建失败，`cause: boom`，原因类型为邮件协议构建异常 |
-| `propNullMessage` | 表外（已批准） | `email: prop can not be null` |
+| `propNullMessage` | 表外 | `email: prop can not be null` |
 | `allMessagesSharePrefixAndLeakNoTypeNames` | 全量 | 15 条消息均以 `email: ` 开头且不含 `org.dromara.email` / `javax.mail` / `com.sun.mail` |
 
 ### `PublicApiContractTest`（10 例）— AC-08 / AC-09
@@ -157,7 +157,7 @@ BUILD SUCCESS
 | AC-12 | class major 52；无 Java 8 之后的语法 / API | 门禁 ⑩ + `javap` 抽查 |
 | AC-13 | 依赖树仅允许清单（optional / provided / test） | 门禁 ⑤ ⑪ + `dependency:check`（`mvn dependency:tree` 人工核对） |
 | AC-14 | 模块内 `mvn clean verify` 0 failure / 0 error | 构建 |
-| AC-15 | 文档四件套 + 根导航 | 文件检查（README / design / AGENTS / testing + 根 README 条目） |
+| AC-15 | 文档五件套 + 根导航 | 文件检查（README / prd / design / testing / AGENTS + 根 README 条目） |
 | AC-16 | `aifei-email-demo` 可启动（18190）且六场景可见、零外网 | demo 实测 + 门禁（demo 侧） |
 
 > AC-12 / AC-13 由「门禁 + 构建期人工核对」双通道验证，属工具链断言而非 JUnit 用例。
@@ -177,7 +177,7 @@ BUILD SUCCESS
 
 | 局限 | 说明 |
 | --- | --- |
-| 场景 2 / 3 的触发时机 | 收件人为空与主题空白在 `MailMessage.build()` 校验（设计 §5.3），故用例在构建期断言；发送期不再重复校验 |
+| 场景 2 / 3 的触发时机 | 收件人为空与主题空白在 `MailMessage.build()` 校验（设计 §3.3），故用例在构建期断言；发送期不再重复校验 |
 | 框架单例用例 | `injectedSingletonFollowsCurrentMainInstance` 依赖 aifei `AopKit` 单例缓存语义（`addSingletonObject` 存对象、`get` 原样返回）；框架变更需同步调整 |
 | 真实 SMTP 未验证 | 全部用例走模拟内核，未对真实 SMTP 服务器做过端到端联调（受零外网纪律约束）；demo 亦为 mock 发送 |
 | 静态状态隔离 | 两个静态状态按类复位，**不支持测试类并行** |
@@ -187,7 +187,6 @@ BUILD SUCCESS
 ```text
 io.github.gollyhu:aifei-email:jar:1.0.0-SNAPSHOT
 +- cn.aifei:aifei:jar:1.1.2:provided
-|  \- com.alibaba.fastjson2:fastjson2:jar:2.0.65:provided   <- 受限传递依赖（provided，不向下游传递）
 +- org.dromara.sms4j:sms4j-Email-core:jar:3.3.6:compile (optional)
 \- junit:junit:jar:4.13.2:test
    \- org.hamcrest:hamcrest-core:jar:1.3:test                 <- 受限传递依赖（test，仅测试期）
@@ -195,21 +194,20 @@ io.github.gollyhu:aifei-email:jar:1.0.0-SNAPSHOT
 
 | 条目 | 范围 | 判定 |
 | --- | --- | --- |
-| `cn.aifei:aifei:1.1.2` | `provided` | 允许清单（§2.3） |
-| `com.alibaba.fastjson2:fastjson2:2.0.65` | `provided`（由 `aifei` 传递） | **允许**：`provided` 不向下游传递，不构成第三方 compile / runtime 依赖；`aifei-sms` 已有同款登记先例 |
-| `org.dromara.sms4j:sms4j-Email-core:3.3.6` | `optional` | 允许清单（§2.3）；内核传递项同样 optional |
-| `junit:junit:4.13.2` | `test` | 允许清单（§10.2） |
-| `org.hamcrest:hamcrest-core:1.3` | `test`（由 junit 传递） | 允许清单（§10.2 已登记受限传递项） |
+| `cn.aifei:aifei:1.1.2` | `provided` | 允许清单（§8.2） |
+| `org.dromara.sms4j:sms4j-Email-core:3.3.6` | `optional` | 允许清单（§8.2）；内核传递项同样 optional |
+| `junit:junit:4.13.2` | `test` | 允许清单（§8.2） |
+| `org.hamcrest:hamcrest-core:1.3` | `test`（由 junit 传递） | 允许清单（§8.2 已登记受限传递项） |
 
-> **AC-13 结论：PASS。** AC-13 口径是「除 `aifei` 外无其它第三方 **compile / runtime** 依赖」，`fastjson2` 为 `provided`，故不违反。
+> **AC-13 结论：PASS。** AC-13 口径是「除 `aifei` 外无其它第三方 **compile / runtime** 依赖」：`aifei` 为 `provided`、`sms4j-Email-core` 为 `optional`、`hamcrest-core` 仅测试期，均不构成第三方 compile / runtime 依赖。
 
-## 八、遗留项
+## 七、遗留项
 
 | 事项 | 现状 |
 | --- | --- |
 | 单机测试类并行 | 不支持（两个静态状态共享），已在第五节列明 |
 
-## 九、复现命令
+## 八、复现命令
 
 ```bash
 cd aifei-email

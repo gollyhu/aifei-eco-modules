@@ -120,6 +120,7 @@ public final class SmtpMappers {
         try {
             return new ByteArrayInputStream(readAll(raw));
         } catch (IOException e) {
+            // 模板存在但读取失败也归入 not found：有意取舍，不为此新增独立消息。
             throw MailErrors.htmlTemplateNotFound(templateName);
         } finally {
             closeQuietly(raw);

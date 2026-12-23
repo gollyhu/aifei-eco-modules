@@ -21,86 +21,86 @@ public final class MailErrors {
     private MailErrors() {
     }
 
-    /** 场景 0（装配构件入参）：装配入口的配置源为空。 */
+    /** 装配入口构造时配置源为 {@code null}。 */
     public static MailException propNull() {
         return new MailException("email: prop can not be null");
     }
 
-    /** 场景 1：发送消息为 {@code null}。 */
+    /** 发送的消息对象为 {@code null}。 */
     public static MailException messageNull() {
         return new MailException("email: message must not be null");
     }
 
-    /** 场景 2：收件人列表为空。 */
+    /** 消息构建时收件人列表为空。 */
     public static MailException emptyRecipients() {
         return new MailException("email: recipient list must not be empty");
     }
 
-    /** 场景 3：主题为空白。 */
+    /** 消息构建时主题为空白。 */
     public static MailException blankSubject() {
         return new MailException("email: subject must not be blank");
     }
 
-    /** 场景 4：未声明通道 / 必填项缺失（消息含完整键名与原值）。 */
+    /** 主实例或已声明扩展实例的必填项缺失或为空白（消息含完整键名与原值）。 */
     public static MailException requiredConfig(String fullKey, String rawValue) {
         return new MailException("email: config " + fullKey + " is required but was: " + display(rawValue));
     }
 
-    /** 场景 5：插件未启动或已停止。 */
+    /** 插件未启动或已停止时调用门面。 */
     public static MailException notStarted() {
         return new MailException("email: plugin not started or stopped, call EmailPlugin.start() first");
     }
 
-    /** 场景 6：命名通道不存在。 */
+    /** 按名取用的通道未登记（含默认通道缺失）。 */
     public static MailException channelNotFound(String name) {
         return new MailException("email: channel not found: " + display(name));
     }
 
-    /** 场景 7：扩展实例名单非法（名称为空 / 含非法字符 / 保留字 / 重名）。 */
+    /** 扩展实例名单项非法（空项 / 含非法字符 / 保留字 / 重名 / 占用了主实例名）。 */
     public static MailException invalidConfig(String fullKey, String rawValue, String reason) {
         return new MailException("email: config " + fullKey + " is invalid but was: " + display(rawValue)
                 + ", reason: " + reason);
     }
 
-    /** 场景 8：sms4j 邮件插件依赖缺失。 */
+    /** 邮件内核（sms4j-Email-core）探测失败。 */
     public static MailException sms4jMissing() {
         return new MailException("email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required,"
                 + " add it to your dependencies");
     }
 
-    /** 场景 9：整数配置项格式非法（消息含键名与原值）。 */
+    /** 整数配置项格式非法（消息含键名与原值）。 */
     public static MailException invalidInteger(String fullKey, String rawValue) {
         return new MailException("email: config " + fullKey + " must be an integer but was: " + display(rawValue));
     }
 
-    /** 场景 10：SMTP 返回错误（认证失败 / 收件人拒绝等，保留 cause）。 */
+    /** SMTP 返回错误（认证失败 / 收件人拒绝等），保留 cause。 */
     public static MailException smtpError(String channel, Throwable cause) {
         return new MailException("email: smtp error on channel " + channel + ", cause: " + causeMessage(cause), cause);
     }
 
-    /** 场景 11：发送底层网络异常（保留 cause）。 */
+    /** 发送底层网络异常，保留 cause。 */
     public static MailException networkError(String channel, Throwable cause) {
         return new MailException("email: network error on channel " + channel + ", cause: " + causeMessage(cause),
                 cause);
     }
 
-    /** 场景 12：HTML 内容串与 HTML 模板名同时非空（互斥校验）。 */
+    /** 消息构建时 HTML 内容串与 HTML 模板名同时非空（互斥）。 */
     public static MailException mutuallyExclusiveHtml() {
         return new MailException("email: htmlContent and htmlTemplateName are mutually exclusive");
     }
 
-    /** 场景 13：附件临时文件写入失败（保留 cause）。 */
+    /** 附件字节写入临时文件失败，保留 cause。 */
     public static MailException attachmentWriteFailed(String name, Throwable cause) {
         return new MailException("email: failed to write attachment " + name + " to temp file, cause: "
                 + causeMessage(cause), cause);
     }
 
-    /** 场景 14：HTML 模板经 TCCL 从 classpath 加载不到。 */
+    /** HTML 模板经上下文类加载器从 classpath 加载不到。 */
     public static MailException htmlTemplateNotFound(String name) {
         return new MailException("email: html template not found: " + display(name) + " on classpath template/");
     }
 
-    /** 场景 15：装配期构建 SMTP 客户端失败（保留 cause）。 */
+    /** 装配期构建 SMTP 客户端失败，保留 cause。 */
     public static MailException buildClientFailed(String channel, Throwable cause) {
         return new MailException("email: failed to build smtp client for channel " + channel + ", cause: "
                 + causeMessage(cause), cause);

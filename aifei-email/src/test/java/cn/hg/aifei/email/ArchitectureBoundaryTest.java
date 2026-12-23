@@ -109,7 +109,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑤ 全模块（含测试）零日志门面引用，pom 零日志绑定实现。 */
+    /** ⑤ 全模块（含测试）零日志绑定引用，pom 零日志绑定实现。 */
     @Test
     public void noSlf4jBinding() throws IOException {
         for (Path root : Arrays.asList(SOURCE_ROOT, TEST_ROOT)) {

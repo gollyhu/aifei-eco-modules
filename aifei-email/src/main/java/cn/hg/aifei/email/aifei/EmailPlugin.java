@@ -10,6 +10,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.MailClient;
+import cn.hg.aifei.email.MailException;
 import cn.hg.aifei.email.internal.DefaultMailClientProxy;
 import cn.hg.aifei.email.internal.MailChannelConfig;
 import cn.hg.aifei.email.internal.MailChannelManager;
@@ -35,7 +36,7 @@ public final class EmailPlugin implements Plugin {
 
     /**
      * @param prop 配置源
-     * @throws cn.hg.aifei.email.MailException 配置源为 {@code null}
+     * @throws MailException 配置源为 {@code null}
      */
     public EmailPlugin(Prop prop) {
         if (prop == null) {
@@ -48,7 +49,7 @@ public final class EmailPlugin implements Plugin {
      * 执行装配：依赖探测 → 配置全量解析校验 → 逐实例经 {@link SmtpClientFactory} 构建 SMTP 客户端并登记 →
      * 置位装配状态 → 注册注入单例；任一步失败先清空注册表再上抛。
      *
-     * @throws cn.hg.aifei.email.MailException 内核依赖缺失、配置非法、客户端构建失败
+     * @throws MailException 内核依赖缺失、配置非法、客户端构建失败
      */
     @Override
     public synchronized void start() {

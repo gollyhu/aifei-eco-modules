@@ -7,6 +7,7 @@
 package cn.hg.aifei.email.aifei;
 
 import cn.aifei.util.Prop;
+import cn.hg.aifei.email.MailException;
 import cn.hg.aifei.email.internal.MailChannelConfig;
 import cn.hg.aifei.email.internal.MailErrors;
 import cn.hg.aifei.email.internal.smtp.SmtpClientFactory;
@@ -34,7 +35,6 @@ public final class EmailConfigLoader {
     static final String MAIN_INSTANCE_NAME = "__MAIN__";
     private static final String CHANNEL_NAMES_KEY = "email.channelNames";
     private static final String CHANNEL_NAMES_OPTION = "channelNames";
-    private static final String DEFAULT_CHANNEL_OPTION = "default-channel";
 
     private static final String[] REQUIRED_KEYS = {
         SmtpClientFactory.KEY_SMTP_SERVER, SmtpClientFactory.KEY_PORT, SmtpClientFactory.KEY_FROM_ADDRESS,
@@ -48,9 +48,9 @@ public final class EmailConfigLoader {
     private EmailConfigLoader() {
     }
 
-    /** 保留实例名 = 实例级非配置键 + 全部 kebab-case 配置键，避免实例名与配置键相互遮蔽。 */
+    /** 保留实例名 = 名单键 `channelNames` + 全部 kebab-case 配置键，避免实例名与配置键相互遮蔽。 */
     private static Set<String> reservedChannelNames() {
-        Set<String> names = new LinkedHashSet<String>(Arrays.asList(CHANNEL_NAMES_OPTION, DEFAULT_CHANNEL_OPTION));
+        Set<String> names = new LinkedHashSet<String>(Arrays.asList(CHANNEL_NAMES_OPTION));
         names.addAll(SmtpClientFactory.optionKeys());
         return names;
     }
@@ -60,7 +60,7 @@ public final class EmailConfigLoader {
      *
      * @param prop 配置源
      * @return 全部实例配置（不可变；选项已填充默认值）
-     * @throws cn.hg.aifei.email.MailException 配置源为空、主实例必填项缺失、实例名非法、扩展实例必填项缺失、
+     * @throws MailException 配置源为空、主实例必填项缺失、实例名非法、扩展实例必填项缺失、
      *                                          整数项格式非法
      */
     static List<MailChannelConfig> load(Prop prop) {
@@ -80,6 +80,8 @@ public final class EmailConfigLoader {
         return new MailChannelConfig(name, optionsOf(properties, prefix));
     }
 
+    // load 入口保留判空：除装配入口外，示例工程的同包桥接类（DemoConfigBridge.validate）也直接调用 load
+    // （避免后续被当作死代码删除）。
     private static void requireProp(Prop prop) {
         if (prop == null) {
             throw MailErrors.propNull();

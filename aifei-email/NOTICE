@@ -33,7 +33,7 @@ https://gitee.com/gollyhu
    - 依赖范围：optional 的传递依赖。
    - 许可证：CDDL 1.1 + GPL 2.0 with Classpath Exception。
 
-4) cn.aifei:aifei-all:1.1.2
+4) cn.aifei:aifei:1.1.2
    - 用途：aifei 生态底座（插件接口 Plugin、配置源 Prop、注入工具 AopKit），仅在接入层引用。
    - 依赖范围：provided（消费方自带，不传递）。
    - 许可证：见 aifei 官方渠道（https://aifei.cn）随包声明。
