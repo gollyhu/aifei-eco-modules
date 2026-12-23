@@ -133,63 +133,131 @@ public abstract class CacheConfig {
      */
     private String prefix = ROOT_PREFIX;
 
+    /**
+     * 返回实例名。
+     *
+     * @return 实例名
+     */
     public String instanceName() {
         return instanceName;
     }
 
     /**
      * 设置实例名；校验规则见 {@link #requireRegisteredInstanceName(String)}。
+     *
+     * @param instanceName 实例名
+     * @return {@code this}，便于链式调用
      */
     public CacheConfig instanceName(String instanceName) {
         this.instanceName = requireInstanceName(instanceName, true);
         return this;
     }
 
+    /**
+     * 返回后端类型标识。
+     *
+     * @return 后端类型标识
+     */
     public String type() {
         return type;
     }
 
+    /**
+     * 设置后端类型标识。
+     *
+     * @param type 后端类型标识
+     * @return {@code this}，便于链式调用
+     */
     public CacheConfig type(String type) {
         this.type = type;
         return this;
     }
 
+    /**
+     * 返回默认 TTL。
+     *
+     * @return 默认 TTL，单位毫秒
+     */
     public long ttl() {
         return ttl;
     }
 
+    /**
+     * 设置默认 TTL。
+     *
+     * @param ttl 默认 TTL，单位毫秒
+     * @return {@code this}，便于链式调用
+     */
     public CacheConfig ttl(long ttl) {
         this.ttl = ttl;
         return this;
     }
 
+    /**
+     * 返回是否缓存 {@code null} 值。
+     *
+     * @return 是否缓存 {@code null} 值
+     */
     public boolean cacheNull() {
         return cacheNull;
     }
 
+    /**
+     * 设置是否缓存 {@code null} 值。
+     *
+     * @param cacheNull 是否缓存 {@code null} 值
+     * @return {@code this}，便于链式调用
+     */
     public CacheConfig cacheNull(boolean cacheNull) {
         this.cacheNull = cacheNull;
         return this;
     }
 
+    /**
+     * 返回命名空间。
+     *
+     * @return 命名空间
+     */
     public String namespace() {
         return namespace;
     }
 
+    /**
+     * 设置命名空间。
+     *
+     * @param namespace 命名空间
+     * @return {@code this}，便于链式调用
+     */
     public CacheConfig namespace(String namespace) {
         this.namespace = namespace;
         return this;
     }
 
+    /**
+     * 返回 Fury 放行的业务包名列表。
+     *
+     * @return Fury 放行的业务包名列表
+     */
     public List<String> allowedPackages() {
         return allowedPackages;
     }
 
+    /**
+     * 设置 Fury 放行的业务包名列表。
+     *
+     * @param allowedPackages Fury 放行的业务包名列表
+     * @return {@code this}，便于链式调用
+     */
     public CacheConfig allowedPackages(List<String> allowedPackages) {
         this.allowedPackages = allowedPackages;
         return this;
     }
 
+    /**
+     * 返回本实例的配置键前缀。
+     *
+     * @return 本实例的配置键前缀
+     */
     public String prefix() {
         return prefix;
     }
@@ -197,6 +265,9 @@ public abstract class CacheConfig {
     /**
      * 设置本实例的配置键前缀；由 {@code AbstractCacheProvider#assembleConfig} 在 {@code buildConfig}
      * 之前写入，供子类 setter 拼装配置键。
+     *
+     * @param prefix 本实例的配置键前缀
+     * @return {@code this}，便于链式调用
      */
     public CacheConfig prefix(String prefix) {
         this.prefix = prefix;

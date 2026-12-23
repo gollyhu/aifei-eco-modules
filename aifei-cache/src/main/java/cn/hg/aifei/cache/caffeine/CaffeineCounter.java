@@ -42,23 +42,26 @@ public class CaffeineCounter extends AbstractCounter {
     private final Object namesLock = new Object();
 
     /**
-     * 使用默认容量与默认 TTL 创建计数器。
+     * 使用默认容量与默认 TTL 创建计数器（包内可见，仅供同包与测试使用）。
      */
-    public CaffeineCounter() {
+    CaffeineCounter() {
         this(CaffeineConfig.DEFAULT_MAX_SIZE, Ticker.systemTicker(), CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
     }
 
     /**
-     * 使用指定容量与默认 TTL 创建计数器。
+     * 使用指定容量与默认 TTL 创建计数器（包内可见，仅供同包与测试使用）。
      *
      * @param maximumSize 最大计数项数量
      */
-    public CaffeineCounter(long maximumSize) {
+    CaffeineCounter(long maximumSize) {
         this(maximumSize, Ticker.systemTicker(), CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
     }
 
     /**
      * 使用指定容量、时钟与默认 TTL 创建计数器，供确定性过期测试使用（包内可见）。
+     *
+     * @param maximumSize 最大计数项数量
+     * @param ticker 时钟
      */
     CaffeineCounter(long maximumSize, Ticker ticker) {
         this(maximumSize, ticker, CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
@@ -66,6 +69,10 @@ public class CaffeineCounter extends AbstractCounter {
 
     /**
      * 使用指定容量、时钟、命名空间与默认 TTL 创建计数器（包内可见）。
+     *
+     * @param maximumSize 最大计数项数量
+     * @param ticker 时钟
+     * @param namespace 命名空间
      */
     CaffeineCounter(long maximumSize, Ticker ticker, String namespace) {
         this(maximumSize, ticker, namespace, CacheConfig.DEFAULT_TTL);
@@ -84,11 +91,11 @@ public class CaffeineCounter extends AbstractCounter {
         if (maximumSize <= 0) {
             throw new IllegalArgumentException("maximumSize must be greater than zero");
         }
-        Objects.requireNonNull(namespace, "namespace can not be null");
+        CacheValidator.requireNamespace(namespace);
         this.counters = Caffeine.newBuilder()
                 .maximumSize(maximumSize)
                 .ticker(Objects.requireNonNull(ticker, "ticker can not be null"))
-                .expireAfter(CaffeineCounterExpiry.INSTANCE)
+                .expireAfter(CaffeineExpiry.INSTANCE)
                 .build();
 
         this.expiration = counters.policy()

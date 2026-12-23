@@ -14,9 +14,12 @@ import redis.clients.jedis.exceptions.JedisDataException;
 import redis.clients.jedis.params.ScanParams;
 import redis.clients.jedis.resps.ScanResult;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.*;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * 基于 Redis 的分布式计数实现。
@@ -65,7 +68,7 @@ public class RedisCounter extends AbstractCounter {
     RedisCounter(RedisClient client, String namespace, long ttlMillis) {
         super(namespace, ttlMillis);
         this.client = Objects.requireNonNull(client, "client can not be null");
-        Objects.requireNonNull(namespace, "namespace can not be null");
+        CacheValidator.requireNamespace(namespace);
     }
 
     /**
@@ -205,6 +208,9 @@ public class RedisCounter extends AbstractCounter {
 
     /**
      * 生成 {@code counterNames()} 内部集合的固定 key；必须包含命名空间。
+     *
+     * <p>它是 {@code namespace:保留名} 的两段格式，属冻结数据格式，故不经 {@code physicalKey} 拼装
+     * （走它会多出一个结尾冒号段）。</p>
      */
     private String counterNamesKey() {
         return namespace + ":" + CacheConfig.COUNTER_NAMES_NAME;
@@ -213,31 +219,11 @@ public class RedisCounter extends AbstractCounter {
     /**
      * 生成清理计数时使用的 Redis glob 匹配模式。
      *
-     * <p>对 {@code namespace + ":" + CacheConfig.COUNTER_KEY_PREFIX + counterName} 整体转义；冒号不是 glob
-     * 特殊字符，无需转义。名称集合 key 不含 {@code CacheConfig.COUNTER_KEY_PREFIX}，不会被本模式命中。</p>
+     * <p>前缀取自计数物理 key 的唯一定义点（{@code physicalKey(namespace, counterName, "")}），只转义
+     * 前缀段；名称集合 key 不含计数保留前缀，不会被本模式命中。</p>
      */
     private byte[] counterPattern(String counterName) {
-        return bytes(escapeRedisGlob(namespace + ":" + CacheConfig.COUNTER_KEY_PREFIX + counterName) + ":*");
-    }
-
-    /**
-     * 转义 Redis glob 匹配模式中的特殊字符。
-     */
-    private static String escapeRedisGlob(String value) {
-        StringBuilder escaped = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char character = value.charAt(i);
-            if (character == '*' || character == '?'
-                    || character == '[' || character == ']' || character == '\\') {
-                escaped.append('\\');
-            }
-            escaped.append(character);
-        }
-        return escaped.toString();
-    }
-
-    private static byte[] bytes(String value) {
-        return value.getBytes(StandardCharsets.UTF_8);
+        return RedisKeys.bytes(RedisKeys.escapeGlob(physicalKey(namespace, counterName, "")) + "*");
     }
 
     private static long toLong(Object result) {
@@ -248,38 +234,37 @@ public class RedisCounter extends AbstractCounter {
     }
 
     /**
-     * 解析 Redis 原生 signed long 文本。
+     * 计数值文本不合法时的统一消息。
      */
-    private static Long parseCounterValue(String value) {
-        if (!isSignedLongText(value)) {
-            throw new IllegalStateException("counter value must be Redis integer with ttl");
+    private static final String INVALID_COUNTER_VALUE_MESSAGE = "counter value must be Redis integer with ttl";
+
+    /**
+     * 解析计数项的 Redis 原生整数字符串。
+     *
+     * <p>语法判定与 {@code Long} 解析在同一处完成：首字符只允许 {@code -} 或数字（Redis 自身不接受
+     * {@code +} 前缀），其余字符必须全是数字；位数溢出由 {@code Long.valueOf} 报出并作为 cause 保留。
+     * 包内可见，供离线用例钉住解析语义。</p>
+     *
+     * @param value Redis 返回的原始字符串
+     * @return 计数值
+     * @throws IllegalStateException 文本不是合法计数值
+     */
+    static Long parseCounterValue(String value) {
+        int start = value.isEmpty() ? -1 : (value.charAt(0) == '-' ? 1 : 0);
+        if (start < 0 || start == value.length()) {
+            throw new IllegalStateException(INVALID_COUNTER_VALUE_MESSAGE);
+        }
+        for (int index = start; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (character < '0' || character > '9') {
+                throw new IllegalStateException(INVALID_COUNTER_VALUE_MESSAGE);
+            }
         }
         try {
             return Long.valueOf(value);
         } catch (NumberFormatException e) {
-            throw new IllegalStateException("counter value must be Redis integer with ttl", e);
+            throw new IllegalStateException(INVALID_COUNTER_VALUE_MESSAGE, e);
         }
-    }
-
-    /**
-     * 判断字符串是否为 Redis 计数值格式。
-     */
-    private static boolean isSignedLongText(String value) {
-        if (value.isEmpty()) {
-            return false;
-        }
-        int index = value.charAt(0) == '-' ? 1 : 0;
-        if (index == value.length()) {
-            return false;
-        }
-        while (index < value.length()) {
-            char character = value.charAt(index);
-            if (character < '0' || character > '9') {
-                return false;
-            }
-            index++;
-        }
-        return true;
     }
 
     /**
@@ -295,7 +280,7 @@ public class RedisCounter extends AbstractCounter {
         if (message != null && (message.contains("not an integer")
                 || message.contains("out of range")
                 || message.contains("counter value must have ttl"))) {
-            return new IllegalStateException("counter value must be Redis integer with ttl", e);
+            return new IllegalStateException(INVALID_COUNTER_VALUE_MESSAGE, e);
         }
         return e;
     }

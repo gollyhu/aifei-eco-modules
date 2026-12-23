@@ -8,7 +8,12 @@ package cn.hg.aifei.cache.redis;
 
 import cn.hg.aifei.cache.CacheKeyMatchType;
 import cn.hg.aifei.cache.Counter;
-import cn.hg.aifei.cache.internal.*;
+import cn.hg.aifei.cache.internal.AbstractCache;
+import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheValidator;
+import cn.hg.aifei.cache.internal.CounterFactory;
+import cn.hg.aifei.cache.internal.KeyPaging;
+import cn.hg.aifei.cache.internal.UniqueNameAware;
 import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.params.ScanParams;
 import redis.clients.jedis.params.SetParams;
@@ -72,18 +77,18 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
     }
 
     /**
-     * 使用指定实例级配置连接 Redis。
+     * 使用指定实例级配置连接 Redis（包内可见，仅供同包与测试使用）。
      *
      * @param config Redis 连接配置
      * @param namespace 命名空间
      * @param ttlMillis 默认 TTL，单位毫秒
      * @param cacheNull 是否缓存 {@code null} 值
      */
-    public RedisCache(RedisConfig config, String namespace, long ttlMillis, boolean cacheNull) {
+    RedisCache(RedisConfig config, String namespace, long ttlMillis, boolean cacheNull) {
         super(namespace, ttlMillis, cacheNull);
         RedisConfig redisConfig = Objects.requireNonNull(config, "config can not be null");
         CacheValidator.requireNamespace(namespace);
-        this.codec = redisConfig.createValueCodec();
+        this.codec = RedisConfig.defaultValueCodec();
         this.client = redisConfig.createClient();
         this.uniqueName = redisConfig.uniqueName();
     }
@@ -112,7 +117,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return null;
         }
-        byte[] stored = client.get(bytes(physicalKey(namespace, cacheName, key)));
+        byte[] stored = client.get(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
         return stored == null ? null : fromStoredValue(codec.deserialize(stored));
     }
 
@@ -124,7 +129,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return false;
         }
-        return client.exists(bytes(physicalKey(namespace, cacheName, key)));
+        return client.exists(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
     }
 
     /**
@@ -141,7 +146,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         }
 
         client.set(
-                bytes(physicalKey(namespace, validCacheName, validKey)),
+                RedisKeys.bytes(physicalKey(namespace, validCacheName, validKey)),
                 codec.serialize(stored),
                 SetParams.setParams().px(ttlMillis)
         );
@@ -162,7 +167,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         }
 
         String result = client.set(
-                bytes(physicalKey(namespace, validCacheName, validKey)),
+                RedisKeys.bytes(physicalKey(namespace, validCacheName, validKey)),
                 codec.serialize(stored),
                 SetParams.setParams().px(ttlMillis).nx()
         );
@@ -181,7 +186,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         String validCacheName = CacheValidator.requireCacheName(cacheName);
         String validKey = CacheValidator.requireKey(key);
         long ttlMillis = CacheValidator.requireTtl(ttl);
-        return client.pexpire(bytes(physicalKey(namespace, validCacheName, validKey)), ttlMillis) == 1L;
+        return client.pexpire(RedisKeys.bytes(physicalKey(namespace, validCacheName, validKey)), ttlMillis) == 1L;
     }
 
     /**
@@ -192,7 +197,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return;
         }
-        client.del(bytes(physicalKey(namespace, cacheName, key)));
+        client.del(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
     }
 
     /**
@@ -225,7 +230,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return null;
         }
-        long ttl = client.pttl(bytes(physicalKey(namespace, cacheName, key)));
+        long ttl = client.pttl(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
         if (ttl == -2L) {
             return null;
         }
@@ -265,7 +270,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         CacheValidator.requireExpectedValue(expectedValue);
         long ttlMillis = CacheValidator.requireTtl(ttl);
         return evalCas(EXPIRE_IF_EQUALS_SCRIPT, validCacheName, validKey,
-                Arrays.asList(casExpectedBytes(codec, expectedValue), bytes(Long.toString(ttlMillis))));
+                Arrays.asList(casExpectedBytes(codec, expectedValue), RedisKeys.bytes(Long.toString(ttlMillis))));
     }
 
     /**
@@ -280,7 +285,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
         CacheValidator.requireLimit(limit);
         CacheValidator.requireMatchType(matchType);
         String prefix = physicalKey(namespace, validCacheName, "");
-        byte[] scanPattern = bytes(redisKeyPattern(prefix, pattern, matchType));
+        byte[] scanPattern = RedisKeys.bytes(redisKeyPattern(prefix, pattern, matchType));
         List<String> keys = new ArrayList<>();
         byte[] cursor = ScanParams.SCAN_POINTER_START_BINARY;
         ScanParams scanParams = new ScanParams().match(scanPattern).count(SCAN_COUNT);
@@ -300,11 +305,11 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
      * 它是「业务 key 匹配」的超集（{@code CONTAINS} 可能只命中前缀部分），结果仍须经精确筛选。
      */
     private static String redisKeyPattern(String prefix, String pattern, CacheKeyMatchType matchType) {
-        String escapedPrefix = escapeRedisGlob(prefix);
+        String escapedPrefix = RedisKeys.escapeGlob(prefix);
         if (pattern == null || pattern.isEmpty()) {
             return escapedPrefix + "*";
         }
-        String escaped = escapeRedisGlob(pattern);
+        String escaped = RedisKeys.escapeGlob(pattern);
         switch (matchType) {
             case EQUALS:
                 return escapedPrefix + escaped;
@@ -347,6 +352,9 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
 
     /**
      * 生成 {@code cacheNames()} 内部集合的固定 key；必须包含命名空间。
+     *
+     * <p>它是 {@code namespace:保留名} 的两段格式，属冻结数据格式，故不经 {@code physicalKey} 拼装
+     * （走它会多出一个结尾冒号段）。</p>
      */
     private String cacheNamesKey() {
         return namespace + ":" + CacheConfig.CACHE_NAMES_NAME;
@@ -362,26 +370,11 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
     /**
      * 生成清理缓存时使用的 Redis glob 匹配模式。
      *
-     * <p>对 {@code namespace + ":" + cacheName} 整体转义；冒号不是 glob 特殊字符，无需转义。</p>
+     * <p>前缀取自物理 key 的唯一定义点（{@code physicalKey(namespace, cacheName, "")}），只转义前缀段，
+     * 结尾的 {@code *} 不转义；冒号不是 glob 特殊字符，无需转义。</p>
      */
     private byte[] redisPattern(String cacheName) {
-        return bytes(escapeRedisGlob(namespace + ":" + cacheName) + ":*");
-    }
-
-    /**
-     * 转义 Redis glob 匹配模式中的特殊字符。
-     */
-    private static String escapeRedisGlob(String value) {
-        StringBuilder escaped = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char character = value.charAt(i);
-            if (character == '*' || character == '?'
-                    || character == '[' || character == ']' || character == '\\') {
-                escaped.append('\\');
-            }
-            escaped.append(character);
-        }
-        return escaped.toString();
+        return RedisKeys.bytes(RedisKeys.escapeGlob(physicalKey(namespace, cacheName, "")) + "*");
     }
 
     // ─────────── 条件操作：期望值字节装配与脚本执行的唯一定义点 ───────────
@@ -407,13 +400,9 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
      */
     private boolean evalCas(String script, String cacheName, String key, List<byte[]> args) {
         Object result = client.eval(
-                bytes(script),
-                Collections.singletonList(bytes(physicalKey(namespace, cacheName, key))),
+                RedisKeys.bytes(script),
+                Collections.singletonList(RedisKeys.bytes(physicalKey(namespace, cacheName, key))),
                 args);
         return result instanceof Number && ((Number) result).longValue() == 1L;
-    }
-
-    private static byte[] bytes(String value) {
-        return value.getBytes(StandardCharsets.UTF_8);
     }
 }

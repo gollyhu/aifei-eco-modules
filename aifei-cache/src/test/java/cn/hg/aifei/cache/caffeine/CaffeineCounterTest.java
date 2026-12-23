@@ -316,4 +316,27 @@ public class CaffeineCounterTest {
         counter.clear("unknown");
         assertTrue(counter.counterNames().isEmpty());
     }
+
+    /**
+     * 命名空间为 {@code null} 或空白时抛 {@code IllegalArgumentException}，而不是空指针异常。
+     */
+    @Test
+    public void shouldRejectBlankNamespace() {
+        assertEquals("namespace can not be blank",
+                assertThrows(IllegalArgumentException.class,
+                        () -> new CaffeineCounter(1_000L, new FakeTicker(), null)).getMessage());
+        assertEquals("namespace can not be blank",
+                assertThrows(IllegalArgumentException.class,
+                        () -> new CaffeineCounter(1_000L, new FakeTicker(), " ")).getMessage());
+    }
+
+    /**
+     * 命名空间含 {@code :} 时抛 {@code IllegalArgumentException}：它是物理 key 的分段符。
+     */
+    @Test
+    public void shouldRejectNamespaceWithColon() {
+        assertEquals("namespace must not contain ':'",
+                assertThrows(IllegalArgumentException.class,
+                        () -> new CaffeineCounter(1_000L, new FakeTicker(), "ns:x")).getMessage());
+    }
 }

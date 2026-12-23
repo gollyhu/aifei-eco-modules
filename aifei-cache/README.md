@@ -89,6 +89,7 @@ public interface Cache {
     boolean removeIfEquals(String cacheName, String key, Object expectedValue);
     boolean expireIfEquals(String cacheName, String key, Object expectedValue, Duration ttl);
     boolean supportsCas();
+    List<String> keys(String cacheName, int offset, int limit, String pattern, CacheKeyMatchType matchType);
     Set<String> cacheNames();
     Duration ttl();
     boolean cacheNull();
@@ -104,6 +105,7 @@ public interface Cache {
     boolean putIfAbsent(String cacheName, String key, Object value);                 // TTL 取实例默认
     boolean expire(String cacheName, String key, int ttlSeconds);
     boolean expire(String cacheName, String key);                                    // TTL 取实例默认
+    List<String> keys(String cacheName, int offset, int limit);                      // 不筛选
 }
 ```
 
@@ -305,11 +307,12 @@ CounterKit.clear("api-request");        // 清掉 api-request 下的全部计数
 | 键 | 必填性 / 默认 | 说明 |
 | --- | --- | --- |
 | `cache.jedis.allowedPackages` | 空 | 允许反序列化的业务包名，逗号分隔；**只认根级**，不加实例前缀；出现空项（如 `a,,b`）即启动失败 |
-| `cache.jedis.uri` | — | 用一个 URI 提供连接信息。**配置后 `cache.jedis.host` / `cache.jedis.port` 被忽略**；显式配置的 `database` / `user` / `password` 仍优先于 URI 中的对应项 |
+| `cache.jedis.uri` | — | 用一个 URI 提供连接信息。**配置后 `cache.jedis.host` / `cache.jedis.port` 被忽略**；显式配置的 `ssl` / `resp3` / `database` / `user` / `password` 仍优先于 URI 中的对应项 |
 | `cache.jedis.host` / `cache.jedis.port` | `127.0.0.1` / `6379` | 连接地址；`port` 范围 1 ~ 65535 |
 | `cache.jedis.user` / `cache.jedis.password` | 空 | ACL 凭据；**空值按未配置处理** |
 | `cache.jedis.database` | `0`（沿用底层默认） | 库号，≥ 0 |
-| `cache.jedis.ssl` / `cache.jedis.resp3` / `cache.jedis.clientName` | `false` / `false` / 空 | TLS、RESP3 协议与客户端名 |
+| `cache.jedis.ssl` / `cache.jedis.clientName` | `false` / 空 | TLS 与客户端名 |
+| `cache.jedis.resp3` | 空（不配置即自动协商） | RESP3 协议：**不配置**＝由 Jedis 自动协商（默认尝试 RESP3，服务端不支持时回落 RESP2）；`true`＝强制 RESP3；`false`＝强制 RESP2。显式配置优先于 URI 中的 `protocol` 参数 |
 | `cache.jedis.timeoutMillis` | 空 | 同时设置连接超时与 socket 读写超时（毫秒），> 0 |
 | `cache.jedis.connectionTimeoutMillis` / `socketTimeoutMillis` / `blockingSocketTimeoutMillis` | 空 | 分别覆盖连接、读写、阻塞命令超时（毫秒）；前两者 > 0，`blockingSocketTimeoutMillis` ≥ 0（`0` 表示不超时） |
 | `cache.jedis.maxTotal` / `maxIdle` / `minIdle` | 空（沿用默认） | 连接池容量；`maxTotal` 可 -1 表示不限 |

@@ -4,10 +4,26 @@
 
 ## [Unreleased]
 
-### 变更
+### 文档
+
+- 删除无引用的 `docs/prd.md`（1.1.0 一次性需求文档，内容在 `docs/design.md` 与本文 `[1.1.0]` 可查）。
+- 文档去重：`README.md` 为使用者唯一入口（接口通用规则、逐键配置表、配置规则要点）；`docs/design.md` 只保留设计级规则、决策与冻结契约；`AGENTS.md` 只保留约束与门禁。`docs/design.md` 附 B 清理历史对比叙述，限制条目不变。
+- 修正校验方法计数口径（12 个 = 2 个 `isValid*` + 10 个 `require*`）、`FacadeMirrorTest` 的 javadoc 常量引用、README 的 `Cache` 接口摘要（补两个 `keys` 重载）。
+
+### 非公共面与结构
 
 - 仅内部命名与结构整理，公共 API 与存储格式不变：`internal.Config` → `internal.CacheConfig`；`CacheProviderManager` 改为纯静态工具类（`supportedTypes()` / `getProvider(String)`）；`AbstractCacheProvider#initConfig` → `#assembleConfig`；`internal.KeyRanges`（`select`）→ `internal.KeyPaging`（`page`）；`caffeine.CaffeineLocks` → `caffeine.LockStripes`；`CacheValidator.isInvalidCounterNameAndKey` → `isValidCounterNameAndKey`（调用处取反）。
-- `CaffeineCache` / `RedisCache` 新增按配置对象的单参构造，provider 以 `new CaffeineCache(cfg)` / `new RedisCache(cfg)` 创建实例；四参公开构造保留。
+- `CaffeineCache` / `RedisCache` 新增按配置对象的单参构造，provider 以 `new CaffeineCache(cfg)` / `new RedisCache(cfg)` 创建实例；**其余构造器降为包内可见**（`CaffeineCache(long)`、`CaffeineCache(long, String, long, boolean)`、`CaffeineCounter()`、`CaffeineCounter(long)`、`RedisCache(RedisConfig, String, long, boolean)`），公共构造面只剩配置对象构造。
+- 删除 `RedisConfig.uri(URI)` 重载与 `RedisConfig.createValueCodec()` 纯转发方法（后者由 `defaultValueCodec()` 直接提供）。
+- 包内结构整理：两个 Caffeine `Expiry` 实现合并为一个（`Expiry<CaffeineCacheKey, Object>`，缓存与计数共用）；`redis` 包新增包级私有工具类 `RedisKeys`（glob 转义与 UTF-8 字节转换）；`RedisCache` / `RedisCounter` 的 glob 前缀改为经 `physicalKey(...)` 派生（生成字节与改动前逐字节相同）；`RedisCounter` 的计数值语法判定与 `Long` 解析合并为一个方法（`+` 前缀仍判为非法）。
+- `AbstractCacheProvider#assembleConfig` 空参异常消息由 `cfg can not be blank` 改为 `cfg can not be null`。
+
+### 兼容性
+
+- **调用面兼容**：公共 API 面仍为 6 个类型，签名与方法数未变；冻结数据格式（空值哨兵、物理 key 格式、保留名与保留前缀、Fury 的 5 个 builder 参数）未变更，存量数据可直接读取，**无迁移步骤**。本轮的行为变化只有下方「`cache.jedis.resp3`」与「Counter 构造器的命名空间校验」两条。
+- **直接实例化实现类的代码需调整**：`caffeine` / `redis` 包属非承诺 API，若曾直接 `new CaffeineCache(long…)` / `new CaffeineCounter(…)` / `new RedisCache(config, namespace, ttlMillis, cacheNull)`，请改用配置对象构造 `new CaffeineCache(new CaffeineConfig()…)` / `new RedisCache(redisConfig)`（`Counter` 不单独创建，公共入口为 `CounterKit.use(...)` / `@Inject Counter`，派生由包内 `internal.CounterFactory#createCounter()` 完成）。编译期显式失败，不影响运行期。
+- **`cache.jedis.resp3` 的显式 `false` 语义变更**：此前显式 `false` 等同未配置（由 Jedis 自动协商，URI 的 `protocol` 参数生效）；现在显式 `false` 强制 RESP2，显式 `true` 强制 RESP3，未配置仍为自动协商。URI 中的 `protocol` 参数属基线，显式项优先。不需要 RESP2 时请**删除该键**而不是写 `false`。
+- **Counter 构造器的命名空间校验**：`CaffeineCounter` / `RedisCounter` 的命名空间由 `null` 检查改为与 `Cache` 同源的规则校验，非法值抛 `IllegalArgumentException`（`namespace can not be blank` / `namespace must not contain ':'`），不再抛 `NullPointerException`；含 `:` 的命名空间由被接受变为被拒绝。构造器属非承诺 API，正常使用经配置装配，不受影响。
 
 ## [1.1.0] - 2026-11-05
 

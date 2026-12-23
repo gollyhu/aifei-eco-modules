@@ -7,6 +7,7 @@
 package cn.hg.aifei.cache;
 
 import cn.hg.aifei.cache.caffeine.CaffeineCache;
+import cn.hg.aifei.cache.caffeine.CaffeineConfig;
 import cn.hg.aifei.cache.internal.AbstractCache;
 import cn.hg.aifei.cache.internal.AbstractCounter;
 import cn.hg.aifei.cache.internal.CacheConfig;
@@ -34,7 +35,28 @@ import static org.junit.Assert.assertTrue;
 public class CacheContractTest {
 
     private static Cache newCache(boolean cacheNull) {
-        return new CaffeineCache(1_000L, "contract-ns", CacheConfig.DEFAULT_TTL, cacheNull);
+        return cache(1_000L, "contract-ns", CacheConfig.DEFAULT_TTL, cacheNull);
+    }
+
+    /**
+     * 经配置对象构造 {@link CaffeineCache}：实现类的公共构造面只有配置对象构造。
+     */
+    private static CaffeineCache cache(long maxSize, String namespace, long ttlMillis, boolean cacheNull) {
+        CaffeineConfig config = new CaffeineConfig();
+        config.maxSize(maxSize);
+        config.namespace(namespace);
+        config.ttl(ttlMillis);
+        config.cacheNull(cacheNull);
+        return new CaffeineCache(config);
+    }
+
+    /**
+     * 经配置对象构造 {@link RedisCache}：命名空间校验发生在建立客户端之前，故不需要真实 Redis。
+     */
+    private static RedisCache redisCache(String namespace) {
+        RedisConfig config = new RedisConfig();
+        config.namespace(namespace);
+        return new RedisCache(config);
     }
 
     /**
@@ -204,7 +226,7 @@ public class CacheContractTest {
         cache.put("user", "2", "v", 30);
         assertEquals("v", cache.get("user", "2"));
 
-        Counter counter = new CaffeineCache(100L, "contract-ns", CacheConfig.DEFAULT_TTL, false).createCounter();
+        Counter counter = cache(100L, "contract-ns", CacheConfig.DEFAULT_TTL, false).createCounter();
         assertEquals(3L, counter.increase("c", "k", 3L, 30));
         assertEquals(4L, counter.increaseAndRefreshTtl("c", "k", 1L, 30));
         assertEquals(3L, counter.decrease("c", "k", 1L, 30));
@@ -216,7 +238,7 @@ public class CacheContractTest {
      */
     @Test
     public void shouldInheritCacheDefaultTtlInDerivedCounter() {
-        CaffeineCache cache = new CaffeineCache(100L, "contract-ns", 2_000L, false);
+        CaffeineCache cache = cache(100L, "contract-ns", 2_000L, false);
         Counter counter = cache.createCounter();
 
         assertEquals(Duration.ofMillis(2_000L), counter.ttl());
@@ -234,7 +256,7 @@ public class CacheContractTest {
      */
     @Test
     public void shouldRemoveCounterNamesOnClear() {
-        Counter counter = new CaffeineCache(100L, "contract-ns", 2_000L, false).createCounter();
+        Counter counter = cache(100L, "contract-ns", 2_000L, false).createCounter();
 
         assertTrue(counter.counterNames().isEmpty());
         counter.increase("visits", "u1", 1L);
@@ -256,7 +278,7 @@ public class CacheContractTest {
      */
     @Test
     public void shouldRejectNamesContainingSeparator() {
-        CaffeineCache cache = new CaffeineCache(100L, "contract-ns", 2_000L, false);
+        CaffeineCache cache = cache(100L, "contract-ns", 2_000L, false);
         Duration ttl = Duration.ofSeconds(10);
 
         assertThrows(IllegalArgumentException.class, () -> cache.put("user:profile", "1", "a", ttl));
@@ -294,25 +316,25 @@ public class CacheContractTest {
     public void shouldRejectNamespaceContainingSeparator() {
         assertEquals("namespace can not be blank",
                 assertThrows(IllegalArgumentException.class,
-                        () -> new CaffeineCache(100L, null, 2_000L, false)).getMessage());
+                        () -> cache(100L, null, 2_000L, false)).getMessage());
         assertEquals("namespace can not be blank",
                 assertThrows(IllegalArgumentException.class,
-                        () -> new CaffeineCache(100L, "  ", 2_000L, false)).getMessage());
+                        () -> cache(100L, "  ", 2_000L, false)).getMessage());
 
         // 含 ':' 即拒，位置不限
         for (String illegal : new String[]{"a:b", ":a", "a:", "a:b:c"}) {
             assertEquals(illegal,
                     "namespace must not contain ':'",
                     assertThrows(IllegalArgumentException.class,
-                            () -> new CaffeineCache(100L, illegal, 2_000L, false)).getMessage());
+                            () -> cache(100L, illegal, 2_000L, false)).getMessage());
         }
 
         assertEquals("namespace must not contain ':'",
                 assertThrows(IllegalArgumentException.class,
-                        () -> new RedisCache(new RedisConfig(), "a:b", 2_000L, false)).getMessage());
+                        () -> redisCache("a:b")).getMessage());
 
         // 只禁 ':'：其余标点不受影响
-        assertEquals("a-b_c.d", new CaffeineCache(100L, "a-b_c.d", 2_000L, false).namespace());
+        assertEquals("a-b_c.d", cache(100L, "a-b_c.d", 2_000L, false).namespace());
     }
 
     /**

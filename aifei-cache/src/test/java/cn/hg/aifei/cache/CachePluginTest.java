@@ -11,6 +11,7 @@ import cn.aifei.aop.AopFactory;
 import cn.aifei.aop.AopKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.caffeine.CaffeineCache;
+import cn.hg.aifei.cache.caffeine.CaffeineConfig;
 import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import java.time.Duration;
@@ -50,6 +51,18 @@ public class CachePluginTest {
     private static IllegalArgumentException rejectOnStart(Supplier<CachePlugin> factory) {
         CachePlugin rejected = factory.get();
         return assertThrows(IllegalArgumentException.class, rejected::start);
+    }
+
+    /**
+     * 经配置对象构造 {@link CaffeineCache}：实现类的公共构造面只有配置对象构造。
+     */
+    private static CaffeineCache caffeineCache(long maximumSize) {
+        CaffeineConfig config = new CaffeineConfig();
+        config.maxSize(maximumSize);
+        config.namespace(CacheConfig.DEFAULT_NAMESPACE);
+        config.ttl(CacheConfig.DEFAULT_TTL);
+        config.cacheNull(false);
+        return new CaffeineCache(config);
     }
 
     /**
@@ -514,7 +527,7 @@ public class CachePluginTest {
     @Test
     public void shouldRollbackRegistryOnHalfAssemblyFailure() {
         // 预先占用扩展实例名，使 start() 在注册第二个实例时失败
-        CacheManager.register("mem", new CaffeineCache(100L));
+        CacheManager.register("mem", caffeineCache(100L));
 
         plugin = new CachePlugin(prop(
                 "cache.type", "caffeine",
@@ -670,7 +683,7 @@ public class CachePluginTest {
      */
     @Test
     public void shouldClearRegistryWhenFrameworkBridgeFails() {
-        AopKit.get().addSingletonObject(Cache.class, new CaffeineCache(100L));
+        AopKit.get().addSingletonObject(Cache.class, caffeineCache(100L));
 
         plugin = new CachePlugin(prop("cache.type", "caffeine"));
 

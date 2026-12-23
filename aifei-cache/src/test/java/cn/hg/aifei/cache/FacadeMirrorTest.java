@@ -6,7 +6,12 @@
 
 package cn.hg.aifei.cache;
 
+import cn.hg.aifei.cache.caffeine.CaffeineCache;
+import cn.hg.aifei.cache.caffeine.CaffeineCounter;
+import cn.hg.aifei.cache.redis.RedisCache;
+import cn.hg.aifei.cache.redis.RedisCounter;
 import java.io.File;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -28,7 +33,7 @@ import static org.junit.Assert.assertTrue;
  *
  * <p>用反射比对签名，避免后续给接口加方法时漏掉门面。</p>
  *
- * <p>同时钉死根包的公共类型集合，防止公共面无意间扩张。</p>
+ * <p>同时钉死根包的公共类型集合，防止公共面无意间扩张，并钉住实现类的公共构造面。</p>
  */
 public class FacadeMirrorTest {
 
@@ -53,7 +58,7 @@ public class FacadeMirrorTest {
 
     /**
      * {@code Cache} 的每个实例方法都能在 {@code CacheKit} 找到同签名的静态方法
-     * （{@link #CONTRACT_ONLY} 中的方法除外）。
+     * （{@link #CACHE_CONTRACT_ONLY} 中的方法除外）。
      */
     @Test
     public void shouldMirrorCacheInterfaceInCacheKit() {
@@ -68,7 +73,7 @@ public class FacadeMirrorTest {
 
     /**
      * {@code Counter} 的每个实例方法都能在 {@code CounterKit} 找到同签名的静态方法
-     * （{@link #CONTRACT_ONLY} 中的方法除外）。
+     * （{@link #COUNTER_CONTRACT_ONLY} 中的方法除外）。
      */
     @Test
     public void shouldMirrorCounterInterfaceInCounterKit() {
@@ -234,6 +239,27 @@ public class FacadeMirrorTest {
                 publicTypes);
     }
 
+    /**
+     * 实现类的公共构造面只保留配置对象构造：{@code CaffeineCache(CaffeineConfig)}、
+     * {@code RedisCache(RedisConfig)}；两个 {@code Counter} 实现不对外暴露构造器（由同源
+     * {@code createCounter()} 派生）。
+     */
+    @Test
+    public void shouldExposeOnlyConfigObjectConstructorsOnImplementations() {
+        assertEquals("CaffeineCache 的公共构造器只应保留配置对象构造",
+                new TreeSet<>(Arrays.asList("CaffeineCache(CaffeineConfig)")),
+                publicConstructorSignatures(CaffeineCache.class));
+        assertTrue("CaffeineCounter 不得有公共构造器: "
+                        + publicConstructorSignatures(CaffeineCounter.class),
+                publicConstructorSignatures(CaffeineCounter.class).isEmpty());
+        assertEquals("RedisCache 的公共构造器只应保留配置对象构造",
+                new TreeSet<>(Arrays.asList("RedisCache(RedisConfig)")),
+                publicConstructorSignatures(RedisCache.class));
+        assertTrue("RedisCounter 不得有公共构造器: "
+                        + publicConstructorSignatures(RedisCounter.class),
+                publicConstructorSignatures(RedisCounter.class).isEmpty());
+    }
+
     private static void assertMirrors(Class<?> contract, Class<?> facade, Set<String> contractOnly) {
         Set<String> facadeSignatures = facadeSignatures(facade);
         Set<String> missing = new TreeSet<>();
@@ -277,6 +303,28 @@ public class FacadeMirrorTest {
             }
         }
         return signatures;
+    }
+
+    private static Set<String> publicConstructorSignatures(Class<?> type) {
+        Set<String> signatures = new TreeSet<>();
+        for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+            if (Modifier.isPublic(constructor.getModifiers())) {
+                signatures.add(constructorSignature(constructor));
+            }
+        }
+        return signatures;
+    }
+
+    private static String constructorSignature(Constructor<?> constructor) {
+        StringBuilder builder = new StringBuilder(constructor.getDeclaringClass().getSimpleName()).append('(');
+        Class<?>[] params = constructor.getParameterTypes();
+        for (int i = 0; i < params.length; i++) {
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append(params[i].getSimpleName());
+        }
+        return builder.append(')').toString();
     }
 
     private static String signature(Method method) {

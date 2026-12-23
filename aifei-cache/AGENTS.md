@@ -13,7 +13,7 @@
 
 - 代码、依赖与 API 必须兼容 Java 8；主 JAR 内全部 class 的 major version 必须为 52。
 - 不得升级 Caffeine 2.9.3（最后一个支持 JDK 8 的版本）；Caffeine / Jedis / Fury 必须保持 `<optional>true</optional>`。
-- 不依赖 `cn.aifei:aifei-cache` 构件：`internal.CacheValidator` 的校验方法已内联为本项目源码，其判定规则与异常消息属**冻结契约**，改动时须先在测试中更新消息断言。**以源码为准**：当前 12 个（2 个布尔判定 `isValid*` / `isInvalid*` + 10 个 `require*`，含命名空间校验与 1.1.0 新增的 `requireExpectedValue`）。
+- 不依赖 `cn.aifei:aifei-cache` 构件：`internal.CacheValidator` 的校验方法已内联为本项目源码，其判定规则与异常消息属**冻结契约**，改动时须先在测试中更新消息断言。**以源码为准**：当前 12 个（2 个布尔判定 `isValid*` + 10 个 `require*`，含命名空间校验与 `requireExpectedValue`）。
 
 ### 结构
 
@@ -27,12 +27,12 @@
 
 - `CaffeineCache` / `RedisCache`、`CaffeineCounter` / `RedisCounter` 必须遵循**共同的契约底线**（公共类型、关键行为与异常分类保持一致）；
 - 未经设计决策，不得自行确定空值语义、过期语义、序列化格式、异常类型或 key 规则。
-- **名字与命名空间不得含 `:`**（名字 = `cacheName` / `counterName`）：它是物理 key 的分段符，进入名字会造成层级歧义。名字违规时写路径抛 `IllegalArgumentException`、读路径按未命中处理；`namespace` 违规时在配置解析期（`CacheConfig.resolveNamespace`）直接失败，不进入读 / 写路径。`key` 不受此限。它与实例名的既有合法性规则同源，判定只在 `internal.CacheValidator` 一处。
-- TTL 上限为 `Integer.MAX_VALUE` 秒，超限不截断、直接抛 `IllegalArgumentException`。
+- **名字与命名空间的合法性判定只在 `internal.CacheValidator` 一处**，实现类不得复制规则、不得改写异常类型或消息；规则本体见 `README.md` 的「命名」，设计理由见 `docs/design.md` 附 B。
+- **TTL 的上下限判定只在 `CacheValidator.requireTtl`**，实现类不得自行判范围、不得截断；取值范围见 `README.md` 的「有效期（TTL）」。
 - 以下都属**数据格式**，发布后不得更改：哨兵类型 `internal.NullValue` 的包名与枚举名、`internal.CacheConfig` 的 `COUNTER_KEY_PREFIX` / `CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME`、物理 key 格式、`FuryRedisValueCodec` 的 5 个 builder 参数（含 `requireClassRegistration(false)`）。
 - 不得把 `FuryRedisValueCodec` 的 `requireClassRegistration` 改成 `true` —— 实测会改变写入字节格式，破坏存量数据与滚动升级期的混合读取。
 - 配置解析与校验一律在 `CachePlugin.start()` 内完成：构造函数只保留 `Prop` 引用，不解析、不校验、不创建实例。
-- **条件操作（1.1.0）**：`removeIfEquals` / `expireIfEquals` 必须是「一次原子操作」，jedis 侧为单条 Lua 脚本；比较对象是**存储原始字节**，`expectedValue` 经本实例 codec 序列化后与 `GET` 结果比较，不在比较前解码。`eval` **只能用二进制重载** `eval(byte[], List<byte[]>, List<byte[]>)` —— 脚本、key、期望值全部按字节传递，禁止 `eval(String, List<String>, List<String>)`、禁止任何 `String` 中转（Fury 字节含非 UTF-8 序列与 `\u0000`，字符串往返后比较恒不相等，锁释放会永久失效）。返回值语义：`true` = 动作已执行，`false` = 确定的「未发生」（不存在 / 已过期 / 值不匹配），**绝不表达存储故障**（故障抛运行时异常）；不支持的后端抛 `UnsupportedOperationException`，且**参数校验先于能力检查**。`supportsCas()` 是无 I/O 的纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性。
+- **条件操作（1.1.0）**：`removeIfEquals` / `expireIfEquals` 必须是「一次原子操作」，jedis 侧为单条 Lua 脚本；比较对象是**存储原始字节**，`expectedValue` 经本实例 codec 序列化后与 `GET` 结果比较，不在比较前解码。`eval` **只能用二进制重载** `eval(byte[], List<byte[]>, List<byte[]>)` —— 脚本、key、期望值全部按字节传递，禁止 `eval(String, List<String>, List<String>)`、禁止任何 `String` 中转（Fury 字节含非 UTF-8 序列与 `\u0000`，字符串往返后比较恒不相等，锁释放会永久失效）。不得把存储故障吞成 `false`；不支持的后端抛 `UnsupportedOperationException`，且**参数校验先于能力检查**。`supportsCas()` 是无 I/O 的纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性。`false` 与存储故障的语义见 `README.md` 的「异常契约」。
 
 ### 唯一定义点（每类规则只有一处）
 
@@ -47,6 +47,11 @@
 - **回源单飞的登记与「回源 + 回写」**：`internal.SingleFlight`，登记键取自 `AbstractCache.physicalKey`；实现类不得自行维护在途状态或复制该流程。
 - **`keys` 的筛选、排序与分页**：`internal.KeyPaging`（按业务 key 匹配、字典序排序、offset/limit 分页），两后端实现共用，不得各自复制。
 - **条件操作的期望值字节装配**：`RedisCache` 内的包私有装配方法（返回 `byte[]`，两处 CAS 共用）是唯一定义点，不得在方法体内再写一份序列化或经字符串转换。2 条 Lua 脚本常量分别留在 `RedisCache` 内（`private static final String`），不抽公共常量类。
+- **`redis` 包内的 glob 转义与 UTF-8 字节转换**：`redis.RedisKeys`（包内可见，不进入公共 API 面），两个实现类不得各自声明。
+- **Caffeine 的过期策略**：`caffeine.CaffeineExpiry`（`Expiry<CaffeineCacheKey, Object>`，缓存与计数共用一份），不得再按「缓存一份、计数一份」各写一遍。
+- **计数值文本的解析**：`RedisCounter` 内包内可见的 `parseCounterValue`（`+` 前缀不接受，Redis 自身的整数语法也不接受它）。
+- **实现类的公共构造面**：只有配置对象构造，其余构造器包内可见；清单见 `docs/design.md` 的「实现类的可构造面」。
+- **Jedis 客户端配置的派生**：`RedisConfig.createClientConfig()`（显式项覆盖 URI 的唯一落点，含 `resp3` 的 true / false 两向）。
 - **`CacheProvider` 实现必须无状态**：不得声明实例字段保存解析结果，配置在 `buildCache(instanceName, prefix, prop)` 内经 `buildConfig(cfg, prefix, prop)` 现读现用；配置对象是本实例的瞬时对象，不得存进 provider 字段、不得跨阶段传递。装配共用逻辑走 `AbstractCacheProvider#assembleConfig`；**缓存实例由各子类在自己的 `buildCache` 内创建**，基类不提供实例创建钩子。
 
 ## 注释规范
@@ -107,3 +112,5 @@ mvn verify -Dredis.integration=true -Dredis.uri=redis://127.0.0.1:6379/0  :: Red
 - [ ] 发布前已用真实 Redis 跑通 `mvn verify -Dredis.integration=true -Dredis.uri=...`（连不上必须失败，不得跳过）。
 - [ ] `git status` 无「已暂存但工作区已删」（`AD`）的残留。
 - [ ] 当日工作日志已追加到仓库根的协作记忆目录。
+- [ ] 实现类公共构造面未扩张（只有配置对象构造，`FacadeMirrorTest` 通过）。
+- [ ] `redis` 包内 glob 转义与字节转换仍只有 `RedisKeys` 一处。

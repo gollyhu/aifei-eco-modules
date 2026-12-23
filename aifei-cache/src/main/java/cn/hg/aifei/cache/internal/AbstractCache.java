@@ -101,6 +101,7 @@ public abstract class AbstractCache implements Cache {
      * @param <T> 期望的值类型
      * @return 业务值
      */
+    @SuppressWarnings("unchecked")
     public static <T> T fromStoredValue(Object stored) {
         return stored == NullValue.INSTANCE ? null : (T) stored;
     }

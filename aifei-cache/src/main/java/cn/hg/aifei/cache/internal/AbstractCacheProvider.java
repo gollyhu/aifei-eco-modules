@@ -24,7 +24,7 @@ public abstract class AbstractCacheProvider<C extends CacheConfig> implements Ca
      */
     protected C assembleConfig(C cfg, String instanceName, String prefix, Prop prop) {
         if (cfg == null) {
-            throw new IllegalArgumentException("cfg can not be blank");
+            throw new IllegalArgumentException("cfg can not be null");
         }
 
         cfg.instanceName(instanceName)

@@ -62,24 +62,24 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
     }
 
     /**
-     * 使用指定容量与默认实例级配置创建缓存。
+     * 使用指定容量与默认实例级配置创建缓存（包内可见，仅供同包与测试使用）。
      *
      * @param maximumSize 最大条目数
      */
-    public CaffeineCache(long maximumSize) {
+    CaffeineCache(long maximumSize) {
         this(maximumSize, Ticker.systemTicker(), CacheConfig.DEFAULT_NAMESPACE,
                 CacheConfig.DEFAULT_TTL, false);
     }
 
     /**
-     * 使用指定容量与实例级配置创建缓存。
+     * 使用指定容量与实例级配置创建缓存（包内可见，仅供同包与测试使用）。
      *
      * @param maximumSize 最大条目数
      * @param namespace 命名空间
      * @param ttlMillis 默认 TTL，单位毫秒
      * @param cacheNull 是否缓存 {@code null} 值
      */
-    public CaffeineCache(long maximumSize, String namespace, long ttlMillis, boolean cacheNull) {
+    CaffeineCache(long maximumSize, String namespace, long ttlMillis, boolean cacheNull) {
         this(maximumSize, Ticker.systemTicker(), namespace, ttlMillis, cacheNull);
     }
 

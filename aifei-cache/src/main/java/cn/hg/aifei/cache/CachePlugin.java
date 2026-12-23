@@ -135,7 +135,7 @@ public class CachePlugin implements Plugin {
     /**
      * 解析 {@code type}，必填，取值必须落在已注册的后端类型内。
      */
-    private String parseType(Prop prop, String prefix) {
+    private static String parseType(Prop prop, String prefix) {
         String key = prefix + ".type";
         return CacheConfig.requireCacheType(prop, key, CacheProviderManager.supportedTypes());
     }

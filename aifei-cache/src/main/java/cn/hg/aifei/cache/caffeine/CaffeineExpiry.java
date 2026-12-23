@@ -9,7 +9,7 @@ package cn.hg.aifei.cache.caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 
 /**
- * 保留每个缓存项单独设置的有效期。
+ * 保留每个缓存项 / 计数项单独设置的有效期：缓存与计数共用同一实现。
  */
 final class CaffeineExpiry implements Expiry<CaffeineCacheKey, Object> {
 

@@ -17,6 +17,7 @@ import redis.clients.jedis.DefaultRedisCredentials;
 import redis.clients.jedis.HostAndPort;
 import redis.clients.jedis.Protocol;
 import redis.clients.jedis.RedisClient;
+import redis.clients.jedis.RedisProtocol;
 import redis.clients.jedis.util.JedisURIHelper;
 
 /**
@@ -77,16 +78,6 @@ public class RedisConfig extends CacheConfig {
     public RedisConfig uri(String redisUri) {
         if (redisUri != null) {
             this.redisUri = parseRedisUri(".uri", redisUri);
-        }
-        return this;
-    }
-
-    /**
-     * 使用指定 Redis URI；配置了 URI 时 {@code host} / {@code port} 被忽略。
-     */
-    public RedisConfig uri(URI redisUri) {
-        if (redisUri != null) {
-            this.redisUri = redisUri;
         }
         return this;
     }
@@ -171,7 +162,8 @@ public class RedisConfig extends CacheConfig {
     }
 
     /**
-     * 是否使用 RESP3 协议。
+     * 设置是否使用 RESP3 协议：{@code true} 强制 RESP3，{@code false} 强制 RESP2；未配置时不设置协议，
+     * 由 Jedis 自动协商。显式配置优先于 URI 中的 {@code protocol} 查询参数。
      */
     public RedisConfig resp3(Boolean resp3) {
         if (resp3 != null) {
@@ -509,17 +501,28 @@ public class RedisConfig extends CacheConfig {
 
     RedisClient createClient() {
         RedisClient.Builder builder = RedisClient.builder();
-        DefaultJedisClientConfig.Builder clientConfigBuilder;
         if (redisUri == null) {
             builder.hostAndPort(host, port);
-            clientConfigBuilder = DefaultJedisClientConfig.builder();
         } else {
             builder.hostAndPort(JedisURIHelper.getHostAndPort(redisUri));
-            clientConfigBuilder = DefaultJedisClientConfig.builder(redisUri);
         }
-        applyClientConfig(clientConfigBuilder);
-        builder.clientConfig(clientConfigBuilder.build());
+        builder.clientConfig(createClientConfig());
         builder.poolConfig(createPoolConfig());
+        return builder.build();
+    }
+
+    /**
+     * 构建 Jedis 客户端配置：配置了 URI 时以 URI 为基线，显式项逐项覆盖（含 {@code resp3} 的 true / false 两向）。
+     *
+     * <p>协议三态：{@code resp3} 未配置时不设置协议，由 Jedis 自动协商（默认尝试 RESP3，服务端不支持时回落
+     * RESP2）；{@code true} 强制 RESP3；{@code false} 强制 RESP2。URI 中的 {@code protocol} 查询参数属基线，
+     * 显式 {@code resp3} 优先。</p>
+     */
+    DefaultJedisClientConfig createClientConfig() {
+        DefaultJedisClientConfig.Builder builder = redisUri == null
+                ? DefaultJedisClientConfig.builder()
+                : DefaultJedisClientConfig.builder(redisUri);
+        applyClientConfig(builder);
         return builder.build();
     }
 
@@ -549,12 +552,8 @@ public class RedisConfig extends CacheConfig {
     }
 
     /**
-     * 返回本配置使用的 value 编解码器；本项目固定使用自带的 Fury 实现，见 {@link #defaultValueCodec()}。
+     * 返回本配置使用的 value 编解码器：本项目固定使用自带的 Fury 实现，实例由惰性持有者单例提供。
      */
-    RedisValueCodec createValueCodec() {
-        return defaultValueCodec();
-    }
-
     static RedisValueCodec defaultValueCodec() {
         return DefaultValueCodecHolder.INSTANCE;
     }
@@ -625,8 +624,8 @@ public class RedisConfig extends CacheConfig {
      * 应用 Redis 客户端配置；显式项覆盖 URI 中对应项。
      */
     private void applyClientConfig(DefaultJedisClientConfig.Builder builder) {
-        if (resp3 != null && resp3) {
-            builder.resp3();
+        if (resp3 != null) {
+            builder.protocol(resp3 ? RedisProtocol.RESP3 : RedisProtocol.RESP2);
         }
         if (timeoutMillis != null) {
             builder.timeoutMillis(timeoutMillis);
