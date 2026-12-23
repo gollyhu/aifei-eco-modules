@@ -40,7 +40,7 @@ public final class DirectivePageState {
     }
 
     /** @return 页面级默认语言 tag，未设置返回 {@code null} */
-    public static String pageLang() {
+    static String pageLang() {
         return PAGE_LANG_TL.get();
     }
 
@@ -68,7 +68,7 @@ public final class DirectivePageState {
     }
 
     /** @return 页面级方向覆盖，未设置返回 {@code null} */
-    public static String pageDirOverride() {
+    static String pageDirOverride() {
         return PAGE_DIR_TL.get();
     }
 

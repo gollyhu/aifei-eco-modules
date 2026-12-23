@@ -7,6 +7,7 @@
 package cn.hg.aifei.i18n.internal;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * 缓存键拼装 + TTL 判定 + 全清的唯一定义点。
@@ -14,17 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>db / kv 来源按 key 懒加载并本地缓存；TTL≤0 直接回源（不缓存）；空串是合法命中、
  * {@code null} 是未命中哨兵，二者分别缓存，绝不把空串当未命中而重复回源。</p>
  */
-public final class CacheLayer {
-
-    /**
-     * 缓存未命中时的取值器。
-     */
-    public interface Loader {
-        /**
-         * @return 命中的译文（可为空串）；无译文返回 {@code null}
-         */
-        String load();
-    }
+final class CacheLayer {
 
     /**
      * 缓存项：value 可为 {@code null}（表示已缓存的「未命中」），以对象存在性区分「未缓存」。
@@ -54,12 +45,12 @@ public final class CacheLayer {
      *
      * @param key    文案 key
      * @param locale 已规范化的 locale tag
-     * @param loader 回源取值器，不得为 {@code null}
+     * @param loader 回源取值器（{@link Supplier}），不得为 {@code null}
      * @return 译文（可为空串）；无译文返回 {@code null}
      */
-    public String get(String key, String locale, Loader loader) {
+    public String get(String key, String locale, Supplier<String> loader) {
         if (ttlMillis <= 0) {
-            return loader.load();
+            return loader.get();
         }
         String cacheKey = locale + '\u0001' + key;
         long now = System.currentTimeMillis();
@@ -67,7 +58,7 @@ public final class CacheLayer {
         if (cached != null && now < cached.expireAt) {
             return cached.value;
         }
-        String loaded = loader.load();
+        String loaded = loader.get();
         cache.put(cacheKey, new Entry(loaded, now + ttlMillis));
         return loaded;
     }
@@ -77,10 +68,5 @@ public final class CacheLayer {
      */
     public void clearAll() {
         cache.clear();
-    }
-
-    /** 当前缓存项数，仅用于诊断。 */
-    int size() {
-        return cache.size();
     }
 }

@@ -21,7 +21,7 @@ import java.util.TreeMap;
  * value 恒为原文（含 {@code {n}} 占位符、不替换）；不可列举 / 故障来源跳过 + WARN；四字段由
  * {@link LocaleMeta} 与 {@link LocaleNormalizer} 装配。</p>
  */
-public final class BundleExporter {
+final class BundleExporter {
 
     private BundleExporter() {
     }

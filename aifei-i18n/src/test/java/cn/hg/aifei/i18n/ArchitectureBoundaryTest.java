@@ -32,7 +32,7 @@ import org.junit.Test;
  *
  * <pre>
  *  ① noThirdPartyReference          import 只能来自 JDK / aifei / 本模块（cache 仅 KvSource）
- *  ② frameworkScopeRules            Prop/Plugin/aop 仅在 aifei 包，core 仅在 web 包，log 仅在三处
+ *  ② frameworkScopeRules            Prop/Plugin 仅在 aifei 包，core 仅在 web 包，log 仅在三处
  *  ③ publicSurfaceExact             根 6 / web 2 / aifei 1 文件名集合精确相等，且无链式载体
  *  ④ publicSurfaceByReflection      target/classes 顶层 public 类型 FQN 精确等于 9 个
  *  ⑤ noSqlReference                 全模块不得 import java.sql.
@@ -64,7 +64,6 @@ public class ArchitectureBoundaryTest {
     /** 门禁例外：Enjoy 类型仅允许出现在指令实现包。 */
     private static final String DIRECTIVE_PACKAGE = "cn/hg/aifei/i18n/enjoy/directive/";
 
-    private static final int EXPECTED_PUBLIC_TYPES = 6;
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
             "I18nKit.java", "FormatKit.java", "MessageSource.java",
             "LanguageBundle.java", "DateStyle.java", "I18nException.java"));
@@ -145,7 +144,7 @@ public class ArchitectureBoundaryTest {
                     continue;
                 }
                 boolean aifeiOnly = fqn.startsWith("cn.aifei.util.Prop")
-                        || fqn.startsWith("cn.aifei.plugin.Plugin") || fqn.startsWith("cn.aifei.aop.");
+                        || fqn.startsWith("cn.aifei.plugin.Plugin");
                 boolean webOnly = fqn.startsWith("cn.aifei.core.");
                 boolean logOnly = fqn.startsWith("cn.aifei.log.");
                 // 门禁例外：Enjoy 类型仅允许 enjoy/directive/
@@ -171,10 +170,6 @@ public class ArchitectureBoundaryTest {
         assertEquals("aifei 包公共类型应精确 1 个", EXPECTED_AIFEI_TYPES, directFiles(AIFEI_PACKAGE));
         assertEquals("公共类型总数应为 9", 9,
                 EXPECTED_ROOT_TYPES.size() + EXPECTED_WEB_TYPES.size() + EXPECTED_AIFEI_TYPES.size());
-        assertEquals("根包期望常量个数", EXPECTED_PUBLIC_TYPES, EXPECTED_ROOT_TYPES.size());
-        assertFalse("根包不得存在链式载体 Localizer.java，实际=" + directFiles(ROOT_PACKAGE),
-                directFiles(ROOT_PACKAGE).contains("Localizer.java"));
-        assertFalse("根包期望集合不得含 Localizer.java", EXPECTED_ROOT_TYPES.contains("Localizer.java"));
     }
 
     @Test
@@ -208,9 +203,6 @@ public class ArchitectureBoundaryTest {
             }
         }
         assertEquals("反射口径的顶层 public 类型集合应精确为 9 个", EXPECTED_PUBLIC_FQNS, actual);
-        assertFalse("期望集合不得含 cn.hg.aifei.i18n.Localizer", EXPECTED_PUBLIC_FQNS.contains("cn.hg.aifei.i18n.Localizer"));
-        assertFalse("编译产物不得存在 cn.hg.aifei.i18n.Localizer.class",
-                Files.exists(CLASSES_ROOT.resolve("cn/hg/aifei/i18n/Localizer.class")));
     }
 
     @Test

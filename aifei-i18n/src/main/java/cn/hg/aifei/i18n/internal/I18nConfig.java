@@ -7,6 +7,7 @@
 package cn.hg.aifei.i18n.internal;
 
 import cn.hg.aifei.i18n.I18nException;
+import cn.hg.aifei.i18n.defaultsource.PropertiesSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,7 +22,7 @@ public final class I18nConfig {
 
     /** 回退链终点 locale，必填。 */
     public static final String KEY_DEFAULT_LOCALE = "i18n.defaultLocale";
-    /** 受支持语种列表（请求头白名单与导出合法性判断）。 */
+    /** 受支持语种白名单（仅用于请求头匹配过滤）；空列表 = 不设白名单。 */
     public static final String KEY_LOCALES = "i18n.locales";
     /** 来源稳定名有序清单。 */
     public static final String KEY_SOURCES = "i18n.sources";
@@ -29,7 +30,7 @@ public final class I18nConfig {
     public static final String KEY_CACHE_TTL = "i18n.cache.ttlMillis";
 
     /** 未配置 sources 时的默认来源（零第三方、开箱可用）。 */
-    public static final String DEFAULT_SOURCE = "properties";
+    public static final String DEFAULT_SOURCE = PropertiesSource.NAME;
     /** 未配置 ttlMillis 时的默认 TTL。 */
     public static final long DEFAULT_CACHE_TTL_MILLIS = 60000L;
 

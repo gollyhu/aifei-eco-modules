@@ -162,14 +162,6 @@ public class BundleExportTest {
         assertEquals("导出仍成功", "v", bundle.messages().get("k"));
     }
 
-    @Test
-    public void illegalLocaleThrows() {
-        export(new FakeMessageSource("properties"));
-        assertEquals("导出必须显式 locale，ROOT 视为未提供 → 逐字报错",
-                "locale 非法: null（不是合法 BCP 47）",
-                assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle(Locale.ROOT)).getMessage());
-    }
-
     /** 导出不适用「未提供」语义：null 与 ROOT 均 IAE，消息复用规范化逐字模板。 */
     @Test
     public void nullOrRootLocaleThrows() {
@@ -178,20 +170,9 @@ public class BundleExportTest {
         assertEquals("null locale 必须 IAE，不受上下文影响",
                 "locale 非法: null（不是合法 BCP 47）",
                 assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle((Locale) null)).getMessage());
-        assertEquals("ROOT locale 必须 IAE",
+        assertEquals("ROOT locale 必须 IAE（ROOT 视为未提供，逐字报错）",
                 "locale 非法: null（不是合法 BCP 47）",
                 assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle(Locale.ROOT)).getMessage());
-    }
-
-    @Test
-    public void normalizedLocaleExportConsistent() {
-        FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
-        export(source);
-        LanguageBundle dashed = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
-        LanguageBundle underscored = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
-        assertEquals("zh-CN", underscored.locale().toLanguageTag());
-        assertEquals(dashed.messages(), underscored.messages());
-        assertEquals(new ArrayList<>(dashed.messages().keySet()), new ArrayList<>(underscored.messages().keySet()));
     }
 
     /** 装配入口同样拒绝「未提供」：ROOT 不是可对外宣称的语种。 */

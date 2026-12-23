@@ -31,8 +31,7 @@ public class LangDirective extends Directive {
     @Override
     public void exec(Env env, Scope scope, Writer writer) {
         if (positional.length == 0) {
-            String lang = DirectivePageState.effectivePageLang();
-            write(writer, lang == null ? "" : lang);
+            write(writer, DirectivePageState.effectivePageLang());
             return;
         }
         if (positional.length != 1) {

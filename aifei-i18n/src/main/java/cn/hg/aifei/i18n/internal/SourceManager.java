@@ -26,9 +26,6 @@ import java.util.Map;
  */
 public final class SourceManager {
 
-    private static final String NAME_PROPERTIES = "properties";
-    private static final String NAME_DB = "db";
-    private static final String NAME_KV = "kv";
     private static final String CACHE_FQN = "cn.hg.aifei.cache.CacheKit";
 
     private final List<MessageSource> sources;
@@ -47,16 +44,13 @@ public final class SourceManager {
      */
     public static SourceManager build(I18nConfig config, List<MessageSource> explicitSources) {
         Map<String, MessageSource> byName = new HashMap<String, MessageSource>();
-        byName.put(NAME_PROPERTIES, new PropertiesSource(PropertiesSource.DEFAULT_RESOURCE, config.defaultLocale()));
-        byName.put(NAME_DB, new DbSource());
-        // kv 为保留默认来源，但依赖 optional：此处先以 null 占位登记稳定名，
-        // 仅在 i18n.sources 声明它时才做依赖探测并实例化（未声明不探测）。
-        byName.put(NAME_KV, null);
+        byName.put(PropertiesSource.NAME, new PropertiesSource(PropertiesSource.DEFAULT_RESOURCE, config.defaultLocale()));
+        byName.put(DbSource.NAME, new DbSource());
 
         if (explicitSources != null) {
             for (MessageSource source : explicitSources) {
                 String name = source.name();
-                if (byName.containsKey(name)) {
+                if (isReservedName(name) || byName.containsKey(name)) {
                     throw new I18nException("来源稳定名重复: " + name);
                 }
                 byName.put(name, source);
@@ -65,19 +59,24 @@ public final class SourceManager {
 
         List<MessageSource> ordered = new ArrayList<MessageSource>();
         for (String name : config.sources()) {
-            if (!byName.containsKey(name)) {
-                throw new I18nException("来源未注册: " + name);
-            }
-            MessageSource source;
-            if (NAME_KV.equals(name)) {
+            // kv 是保留默认来源，依赖 optional：仅在此处（已声明）做依赖探测并实例化，未声明不探测
+            if (KvSource.NAME.equals(name)) {
                 ensureCacheDependency();
-                source = new KvSource();
-            } else {
-                source = byName.get(name);
+                ordered.add(new KvSource());
+                continue;
+            }
+            MessageSource source = byName.get(name);
+            if (source == null) {
+                throw new I18nException("来源未注册: " + name);
             }
             ordered.add(source);
         }
         return new SourceManager(Collections.unmodifiableList(ordered));
+    }
+
+    /** 三个保留稳定名（{@code properties} / {@code db} / {@code kv}）不得由消费方注册。 */
+    private static boolean isReservedName(String name) {
+        return PropertiesSource.NAME.equals(name) || DbSource.NAME.equals(name) || KvSource.NAME.equals(name);
     }
 
     /** 按叠加顺序排列的来源（只读）。 */

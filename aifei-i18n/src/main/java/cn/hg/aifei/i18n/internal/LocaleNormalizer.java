@@ -30,15 +30,11 @@ public final class LocaleNormalizer {
      * @throws IllegalArgumentException {@code locale} 为 {@code null} / 空白 / 非法 BCP 47
      */
     public static String normalize(String locale) {
-        if (locale == null || locale.trim().isEmpty()) {
+        String normalized = tryNormalize(locale);
+        if (normalized == null) {
             throw new IllegalArgumentException("locale 非法: " + locale + "（不是合法 BCP 47）");
         }
-        String dashed = locale.trim().replace('_', '-');
-        try {
-            return new Locale.Builder().setLanguageTag(dashed).build().toLanguageTag();
-        } catch (IllformedLocaleException e) {
-            throw new IllegalArgumentException("locale 非法: " + locale + "（不是合法 BCP 47）", e);
-        }
+        return normalized;
     }
 
     /**

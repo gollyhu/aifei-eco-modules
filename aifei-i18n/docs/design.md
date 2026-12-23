@@ -2,7 +2,7 @@
 
 本文是 `aifei-i18n` 的设计事实来源：公共 API 逐字签名、内部结构与唯一定义点、配置键、行为与异常语义、架构门禁以本文为准。用法见 `README.md`，开发约束见 `AGENTS.md`，测试策略见 `docs/testing.md`。
 
-**坐标**：`io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.i18n`；Java 8（语法与 API 双约束，class major 52）；零第三方 compile 依赖（`aifei` 为 `provided`，`aifei-cache` 为 `optional`，junit 为 `test`）。
+**坐标**：`io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.i18n`；Java 8（语法与 API 双约束，class major 52）；零第三方 compile 依赖（8 条依赖的范围见 §11）。
 
 ## 1. 定位与边界
 
@@ -43,7 +43,7 @@
 | --- | --- |
 | 1 | 根包精确 **6** 个公共类型：`I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException`；`web` 包 **2**：`I18nHandler` / `LocaleExtractor`；`aifei` 包 **1**：`I18nPlugin`。合计 **9**，不得增删改名，变更须先改 §4 |
 | 2 | 公共签名零第三方、零框架类型：`cn.aifei.*` 只允许出现在 `web`（core）与 `aifei`（Prop/Plugin）包；`cn.hg.aifei.cache.*` 只允许出现在 `KvSource` 方法体 |
-| 3 | 零第三方 compile 依赖：pom 只有 `aifei`（`provided`）+ `aifei-cache`（`optional`）+ `junit`（`test`）；无日志绑定、无 `java.sql` 依赖 |
+| 3 | 零第三方 compile 依赖：pom 声明 8 条依赖，范围均为 `provided` / `test`（清单与用途见 §11）；无日志绑定、无 `java.sql` 依赖 |
 | 4 | 每类规则只有一个定义点（§5.2），实现类不得复制 |
 | 5 | Java 8 语法与 API 双约束；主 JAR class major = 52 |
 | 6 | 无 SPI、无 `ServiceLoader`、无 `META-INF/services`；来源扩展走显式注册（§8.4） |
@@ -137,7 +137,7 @@ public class I18nPlugin implements Plugin {
 - `MessageSource`：`name()` 重名在启动期失败；`get` 返回译文（**空串=命中**）、`null`=无译文、抛运行时异常=本次无译文 + WARN；`list` 返回 `key → 原文`（`{n}` 不替换），`null`=不支持（导出跳过 + WARN），顺序不影响导出；契约与实现形态无关（存储型 / 快照型 / 计算型同接口），`refresh()` 由 `I18nKit.refresh()` 逐个触发。
 - `LanguageBundle` / `DateStyle`：`of(...)` 四参数 `null` → IAE；`locale()` 返回 `Locale`，写 JSON 时由消费方取 `toLanguageTag()`；模块不序列化 JSON（零第三方、无 jackson），四访问器由消费方拼装。`DateStyle` 不自定义档位语义、不提供中间档、不接受 pattern，`null` 由 `FormatKit#styleOrDefault` 归一为 `MEDIUM`。
 - `I18nException`：用于**启动期失败**（配置非法 / 来源重名 / 来源未注册 / 已声明来源依赖缺失 / `defaultLocale` 缺失）与**未装配调用**；运行期取文案故障不用它（WARN 后回退，不抛）。消息逐字表见 §7.2；不回显数据库连接串等敏感配置。
-- `web.I18nHandler`：`handle` 执行序 ① extractor 非 null 时取原始 `Accept-Language`；② `LocaleResolver.parseAcceptLanguage` 解析首个受支持语种并规范化（非法片段静默忽略）；③ 解析成功 → `LocaleContext.set`；④ 透传下游；⑤ **finally `LocaleContext.clear()`**。extractor 抛异常则吞掉（不绑定 → 落 default，不影响业务）；下游异常原样传播，finally 照常清理。**框架类型例外**：暴露 `cn.aifei.core.Handler` / `Input` / `Output`，与 `aifei-trace` 同构，已登记于根 `AGENTS.md` 的公共面框架类型例外清单。
+- `web.I18nHandler`：`handle` 执行序 ① extractor 非 null 时取原始 `Accept-Language`；② `LocaleResolver.parseAcceptLanguage` 解析首个受支持语种并规范化（非法片段静默忽略）；③ 解析成功 → `LocaleContext.set`；④ 透传下游；⑤ **finally `LocaleContext.clear()`**。extractor 抛异常则吞掉（不绑定 → 落 default，不影响业务）；下游异常原样传播，finally 照常清理。引擎未装配 / 已停止时，请求头非空会因 `parseAcceptLanguage` 访问引擎而抛 `I18nException`（与 `I18nKit` 未装配同口径）；无头请求不受影响（`raw` 为 `null` / 空白直接返回 `null`，不访问引擎）。**框架类型例外**：暴露 `cn.aifei.core.Handler` / `Input` / `Output`，与 `aifei-trace` 同构，已登记于根 `AGENTS.md` 的公共面框架类型例外清单。
 - `web.LocaleExtractor`：框架 `Input` 无 header API，消费方自定义 Input 暴露 header 后以 lambda 提供，如 `input -> input.getHeader("Accept-Language")`；解析 / 规范化 / 白名单匹配由 `LocaleResolver#parseAcceptLanguage` 唯一实现。
 - `aifei.I18nPlugin`：构造期只持 `Prop` 引用与来源列表，不解析、不校验、不建实例；`addSource` 按调用顺序累积，稳定名重复在 `start()` 统一报错、不在 add 时报错。`start()`：① `I18nConfig.parse(prop.getProperties())`（4 键校验）；② `SourceManager.build(config, explicitSources)`（按 `i18n.sources` 顺序解析稳定名 → 实例，未注册 / 依赖缺失 → `I18nException`）；③ `I18nHolder.install(engine)`；④ `started = true`，失败时 `I18nHolder.clear()` 后原样抛出，防半装配。`stop()`：`I18nHolder.clear()` → `started = false`，不清来源列表，重复 stop / start 均 no-op。装配用法 `plugins.add(new I18nPlugin(prop).addSource(new MyRemoteSource()))`。
 
@@ -176,14 +176,14 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 | `internal.LocaleResolver` | **★ 生效 locale 四级优先级 + 「空白 / `Locale.ROOT` = 未提供」**：`resolve(String)` / `resolve(Locale)` / `tagOf(Locale)`（`null` / `ROOT` → `null`）；**★ Accept-Language 解析**：`parseAcceptLanguage(raw)`（首个受支持语种，非法片段静默忽略） |
 | `internal.LocaleContext` | **★ ThreadLocal 持有**：`set` / `get` / `clear`；普通 `ThreadLocal<String>` |
 | `internal.I18nHolder` | **★ 运行期引擎持有**：`install` / `engine()`（未装配 → `I18nException`）/ `clear()` |
-| `internal.SourceManager` | **★ 稳定名注册与重名判定**：`build(config, sources)` 按 `i18n.sources` 顺序解析、重名 / 未注册 / 依赖缺失 → `I18nException`；`orderedSources()` |
+| `internal.SourceManager` | **★ 稳定名注册与重名判定**：`build(config, sources)` 按 `i18n.sources` 顺序解析、重名 / 未注册 / 依赖缺失 → `I18nException`；`orderedSources()`。**★ 三个保留稳定名（`properties` / `db` / `kv`）的唯一定义点在各自 `defaultsource` 类的 `NAME` 常量**（`SourceManager` 与 `I18nConfig` 只引用，不复制字面量） |
 | `internal.FallbackChain` | **★ 回退链**：`getOrNull(...)` 两轮（生效 locale 逐来源 → 默认 locale 逐来源）+ 未命中 DEBUG + 故障 WARN + 未命中返回 `null`；命中判定以 `null` 为准，不提供「未命中返回 key 原文」的第二个入口 |
 | `internal.CacheLayer` | **★ 缓存键拼装 + TTL 判定 + 全清**：`get(key, locale, loader)` / `clearAll()`；TTL≤0 直接回源；空串命中与未命中哨兵区分 |
 | `internal.MessageInterpolator` | **★ 纯 `{n}` 位置替换**：`format(pattern, args)` 单趟扫描自实现，只替换严格 `{十进制数字}`；缺参 / 非严格形态 / 未闭合一律原样保留、绝不抛；`args` 为 `null` 或长度 0 → 原文返回 |
-| `internal.BundleExporter` | **★ 整包导出**：`export(locale, sources)` 按序合并可列举来源（先命中先返回）+ `TreeMap` 稳定排序 + 原文 value + 不可列举 / 故障跳过 WARN + 装配四字段；`locale` 必填 |
+| `internal.BundleExporter` | **★ 整包导出**：`export(locale, sources)` 按序合并可列举来源（先命中先返回）+ `TreeMap` 稳定排序 + 原文 value + 不可列举 / 故障跳过 WARN + 装配四字段；`locale` 必填。key 用 `TreeMap<String,String>` 收集，迭代顺序即 `String.compareTo` 升序，导出为不可变有序映射保持该顺序，顺序规则不得随实现变化 |
 | `internal.LocaleMeta` | **★ `localeName` / `dir` 判定**：`getDisplayName`；`dir` 走 `ComponentOrientation`，异常或能力不可用降级 `ltr` + WARN |
 | `FormatKit`（根包门面） | **★ 格式化薄封装（唯一定义点）**：7 个 locale 首参方法（`formatNumber` / `formatPercent` / `formatCurrency` / `formatDate` / `formatDateTime`）+ 私有 `styleOrDefault`（`null` → `MEDIUM` 唯一归一点）+ 私有 `toJdkStyle`（JDK `DateFormat` 常量唯一映射点）+ 参数校验 + 小数位取自 `Currency` + locale 经 `LocaleResolver` 解析；实现全部落在本类内 |
-| `internal.I18nEngine` | **★ 编排 + `key` 非空校验**：持 config / sources / cache；`message(Locale, key, args)` / `messageOrDefault(Locale, key, defaultMessage, args)` 经 `LocaleResolver.tagOf` 归一到全量定式，首行校验 `key`，再 `resolve` → `FallbackChain#getOrNull` → 三分支；`bundle` / `refresh` 转发规则类，自身不实现规则 |
+| `internal.I18nEngine` | **★ 编排 + `key` 非空校验**：持 config / sources / cache；`message(Locale, key, args)` / `messageOrDefault(Locale, key, defaultMessage, args)` 经 `LocaleResolver.tagOf` 归一到四参入口 `message(String, String, String, Object...)`，首行校验 `key`，再 `resolve` → `FallbackChain#getOrNull` → 三分支；`bundle` / `refresh` 转发规则类，自身不实现规则 |
 | `defaultsource.PropertiesSource` | classpath 多文件语言包按 locale 精确拼资源名 + 按需载入 + 内存缓存（`name=properties`）：`i18n.properties` 承载默认语言文案，`i18n_<locale>.properties`（`-` 换 `_`）为各语种、同名 key 覆盖；资源缺失 → 空映射不 WARN，IOException → WARN；未覆写 `refresh()`（沿用接口默认无操作，改值须重启） |
 | `defaultsource.DbSource` / `KvSource` | `db`：只读查询，参数化 SQL，不执行 DDL，按 key 懒缓存，可列举。`kv`：经 `CacheKit`（`aifei-cache`，optional）取值，按 key 懒缓存，不可列举（`list()` 返回 `null`） |
 | `aifei.I18nPlugin` | 装配入口：解析配置、建来源管理器、装门面、失败回滚、幂等 |
@@ -250,6 +250,8 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 | 格式化 null 值 / 币种 / 时区 | `值不能为 null` / `币种代码不能为 null` / `时区不能为 null`（**无「档位不能为 null」**） |
 | 非法币种 / 非法时区 | `币种代码非法: <原值>`（`Currency.getInstance` 抛出，透传不包装，措辞以 JDK 为准）/ `时区非法: <原值>`（由 `ZoneId.of` 转换） |
 | `new I18nPlugin(null)` / `addSource(null)` | `prop can not be null` / `source can not be null` |
+| `addSource(...)` 在 `I18nPlugin#start()` 之后调用 | `i18n 已启动，不能再注册来源` |
+| `DirectiveRegistrar#register(null)` | `engine 不能为 null` |
 | `LanguageBundle.of` 参数 null | `locale / localeName / dir / messages 均不能为 null`（按实际参数名给出具体项）；`locale` 为 `Locale.ROOT` → `locale 不能为未指定语言` |
 | 缺失 `defaultLocale` | `缺少必填配置项 i18n.defaultLocale` |
 | 配置项非法 | `配置项 <键名> 非法: <原值>（要求 <说明>）` |
@@ -263,12 +265,7 @@ cn.hg.aifei.i18n.enjoy.directive 3 条 Enjoy 指令 + 页面级状态（非承�
 
 ### 8.1 服务层取文案
 
-```java
-I18nKit.message(Locale.forLanguageTag("zh-CN"), "login.title", "Bob");  // 显式 → zh-CN 逐来源 → 默认 locale
-I18nKit.messageOrDefault("login.title", "登录 {0}", "Bob");             // 未提供 → 四级优先级；未命中 → "登录 Bob"
-```
-
-模板内取文案见 §9 的三条指令；测试以真实 Enjoy 引擎渲染内存模板断言，不引入外部依赖、不联网。
+用法示例见 README §二「3. 后端取文案」。模板内取文案见 §9 的三条指令；测试以真实 Enjoy 引擎渲染内存模板断言，不引入外部依赖、不联网。
 
 ### 8.2 Web 入口装配
 
@@ -283,24 +280,15 @@ plugins.add(new I18nPlugin(prop));
 
 ### 8.3 语言包下发与 `db` 建表
 
-```java
-LanguageBundle b = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));   // 显式 locale（必填）
-String tag = b.locale().toLanguageTag();                             // "zh-CN"，写 JSON 用
-```
+下发示例、四字段 JSON 契约与「不补齐缺译」边界见 README §二「5. 前端语言包下发」。
 
-四字段固定为 `locale` / `localeName` / `dir` / `messages`；`messages` 为有序映射、value 恒为原文（含 `{n}`）；按来源可列举范围原样输出、**不补齐缺译**。模块只交付契约，不提供端点、不做 JSON 序列化。
-
-`db` 来源表结构固定（模块只读，DDL 由消费方执行）：表 `i18n_message`，列 `locale` `VARCHAR(32)` / `msg_key` `VARCHAR(255)` / `content` `VARCHAR(4096)`，主键 `(locale, msg_key)`；查询 `SELECT content FROM i18n_message WHERE locale=? AND msg_key=?`（参数化），列举 `SELECT msg_key, content FROM i18n_message WHERE locale=?`。表名 / 列名固定为契约，变更属破坏性。
+`db` 来源表结构固定（模块只读，DDL 由消费方执行，建表 SQL 见 README §三）：表 `i18n_message`，列 `locale` `VARCHAR(32)` / `msg_key` `VARCHAR(255)` / `content` `VARCHAR(4096)`，主键 `(locale, msg_key)`；查询 `SELECT content FROM i18n_message WHERE locale=? AND msg_key=?`（参数化），列举 `SELECT msg_key, content FROM i18n_message WHERE locale=?`。表名 / 列名固定为契约，变更属破坏性。
 
 ### 8.4 来源扩展接入
 
 实现 `MessageSource`（稳定名不与 `properties` / `db` / `kv` 及其它已注册名重复，`get` 返回译文或 `null`，按需覆写 `list` / `refresh`）→ `plugins.add(new I18nPlugin(prop).addSource(new MySource()))` → 在 `i18n.sources` 按需要的顺序声明稳定名（如 `i18n.sources=mySource,properties`）。模块源码与 pom 零改动；仅 `list()` 缺失时整包导出跳过该来源 + WARN。
 
-### 8.5 整包 key 稳定排序
-
-`BundleExporter` 用 `TreeMap<String,String>` 收集所有可列举来源的 `key→value`（先命中先返回），迭代顺序即 `String.compareTo` 升序；导出为不可变 `LinkedHashMap` 保持该顺序。顺序规则不得随实现变化。
-
-### 8.6 跨 JDK / provider 断言口径
+### 8.5 跨 JDK / provider 断言口径
 
 涉及 JDK 输出字面量的断言只断言跨 provider 稳定的性质：**数值**分隔符随 locale（`de-DE` 千位 `.`、小数 `,`；`en-US` 相反）；**货币**不写死符号字符，断言「USD / CNY 输出互不相等 + 各含本币种可辨识符号」「JPY 0 位小数」「同币种 `zh-CN` 与 `en-US` 输出不同」；**日期**不比对完整串，以月份名为锚点断言相对「日」的位置，时区正交断言「同刻不同区输出不同」；**百分比**断言两 locale 写法不等价且 `0.85` 等价 `85%` 语义。README 推荐 `-Djava.locale.providers=CLDR` 统一行为（Java 8 默认 JRE，Java 9+ 默认 CLDR）。
 
@@ -385,7 +373,7 @@ finally { DirectivePageState.clear(); }      // 无条件清理，异常路径�
 
 | 组 | 例（测试方法） | 判定口径 |
 | --- | --- | --- |
-| 依赖与包边界 | ① `noThirdPartyReference`　② `frameworkScopeRules`　⑤ `noSqlReference`　⑦ `noServiceProvider`　⑫ `cacheDependencyOnlyInKvSource` | ① 每条 `import` 的 FQN 须以 `java.` / `javax.` / `cn.aifei.` / `cn.hg.aifei.i18n.` / `cn.hg.aifei.cache.`（仅 `KvSource`）开头。② `cn.aifei.util.Prop` / `plugin.Plugin` / `aop.*` 仅 `aifei` 包；`cn.aifei.core.*` 仅 `web` 包；`cn.aifei.log.*` 仅 WARN 记录类与 `aifei` 包；`cn.aifei.enjoy.*` 仅 `enjoy/directive/`；其余 `cn.aifei.*` 失败。⑤ 全模块无 `import java.sql.`。⑦ 无 `ServiceLoader` / `META-INF/services`，`src/main/resources` 无该目录。⑫ `cn.hg.aifei.cache.` 仅 `KvSource`，其字段声明行与 public 方法签名行不得出现该前缀（仅方法体可引用） |
+| 依赖与包边界 | ① `noThirdPartyReference`　② `frameworkScopeRules`　⑤ `noSqlReference`　⑦ `noServiceProvider`　⑫ `cacheDependencyOnlyInKvSource` | ① 每条 `import` 的 FQN 须以 `java.` / `javax.` / `cn.aifei.` / `cn.hg.aifei.i18n.` / `cn.hg.aifei.cache.`（仅 `KvSource`）开头。② `cn.aifei.util.Prop` / `plugin.Plugin` 仅 `aifei` 包；`cn.aifei.core.*` 仅 `web` 包；`cn.aifei.log.*` 仅 WARN 记录类与 `aifei` 包；`cn.aifei.enjoy.*` 仅 `enjoy/directive/`；其余 `cn.aifei.*` 失败。⑤ 全模块无 `import java.sql.`。⑦ 无 `ServiceLoader` / `META-INF/services`，`src/main/resources` 无该目录。⑫ `cn.hg.aifei.cache.` 仅 `KvSource`，其字段声明行与 public 方法签名行不得出现该前缀（仅方法体可引用） |
 | 公共面精确 | ③ `publicSurfaceExact`　④ `publicSurfaceByReflection` | ③ 根包直接子文件数精确 = 6 且集合匹配；`web` = 2；`aifei` = 1（文件名精确相等）。④ `target/classes` 顶层 public 类型 FQN 集合精确等于 9 个 FQN |
 | JVM 与 Java 8 | ⑥ `noJvmGlobalPropertyWrite`　⑧ `java8Compatibility` | ⑥ 无 `System.setProperty` / `getProperties().put` / `setOut` / `setErr`。⑧ 无 `List.of(` / `Map.of(` / `Set.of(` / `record ` / `var ` 局部声明 / 文本块 / `sealed ` |
 | 规则唯一定义点 | ⑨ `localeRulesSingleDefinition`　⑩ `dirOnlyInLocaleMeta`　⑪ `noSelfBuiltRuleData` | ⑨ `setLanguageTag(` 仅 `LocaleNormalizer`；`parseAcceptLanguage` 仅 `LocaleResolver` 与其调用点。⑩ `ComponentOrientation` 仅 `LocaleMeta`，且无「语言码 → 方向」映射表。⑪ 无日期 / 数字 pattern 字面量、货币符号表、货币 / 方向硬编码集合；小数位只能来自 `getDefaultFractionDigits(` |
@@ -400,15 +388,20 @@ finally { DirectivePageState.clear(); }      // 无条件清理，异常路径�
 cd aifei-i18n
 mvn clean verify                                                # 必须 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest,ClassFileVersionTest   # 仅跑双门禁
-mvn dependency:tree                                             # aifei(provided) + aifei-cache(optional) + junit(test)
+mvn dependency:tree                                             # 8 条依赖，范围见 §11
 ```
 
 ## 11. 依赖与构建
 
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
-| `cn.aifei:aifei:1.1.2` | `provided` | 框架内核：`Plugin` / `Prop` / `AopKit`（仅 `aifei` 包）+ `core.Handler`/`Input`/`Output`（`web` 包）+ `log.Log`（WARN 点）+ `db.Db`/`Row`（`db` 来源）+ `enjoy.*`（`enjoy/directive`）。不向下游传递，消费方自带 |
-| `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | `optional` | `kv` 来源缓存访问（仅 `KvSource` 方法体引用 `CacheKit`）。不向下游传递，消费方须显式引入 |
+| `cn.aifei:aifei:1.1.2` | `provided` | 框架内核：`Plugin` / `Prop`（仅 `aifei` 包）+ `core.Handler`/`Input`/`Output`（`web` 包）+ `log.Log`（WARN 点）。不向下游传递，消费方自带 |
+| `cn.aifei:aifei-enjoy:1.1.2` | `provided` | Enjoy 模板指令基类（仅 `enjoy/directive` 包）；随 `aifei` 自带，零新增坐标 |
+| `cn.aifei:aifei-db:1.1.2` | `provided` | `db` 来源的 `cn.aifei.db.core.Db`/`Row`（仅 `DbSource` 方法体） |
+| `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | `provided` + `optional` | `kv` 来源缓存访问（仅 `KvSource` 方法体引用 `CacheKit`）。不向下游传递，消费方须显式引入 |
 | `junit:junit:4.13.2` | `test` | 单元测试 + 双门禁 |
+| `com.h2database:h2:2.2.224` | `test` | `db` 真实集成测试（H2 内存库，默认关闭） |
+| `redis.clients:jedis:8.0.1` | `test` | `kv` 真实集成测试（默认关闭） |
+| `org.apache.fury:fury-core:0.10.3` | `test` | 测试范围依赖（测试源码零直接引用） |
 
 零第三方 compile：无 slf4j / logback / log4j / okhttp / jackson；日志只面向 `cn.aifei.log.Log`。pom 骨架：`maven-compiler-plugin`（source/target 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory=${project.basedir}`，门禁靠相对路径扫描）。验证命令：`cd aifei-i18n && mvn clean verify`（0 failure / 0 error）。

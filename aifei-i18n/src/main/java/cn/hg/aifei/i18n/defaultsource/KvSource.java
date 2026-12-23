@@ -7,12 +7,12 @@
 package cn.hg.aifei.i18n.defaultsource;
 
 import cn.hg.aifei.i18n.MessageSource;
-import java.util.Map;
 
 /**
  * 默认来源·kv：经 {@code aifei-cache}（optional）的 {@code CacheKit} 按 key 命中。
  *
- * <p>不可列举：{@link #list(String)} 返回 {@code null}，整包导出时跳过 + WARN。</p>
+ * <p>不可列举：沿用 {@link MessageSource#list(String)} 的默认实现（恒返回 {@code null}），
+ * 整包导出时跳过 + WARN。</p>
  *
  * <p><b>类加载期依赖防护</b>：字段、方法签名、父类只出现 JDK / {@link MessageSource} 类型；
  * 对 {@code cn.hg.aifei.cache.CacheKit} 的引用只在方法体内用全限定名（JVM 延迟解析），使本类在
@@ -21,6 +21,9 @@ import java.util.Map;
  */
 public final class KvSource implements MessageSource {
 
+    /** 稳定名。 */
+    public static final String NAME = "kv";
+
     /** 缓存名（namespace），避免与消费方其它缓存键冲突。 */
     private static final String CACHE_NAME = "aifei_i18n_message";
     /** locale 与 key 在缓存键中的分隔符。 */
@@ -28,7 +31,7 @@ public final class KvSource implements MessageSource {
 
     @Override
     public String name() {
-        return "kv";
+        return NAME;
     }
 
     @Override
@@ -36,11 +39,5 @@ public final class KvSource implements MessageSource {
         String cacheKey = locale + KEY_SEPARATOR + key;
         Object value = cn.hg.aifei.cache.CacheKit.get(CACHE_NAME, cacheKey);
         return value == null ? null : String.valueOf(value);
-    }
-
-    /** kv 来源不支持整包列举：恒返回 {@code null}，整包导出时跳过 + WARN。 */
-    @Override
-    public Map<String, String> list(String locale) {
-        return null;
     }
 }

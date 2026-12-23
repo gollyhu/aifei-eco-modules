@@ -76,7 +76,7 @@ public class I18nDirective extends Directive {
         // ④ 选语言层：局部 locale > 页面级 #lang > 当前生效 locale（唯一落点）
         String effLocale = localeVal != null ? localeVal : DirectivePageState.effectivePageLang();
 
-        // ⑤ 单一分发：全量定式（无参路径同样走此入口）
+        // ⑤ 单一分发：统一走 messageOrDefault 四参入口（无参路径同样走此入口）
         write(writer, I18nKit.messageOrDefault(Locale.forLanguageTag(effLocale), key, defaultVal, args));
     }
 }

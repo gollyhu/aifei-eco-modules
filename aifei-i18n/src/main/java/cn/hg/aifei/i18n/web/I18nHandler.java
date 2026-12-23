@@ -26,7 +26,7 @@ import cn.hg.aifei.i18n.internal.LocaleResolver;
  */
 public class I18nHandler<I extends Input, O extends Output> extends Handler<I, O> {
 
-    private volatile LocaleExtractor<I> extractor;
+    private final LocaleExtractor<I> extractor;
 
     /**
      * 带提取器构造；不提取请求头时传 {@code null}（落默认 locale）。

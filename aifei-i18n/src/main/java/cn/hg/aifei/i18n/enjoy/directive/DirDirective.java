@@ -38,8 +38,7 @@ public class DirDirective extends Directive {
                 write(writer, override);
                 return;
             }
-            String lang = DirectivePageState.effectivePageLang();
-            Locale locale = Locale.forLanguageTag(lang == null ? "" : lang);
+            Locale locale = Locale.forLanguageTag(DirectivePageState.effectivePageLang());
             write(writer, LocaleMeta.dir(locale));
             return;
         }

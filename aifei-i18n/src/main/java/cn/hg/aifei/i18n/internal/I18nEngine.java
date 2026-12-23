@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 门面后端编排器：持有 config / sources / cache，把取文案 / 导出 / 刷新转发给规则类，
- * 自身不实现任何规则。
+ * 门面后端编排器：持有 config / sources / cache；{@code key} 非空校验与三分支返回的唯一定义点，
+ * 其余规则（locale 解析 / 回退 / 缓存 / 插值 / 导出）全部转发规则类，本类不复制。
  */
 public final class I18nEngine {
 

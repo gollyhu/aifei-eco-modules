@@ -32,13 +32,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PropertiesSource implements MessageSource {
 
+    /** 稳定名。 */
+    public static final String NAME = "properties";
+
     /** 默认 classpath 资源名（默认语言文案基文件）。 */
     public static final String DEFAULT_RESOURCE = "i18n.properties";
 
     private final String resourceName;
     private final String defaultLocale;
-    /** 内存快照（测试替身 / 消费方内嵌）；非 {@code null} 时不读资源。 */
-    private final Map<String, Map<String, String>> snapshot;
     /** locale → 不可变映射；空映射即「已加载但无内容」。 */
     private final Map<String, Map<String, String>> cache =
             new ConcurrentHashMap<String, Map<String, String>>();
@@ -62,32 +63,11 @@ public final class PropertiesSource implements MessageSource {
     public PropertiesSource(String resourceName, String defaultLocale) {
         this.resourceName = resourceName;
         this.defaultLocale = defaultLocale;
-        this.snapshot = null;
-    }
-
-    /**
-     * 以内存数据构造（测试替身 / 消费方内嵌快照用）。
-     *
-     * @param data locale → (key → 原文) 的映射，方法内做不可变深拷贝
-     */
-    public PropertiesSource(Map<String, Map<String, String>> data) {
-        Map<String, Map<String, String>> copy = new HashMap<String, Map<String, String>>();
-        if (data != null) {
-            for (Map.Entry<String, Map<String, String>> entry : data.entrySet()) {
-                Map<String, String> inner = entry.getValue() == null
-                        ? Collections.<String, String>emptyMap()
-                        : Collections.unmodifiableMap(new HashMap<String, String>(entry.getValue()));
-                copy.put(entry.getKey(), inner);
-            }
-        }
-        this.resourceName = DEFAULT_RESOURCE;
-        this.defaultLocale = null;
-        this.snapshot = Collections.unmodifiableMap(copy);
     }
 
     @Override
     public String name() {
-        return "properties";
+        return NAME;
     }
 
     @Override
@@ -101,10 +81,6 @@ public final class PropertiesSource implements MessageSource {
     }
 
     private Map<String, String> messages(String locale) {
-        if (snapshot != null) {
-            Map<String, String> messages = locale == null ? null : snapshot.get(locale);
-            return messages == null ? Collections.<String, String>emptyMap() : messages;
-        }
         if (locale == null) {
             return Collections.<String, String>emptyMap();
         }

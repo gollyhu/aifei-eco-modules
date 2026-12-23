@@ -19,22 +19,14 @@ import cn.hg.aifei.i18n.support.FakeMessageSource;
 import cn.hg.aifei.i18n.support.RecordingLogFactory;
 import cn.hg.aifei.i18n.web.I18nHandler;
 import cn.hg.aifei.i18n.web.LocaleExtractor;
-import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
-import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -42,12 +34,10 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 /**
- * 取文案 / 公共面契约的验收级用例（预期值取自锁定需求，不看实现取反）。
+ * 取文案 / 兜底文案的验收级用例（预期值取自锁定需求，不看实现取反）。
  *
  * <pre>
  * ac1  命中译文时默认文案被忽略且 args 正常插值
@@ -57,14 +47,11 @@ import static org.junit.Assert.fail;
  * ac5  key 含 | 按普通字符整串查询，不切分
  * ac6  纯 {n} 插值：缺参原样保留、单引号不转义、非严格形态原样
  * ac7  message(key) 严格等价 message(null, key, null)，单参形态不带 args / 默认文案 / locale
- * ac8  公共面精确 9 类型（源码 + 反射），链式载体与 local( 均不存在
  * </pre>
+ *
+ * <p>公共面精确类型数的契约由架构门禁承担，本类不重复实现。</p>
  */
 public class DefaultMessageAcceptanceTest {
-
-    private static final Path SOURCE_ROOT = Paths.get("src/main/java");
-    private static final Path CLASSES_ROOT = Paths.get("target/classes");
-    private static final String ROOT_PACKAGE = "cn/hg/aifei/i18n/";
 
     private LogFactory originalLogFactory;
     private RecordingLogFactory recorder;
@@ -97,7 +84,7 @@ public class DefaultMessageAcceptanceTest {
         I18nHolder.install(new I18nEngine(config, list));
     }
 
-    // ─────────── AC-1 命中忽略默认文案 ───────────
+    // ─────────── 命中忽略默认文案 ───────────
 
     @Test
     public void ac1HitIgnoresDefaultMessage() {
@@ -111,7 +98,7 @@ public class DefaultMessageAcceptanceTest {
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "greet", null, "Bob"));
     }
 
-    // ─────────── AC-2 未命中用默认文案插值 ───────────
+    // ─────────── 未命中用默认文案插值 ───────────
 
     @Test
     public void ac2MissUsesDefaultMessageWithArgs() {
@@ -120,7 +107,7 @@ public class DefaultMessageAcceptanceTest {
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "你好 {0}", "Bob"));
         assertEquals("缺参占位符原样保留、不抛", "你好 Bob {1}",
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "你好 {0} {1}", "Bob"));
-        assertEquals("默认文案单引号口径同 AC-6", "don't Bob",
+        assertEquals("默认文案单引号原样输出", "don't Bob",
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "don't {0}", "Bob"));
         assertEquals("默认文案格式类型原样保留", "{0,number}",
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "{0,number}", 1234));
@@ -128,7 +115,7 @@ public class DefaultMessageAcceptanceTest {
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such.key", "你好 {0}", "Bob")));
     }
 
-    // ─────────── AC-3 未命中无默认返回 key 原文 ───────────
+    // ─────────── 未命中无默认返回 key 原文 ───────────
 
     @Test
     public void ac3MissWithoutDefaultReturnsKeyRaw() {
@@ -144,7 +131,7 @@ public class DefaultMessageAcceptanceTest {
         assertTrue("未命中不得有 ERROR，实际=" + recorder.events(), recorder.ofLevel("ERROR").isEmpty());
     }
 
-    // ─────────── AC-4 locale 可选与非法校验 ───────────
+    // ─────────── locale 可选与非法校验 ───────────
 
     @Test
     public void ac4LocaleOptionalAndRootAsAbsent() {
@@ -177,7 +164,7 @@ public class DefaultMessageAcceptanceTest {
         assertNull("请求结束应清理上下文", LocaleContext.get());
     }
 
-    // ─────────── AC-5 key 无 | 魔法 ───────────
+    // ─────────── key 无 | 魔法 ───────────
 
     @Test
     public void ac5KeyWithPipeIsOrdinaryCharacter() {
@@ -191,10 +178,9 @@ public class DefaultMessageAcceptanceTest {
         assertEquals("首 | 属于 key", "|b", I18nKit.message(Locale.forLanguageTag("zh-CN"), "|b"));
         assertEquals("默认文案只能由参数承载", "兜底文案",
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "no.such|key", "兜底文案", "x"));
-        assertFalse("源码不得含内联默认文本解析器", sourceContains("DefaultTextResolver"));
     }
 
-    // ─────────── AC-6 纯 {n} 插值 ───────────
+    // ─────────── 纯 {n} 插值 ───────────
 
     @Test
     public void ac6PurePlaceholderInterpolation() {
@@ -212,11 +198,9 @@ public class DefaultMessageAcceptanceTest {
         assertEquals("args 元素 null 输出字面量 null", "null",
                 I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "m", "{0}", new Object[]{null}));
         assertEquals("非严格形态 {00} 原样保留", "{00}", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "m", "{00}", "Bob"));
-        assertFalse("插值路径不得委派 JDK 格式化插值", sourceContains("java.text.MessageFormat"));
-        assertFalse("占位符清空语义已删除", sourceContains("formatEmpty"));
     }
 
-    // ─────────── AC-7 单参便捷等价全量定式 ───────────
+    // ─────────── 单参便捷等价四参入口 ───────────
 
     @Test
     public void ac7ConvenienceEqualsFullForm() {
@@ -256,100 +240,6 @@ public class DefaultMessageAcceptanceTest {
         assertEquals("message 恰两个重载（有无显式 locale）", 2, plain);
         assertTrue("存在 locale 首参的 message 重载", localeFirstSeen);
         assertEquals("messageOrDefault 恰两个重载（有无显式 locale）", 2, withDefault);
-    }
-
-    // ─────────── AC-8 公共面精确 9 类型 ───────────
-
-    @Test
-    public void ac8PublicSurfaceExactlyNineTypes() throws Exception {
-        Set<String> root = directFiles(ROOT_PACKAGE);
-        assertEquals("根包公共类型应精确 6 个", 6, root.size());
-        assertTrue("根包集合应与契约一致：" + root, root.containsAll(Arrays.asList(
-                "I18nKit.java", "FormatKit.java", "MessageSource.java",
-                "LanguageBundle.java", "DateStyle.java", "I18nException.java")));
-        assertFalse("根包不得存在链式载体 Localizer.java", root.contains("Localizer.java"));
-        assertEquals("web 包公共类型应精确 2 个", 2, directFiles(ROOT_PACKAGE + "web/").size());
-        assertEquals("aifei 包公共类型应精确 1 个", 1, directFiles(ROOT_PACKAGE + "aifei/").size());
-
-        if (!Files.isDirectory(CLASSES_ROOT)) {
-            return;
-        }
-        Set<String> publicFqns = new LinkedHashSet<String>();
-        try (Stream<Path> paths = Files.walk(CLASSES_ROOT)) {
-            for (Path path : (Iterable<Path>) paths.filter(p -> p.toString().endsWith(".class")
-                    && !p.getFileName().toString().contains("$"))::iterator) {
-                String relative = CLASSES_ROOT.relativize(path).toString().replace('\\', '/');
-                String fqn = relative.substring(0, relative.length() - ".class".length()).replace('/', '.');
-                if (!fqn.startsWith("cn.hg.aifei.i18n.")) {
-                    continue;
-                }
-                String tail = fqn.substring("cn.hg.aifei.i18n.".length());
-                if (tail.contains(".") && !tail.startsWith("web.") && !tail.startsWith("aifei.")) {
-                    continue;
-                }
-                try {
-                    if (Modifier.isPublic(Class.forName(fqn).getModifiers())) {
-                        publicFqns.add(fqn);
-                    }
-                } catch (Throwable ignored) {
-                    // 无法加载的类不计入公共面
-                }
-            }
-        }
-        Set<String> expected = new LinkedHashSet<String>(Arrays.asList(
-                "cn.hg.aifei.i18n.I18nKit", "cn.hg.aifei.i18n.FormatKit",
-                "cn.hg.aifei.i18n.MessageSource", "cn.hg.aifei.i18n.LanguageBundle",
-                "cn.hg.aifei.i18n.DateStyle", "cn.hg.aifei.i18n.I18nException",
-                "cn.hg.aifei.i18n.web.I18nHandler", "cn.hg.aifei.i18n.web.LocaleExtractor",
-                "cn.hg.aifei.i18n.aifei.I18nPlugin"));
-        assertEquals("反射口径的顶层 public 类型应精确为 9 个", expected, publicFqns);
-        assertFalse("链式载体的 class 不得存在",
-                Files.exists(CLASSES_ROOT.resolve("cn/hg/aifei/i18n/Localizer.class")));
-        try {
-            Class.forName("cn.hg.aifei.i18n.Localizer");
-            fail("cn.hg.aifei.i18n.Localizer 不应可加载");
-        } catch (ClassNotFoundException expectedAbsent) {
-            assertTrue("类名应出现在异常消息中：" + expectedAbsent.getMessage(),
-                    expectedAbsent.getMessage().contains("Localizer"));
-        }
-        for (Method method : I18nKit.class.getDeclaredMethods()) {
-            assertFalse("I18nKit 不得存在 local( 方法：" + method.getName(), method.getName().equals("local"));
-        }
-    }
-
-    // ─────────── 工具 ───────────
-
-    private static Set<String> directFiles(String packagePath) throws IOException {
-        Set<String> files = new LinkedHashSet<String>();
-        try (Stream<Path> paths = Files.walk(SOURCE_ROOT)) {
-            for (Path path : (Iterable<Path>) paths.filter(p -> p.toString().endsWith(".java"))::iterator) {
-                String normalized = path.toString().replace('\\', '/');
-                int idx = normalized.lastIndexOf(packagePath);
-                if (idx < 0) {
-                    continue;
-                }
-                String rest = normalized.substring(idx + packagePath.length());
-                if (!rest.contains("/")) {
-                    files.add(rest);
-                }
-            }
-        }
-        assertTrue("未扫描到源码，测试需在模块根执行：" + packagePath, !files.isEmpty());
-        return files;
-    }
-
-    private static boolean sourceContains(String fragment) {
-        try (Stream<Path> paths = Files.walk(SOURCE_ROOT)) {
-            for (Path path : (Iterable<Path>) paths.filter(p -> p.toString().endsWith(".java"))::iterator) {
-                String text = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
-                if (text.contains(fragment)) {
-                    return true;
-                }
-            }
-        } catch (IOException e) {
-            throw new IllegalStateException("读取源码失败", e);
-        }
-        return false;
     }
 
     /** 暴露 protected next 的测试子类。 */

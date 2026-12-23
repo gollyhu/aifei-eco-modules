@@ -20,8 +20,8 @@ import java.util.TimeZone;
  * Locale 贯通的格式化薄门面：数值（含百分比）/ 货币 / 日期 / 日期时间四项。
  *
  * <p>全部方法 {@code locale} 首参，可 {@code null} / {@link Locale#ROOT}（= 未提供，经
- * {@link LocaleResolver#resolve(Locale)} 走四级优先级，最终回退运行期默认 locale），
- * 显式非法 tag 抛 {@link IllegalArgumentException}。维度正交：币种、时区是独立参数（不从 locale 反推），档位仅日期类有
+ * {@link LocaleResolver#resolve(Locale)} 走四级优先级，最终回退运行期默认 locale）。
+ * 维度正交：币种、时区是独立参数（不从 locale 反推），档位仅日期类有
  * （{@code null} 或省略 → {@link DateStyle#MEDIUM}）。规则数据全部由 JDK 提供，本类零自建：
  * 生效 Locale 交给 {@link NumberFormat} / {@link DateFormat} / {@link Currency}。</p>
  */

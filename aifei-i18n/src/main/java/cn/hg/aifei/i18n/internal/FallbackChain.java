@@ -9,6 +9,7 @@ package cn.hg.aifei.i18n.internal;
 import cn.aifei.log.Log;
 import cn.hg.aifei.i18n.MessageSource;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * 回退链唯一定义点：
@@ -20,7 +21,7 @@ import java.util.List;
  * <p>日志分级：未命中 DEBUG（含 key + locale），来源运行期故障 WARN（含稳定名 + key）后按「本次无译文」
  * 继续回退，绝不向上抛（取文案路径不得让业务接口 500）。</p>
  */
-public final class FallbackChain {
+final class FallbackChain {
 
     private FallbackChain() {
     }
@@ -57,9 +58,9 @@ public final class FallbackChain {
      */
     private static String lookup(final String key, final String locale,
                                  final List<MessageSource> sources, CacheLayer cache) {
-        return cache.get(key, locale, new CacheLayer.Loader() {
+        return cache.get(key, locale, new Supplier<String>() {
             @Override
-            public String load() {
+            public String get() {
                 for (MessageSource source : sources) {
                     try {
                         String value = source.get(key, locale);

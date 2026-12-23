@@ -10,7 +10,6 @@ import cn.aifei.log.LogFactory;
 import cn.aifei.log.LogKit;
 import cn.hg.aifei.i18n.defaultsource.PropertiesSource;
 import cn.hg.aifei.i18n.support.RecordingLogFactory;
-import java.util.HashMap;
 import java.util.Map;
 import org.junit.After;
 import org.junit.Before;
@@ -140,21 +139,13 @@ public class PropertiesSourceTest {
         assertEquals("单文件模式所有 locale 共用基资源", "登录-默认", source.get("login.title", "ja-JP"));
     }
 
-    /** 内存快照构造器（测试替身）：深拷贝且不可变。 */
+    /** 未知 locale 为空映射；null locale 不命中（classpath 多文件模式同一语义）。 */
     @Test
-    public void mapConstructorDeepCopies() {
-        Map<String, String> inner = new HashMap<String, String>();
-        inner.put("k", "v");
-        Map<String, Map<String, String>> data = new HashMap<String, Map<String, String>>();
-        data.put("zh-CN", inner);
-
-        PropertiesSource source = new PropertiesSource(data);
-        inner.put("k", "changed");
-        data.clear();
-
-        assertEquals("构造后外部修改不影响快照", "v", source.get("k", "zh-CN"));
+    public void unknownLocaleIsEmptyAndNullLocaleMisses() {
+        PropertiesSource source = source();
         assertTrue("未知 locale 为空映射", source.list("en-US").isEmpty());
-        assertNull("null locale 不命中", source.get("k", null));
+        assertTrue("null locale 列举为空映射", source.list(null).isEmpty());
+        assertNull("null locale 不命中", source.get("login.title", null));
     }
 
     /** refresh 为无操作：快照语义不变。 */

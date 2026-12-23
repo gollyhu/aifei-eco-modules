@@ -16,9 +16,8 @@ import java.util.List;
 /**
  * 三条指令的共享实参处理（包私有，非承诺 API，非规则定义点）。
  *
- * <p>本类只做「选语言层 + 具名参数扫描 + 取值规范化」，规则本身（规范化、回退、插值、dir 判定）一律委派
- * 唯一定义点 {@link LocaleNormalizer} / {@link LocaleResolver} / {@code I18nKit} / {@code LocaleMeta}，
- * 零复制。语言取值优先级链（局部 &gt; 页面级 &gt; 当前生效 locale）在 {@link DirectivePageState#effectivePageLang()} 单点落地。</p>
+ * <p>本类只做具名参数扫描（{@code findNamedAssign}）、位置参数切分（{@code positionalOf}）、
+ * 取值规范化（委派 {@link LocaleNormalizer}）；语言层选择与规则定义点不在本类。</p>
  */
 final class DirectiveArgs {
 

@@ -5,12 +5,12 @@
 `properties` / `db` / `kv` 三个默认件，运行期可刷新。
 
 - 坐标：`io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT`
-- Java 8（class major 52）；`aifei` 为 `provided`，消费方自带
+- Java 8；`aifei` 为 `provided`，消费方自带
 - 零第三方 compile 依赖
 
 ## 一、它能做什么
 
-> **定位**：底座只做四件事并冻结边界——**locale 贯通的取文案 + 整包下发 + JDK 格式化 + 开放来源**；复数 / 性别 / 序数、度量衡换算、前端 i18n 运行时、语言切换 UI、URL / 子域名识别、热重载编排一律交给业务方，底座只留挂点（自定义 `MessageSource` 拆 key、显式传 `locale`、`LocaleExtractor`、四字段 JSON 契约、`I18nKit.refresh()`）。**冻结边界**：公共面精确 9 类型、恰好 4 个配置键、回退链唯一不可配、Java 8 class major 52。
+> **定位**：底座只做四件事并冻结边界——**locale 贯通的取文案 + 整包下发 + JDK 格式化 + 开放来源**；复数 / 性别 / 序数、度量衡换算、前端 i18n 运行时、语言切换 UI、URL / 子域名识别、热重载编排一律交给业务方，底座只留挂点（自定义 `MessageSource` 拆 key、显式传 `locale`、`LocaleExtractor`、四字段 JSON 契约、`I18nKit.refresh()`）。**冻结边界**：文案来源可扩展、语种解析口径统一、格式化零自建规则；内部约束（公共类型个数、配置键个数、字节码版本）见 `AGENTS.md`。
 
 1. 单条取文案，自带唯一回退链：`按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文`，缺译永不 500。
 2. 未命中可就地给兜底文案（`defaultMessage` / 模板 `default=`），命中时兜底文案被完全忽略。
@@ -21,6 +21,16 @@
 7. 来源开放扩展：实现 `MessageSource` 并显式注册即可，零改模块代码。
 
 ## 二、快速开始
+
+### 引入依赖
+
+```xml
+<dependency>
+  <groupId>io.github.gollyhu</groupId>
+  <artifactId>aifei-i18n</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</dependency>
+```
 
 ### 1. 装配插件
 
@@ -75,6 +85,7 @@ plugins.add(new I18nPlugin(prop));
 ```
 
 Handler 在请求进入时解析首个受支持语种并绑定上下文，`finally` 无条件清理，线程复用不串语言。
+引擎未装配或已停止时，带非空 `Accept-Language` 的请求会在解析请求头时抛 `I18nException`（与 `I18nKit` 未装配同口径）；不带该头的请求不受影响。
 
 ### 5. 前端语言包下发
 
@@ -259,12 +270,7 @@ DirectiveRegistrar.register(engine);   // 一次注册 i18n / lang / dir，keepL
 <p>#i18n('greet', default='你好 {0}', 'Bob')</p>                 <!-- 未命中 → 你好 Bob；命中则忽略 default -->
 ```
 
-- **位置参数恒为 `key, args...`**：第 2 个位置**永远**是 `args[0]`，永不被当作兜底文案（既有模板零改动）。
-- **语言取值唯一优先级链**：局部 `locale=`（单条覆盖） > 页面级 `#lang('xxx')` > 当前生效 locale（`#lang()`）。
-  局部覆盖只影响该条文案、不改写页面默认值；三条指令最终都分发到 `I18nKit.messageOrDefault(Locale.forLanguageTag(effLang), key, defaultVal, args)` 单一入口，回退 / 规范化 / 插值零复制。
-- **`locale=''`（纯空白）**视为未提供 → 走页面级 / 当前生效 locale，**不抛**；但 `#lang('')` 仍 IAE（`#lang` 行为不变）。
-- **`default=`** 未命中的兜底文案，与 `defaultMessage` 同口径（空串合法、非字符串值按 `String.valueOf`）；命中时被忽略。
-- 位置参数中的字符串字面量 `"locale='x'"` / `"default='x'"` 是普通参数，不会被误判为具名参数。
+- **位置参数恒为 `key, args...`**、**语言取值优先级链**（局部 `locale=` > 页面级 `#lang('xxx')` > 当前生效 locale）、**`locale=''` 与 `#lang('')` 的口径差异**、**`default=` 语义**、**字面量不误判为具名参数**：唯一出处见 `docs/design.md` §9.2。
 
 ### ⚠ 页面级状态的 clear 责任（必须遵守）
 
@@ -287,28 +293,7 @@ try {
 ## 八、公开 API
 
 根包 6 个公共类型：`I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException`；
-`web` 包 2 个：`I18nHandler` / `LocaleExtractor`；`aifei` 包 1 个：`I18nPlugin`，合计 **9 个**。
-
-```java
-public final class I18nKit {
-    public static String message(String key, Object... args);
-    public static String message(Locale locale, String key, Object... args);
-    public static String messageOrDefault(String key, String defaultMessage, Object... args);
-    public static String messageOrDefault(Locale locale, String key, String defaultMessage, Object... args);
-    public static LanguageBundle bundle(Locale locale);
-    public static void refresh();
-}
-
-public final class FormatKit {
-    public static String formatNumber(Locale locale, double value);
-    public static String formatPercent(Locale locale, double ratio);
-    public static String formatCurrency(Locale locale, double amount, String currencyCode);
-    public static String formatDate(Locale locale, Date value, DateStyle style);
-    public static String formatDate(Locale locale, Date value);
-    public static String formatDateTime(Locale locale, Date value, TimeZone zone, DateStyle style);
-    public static String formatDateTime(Locale locale, Date value, TimeZone zone);
-}
-```
+`web` 包 2 个：`I18nHandler` / `LocaleExtractor`；`aifei` 包 1 个：`I18nPlugin`，合计 **9 个**。9 个公共类型的逐字签名见 `docs/design.md` §4。
 
 公共签名只出现 JDK 与本模块类型（框架类型仅出现在 `web` 接入与 `aifei` 装配包、以及 `enjoy.directive` 指令实现）。
 `I18nKit` 无链式载体、无中间对象：取文案只有上述四个入口（两维度组合）。

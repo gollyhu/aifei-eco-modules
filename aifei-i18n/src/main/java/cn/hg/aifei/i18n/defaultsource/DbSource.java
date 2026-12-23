@@ -23,6 +23,9 @@ import java.util.Map;
  */
 public final class DbSource implements MessageSource {
 
+    /** 稳定名。 */
+    public static final String NAME = "db";
+
     private static final String TABLE = "i18n_message";
     private static final String COL_LOCALE = "locale";
     private static final String COL_KEY = "msg_key";
@@ -30,7 +33,7 @@ public final class DbSource implements MessageSource {
 
     @Override
     public String name() {
-        return "db";
+        return NAME;
     }
 
     @Override

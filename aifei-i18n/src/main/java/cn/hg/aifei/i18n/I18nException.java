@@ -11,7 +11,7 @@ package cn.hg.aifei.i18n;
  * {@code defaultLocale} 缺失）与未装配 / 已停止时调用门面。
  *
  * <p>运行期取文案的故障（来源抛异常）不用本异常——WARN 后继续回退，不得让业务接口 500；
- * 调用方当场写错的入参（显式非法 locale、null 值/币种/时区/档位）用 {@link IllegalArgumentException}。</p>
+ * 调用方当场写错的入参（显式非法 locale、null 值/币种/时区）用 {@link IllegalArgumentException}。</p>
  *
  * <p>消息措辞见统一逐字表，各抛出点按表实现，不在本类之外另写口径。</p>
  */
