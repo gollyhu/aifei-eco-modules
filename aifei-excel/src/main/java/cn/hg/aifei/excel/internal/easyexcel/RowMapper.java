@@ -220,7 +220,7 @@ public final class RowMapper<T> {
         }
         for (int i = 0; i < fields.size(); i++) {
             FieldMeta meta = fields.get(i);
-            if (isSupportedType(meta.javaType())) {
+            if (!isSupportedType(meta.javaType())) {
                 throw ExcelErrors.unsupportedType(meta.javaType(), meta.name());
             }
             Object raw;
@@ -249,7 +249,7 @@ public final class RowMapper<T> {
             return values;
         }
         for (FieldMeta meta : fields) {
-            if (isSupportedType(meta.javaType())) {
+            if (!isSupportedType(meta.javaType())) {
                 throw ExcelErrors.unsupportedType(meta.javaType(), meta.name());
             }
             Object raw;
@@ -269,8 +269,8 @@ public final class RowMapper<T> {
      * @param type 字段类型
      * @return 支持返回 true，否则 false
      */
-    public static boolean isSupportedType(Class<?> type) {
-        return type == null || !SUPPORTED_TYPES.contains(type);
+    private static boolean isSupportedType(Class<?> type) {
+        return type != null && SUPPORTED_TYPES.contains(type);
     }
 
     /**

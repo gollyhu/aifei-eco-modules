@@ -36,9 +36,9 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * 模板导出异常测试：
- * 必填入参与 null 元素（场景 1 / 21）、不支持类型与重复 index（场景 9 / 10）、
- * 真实 .xls 模板 / 非 Excel / 空模板 / 截断模板按模板无效失败（场景 16，保留最内层 cause）、
- * 指定 Sheet 不存在（场景 17）、会话混用（场景 19 / 20）、模板流读取失败（场景 22）、
+ * 必填入参与 null 元素（场景 1 / 19）、不支持类型与重复 index（场景 9 / 10）、
+ * 真实 .xls 模板 / 非 Excel / 空模板 / 截断模板按模板无效失败（场景 14，保留最内层 cause）、
+ * 指定 Sheet 不存在（场景 15）、会话混用（场景 17 / 18）、模板流读取失败（场景 20）、
  * 依赖缺失隔离加载（场景 12）、填充期与 finish 期 IO 失败包装（场景 6 / 13）、
  * 失败路径流不关闭与会话终止。
  */
@@ -177,7 +177,7 @@ public class TemplateExceptionTest {
     }
 
     @Test
-    public void template_xlsTemplate_throwsScene16WithOle2CauseAndStreamsOpen() {
+    public void template_xlsTemplate_throwsScene14WithOle2CauseAndStreamsOpen() {
         final byte[] xlsTemplate = SampleFactory.xlsTemplate(orderTemplate());
         final boolean[] inClosed = {false};
         final boolean[] outClosed = {false};
@@ -224,18 +224,18 @@ public class TemplateExceptionTest {
     }
 
     @Test
-    public void template_nonExcelBytes_throwsScene16WithReadableCauseAndStreamsOpen() {
+    public void template_nonExcelBytes_throwsScene14WithReadableCauseAndStreamsOpen() {
         assertTemplateRejectedWithoutOutput("not an excel".getBytes(StandardCharsets.UTF_8),
                 "NotOfficeXmlFileException");
     }
 
     @Test
-    public void template_emptyBytes_throwsScene16WithReadableCauseAndStreamsOpen() {
+    public void template_emptyBytes_throwsScene14WithReadableCauseAndStreamsOpen() {
         assertTemplateRejectedWithoutOutput(new byte[0], "EmptyFileException");
     }
 
     @Test
-    public void template_truncatedXlsx_throwsScene16WithInnermostIoCauseAndStreamsOpen() {
+    public void template_truncatedXlsx_throwsScene14WithInnermostIoCauseAndStreamsOpen() {
         final byte[] template = SampleFactory.template(orderTemplate());
         final byte[] truncated = Arrays.copyOf(template, template.length / 2);
         assertTrue("截断样本须仍以 ZIP 本地头起始", truncated.length >= 4
@@ -244,7 +244,7 @@ public class TemplateExceptionTest {
     }
 
     @Test
-    public void template_truncatedXls_throwsScene16WithOle2CauseAndStreamsOpen() {
+    public void template_truncatedXls_throwsScene14WithOle2CauseAndStreamsOpen() {
         final byte[] xlsTemplate = SampleFactory.xlsTemplate(orderTemplate());
         final byte[] truncated = Arrays.copyOf(xlsTemplate, xlsTemplate.length / 2);
         assertTrue("截断样本须仍以 OLE2 头起始", truncated.length >= 4
@@ -423,7 +423,7 @@ public class TemplateExceptionTest {
     }
 
     @Test
-    public void template_sheetNotFound_throwsScene17MessageAndZeroOutput() {
+    public void template_sheetNotFound_throwsScene15MessageAndZeroOutput() {
         final byte[] template = SampleFactory.template(orderTemplate());
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         ExcelException ex = assertThrows(ExcelException.class,
@@ -441,7 +441,7 @@ public class TemplateExceptionTest {
     }
 
     @Test
-    public void sessionTypeMixUp_throwsScene19AndScene20WithZeroOutput() {
+    public void sessionTypeMixUp_throwsScene17AndScene18WithZeroOutput() {
         final ByteArrayOutputStream writerOut = new ByteArrayOutputStream();
         ExcelSession writer = ExcelUtil.writer(writerOut, OrderRow.class);
         assertEquals("创建 writer 会话不写字节", 0, writerOut.size());
@@ -465,7 +465,7 @@ public class TemplateExceptionTest {
     }
 
     @Test
-    public void templateReadIoFailure_wrappedAsScene22WithCauseAndStreamsOpen() {
+    public void templateReadIoFailure_wrappedAsScene20WithCauseAndStreamsOpen() {
         final IOException failure = new IOException("template input broken");
         final boolean[] inClosed = {false};
         final boolean[] outClosed = {false};

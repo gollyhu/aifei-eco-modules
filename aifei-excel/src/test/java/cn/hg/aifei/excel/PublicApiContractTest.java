@@ -224,7 +224,7 @@ public class PublicApiContractTest {
                 "cn/hg/aifei/excel/ExcelException.class",
                 "cn/hg/aifei/excel/ExcelColumn.class",
                 "cn/hg/aifei/excel/ExcelIgnore.class",
-                "cn/hg/aifei/excel/internal/easyexcel/BatchReadListener.class",
+                "cn/hg/aifei/excel/internal/easyexcel/ExcelReaderAdapter$BatchReadListener.class",
                 "cn/hg/aifei/excel/internal/easyexcel/RowMapper.class",
                 "cn/hg/aifei/excel/internal/easyexcel/ExcelWriterAdapter.class",
                 "cn/hg/aifei/excel/internal/easyexcel/ExcelTemplateAdapter.class",

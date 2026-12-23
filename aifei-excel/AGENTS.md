@@ -1,6 +1,6 @@
 # aifei-excel 开发约束
 
-本文件面向开发代理与贡献者：修改本模块代码前必须遵守的硬约束、包边界与门禁、唯一定义点清单、行为契约要点与验证命令。
+本文件面向开发代理与贡献者：修改本模块代码前必须遵守的硬约束、包边界与门禁、唯一定义点清单、注释规范与验证命令。
 
 文档分工：`README.md` 面向使用者（安装、用法、可选依赖警告）；`docs/design.md` 为设计事实来源（契约、语义、门禁与验收）；本文件面向开发代理与贡献者；`docs/testing.md` 面向测试维护者。
 
@@ -34,26 +34,7 @@
 
 ## 包边界与门禁
 
-`ArchitectureBoundaryTest`（**14 例**）扫描 `src/main/java`（`testSourcesOfflineOnly` 扫 `src/test/java`）全部 `.java`：
-
-| # | 测试方法 | 断言 |
-| --- | --- | --- |
-| ① | `easyExcelOnlyInAdapter` | `import com.alibaba.` / `org.apache.poi.` 只允许在 `internal/easyexcel/` 下（含 `ExcelTemplateAdapter` / `RowMapper` 等适配层类型） |
-| ② | `noFrameworkReference` | 全模块零 `import cn.aifei.` |
-| ③ | `noWebOrSqlInLibrary` | 全模块零 `import io.undertow.` / `import java.sql.` |
-| ④ | `noSlf4jBinding` | 全模块零 `import org.slf4j.`；pom 不声明日志绑定 |
-| ⑤ | `publicSurfaceExact` | 根包直接子 `.java` 精确 **5** 且文件名集合精确等于 `EXPECTED_ROOT_TYPES_SET`（`ExcelUtil.java` / `ExcelSession.java` / `ExcelException.java` / `ExcelColumn.java` / `ExcelIgnore.java`） |
-| ⑥ | `publicSignaturesNoThirdParty` | 5 个公共类型源码零 `com.alibaba.` / `org.apache.poi.` / `cn.aifei.` 字面量 |
-| ⑦ | `noSqlOrJdbcInPom` | pom 零 `java.sql` / JDBC 驱动 / 连接池坐标 |
-| ⑧ | `java8Compatibility` | 零 Java 8 后语法 / API（含 `instanceof` 模式匹配） |
-| ⑨ | `noServiceProvider` | 零 `ServiceLoader` / `META-INF/services` / `converterClass` |
-| ⑩ | `classForNameOnlyInDeps` | `Class.forName` 只允许在 `internal/easyexcel/ExcelDeps.java` |
-| ⑪ | `annotationShapeExact` | `ExcelColumn` 仅 `value` / `index` 两属性；`ExcelIgnore` 无属性 |
-| ⑫ | `batchSizeDefaultOnlyInExcelUtil` | 默认批大小 `1000` 字面量只允许在根包 `ExcelUtil.java`（且 `ExcelUtil.java` 必须含 `1000`） |
-| ⑬ | `errorMessagesOnlyInErrors` | 消息前缀 `excel: ` 只允许在 `internal/easyexcel/ExcelErrors.java` |
-| ⑭ | `testSourcesOfflineOnly` | 测试源码 `http(s)://` host 只能是 `127.0.0.1` / `localhost` |
-
-门禁不得为兼容错误用法而放宽或绕过；新增例外必须先改 `docs/design.md` §6 再改断言。门禁外构建期断言：主 JAR 全部 class major = 52；`mvn dependency:tree` 仅 `easyexcel:3.3.2`（`optional`）及其传递项 + `junit:4.13.2`（`test`）。
+`ArchitectureBoundaryTest`（14 例）断言口径以 `docs/design.md` §6 为唯一定义点，不得为兼容错误用法而放宽或绕过；新增例外必须先改 `docs/design.md` §6 再改断言。门禁外构建期断言：主 JAR 全部 class major = 52；`mvn dependency:tree` 仅 `easyexcel:3.3.2`（`optional`）及其传递项 + `junit:4.13.2`（`test`）。
 
 ## 唯一定义点清单（实现类不得复制）
 
@@ -70,26 +51,17 @@
 | writer 会话：默认 Sheet 名、表头写入时机、多次追加、finish 收尾、默认产出 | `internal.easyexcel.ExcelWriterAdapter` |
 | 模板会话：`withTemplate` 装配、Sheet 定位、固定 `forceNewRow(true)`、`fill` 失败终止、`finish` 幂等 | `internal.easyexcel.ExcelTemplateAdapter` |
 | 读 builder 装配（唯一 `EasyExcelFactory.read(...)`） | `internal.easyexcel.ExcelReaderAdapter` |
-| 分批回调：`invoke` / 末批兜底 / 回调异常包装 | `internal.easyexcel.BatchReadListener` |
+| 分批回调：满批触发、末批兜底、异常包装 | `internal.easyexcel.ExcelReaderAdapter` 私有静态内部类 `BatchReadListener` |
 | 默认批大小 `1000`（仅两参 `read` 重载） | 根包 `ExcelUtil.DEFAULT_BATCH_SIZE` |
 | 一次性读入口与「仅小文件」内存边界声明 | 根包 `ExcelUtil`（`readAll`） |
 | 一次性写 / 模板一次填充入口与入参校验顺序 | 根包 `ExcelUtil`（`write` / `fillTemplate`） |
 | `rows` 非 null 且无 null 元素的校验（`fill` 与 `fillTemplate` 共用） | 根包 `ExcelSession#requireRows(List, String)` |
-| 会话类型互斥（场景 19 / 20）与 `ExcelUtil` 公共入口参数校验顺序 | 根包 `ExcelUtil` / `ExcelSession` |
+| 会话类型互斥（场景 17 / 18）与 `ExcelUtil` 公共入口参数校验顺序 | 根包 `ExcelUtil` / `ExcelSession` |
 | 流所有权（一律不关闭调用方流，含模板流） | 根包公共 API javadoc 契约 |
 
-## 行为契约要点速查
+## 契约与用法出处
 
-- **格式交内核**：读入口（`ExcelUtil.read` 两参 / 四参、`ExcelUtil.readAll`）按文件内容由 EasyExcel 自动识别 `.xls` / `.xlsx`，模块不前置判定或拦截；模板格式交 EasyExcel 处理（当前 3.3.2 可填充 `.xlsx` 模板，`.xls` 模板交内核处理并在创建会话时失败，统一抛 `ExcelException` 并保留最内层 cause，不承诺填充）；写入口无格式参数、不做格式拦截，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始），不承诺 `.xls` 写出；损坏 / 非法内容统一 `ExcelException` 并保留 cause。
-- **流式读**：`ExcelUtil.read` 默认 `batchSize=1000`；逐行 SAX 解析、满批回调、末批不足兜底一次；0 数据行不回调空批；回调后不再持有该批引用，内存 `O(batchSize)`；回调内抛异常包装 `ExcelException`（保留 cause）并中止；不关闭 `in`（读前以关闭抑制包装交内核，兼容内核 `.xls` 路径关闭入参流）。
-- **流式写**：`ExcelUtil.writer` 创建 `ExcelSession` 会话时不写 `out`；首次 `write`（含空列表）写一次表头，同实例多次 `write` 按序追加同一 Sheet；`finish()` / `close()` 幂等（flush + 关闭内核 writer，不关闭 `out`）；已 `finish` 后再 `write` 抛 `ExcelException`；会话对象非线程安全。
-- **模板导出**：`ExcelUtil.template(templateIn, out, type[, sheetName])` / `ExcelUtil.fillTemplate(...)`；模板流全量字节读入内存后交 EasyExcel 解析并构建工作簿（`.xls` 模板、非 Excel / 空 / 损坏 / 截断内容在创建会话时统一抛 `ExcelException` 并保留最内层 cause；模板读取失败保留 cause），两步均在向 `out` 写字节前完成；创建会话不写 `out`，不关闭 `templateIn` / `out`。`sheetName` 为空填充模板第 0 个 Sheet，非空要求模板存在同名 Sheet。`fill` 仅模板会话可用（writer 会话调用或模板会话调 `write` 抛 `ExcelException`）；`rows` 为 null 或含 null 元素抛 `ExcelException`；空列表合法且不短路；字段值为 null 留空；占位符 `{.字段名}` 按字段名原样严格相等匹配（`@ExcelColumn.value` / `index` 不参与）；固定 `forceNewRow=true` 下推列表下方固定区域；多批 `fill` 按序追加、不重写模板静态区；`finish()` / `close()` 幂等；已结束或填充失败终止后再 `fill` 抛 `ExcelException`，失败后 `finish()` 不再写出数据；会话对象非线程安全。
-- **模板内存边界**：模板整体字节读入内存并构建工作簿，固定 `forceNewRow=true` 使工作簿驻留内存；内存与模板及产出规模相关，**不承诺 `O(batchSize)`**；大文件无模板导出仍用 `ExcelUtil.writer`。
-- **一次性静态入口**：`ExcelUtil.readAll` 一次性全量读，**内存 `O(行数)`，仅小文件**，大文件用 `ExcelUtil.read`，无数据行返回非 null 空 `List`；`ExcelUtil.write` 是 writer 会话语法糖，`rows` 为 null / 空时写表头后结束；`ExcelUtil.fillTemplate` 是模板会话语法糖（先校验全部入参含 `rows` 元素，再创建会话 → `fill` → `finish`）。`ExcelUtil` 只提供 `public static` 方法、结果仅由入参决定，无运行期装配、无 Plugin 装配期；`ExcelSession` 只出会话方法 `write` / `fill` / `finish` / `close`。
-- **注解映射**：默认全部当前类声明字段参与（不含父类，跳过 `static` / `transient`）；`@ExcelIgnore` 优先排除；`@ExcelColumn.value` 指定表头名（缺省用字段名原样匹配，严格相等）；`index >= 0` 按列位置定位、优先于表头名；重复 index / 重复表头 → `ExcelException`。模板占位符名恒为字段名原样。
-- **内置类型**：`String`、八种基本类型及包装、`BigDecimal` / `BigInteger`、`java.util.Date`、`LocalDate` / `LocalDateTime` / `LocalTime`、`char` / `Character`；其它类型读时转换错误、写与模板填充时报错；`char` / `Character` 与 `LocalTime` 写出统一经 `RowMapper#toCellValue` 转为字符串；无自定义转换器 SPI。
-- **异常**：参数 / IO / 解析转换三段统一收敛 `ExcelException`（`extends RuntimeException`，公共方法不声明 `throws` 子句），消息带定位信息并保留 cause；业务方只 `catch`、不 `new`。EasyExcel 缺失时首次调用抛可读 `ExcelException`，禁止裸 `NoClassDefFoundError`。
-- **本期不做**：新增 `.xls` 写出能力与格式选择参数 / 模块自定义格式探测、拦截与转换 / `.xls` 模板填充补齐 / CSV / 模板单值变量 `{字段名}` / 模板多列表区域与嵌套属性占位符与表达式 / 模板低内存流式导出 / 公式图片富文本批注合并单元格超链接条件格式数据验证 / 自定义转换器 SPI / JSR-303 / provider / 加密与宏模板 / 多 Sheet 高级编排 / 流式读回退（详见 `docs/design.md` §1.3）。
+行为契约以 `docs/design.md` 为唯一事实来源，用法与示例以 `README.md` 为准，本文件只写开发约束，不复制契约条款。
 
 ## 注释规范
 

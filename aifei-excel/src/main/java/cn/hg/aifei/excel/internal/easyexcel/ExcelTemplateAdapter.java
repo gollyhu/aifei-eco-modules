@@ -41,7 +41,7 @@ public final class ExcelTemplateAdapter {
     private boolean closed;
 
     /**
-     * 读取模板输入流的全部字节；读取失败抛 IO 异常（场景 22），不关闭输入流，不依赖 mark。
+     * 读取模板输入流的全部字节；读取失败抛 IO 异常，不关闭输入流，不依赖 mark。
      *
      * @param in 模板输入流（本方法不关闭）
      * @return 模板全部字节

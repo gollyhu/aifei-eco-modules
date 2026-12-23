@@ -140,9 +140,8 @@ session.finish();
 
 ## 注意事项
 
-- **格式口径**：读入 `.xls` / `.xlsx` 由 EasyExcel 按文件内容（签名）自动识别，不依赖文件名，模块不前置判定或拦截；写与模板导出无格式选择参数、不做格式拦截，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始），不承诺 `.xls` 写出；模板格式交 EasyExcel 处理（当前 `.xlsx` 模板可填充；`.xls` 模板交内核处理，创建会话时统一抛 `ExcelException`，不承诺填充）；模块不自造格式拒绝消息。
-- **流所有权**：一律不关闭调用方传入的流（含模板输入流）；`finish()` / `close()` 只 flush 并关闭内核 writer，不关闭 `out`。
-- **内存与线程**：`ExcelUtil.read` 内存 `O(batchSize)`；`ExcelUtil.readAll` 内存 `O(行数)`；模板填充非流式。`ExcelUtil` 静态方法无共享状态、可并发；`ExcelSession` 会话对象非线程安全，须单线程使用。
+- **格式口径**：读入 `.xls` / `.xlsx` 由 EasyExcel 按文件内容（签名）自动识别，不依赖文件名，模块不前置判定或拦截；写与模板导出无格式选择参数、不做格式拦截，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始），不承诺 `.xls` 写出；模板格式与失败口径见上文「模板导出」；模块不自造格式拒绝消息。
+- **流所有权与线程**：一律不关闭调用方传入的流（含模板输入流）；`finish()` / `close()` 只 flush 并关闭内核 writer，不关闭 `out`。`ExcelUtil` 静态方法无共享状态、可并发；`ExcelSession` 会话对象非线程安全，须单线程使用。
 - **异常**：参数错误、IO 错误、解析转换错误三段全部收敛为 `ExcelException`（公共方法无 checked `throws` 子句），消息带定位信息并保留 cause；业务方只 `catch`、不 `new`；不返回半截数据、不静默跳过错误行。
 - **内置类型**：`String`；`int` / `Integer` / `long` / `Long` / `double` / `Double` / `float` / `Float` / `short` / `Short` / `byte` / `Byte`；`boolean` / `Boolean`；`BigDecimal` / `BigInteger`；`java.util.Date`；`java.time.LocalDate` / `LocalDateTime` / `LocalTime`；`char` / `Character`。`char` / `Character` 与 `LocalTime` 写出统一转为字符串（`LocalTime` 为 ISO 格式），读侧可往返还原；其它类型读时转换错误、写与模板填充时报错；无自定义转换器 SPI。
 - **能力边界**：不做 CSV；不支持公式 / 图片 / 富文本 / 批注 / 合并单元格 / 超链接 / 条件格式 / 数据验证、加密与宏模板、多 Sheet 高级编排、流式读回退、自定义转换器 SPI / JSR-303、provider / SPI / 多后端、Plugin / 配置键。

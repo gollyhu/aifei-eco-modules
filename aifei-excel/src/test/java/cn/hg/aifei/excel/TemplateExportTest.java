@@ -33,7 +33,7 @@ import static org.junit.Assert.assertTrue;
  * 列表填充闭环、同会话多批追加、空列表合法、占位符按字段名原样匹配与排除字段、
  * 默认产出 .xlsx（PK 起始，由内核决定）、成功路径不关闭流、会话创建不写字节与收尾幂等、页脚下推、
  * LocalTime 填充往返、未填充直接 finish 原样输出模板、fillTemplate 一次入口等价；
- * 真实 .xls 模板在创建会话阶段按模板无效失败（场景 16，保留最内层 cause，不写出字节、不关闭流）。
+ * 真实 .xls 模板在创建会话阶段按模板无效失败（场景 14，保留最内层 cause，不写出字节、不关闭流）。
  */
 public class TemplateExportTest {
 

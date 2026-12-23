@@ -38,7 +38,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * 异常语义测试：
  * 两段构造器、参数 null 逐字消息、batchSize<=0、index<0 非错误、cause 保留、
- * 场景 16–22 逐字消息与 cause 策略（模板无效保留最内层原始异常）、
+ * 场景 14–20 逐字消息与 cause 策略（模板无效保留最内层原始异常）、
+ * 行模型无可用无参构造器（场景 21，经 ExcelUtil.readAll 触发）逐字消息、
  * EasyExcel 缺失可读失败（隔离 classloader 实测，覆盖读、写、模板会话与模板一次填充入口，禁止裸 NoClassDefFoundError）。
  */
 public class ExcelExceptionTest {
@@ -190,7 +191,7 @@ public class ExcelExceptionTest {
     }
 
     @Test
-    public void templateStateAndNullElementScenes17To21_exactMessagesWithoutCause() {
+    public void templateStateAndNullElementScenes15To19_exactMessagesWithoutCause() {
         byte[] template = SampleFactory.template(orderTemplate());
 
         ByteArrayOutputStream missingSheetOut = new ByteArrayOutputStream();
@@ -245,7 +246,7 @@ public class ExcelExceptionTest {
     }
 
     @Test
-    public void templateFormatScene16And22_exactMessagesAndCausePolicy() {
+    public void templateFormatScene14And20_exactMessagesAndCausePolicy() {
         byte[] xlsTemplate = SampleFactory.xlsTemplate(orderTemplate());
         ByteArrayOutputStream xlsOut = new ByteArrayOutputStream();
         ExcelException xlsEx = assertThrows(ExcelException.class,
@@ -281,12 +282,32 @@ public class ExcelExceptionTest {
             }
         };
         ByteArrayOutputStream readOut = new ByteArrayOutputStream();
-        ExcelException scene22 = assertThrows(ExcelException.class,
+        ExcelException scene20 = assertThrows(ExcelException.class,
                 () -> ExcelUtil.template(broken, readOut, OrderRow.class));
         assertEquals("excel: io error during template read, cause: template read broken",
-                scene22.getMessage());
-        assertSame("场景 22 须保留原始 IO cause", readFailure, scene22.getCause());
+                scene20.getMessage());
+        assertSame("场景 20 须保留原始 IO cause", readFailure, scene20.getCause());
         assertEquals(0, readOut.size());
+    }
+
+    @Test
+    public void noUsableNoArgConstructor_throwsScene21MessageWithoutCause() {
+        List<List<Object>> sheet = new ArrayList<List<Object>>();
+        sheet.add(SampleFactory.cells("orderNo"));
+        sheet.add(SampleFactory.cells("N-1"));
+        final boolean[] inClosed = {false};
+        InputStream in = new ByteArrayInputStream(SampleFactory.xlsx(sheet)) {
+            @Override
+            public void close() {
+                inClosed[0] = true;
+            }
+        };
+
+        ExcelException ex = assertThrows(ExcelException.class, () -> ExcelUtil.readAll(in, NoCtorRow.class));
+        assertEquals("excel: row type " + NoCtorRow.class.getName()
+                + " must have an accessible no-arg constructor", ex.getMessage());
+        assertNull("场景 21 不得携带 cause", ex.getCause());
+        assertFalse("读路径不得关闭调用方流", inClosed[0]);
     }
 
     private static void assertInvalidTemplate(ExcelException ex, String expectedInnermostType) {
@@ -317,5 +338,12 @@ public class ExcelExceptionTest {
     public static class NegativeIndexRow {
         @ExcelColumn(value = "Maybe", index = -5)
         public String value;
+    }
+
+    public static class NoCtorRow {
+        public String orderNo;
+
+        private NoCtorRow() {
+        }
     }
 }

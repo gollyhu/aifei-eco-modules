@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>aifei-excel</name>
-    <description>Excel 读写门面 SDK：注解表头映射、一次性便捷读写、流式分批读写（唯一内核 easyexcel，可选引入）</description>
+    <description>Excel 读写与模板导出门面 SDK：注解表头映射、一次性便捷读写、流式分批读写、模板填充导出（唯一内核 easyexcel，可选引入）</description>
 
     <url>https://github.com/gollyhu/aifei-excel</url>
 
