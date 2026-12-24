@@ -132,3 +132,11 @@ mvn dependency:tree                               # 断言：仅 aifei(provided)
 - 新增失败路径必须同时落三处：`internal.IdErrors` 的消息构造、`docs/design.md` §7.6 消息表、以及测试的逐字断言。
 - 新增配置键必须同时落三处：`internal.IdConfig` 的常量与解析校验、`docs/design.md` §8 配置表、`README.md` §3.4 配置总览。
 - 不得因 `aifei-id-demo` 的页面需求回头要求模块新增公共 API（尤其状态查询 API）；demo 的展示值由 demo 自算或取自身配置。
+
+## 极简约束
+
+- 公共面固定为根包 3 类型 + `aifei.IdPlugin`（非承诺）；不得新增公共类型、方法、策略或配置键，新增能力先过设计决策。
+- 雪花位布局、EPOCH、workerId 范围、TTL 等冻结契约不得改动；workerId 分配与号段规则只在既有的唯一定义点实现，不得复制。
+- 失败口径保持 fail-fast（抛 `IdException`），禁止改为返回 0、回退本地、静默重试或增加降级路径。
+- 零第三方、零日志绑定、零 `java.sql`；`aifei-cache` / `aifei-lock` 保持 `optional`，不得升为 `compile`；禁改写 JVM 全局状态。
+- 保持主流程扁平；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

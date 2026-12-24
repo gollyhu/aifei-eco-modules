@@ -1174,3 +1174,13 @@ AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvid
 `maven-compiler-plugin` 需 `<parameters>true</parameters>`（`@Para` 参数名反射注入）。
 
 ---
+
+## 极简设计取舍
+
+- 公共面固定为根包 4 类型 + `spi` 3 类型 + 接入包 2 类型；事件模型只在 `AuditEvent` 一个类型上平铺，不另立分组类型、Builder 或空对象，未注入来源直接为 `null`。
+- 只解决「采集一条不可变事件并交给消费方」：存储、检索、告警、异步化均不进入模块；落点约定「同步直写」，消费者自行决定 sink 实现与性能取舍。
+- 每条规则保留唯一定义点：事件构造（`EventFactory`）、脱敏截断（`Truncator`）、成败判定（`ResultPolicy`）、失败隔离（`SafeInvoker` / `AuditSpi`）、配置与默认值（`AuditConfig`）等，两条采集入口共用。
+- 不新增 SPI 或公共扩展点；能力扩展走既有 `AuditSink` / `AuditActorProvider` / `AuditResultJudge`。
+- 失败隔离与异常传播边界由结构固定，不引入配置开关或降级模式。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

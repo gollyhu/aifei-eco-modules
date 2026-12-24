@@ -114,3 +114,11 @@ mvn verify -Dredis.integration=true -Dredis.uri=redis://127.0.0.1:6379/0  :: Red
 - [ ] 当日工作日志已追加到仓库根的协作记忆目录。
 - [ ] 实现类公共构造面未扩张（只有配置对象构造，`FacadeMirrorTest` 通过）。
 - [ ] `redis` 包内 glob 转义与字节转换仍只有 `RedisKeys` 一处。
+
+## 极简约束
+
+- 公共面固定 6 个类型与 `Cache` / `Counter` 既定方法集；不得新增公共类型、配置键或公共方法，确有需要先更新 `docs/design.md` 设计决策。
+- 命名、TTL 范围、条件操作校验顺序、异常消息等规则只在 `internal` 唯一定义点维护，`caffeine` / `jedis` 两端不得复制或改写。
+- 后端能力差异只能用 `supportsCas()` 声明，不得以隐式降级、空实现或吞异常抹平；参数校验先于能力检查的口径不得改变。
+- 保持主流程扁平与异常直抛，不新增无需求抽象、线程池、缓存层或配置开关。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核，清理本次变更废弃的代码并同步 `README.md` / `docs/design.md` / `docs/testing.md`。

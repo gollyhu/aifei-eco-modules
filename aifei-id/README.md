@@ -353,3 +353,14 @@ id.segment.key=payment-flow
 - **开发约束**：本模块 `AGENTS.md`——包边界与架构门禁、唯一定义点。
 - **坐标与依赖口径**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT`（`packaging=jar`，Java 8）；`cn.aifei:aifei` 为 `provided`，`aifei-cache` / `aifei-lock` 为 `optional`。
 - **示例工程**：`aifei-id-demo/`（平级目录、端口 18140、离线可跑），演示单号生成、并发批量去重、号段换段与 workerId 来源。
+
+## 极简设计
+
+- **一个接口**：业务只依赖 `IdGenerator.nextId()`，取用走 `IdKit`，失败统一为 `IdException`；装配入口 `IdPlugin` 在 `aifei` 包，非承诺 API。
+- **两种策略由配置选**：雪花（默认，`1+41+10+12`，EPOCH `2024-01-01Z`）与号段；换策略不改业务代码，位布局与 EPOCH 不暴露为配置。
+- **workerId 三来源**：`config`（默认）/ `cache`（`aifei-cache` 取模）/ `lock`（`aifei-lock` 抢占租约），按部署形态选择，不必引入全部依赖。
+- **失败不降级**：时钟回拨 ≤5ms 等待追上、>5ms 抛 `IdException`；号段回退 fail-fast；永不返回 0、不回退本地、不静默重试。
+- **依赖按需**：零第三方；`aifei-cache` / `aifei-lock` 均为 `optional`，仅用雪花 `config` 或号段 `local` 存储时可完全离线运行。
+- **不提供多余面**：不做状态查询接口、管理 API、UUID / 短链 / 业务前缀编码。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

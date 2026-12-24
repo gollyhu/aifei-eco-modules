@@ -506,3 +506,13 @@ mq.demoB.type = memory
 | R10 | **自由 demo 主题的装配期订阅只覆盖主实例** | `demoA`/`demoB` 的自由 demo 主题订阅数为 0；E2 域 topic（`order-events`/`pay-events`）改为覆盖每个已就绪实例，`demoA`/`demoB` 装配期订阅数为 2，两套演示互不污染。若需自由 demo 主题也每实例订阅，把 `onStart()` 的该订阅与 `registerStartup` 包进 `for (name : MqInstanceCatalog.names())` 并为每个实例 `new DemoMessageListener(name)`，其它文件零改动。 |
 
 ---
+
+## 极简设计取舍
+
+- 示例工程不改 `aifei-mq`、不向库索要 API：只依赖公共类型与 `MqPlugin` 完成装配、发送、订阅闭环。
+- 两种取用方式（`@Inject` 与静态 `Kit`）、两种 topic 用法（自由 topic 与 E2 事件）各自独立演示，不合并成一套通用演示框架。
+- 页面与端点保持最小：原生 HTML/CSS/JS + 本地 Vue，无构建工具；跨页面切换实例用简单跳转，不引入前端路由或状态库。
+- 演示专用状态（消息流、计数、分发表）是 `feed` / `event` 包内的简单容器，职责单一，不模拟生产级存储。
+- 外部依赖只用于被演示后端，离线时通过精简 `mq.names` 仍可跑通内存链路；不为演示加入额外中间件或降级逻辑。
+
+完整准则见 [docs/极简设计准则.md](../../../docs/极简设计准则.md)。

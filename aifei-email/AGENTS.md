@@ -148,3 +148,11 @@ javap -verbose -classpath target/classes cn.hg.aifei.email.MailClient | findstr 
 - [ ] 未放宽门禁、未提交构建产物 / IDE 文件 / 日志 / 凭据；`git status` 无 `AD` 残留。
 - [ ] 公共行为变化已同步 `docs/design.md`、`README.md`、`docs/testing.md`。
 - [ ] 新增类型后缀符合根 `AGENTS.md` 命名约定（无状态工具 `Util`、有状态门面 `Kit`），文件头版权块未被改写。
+
+## 极简约束
+
+- 公共面精确 5 个根包类型，接入层与 `internal` 为非承诺 API；不得暴露 sms4j / JavaMail 类型，不得新增公共类型或 SPI。
+- 核心能力不自研：发送一律经 `SmtpMailSender` → `sms4j-Email-core`；内核保持 `optional`，缺失时 `start()` 抛可读 `MailException`。
+- 注入客户端必须走动态委托代理，禁止把具体客户端实例注册进容器；否则 `stop() → start()` 后会继续使用旧实例。
+- 配置解析、默认值、校验与异常消息只在 `internal` 唯一定义点维护，装配层不得复制规则。
+- 只做同步发送：不新增异步、队列、线程池、存储、日志绑定或无需求抽象；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

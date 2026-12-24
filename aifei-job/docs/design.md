@@ -883,3 +883,13 @@ private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Array
 > demo 的日志工厂按框架既有语义处理（`aifei` 由 demo 自带）。
 
 ---
+
+## 极简设计取舍
+
+- 公共面封顶 7 类型；任务由注解 + 扫描发现，不提供注册表、Builder、任务管理接口或业务期注入入口。
+- 语义由调度内核的结构保证：单飞自续排 + 有界执行队列 + 拒绝重排，不叠加多层状态机或锁；`JobScheduler` 不为每次运行保存共享节拍状态。
+- cron 解析只使用 `CronExpression`，不引入 Quartz 调度运行时、JobStore、Trigger 或数据库。
+- v1 不做集群互斥、分片、任务传参、动态增删任务；不预置集群包、配置键、扩展点或空实现。
+- 事件、异常、停机收敛与配置解析集中在唯一定义点；零第三方日志绑定，`aifei` 为 `provided`。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

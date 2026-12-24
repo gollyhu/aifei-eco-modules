@@ -129,3 +129,13 @@ public class FileService {
 - `docs/design.md`：公共面签名与架构约束。
 - `AGENTS.md`：开发约束与验证命令。
 - `docs/testing.md`：测试策略与用例清单。
+
+## 极简设计
+
+- **六个公共类型**：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssPage` / `OssException`；不暴露 X File Storage 与任何云厂商 SDK 类型。
+- **一行配置切平台**：`oss.<name>.type` 选择本地、FTP / SFTP、阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等 20 个白名单平台；换平台不改业务代码。
+- **两种取用**：`@Inject OssClient` 使用默认平台，`OssKit.use(name)` 取命名平台；多平台共存不引入额外 Manager。
+- **定位与复制语义明确**：文件位置一律用 `OssFileInfo`（path + filename）自行构造，不依赖底层 String url；同平台 `copy` 优先服务端复制、不支持时自动降级下载 + 上传，跨平台用 `copyTo`。
+- **依赖按需**：各云厂商 SDK 由消费方自带，仅本地存储时零云 SDK；内核 `x-file-storage-core` 是唯一登记的 `compile` 例外。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

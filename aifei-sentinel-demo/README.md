@@ -132,3 +132,12 @@ stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启
 | `org.apache.logging.log4j:log4j-core` | `2.26.0` | 日志实现 |
 
 注：`aifei-sentinel` 内 `sentinel-transport-simple-http` 为 `provided`（仅反射探测），Dashboard 模式由本 demo 显式引入。
+
+## 极简设计
+
+- **最小接入示例**：官方同步 HIO + 一个 Just Service 就是一整个 demo；演示流控 / 熔断 / 热点参数三种能力，不改 `aifei-sentinel`。
+- **业务零 Sentinel 类型**：演示代码只注册 `SentinelInterceptor`、实现降级策略并返回业务码，不接触 Sentinel API。
+- **配置决定模式**：本地模式与 Dashboard 模式由启动脚本与配置切换，演示代码不变；控制台只是可选的本地依赖。
+- **最小脚本与页面**：默认端口 80 可通过参数 / 环境变量改端口；页面与端点只保留演示必需内容。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

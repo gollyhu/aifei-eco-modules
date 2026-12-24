@@ -43,3 +43,11 @@
 ## 测试纪律
 
 全部单测零外网：经 `SmsBlendFactory.setBlendFactory(Function)` 包级注入点返回预设 `SmsResponse`，不真实发短信；测试源码 http(s) host 只能是 `127.0.0.1` / `localhost`。凭据不硬编码，走配置中心。
+
+## 极简约束
+
+- 公共面精确根包 4 + `spi` 2 类型；不得新增公共类型、方法、配置键或 SPI；公共签名零第三方 / 零框架类型。
+- 发送必须经 `SmsFactory` / `SmsBlend`，不得自研协议或换等价顶替；`sms4j-core` 保持 `optional`，`aifei` 保持 `provided`。
+- 注入必须使用动态委托代理，禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例；注册双检保持类级。
+- 配置解析、错误消息、供应商映射与回执验签只在唯一定义点实现；保持同步发送、零存储、零日志绑定，禁 `java.sql` / `io.undertow` / `org.slf4j`。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

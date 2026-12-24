@@ -407,3 +407,13 @@ mvn dependency:tree                                             # 8 条依赖，
 | `org.apache.fury:fury-core:0.10.3` | `test` | 测试范围依赖（测试源码零直接引用） |
 
 零第三方 compile：无 slf4j / logback / log4j / okhttp / jackson；日志只面向 `cn.aifei.log.Log`。pom 骨架：`maven-compiler-plugin`（source/target 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory=${project.basedir}`，门禁靠相对路径扫描）。验证命令：`cd aifei-i18n && mvn clean verify`（0 failure / 0 error）。
+
+## 极简设计取舍
+
+- 公共面精确 9 类型、配置键恰好 4 个；取文案四个入口用「有无 `Locale` 参数」区分是否指定语言、用方法名区分是否带兜底，不用重载参数个数或 `null` 占位。
+- 唯一回退链、Locale 四级优先级、`_` → `-` 归一与整包四字段契约集中定义，来源实现不复制解析与回退规则。
+- 格式化能力复用 JDK（`NumberFormat` / `DateTimeFormatter` / `ComponentOrientation`），不建任何 CLDR 数据表、模式串或方向表。
+- 来源扩展点只有 `MessageSource`；不新增 SPI / 注册表 / 工厂，`I18nKit` / `FormatKit` 只是门面转发到 `internal` 引擎。
+- 明确不做前端运行时、复数 / 性别 / 序数、URL 识别与热重载编排；`dir` 降级与缓存策略收敛为固定口径。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

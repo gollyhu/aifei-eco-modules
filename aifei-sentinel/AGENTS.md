@@ -46,3 +46,11 @@ mvn clean verify  :: 发布前：打包并检查 JAR、源码包与 Java 8 字�
 - [ ] `SentinelInterceptor` 中 `entry` / `entry.exit` 仍成对，`exit` 在 `finally`。
 - [ ] 未引入 Java 8 之后语法 / API，未新增未声明 `optional` 或 `provided` 的第三方依赖。
 - [ ] 公共行为变化已同步 `docs/design.md` 与 `README.md`，并有测试覆盖。
+
+## 极简约束
+
+- 保持 `SentinelKit` 仅为装配期门面（`loadRules` / `shutdown`）；业务代码零 Sentinel 类型；不得新增业务期入口或公共类型。
+- 唯一拦截器 + 唯一 `SentinelBlockHandler` SPI；新治理能力经既有埋点与规则类型扩展，不得复制 `entry` / `entry.exit` 或另设拦截器。
+- 两种运行模式互斥，不得同时启用；`sentinel-transport-*` 不得硬引用，只能运行时反射探测。
+- 规则加载 / 回写、资源名与降级判定各保持唯一定义点；`exit` 必须位于 `finally`，`cn.aifei.aop.*` / `cn.aifei.core.*` 只在 `aifei` 包。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

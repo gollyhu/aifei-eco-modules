@@ -286,3 +286,13 @@ public class DemoJobListener implements JobListener {
 - 公共面与行为契约：`docs/design.md`
 - 开发约束：`AGENTS.md`
 - 测试策略与用例清单：`docs/testing.md`
+
+## 极简设计
+
+- **一个方法 + 一个注解**：业务只写任务方法并标注 `@Cron` / `@FixedRate` / `@FixedDelay`，调度、并发控制、异常隔离与停机收敛由模块统一负责。
+- **七个公共类型**：三个注解 + `JobKit`（只读观测）/ `JobEvent` / `JobListener` / `JobException`；没有任务注册表、Builder 或管理 API。
+- **语义靠模型保证**：单飞自续排让每任务恒至多一个待触发实例，不重叠、不堆叠、不补跑；不是靠配置开关约束。
+- **配置只 4 键**：cron 解析只借 Quartz `CronExpression`，不启动 Quartz 调度器、不建表、不连库。
+- **边界直说**：v1 不支持多实例互斥、任务传参、动态任务管理；多实例各跑一次，业务任务须自行幂等。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -224,3 +224,11 @@ javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findst
 - **依赖**：新内核一律 `optional` 阻断传递、缺失首次调用抛可读模块异常；`aifei` 仍 provided；零日志绑定。
 - **不做跨工具抽象**：不引入统一 `Tool` 接口、公共基类或 `common/` 层，工具之间零依赖、零互相引用。
 - **版本**：SNAPSHOT 阶段不升位，按根 `AGENTS.md`「版本纪律（SNAPSHOT 不升位）」执行；正式发布去掉 SNAPSHOT 后才按语义化版本递增（`1.0.0` → `1.1.0` …）。变更写入当前版本条目，不新建更高版本条目。
+
+## 极简约束
+
+- 根包零公共类型，工具只落各自子包；不得新增跨工具公共抽象、公共基类或共享状态。
+- 命名与边界按根约定：无状态工具用 `Util`，有状态门面用 `Kit`；公共签名零第三方 / 零框架类型。
+- 第三方仅限已登记 `optional` 内核（`ip2region` / `zxing-core` / `aifei-cache`）；不得新增必选依赖、日志绑定、DB 或 Web 面。
+- 工具内规则与默认值单点定义；不得预置空壳、占位类或跨工具「通用方案」；新工具按既有范式同构实现。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

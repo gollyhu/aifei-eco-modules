@@ -113,3 +113,14 @@ public class OrderService {
 | `docs/design.md` | 公共面签名与架构约束 |
 | `docs/testing.md` | 测试策略与用例清单 |
 | `AGENTS.md` | 开发约束：硬约束、包边界、唯一定义点清单、验证命令 |
+
+## 极简设计
+
+- **六个公共类型**：`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`；接入插件在 `aifei` 包，非承诺 API。
+- **一次调用直达目标**：构造请求 → 发送 → 读响应；超时、重试、gzip、拦截、资源名由模块统一处理，业务不接触 `HttpURLConnection`。
+- **零第三方**：传输只用 JDK `HttpURLConnection`，不引 okhttp / jackson / slf4j，不支持 HTTP/2。
+- **行为可预期**：非 2xx 不抛异常、由业务判读；重试仅对幂等方法且仅网络失败 / 5xx 触发；拦截器 `before` 正序、`after` 逆序。
+- **配置克制**：`http.*` 七键全可选，均有明确默认值；JVM 全局属性只读不写，模块不接管全局行为。
+- **实现不外泄**：`HttpTransport` 仅包级、只服务单测注入，不是公共扩展点或 SPI。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

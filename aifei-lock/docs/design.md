@@ -198,3 +198,13 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 | 持锁执行 | `LockKitTest#withLockRunsActionAndReleases` / `#withLockSkipsActionWhenNotAcquired` / `#withLockPropagatesActionFailureAndReleases` / `#withLockSwallowsReleaseFailureAndPropagatesAcquireFailure` / `#withLockValidatesArguments` |
 | 公共面契约 | `ArchitectureBoundaryTest#rootPublicSurfaceExact`：`Lock` 只暴露 `name()` / `release()` / `renew()` / `close()`，不暴露 `token()` 与 `lease()`；`LockException` 继承 `RuntimeException` |
 | 包边界与门禁 | `ArchitectureBoundaryTest` 六条门禁（见 §6 用例清单） |
+
+## 极简设计取舍
+
+- 公共面固定 3 类型；`Lock` 为不可变句柄、`LockKit` 为静态门面，不引入配置对象、工厂、策略或锁选项 Builder。
+- 启动期只做一次无 I/O 的共享后端能力查询，非共享后端装配即失败；不提供无锁降级路径或运行时切换。
+- 锁语义只依赖三条原子命令与 `__LOCK__` 保留分区，复用 `aifei-cache` 连接；不新增连接池、键空间配置或额外协议。
+- 能力边界明确：不做可重入、公平、读写锁、看门狗与分布式事务；异常只区分「未抢到」与「结果未知」，日志级别固定。
+- 规则（锁名、CAS 比较、续期、异常消息）各有唯一定义点；`aifei` / `aifei-cache` 保持 `provided` / `optional`。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

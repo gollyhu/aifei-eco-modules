@@ -194,3 +194,13 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 | `docs/aifei-mq-demo/design-e2.md` | 现行 | E2 事件演示契约 |
 | `docs/aifei-mq-demo/ui-prototype.md` | 现行 | 页面原型与文案 |
 | `docs/archive/` | **历史快照，不再维护** | 验收测试报告 ×2、基线锁定件（其中仍保留改名前的旧类名，不回改） |
+
+## 极简设计
+
+- **只演示公共面**：只依赖 `aifei-mq` 的公共类型与 `MqPlugin`，不引入其后端实现，也不为 demo 修改库。
+- **一次展示两种取用**：`@Inject Producer/Consumer` 与 `ConsumerKit.use().subscribe(...)` 都在同一工程演示，不造第三种封装。
+- **最小装配**：默认同时装配内存主实例与若干命名实例，演示自由 topic 与 E2 事件两种 topic 用法，二者各自独立计数、互不叠加。
+- **离线前端**：本地全局 Vue + 原生 HTML/CSS/JS，无构建工具、零 CDN；默认外部后端依赖与离线精简写法已在 README 说明。
+- **示例专用状态最小**：事件流、落点计数与分发表都是 demo 内的简单容器，不包装成通用框架。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

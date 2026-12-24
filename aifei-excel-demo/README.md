@@ -68,3 +68,12 @@ curl -F "file=@once.xlsx" "http://localhost:18150/excel/demo/parse?batchSize=500
 ```
 
 本 demo 是应用工程（非库）：框架内核 `cn.aifei:aifei:1.1.2` 以 `compile` 自带；无 Plugin、无配置键，全程离线。
+
+## 极简设计
+
+- **真实读写闭环**：上传解析与两种导出都走库的公共 API（`ExcelUtil` / `ExcelSession`），不使用内部实现，也不为 demo 修改 `aifei-excel`。
+- **最小装配**：只引入 `aifei-excel` 与其 `optional` 内核 easyexcel，页面零 CDN、无前端构建工具。
+- **一页三能力**：解析、一次性导出、流式导出用同一套行模型与最少的端点表达，演示代码一眼可仿。
+- **不制造额外概念**：不包装 demo 级导出框架或通用文件服务，流所有权、异常与响应口径直接复用库的约定。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

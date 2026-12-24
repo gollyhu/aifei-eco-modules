@@ -343,3 +343,13 @@ SDK **不做幂等去重、不感知租户**：微信会重复投递，业务须
 | 前缀 | `Wx*` 为微信协议通用概念（`WxCrypt` / `WxConsts` / `WxApiException` / `WxApiConfig` / `WxPayConfig`）；`Weixin*` 为接入层与账号（`WeixinHandler` / `WeixinIo` / `WeixinAccount` / `WeixinAccountProvider`）；`MiniApp*` 为小程序；`Pay*` 为支付 V3 |
 | `XxxManager` | 仅用于按名取实例的注册表且必须在 `internal` 包；本模块无此角色 |
 | 术语 | 43 字符密钥统一 `encodingAESKey`（`getEncodingAESKey()`）；支付 32 字符密钥固定 `apiV3Key`；`verify` 事件指微信资质认证（`InCertificationEvent`），与签名校验无关；`Io` 指回调传输 SPI |
+
+## 极简设计取舍
+
+- 按职责分五层（协议内核 / Api 客户端 / 小程序 / 支付 V3 / aifei 接入层），包依赖单向；每层只解决一类问题，不把接入细节塞回内核。
+- 传输无关：内核只定义协议与消息模型，回调经 `WeixinIo`、API 经 `HttpClient` / `PayHttpClient` SPI 适配；`cn.aifei.core.*` 只在 `aifei` 接入包出现。
+- 公共面贴近微信原生模型：消息类型、事件、被动回复与 API 入出参直接映射微信协议，不额外包一层通用 SDK 抽象。
+- 纯 JDK 实现加解密 / 签名 / GCM / mTLS；不引入第三方 HTTP 与密码学库，`aifei` / `fastjson2` 为 `provided`，`aifei-tools` 为 `optional`。
+- 零 `java.sql`、零 Undertow 绑定；账号、缓存与持久化由消费方 SPI 承担，不把业务存储或管理后台带进模块。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

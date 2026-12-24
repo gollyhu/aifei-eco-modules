@@ -574,3 +574,13 @@ GWT-01…GWT-28 的承载用例与结果台账见 `docs/testing.md`。
 | 5 | 构建与门禁：`ArchitectureBoundaryTest` 14 例全绿（不得放宽或绕过）、主 JAR 全部 class major 52、Java 8 语法与 API 双约束 | §6 + `javap` |
 | 6 | 全量验证：`aifei-excel/` 内 `mvn clean verify` 为 `Failures: 0 / Errors: 0 / Skipped: 0`，用例清单与 `docs/testing.md` 一致 | 构建日志 + `docs/testing.md` |
 | 7 | 文档与 demo：各文档只述当前基线事实、术语统一为 `ExcelUtil` / `ExcelSession` 且互不矛盾；demo 源码 / 文档术语与调用扫描一致（仅源码与文档核对，未启动 demo 端口） | 文件内容扫描 |
+
+## 极简设计取舍
+
+- 公共面封顶 5 个类型：`ExcelUtil` 只做静态入口，`ExcelSession` 只承载有状态会话；不按读 / 写 / 模板分别造 Reader、Writer、Builder 或 Factory。
+- 注解模型与映射规则只有一套（`RowMapper` 与两个注解），一次性读写、流式读写、模板填充共用同一模型与同一校验口径。
+- 不暴露 EasyExcel / POI 类型，不提供格式选择参数、自定义转换器 SPI、配置键与 Plugin；格式识别与写出格式交由内核决定。
+- 失败统一收敛为 `ExcelException` 并保留 cause；流所有权按「归调用方」固定，不为便利增加隐式关闭。
+- 内核 `easyexcel` 保持 `optional`，模块零 `cn.aifei` 依赖、零日志绑定，不引入额外的存储、Web 或日志设施。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

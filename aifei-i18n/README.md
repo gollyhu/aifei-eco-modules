@@ -308,3 +308,14 @@ mvn -DskipTests clean install   # 装本地仓库，供 demo / 消费方引用
 
 `mvn clean verify` 含两套架构门禁：`ArchitectureBoundaryTest`（14 例源码文本 + 反射门禁，含「旧契约残留为零」）
 与 `ClassFileVersionTest`（全部 class major 52）。门禁须在模块根执行（surefire 已固定工作目录）。
+
+## 极简设计
+
+- **九个公共类型封顶**：取文案只用 `I18nKit.message*` / `messageOrDefault*` 四个入口，格式化只用 `FormatKit` 七个方法，整包下发只用 `LanguageBundle` 四字段。
+- **Locale 用 JDK 原生类型**：公共面统一 `java.util.Locale`，不造自定义 Locale、上下文或包装对象；未提供（`null` / `Locale.ROOT`）走默认。
+- **开放来源但不造框架**：实现 `MessageSource` 并在 `i18n.sources` 声明即可叠加，三个默认来源开箱即用。
+- **回退链唯一**：按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文，不可配置；缺译绝不使业务接口 500。
+- **配置与规则克制**：配置键恰好 4 个且无启用开关；格式化规则全部由 JDK 提供，不自建 CLDR 模式串、货币表、方向表。
+- **边界清楚**：不做前端 i18n 运行时、复数 / 性别 / 序数、热重载编排；只保留挂点。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -221,3 +221,13 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 
 - 公共面与行为契约：[docs/design.md](docs/design.md)
 - 开发约束：[AGENTS.md](AGENTS.md)
+
+## 极简设计
+
+- **三个公共类型**：`Lock`（不可变句柄）/ `LockKit`（门面）/ `LockException`；取用入口只有 `LockKit.tryLock` 与 `LockKit.withLock`。
+- **零配置键、零新连接**：锁固定落在主缓存实例的保留分区 `__LOCK__`，复用 `aifei-cache` 既有连接；锁名与租约由调用显式传入。
+- **只依赖三条原子命令**：`SET NX PX` 加锁、Lua CAS 删除释放、Lua CAS 续期；其余行为不引入额外协议或抽象。
+- **语义边界直说**：只做跨实例互斥，不做分布式事务；不提供可重入、公平排队、读写锁、自动续期看门狗、锁丢失回调。
+- **失败不伪装**：抢不到返回 `null`（DEBUG），存储故障抛 `LockException`（ERROR）；`renew()` 返回 `false` 才是确认丢失。非共享后端装配即失败，不降级为无锁执行。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

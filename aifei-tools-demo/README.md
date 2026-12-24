@@ -200,3 +200,13 @@ aifei-tools-demo/
         ├── view/demo/redirect.html
         └── assets/{css/tools-demo.css, js/tools-demo.js, lib/vue.global.prod.js}
 ```
+
+## 极简设计
+
+- **九个工具十个入口**：每个工具一个 Service + 一个页面区块，只调用对应子包的 `Util` / `Kit` 公共 API，不改 `aifei-tools`，不为 demo 向库加 API。
+- **数据随包、运行期离线**：ip2region xdb 与 GeoLite2 mmdb 随 JAR 打包，运行期复制到临时目录使用；不联网下载、不要求外部服务。
+- **统一响应形态**：全部端点走统一信封 `{ code, msg, data }`、HTTP 恒 200；图片类结果以 Base64 放入 `data`，Handler 只处理 JSON / HTML 两种输出。
+- **零构建前端**：单页 Enjoy 模板 + 本地 Vue 全局构建 + 原生 `fetch`，无构建工具、零 CDN。
+- **只为演示写必要代码**：数据来源与许可页、验证码集群存储演示等只为页面可核而存在，不造通用框架。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

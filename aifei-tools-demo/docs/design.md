@@ -792,3 +792,13 @@ findstr /s /r /c:"java.net.URL" /c:"HttpURLConnection" src\main\java\*.java
 | R-09 | BASE64 图片体积 | 响应体增大（300px PNG 约 5–20 KB） | 可接受（本地回环）；二维码默认 300px，不默认 1000px |
 | R-10 | 本地 SNAPSHOT 依赖未安装 | `mvn package` 失败（缺 aifei-tools / aifei-cache） | README 首段给出 install 命令；启动脚本失败时提示先 install |
 | R-11 | 许可页文案与库 `THIRD_PARTY_NOTICES.md` 漂移 | 合规风险 | README 与许可页以 `aifei-tools/THIRD_PARTY_NOTICES.md` 为唯一来源；署名句逐字复制并加校验命令 |
+
+## 极简设计取舍
+
+- 示例工程不改 `aifei-tools`、不新增公共类型：一个工具一个 Service，直接调用对应子包的 `Util` / `Kit`。
+- 十个入口走同一响应信封 `{ code, msg, data }` 与 HTTP 恒 200；二进制图片以 Base64 放 `data`，Handler 只保留 JSON / HTML 两种输出，不引入流式分支。
+- 数据文件随 JAR 打包、运行期复制到临时目录后交给 `IpSearcher`，不要求机器上的外部绝对路径，也不联网下载。
+- 单页菜单 + 本地 Vue 全局构建 + 原生 `fetch`，无构建工具、零 CDN；不以 demo 需要为由抽象前端组件库。
+- 只为演示保留必要代码（来源与许可页、集群验证码存储演示）；其余逻辑能复用库或 JDK 的绝不重写。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

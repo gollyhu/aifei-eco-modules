@@ -53,3 +53,11 @@ mvn clean test
 - [ ] 依赖 scope 未变：`aifei` / `undertow-core` 为 `provided`，`aifei-cache` 为 `optional`，`sa-token-core` 为 `compile`（已登记例外）。
 - [ ] 未引入 Java 8 之后语法 / API 与 JDBC、消费方表结构等具体持久化类型。
 - [ ] 公共行为变化已同步 `docs/design.md`、`docs/testing.md` 与 `README.md`。
+
+## 极简约束
+
+- 鉴权拦截器唯一（`SaTokenInterceptor`）；不得恢复或新增 `SaAnnotationInterceptor` 之类的重复拦截器；路径规则与注解校验口径不得复制。
+- 不得更换上下文挂载点（装饰 `Dispatcher`）；`finally` 清理（`clearContext` / `clearInput` / `clearExchange`）不得省略。
+- 分层门禁不得放宽：`cn.aifei.aop.*` 只在 `aifei` 包、`io.undertow.*` 只在 `undertow` 包、`cn.hg.aifei.cache.*` 只在 `dao` 包；根包不直接放类型。
+- 持久层只以 `SaTokenDao` 接口形态委托，不得引入 JDBC 或具体持久化实现；`CacheSaTokenDao` 不转发 `init()` / `destroy()` 为既定决策。
+- 公共 API 保持极简，不新增转发型工具类；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步文档。

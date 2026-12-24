@@ -521,3 +521,14 @@ Set<String> names = CacheKit.use("mem").cacheNames();
 | **缓存雪崩** | **大批** key 在同一时刻到期 | 给 TTL 加随机抖动，错开各自的到期时刻 |
 
 「变换 key」（把 key 写成带版本号或随机后缀的形式）能绕开陈旧数据，但会**放弃否定结果缓存**：key 一变，此前缓存的值就都不再可见。
+
+## 极简设计
+
+- **两个接口**：业务只依赖 `Cache` 与 `Counter`，换后端只改 `cache.type`，不改业务代码。
+- **两种取用**：`@Inject` 主缓存，`CacheKit.use(name)` / `CounterKit.use(name)` 取扩展实例；不引入 Manager、Factory、Session 等中间对象。
+- **语义直白**：每次写入都显式给 TTL（`Duration` 毫秒精度或 `int` 秒重载，省略时走实例默认）；`false` 只表示「事情没有发生」，存储故障原样抛出，不吞成 `false`。
+- **能力显式声明**：共享后端支持的条件操作由 `supportsCas()` 自述；`caffeine` 不支持时不静默降级，调用即抛 `UnsupportedOperationException`。
+- **规则单一来源**：命名约束、TTL 上限、条件操作校验顺序等集中在 `internal`，`caffeine` / `jedis` 两端共用同一套判定与异常口径。
+- **不做多余模型**：无自定义序列化器配置出口、无 TTL 策略对象、无多级缓存编排；`cacheNull` 与白名单只保留必要开关。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

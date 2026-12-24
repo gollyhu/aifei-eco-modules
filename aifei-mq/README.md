@@ -685,3 +685,13 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 - 公共面与行为契约：`docs/design.md`
 - 开发约束：`AGENTS.md`
 - 测试策略：`docs/testing.md`
+
+## 极简设计
+
+- **八个公共类型**：`Message` / `Producer` / `Consumer` / `MessageListener` / `SendResult` / `MqException` / `ProducerKit` / `ConsumerKit`；业务只依赖这组接口与门面。
+- **两处业务代码**：发送调 `send`、订阅调 `subscribe`；取用二选一（`@Inject` 或静态 `Kit`），不新增 Manager / Session / 模板对象。
+- **换后端只改配置**：`mq.type` 选择 `memory` / `rocketmq` / `mqtt` / `mqtt5` / `rabbitmq` / `kafka` / `redisstream`；内存后端零第三方依赖开箱即用，其余客户端由消费方按需自带。
+- **投递语义直白**：同步投递、单 topic FIFO、多订阅者按登记顺序回调；无订阅者视为成功，监听器异常就地隔离；失败统一 `MqException`。
+- **不做多余能力**：延迟 / 定时消息、事务消息、消息回溯、死信管理不封装；公共面不暴露任何 MQ 客户端类型。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

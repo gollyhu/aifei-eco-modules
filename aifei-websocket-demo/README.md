@@ -113,3 +113,12 @@ stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 
 `aifei-websocket` 传输层为纯 JDK 内建实现（`java.net.Socket` / `javax.net.ssl.SSLSocket` 自实现 RFC6455），
 **运行时零第三方依赖**。本 demo 因此**无需额外引入任何传输库或日志绑定**。
+
+## 极简设计
+
+- **只演示公共用法**：客户端与服务端均在装配入口注册，Service 用 `@Inject WebSocketClient` / `@Inject WebSocketServer` 取用；不引用内部实现，不改 `aifei-websocket`。
+- **进程内回环**：同一进程起服务端与客户端，本机回环完成建连、收发、心跳、断线自动重连演示；零外部服务、零 CDN。
+- **最小自写**：沿用官方同步 HIO 与 `RootPageService` 跳转页，只保留演示所需的监听器与页面；不引入额外前端构建工具。
+- **配置即语义**：端口、心跳、重连参数由 `app-config.txt` 显式给出，演示行为与 README 配置一一对应。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

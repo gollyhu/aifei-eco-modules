@@ -111,3 +111,11 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 
 - 涉及**公共行为**的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 配置），并更新 `docs/testing.md`。
 - 术语必须与 `docs/design.md` 统一：主题 topic / 消息 Message / 生产者 Producer / 消费者 Consumer / 监听器 MessageListener / 总线 MessageBus / 后端 provider / 后端标识 type。
+
+## 极简约束
+
+- 公共面精确 8 类型；不得新增公共类型、方法、配置键或 SPI；provider 是唯一扩展点，不得引入 Manager / Factory 等公共抽象。
+- 契约层（根包 / `internal` / `aifei`）零第三方与零框架类型；后端客户端一律 `optional` 且只允许出现在实现包；禁新增直接依赖与日志绑定。
+- 投递、异常、关闭、取消订阅等公共契约底线不得被单个后端改写；后端允许差异必须逐项写入 `docs/design.md`，不得只藏在实现里。
+- 配置解析、订阅派发等规则收敛到唯一定义点，各后端不得复制；新增后端按统一模板接入。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

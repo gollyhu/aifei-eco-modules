@@ -448,3 +448,13 @@ cd aifei-websocket && mvn clean verify
 
 - 公共面签名与架构约束：[docs/design.md](docs/design.md)
 - 开发约束：[AGENTS.md](AGENTS.md)
+
+## 极简设计
+
+- **两个独立能力**：客户端 `WebSocketClient`（出站连接、心跳、自动重连）与服务端 `WebSocketServer`（接受连接、会话、广播）分别装配、各自独立，不强行合并为一个接口。
+- **运行时零第三方**：传输层为内建唯一 JDK 实现（自实现 RFC6455），没有后端 SPI、没有 `type` 配置、不需要日志绑定。
+- **默认行为保守清楚**：心跳与自动重连默认关闭（`heartbeat-seconds = 0` / `auto-reconnect = false`），需显式开启；非 `OPEN` 时发送直接抛 `IllegalStateException`，不提供发送队列 / 背压 / 重放。
+- **公共面实现无关**：公共 API 零第三方类型、零框架类型；`@Inject` 或 Kit 取用即可。
+- **边界直白**：不做集群广播、离线消息、持久化与协议扩展协商；只覆盖基础双向 WebSocket 能力。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -110,3 +110,12 @@ curl.exe -s "http://127.0.0.1:18120/http/demo/echo/state/reset"
 7. 页面走 Aifei 静态层（纯 HTML/CSS/JS + 本地全局 Vue，无构建工具），每个控件都发真实请求、无假开关。
    静态目录必须在启动前存在，启动后新建的 `webapp` 目录不会被纳入资源管理器（静态请求会 404）。
 8. **命名与包结构**：记录型拦截器 `DemoInterceptor` 与内存记录 `HttpTrace` 属 demo 内部实现，位于 `cn.hg.aifei.http.demo.internal`；`DemoAppConfig` 只负责装配，回环基址镜像（`selfBaseUrl()` / `echoUrl()` / `resolveSelfUrl(String)`）由 `DemoRuntimeConfig` 在装配期缓存，供 `HttpDemoService` 与 `EchoHandler` 只读。
+
+## 极简设计
+
+- **只演示统一客户端**：所有请求经真实装配的 `@Inject HttpClient` 发往本机回环，不手写 `HttpURLConnection`，不改 `aifei-http`。
+- **回环自证**：超时、重试、拦截、gzip、资源名都用本机端点现场观察，全程零外网、零外部服务；外部地址在入口直接拒绝。
+- **最小装配**：一个插件 + 少量 `http.*` 配置即可演示；前端原生 + 本地 Vue、零 CDN、零构建工具。
+- **示例代码即用法**：端点只做「拼请求 → 调客户端 → 返回结果」，不引入额外封装层；服务端部分仅为提供靶子端点。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

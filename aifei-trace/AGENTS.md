@@ -104,3 +104,11 @@ mvn dependency:tree                                  # 断言：仅 aifei(provid
 - 术语必须与 `docs/design.md` §3 统一：TraceId / SpanId / 链路上下文 / 生成器 TraceIdGenerator / 提取器 TraceIdExtractor / 接入处理器 TraceHandler / 日志装饰器 TraceLog / 回退生成 fallback。
 - 模块为**单实现**，根 `AGENTS.md` 的「多实现契约底线 / 允许差异双清单」条款不适用；若未来引入第二实现（如分布式生成器），须先在 design.md 补共同底线与允许差异双清单。
 - 不得因 demo 页面需求回头要求模块新增公共 API（design.md §13）。
+
+## 极简约束
+
+- 公共面固定为根包 5 + `web` 2 类型；`TraceContext` 保持包级、只经 `TraceKit` 读写；不得新增公共类型、Plugin、配置键或异常类型。
+- 上下文绑定与清理（`TraceHandler` 在 `finally` 清理）、`[traceId] ` 前缀格式、提取失败回退语义不得改写；规则不得在多处复制。
+- 零第三方、零日志绑定、零 DB；禁 `System` 全局改写；不得改用 `InheritableThreadLocal` 或隐式传播。
+- 模块方法保持「永不失败」，参数错误消息逐字对齐 `docs/design.md`；不得新增异常外泄路径。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

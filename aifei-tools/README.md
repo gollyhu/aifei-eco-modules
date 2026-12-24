@@ -500,3 +500,13 @@ javap -verbose target/classes/cn/hg/aifei/tools/ipdb/IpSearcher.class | findstr 
 javap -verbose target/classes/cn/hg/aifei/tools/kdf/KdfUtil.class | findstr "major version"        # 期望 52
 javap -verbose target/classes/cn/hg/aifei/tools/crypto/CryptoUtil.class | findstr "major version"  # 期望 52
 ```
+
+## 极简设计
+
+- **根包零公共类型**：九个工具各占一个子包，取用哪个就只依赖那个子包的 `Util` / `Kit` / 值对象，互不牵连。
+- **不抽跨工具公共层**：不为少量共用骨架造公共基类或通用框架；重复的骨架宁可同构，保持每个工具几十行可读。
+- **按需引入内核**：`ip2region`（IP 归属地）、`zxing-core`（二维码）、`aifei-cache`（验证码集群存储）均为 `optional`；未用到这些内核的能力纯 JDK 零依赖。
+- **零配置键、无框架面**：默认值由常量与约定表达，不把每个常量变成配置项；无 Plugin、无 DB、无 Web、无日志绑定。
+- **能力边界克制**：滑块 / 点选行为验证、短信邮件验证码发送、联网 IP 库等不属于定位；取用方式按「无状态 `Util` / 有状态 `Kit`」统一。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -448,3 +448,13 @@ public interface Counter {
 | 数据格式 | CAS 比较的是存储字节，不做解码 | `expectedValue` 必须与写入走同一个 codec；字节确定性只保证「同一进程内同一标量值两次 `serialize` 相等」，跨进程 / 跨 Fury 版本不保证等价 |
 | 行为限制 | 哨兵条目没有 CAS 路径 | `expectedValue == null` 被 `CacheValidator.requireExpectedValue` 拒绝，而哨兵是存储侧形态，故 `cacheNull = true` 写入的 `null` 只能用无条件 `remove` 清理。锁与业务 CAS 都不需要该路径 |
 | 行为限制 | `supportsCas()` 不做 I/O | 能力声明而非探活：`jedis` 恒 `true`、`caffeine` 恒 `false`。上层启动校验因此不会因存储不可用失败，故障推迟到首次实际命令 |
+
+## 极简设计取舍
+
+- 公共面固定为 6 个类型与 `Cache` / `Counter` 两个接口；缓存与计数分属两类职责，不合成统一「存储抽象」，也不为后端差异新增公共方法。
+- 概念保持三层命名（实例名 / 缓存名 / 命名空间）加主缓存与扩展实例两档：主缓存恒存在且唯一可注入，扩展实例由 `cache.names` 显式声明，不配置即不存在。
+- 实现差异收进 `internal.caffeine` / `internal.redis`；跨实现共性只落 `AbstractCache` / `AbstractCounter` 非公共基类，不扩散为公共 API。
+- 能力缺口以 `supportsCas()` 显式声明，不提供隐式降级或空实现；条件操作先校验参数、再检查能力，故障与 `false` 严格区分。
+- 不提供自定义序列化器配置出口、多级缓存编排、TTL 策略抽象；`CacheKit` / `CounterKit` 仅做静态镜像，规则仍指向唯一实现。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

@@ -168,3 +168,13 @@ public final class OssKit {
 1. `uploadIfAbsent` 的原子化（依赖平台条件写能力）。
 2. 递归列举（当前不递归；可用 `OssPage.getDirectories()` 逐层下探）。
 3. 批量操作（批量删除 / 批量下载）。
+
+## 极简设计取舍
+
+- 薄门面：公共面固定 6 类型，把 30+ 平台差异收敛为同一组文件操作；不自实现存储协议，核心能力交给 X File Storage。
+- 文件定位统一为 `OssFileInfo`（path + filename），不暴露底层「文件记录器 + URL 字符串」模型；复制策略分为同平台 `copy` 与跨平台 `copyTo`，降级路径固定在内部。
+- 不新增 SPI / provider / 平台抽象，不暴露 x-file-storage 与云厂商类型；平台 SDK 由消费方自带，仅本地时零云 SDK。
+- 多平台沿用「主实例 + 扩展实例」模型，不另造平台注册表公共 API。
+- 配置与校验规则、平台类型白名单、错误收敛集中在唯一定义点；`x-file-storage-core` 是唯一 `compile` 例外，不扩大传递范围。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

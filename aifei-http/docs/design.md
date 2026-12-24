@@ -870,3 +870,12 @@ mvn clean verify
 
 > **一句话总览**：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` 单模块 —— 根包 **6 个公共类型**（`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`）+ `internal` 11 个非承诺类型（配置 / 资源名 / 重试 / 编解码 / gzip / 头名匹配 / 实例持有 / 网络失败标记 / 包级传输契约 / 纯 JDK 传输 / 执行编排）+ `aifei.HttpPlugin` 单一装配入口。零第三方、无 provider、无短路、默认不重试；超时、重试、拦截、编解码、资源名各有唯一定义点。
 
+## 极简设计取舍
+
+- 公共面固定 6 类型；请求用可变构建器、响应为不可变值对象，不堆叠多余重载与参数对象。
+- 传输层只有 `internal.JdkHttpTransport` 一个实现；包级 `HttpTransport` 仅为测试接缝，不升为公共 SPI 或 provider。
+- 零第三方依赖：只用 JDK `HttpURLConnection` 与 `GZIPInputStream`；不引入日志绑定、DB、Web 依赖。
+- 重试触发条件、资源名规则、拦截器正逆序、异常与超时口径集中在 `internal` 唯一定义点，调用方不复制规则。
+- 不提供异步、连接池配置、协议协商、HTTP/2、非幂等重试；不新建全局配置或改写 JVM 全局属性。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

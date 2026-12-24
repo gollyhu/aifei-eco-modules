@@ -159,3 +159,12 @@ sequenceDiagram
 
 ### 8.5 其它约定
 `delivered` = 本次发送期间 `DemoEventDispatchTable.totalReceived()` 增量（依赖内存后端同步投递）。`unknown` 桶：`record()` 按「`domain` 是已知域 **且** `type` 在 `typesOf(domain)` 内」判命中，否则计入该域 `unknown` 行；已知域恒有 `unknown` 行（0 也显示）；`domain` 不属于任何已知域时（**防御分支，正常演示不可达**，E2 listener 只订阅已知域 topic）计入全局 `unknownCount` 并在 `rows()` 末尾追加 `(domain=原 topic, type=unknown)` 动态行（仅 `count>0` 出现）。`DemoEventTopics.typesOf(未知域)` 返回**空列表**（不抛异常），供端点直接判 `10001`。
+
+## 极简设计取舍
+
+- E2 事件演示只回答一个建模问题：topic 表达业务域（少而稳定）、事件类型放 payload 字段、消费侧一个监听器内按 `type` 分发；不额外引入事件总线或框架。
+- 展示「发送事件 → 分发 → 命中计数」一条证据链：事件进独立计数表、不进消息流卡；与自由 topic 演示并行且互不污染，计数各自准确。
+- 监听器、分发表、事件编解码各只保留一份最小实现；不为 demo 抽象通用事件模型，也不改 `aifei-mq`。
+- 前端只增加 E2 区块，不新增页面框架或构建工具。
+
+完整准则见 [docs/极简设计准则.md](../../../docs/极简设计准则.md)。

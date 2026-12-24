@@ -847,3 +847,13 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 ---
 
 > **一句话总览**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` 单模块 —— 根包 **3 个公共类型**（`IdGenerator` / `IdKit` / `IdException`）+ 装配包 **1 个**（`IdPlugin`）+ **14 个 `internal`** 非承诺实现。雪花 = `1+41+10+12`、EPOCH `2024-01-01Z`、4096/ms、回拨 ≤5ms 等待 / >5ms 失败、workerId 三来源（`config` 默认 / `cache` 取模 / `lock` 租约续期）；号段 = step 默认 1000、单 buffer、`synchronized` 同步取段、回退即 fail-fast、`local` 显式退化（重启重号）。零 DB、无 HTTP 面、无第三方、无 provider；`aifei-cache` / `aifei-lock` 均 `optional` 且缺失即启动期可读失败。
+
+## 极简设计取舍
+
+- 公共面固定为 3 类型（`IdGenerator` / `IdKit` / `IdException`）+ 非承诺装配入口；`IdGenerator` 只保留 `nextId()` 一个方法。
+- 策略差异全部收进 `internal`；雪花位布局、EPOCH、workerId 范围与号段 step 边界作为契约常量或必要配置，不把所有常量变成配置项。
+- workerId 三来源共用同一分配与校验模型；号段存储（`local` / `cache`）统一契约与失败口径，不形成多层降级链。
+- 失败处理只有 fail-fast 一条路径（`IdException`），不做无锁降级、不返回 0、不静默重试，也不提供状态查询 / 管理接口。
+- 零第三方依赖、零日志绑定；`aifei-cache` / `aifei-lock` 保持 `optional`，不把可选能力变为强依赖。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

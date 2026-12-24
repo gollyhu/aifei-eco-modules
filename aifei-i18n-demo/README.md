@@ -72,3 +72,12 @@ stop-demo.bat         :: 按端口 18170 结束进程，Windows
 - 日志工厂为 demo 自带 `ConsoleLogFactory`（System.out），零日志绑定。
 
 端口 18170 已避开仓库其它 demo。
+
+## 极简设计
+
+- **只演示公共用法**：模板用真实 Enjoy 渲染三条指令（`#i18n` / `#lang` / `#dir`），页面只调用 `I18nKit` / `FormatKit` 公开 API，演示代码不依赖内部实现。
+- **最小来源组合**：以 `i18n.sources = db,properties` 展示「db 优先、properties 兜底」和保存后刷新，不引入 Redis 等外部服务。
+- **单页可核**：语言包四字段 JSON、RTL iframe、金额格式化、请求头切换与编辑回填集中在少量端点，便于逐项核对。
+- **离线自包含**：数据种子随包迁入内存库，零外网、零 CDN、零前端构建工具；不做超出演示目标的前端框架。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

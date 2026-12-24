@@ -352,3 +352,14 @@ mvn test
 
 - 公共面与行为契约：[设计文档](docs/design.md)
 - 测试策略与用例清单：[测试文档](docs/testing.md)
+
+## 极简设计
+
+- **两件事**：注册 `SentinelInterceptor` + 实现 `SentinelBlockHandler` 降级策略；业务代码不出现任何 Sentinel 类型。
+- **一处埋点、五种能力**：流控、熔断、热点参数、系统保护、黑白名单共用同一埋点，差异只在规则类型；不为每种能力新增拦截器或 API。
+- **门面只做装配期**：`SentinelKit` 仅 `loadRules(Prop)` / `shutdown()` 两个生命周期方法，不提供业务期入口。
+- **运行模式互斥**：本地规则文件热读与 Dashboard 推送二选一，由是否配置控制台地址决定；切换不改业务代码。
+- **不引 Spring**：不以 Spring AOP 承载 `@SentinelResource`，改用 aifei 拦截器 + 零 Spring 依赖的自研注解表达资源名。
+- **资源与规则明确**：资源默认「类#方法」，规则沿用 Sentinel 原生规则模型；Sentinel 内核为已登记的 `compile` 例外，控制台传输依赖不硬引用。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

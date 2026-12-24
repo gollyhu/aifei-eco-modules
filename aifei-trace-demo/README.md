@@ -54,3 +54,12 @@ stop-demo.bat     :: 按端口 18130 找到监听进程并结束，Windows
 - 本 demo 只有一个自定义键 `enjoyDevMode=true`（模板热加载），见 `src/main/resources/app-config.txt`。
 - aifei-trace 为**零配置键**模块：链路装配全部在 `DemoAppConfig` 中显式完成（`settings.setLogFactory(new TraceLogFactory(...))` 与 `TraceHandler` 第一个 `addHandler`），详见 [aifei-trace README](../aifei-trace/README.md)。
 - HTTP 端口不在配置文件里，由启动脚本的 `-Dundertow.port=18130` 传入。
+
+## 极简设计
+
+- **只演示库的公共用法**：链路展示、日志前缀、线程池传递、请求头提取与回退都由 `TraceKit` / `TraceLogFactory` / `TraceHandler` 公开面完成，不改 `aifei-trace`。
+- **最小装配**：应用 `AppConfig` 中设置日志工厂并挂第一个 `TraceHandler`，其余沿用同步 HIO；不引入额外中间件。
+- **单页可核**：四类演示集中在一个页面与少量 GET 端点，前端本地 Vue、零 CDN、零构建工具。
+- **失败 / 回退口径真实**：提取失败与空白输入的回退生成直接由库给出，demo 不伪造结果。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

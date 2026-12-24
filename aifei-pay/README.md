@@ -354,3 +354,13 @@ javap -verbose target/classes/cn/hg/aifei/pay/PayClient.class | grep major   # �
 门禁依赖模块根的相对路径 `src/main/java`，因此**必须在 `aifei-pay/` 目录内执行**。
 
 设计与实现契约详见 [`docs/design.md`](docs/design.md)；开发约束详见 [`AGENTS.md`](AGENTS.md)。
+
+## 极简设计
+
+- **根包四个类型**：`PayClient` / `PayKit` / `PayNotifyKit` / `PayException`；`model` 4 个值对象、`spi` 2 个回调类型、`aifei.PayHandler` 可选入站闭环；不暴露 IJPay / 支付宝 SDK 类型。
+- **四个交易动作**：`createOrder` / `query` / `refund` / `channelName`；金额统一用「分」（`long`）直接传，不引入 Money 包装类型。
+- **换通道只改配置**：每个 `PayClient` 绑定一个通道，多应用 / 多通道由 `merchantId` 首参隔离；业务代码不变。
+- **只做交易与验签**：不做幂等、状态机、存储与对账，交易数据留在业务库；回调验签通过后交 `PayNotifyListener`。
+- **依赖 optional、错误直白**：支付内核依赖由消费方显式引入；失败统一 `PayException`，启动期配置错误直接暴露，不给假成功。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

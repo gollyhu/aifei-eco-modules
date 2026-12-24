@@ -89,3 +89,11 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 - 涉及公共行为的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 可选依赖警告），并更新 `docs/testing.md`。
 - 术语统一：无状态静态入口 `ExcelUtil` / 有状态会话对象 `ExcelSession` / 异常 `ExcelException` / 注解 `ExcelColumn`、`ExcelIgnore` / 适配层 `internal.easyexcel` / 批大小 `batchSize` / 流所有权 / 三段错误。
 - 跨模块：与 `aifei-oss` 仅经 `InputStream` / `OutputStream` 组合（导入源 / 导出落盘），不产生代码依赖。
+
+## 极简约束
+
+- 公共面精确 5 个类型；不得新增公共类型、公共方法、配置键、SPI 或自定义转换器扩展；变更先走设计决策。
+- 字段映射与表头匹配规则只在 `internal.easyexcel.RowMapper` 定义，读、写、模板三条路径不得各自复制。
+- 异常统一为 `ExcelException` 并保留 cause；流所有权（不关闭调用方流）不得被实现擅自改变。
+- 内核 easyexcel 保持 `optional`；不得新增第三方、`cn.aifei` 依赖或日志绑定，不得引入 DB / Web 面。
+- 入口保持扁平，不为单个功能新增 Builder / Factory / 分层；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

@@ -98,3 +98,11 @@
 - [ ] 新增值对象的 `toString` 未泄漏密钥类字段。
 - [ ] 行为变化已按「开发前提」同步上述四处文档。
 - [ ] 注释符合「注释规范」，文件头版权块未被改写。
+
+## 极简约束
+
+- 保持分层单向：`cn.aifei.core.*` 只在 `aifei` 接入包；协议内核不依赖接入层；不新增与现有层职责重叠的类型。
+- 传输适配只经既有 SPI（`WeixinIo` / `HttpClient` / `PayHttpClient`）；不把 HTTP 客户端或容器类型带入内核。
+- 协议加解密 / 签名 / XML / 支付验签规则只在既有唯一定义点实现，不得复制；消息模型与被动回复保持微信原生映射，不另造通用包装。
+- 不引入第三方 HTTP / 密码学库与日志绑定；`aifei` / `fastjson2` 保持 `provided`，`aifei-tools` 保持 `optional`；禁 `java.sql` / Undertow 依赖（门禁不得放宽）。
+- 交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步 `README.md` / `docs/design.md` / `docs/testing.md`。

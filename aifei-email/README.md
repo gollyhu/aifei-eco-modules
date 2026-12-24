@@ -459,3 +459,13 @@ mvn clean verify                                  # 编译 + 83 个测试（含 
 mvn test -Dtest=ArchitectureBoundaryTest          # 仅跑架构门禁
 mvn dependency:tree                               # 仅 aifei(provided) / sms4j-Email-core(optional) / junit(test)
 ```
+
+## 极简设计
+
+- **五个公共类型**：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`，底层 sms4j 与 JavaMail 类型不出现在公共签名。
+- **一个发送动作**：`MailKit.use([name]).send(message)` 完成纯文本、HTML、模板与附件发送；附件以字节传入，模板只承诺 `#{变量名}` 替换，不内置模板引擎。
+- **配置即通道**：主实例由根级 `email.*` 配置，扩展实例由 `email.channelNames` 显式声明；换 SMTP 只改配置，`stop() → start()` 后注入的客户端自动指向新实例。
+- **只做同步发送**：不提供异步 API、线程池、队列、重试包装；不做收信、退信追踪、模板管理。
+- **失败口径统一**：发送失败收敛为 `MailException`；内核 `sms4j-Email-core` 为 `optional`，缺失时启动即抛出可读异常，不给假成功。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

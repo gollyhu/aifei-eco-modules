@@ -72,3 +72,13 @@ aifei-email-demo/
     ├── resources/           app-config.txt（主实例 + 扩展实例 corp / ali）/ template/notice.html
     └── webapp/              view/demo/redirect.html（根路径跳转页）+ view/email/index.html + assets/{css,js}
 ```
+
+## 极简设计
+
+- **只演示库的公共用法**：发送场景真实走 `MailKit` → `SmtpMailSender`，通道切换只改 `MailKit.use(name)`，演示代码不改库、不为 demo 增加 API。
+- **最小装配**：主实例 + 两个扩展实例（`corp` / `ali`）+ mock 发送内核，只引入演示必需依赖；离线、零外网、零真实邮件。
+- **单页六场景**：配置错误态、依赖缺失态、模板渲染与空态集中在一页，前端零构建工具，便于逐项对照。
+- **错误也演示真实来源**：配置错误消息由库内校验真实构造，依赖缺失经隔离类加载器探测，不在 demo 里伪造错误文案。
+- **示例专用逻辑最小化**：模板渲染预览等展示层职责留在 demo，不反向要求库提供渲染能力。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -161,3 +161,14 @@ mvn clean verify
 mvn test -Dtest=ArchitectureBoundaryTest
 mvn dependency:tree
 ```
+
+## 极简设计
+
+- **五个公共类型**：`ExcelUtil`（静态入口）、`ExcelSession`（会话）、`ExcelException`、`@ExcelColumn` / `@ExcelIgnore`；无 Plugin、无配置键、无 SPI。
+- **注解即映射**：行模型字段默认参与，`@ExcelColumn` 指定表头名或列序，`@ExcelIgnore` 排除；业务不写行列号与单元格代码。
+- **两种读写形态**：小文件一次调用 `readAll` / `write` / `fillTemplate`，大文件用 `read` 分批回调或 `writer` / `template` 会话分步追加，入口不堆叠 Builder 与 Factory。
+- **格式交内核**：读入 `.xls` / `.xlsx` 由 EasyExcel 按文件内容识别，写出与模板导出默认 `.xlsx`；公共入口不设格式选择参数。
+- **失败与资源口径清楚**：所有失败统一收敛 `ExcelException` 并保留 cause；流的所有权归调用方，读不关闭输入流、写不关闭输出流。
+- **按需引入内核**：唯一内核 `easyexcel` 为 `optional`，不用不引，缺失时首次调用给出可读异常而不是裸 `NoClassDefFoundError`。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

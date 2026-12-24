@@ -699,3 +699,13 @@ mvn dependency:tree                                  # 断言：仅 aifei(provid
 ---
 
 > **一句话总览**：`io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` 单模块 —— 7 个公共类型（`TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory` + `web.TraceHandler` / `web.TraceIdExtractor`）加包级持有的 `TraceContext`，无 Plugin、无配置、无 internal、无异常体系；ThreadLocal 上下文唯一持有、UUID 生成唯一算法、前缀拼装唯一定义；日志经 `TraceLogFactory` 装饰任意 LogFactory 贯通，Web 经 `TraceHandler` 绑定/清理；跨模块传播 v1 不做，手动传递指引进 README。
+
+## 极简设计取舍
+
+- 公共面固定为根包 5 + `web` 2 类型；`TraceContext` 保持包级，读写只经 `TraceKit`，不暴露可变上下文对象或 Builder。
+- 三件事各用一个明确落点（`TraceKit` / `TraceLogFactory` / `TraceHandler`），不抽统一拦截管道、不设 Plugin、不设配置键。
+- 零第三方依赖、零日志绑定：日志能力只装饰 `cn.aifei.log.Log` / `LogFactory` 接口；不引入 MDC 或遥测后端。
+- 传播策略保守：不使用 `InheritableThreadLocal`，跨线程与跨模块传播由调用方显式传递；v1 不承载 MQ / WS / Job 传播。
+- 错误语义「不失败」：不定义模块异常、参数错误用 `IllegalArgumentException`；生成器接口只保留一个可替换扩展点。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

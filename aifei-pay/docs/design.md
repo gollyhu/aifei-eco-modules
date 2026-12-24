@@ -1318,3 +1318,13 @@ aifei/PayPlugin  ──> internal/*  ──> model/*  ──> （JDK 仅）
 | **R-5** | `PayKernel` 返回 `Object` 的类型安全弱化 | `DefaultPayClient` 与 `PayResults` 之间靠强转，编译期不校验 | 仅 4 个转换点，全部在 `PayResults` 内集中并有单测覆盖；若实现期认为不可接受，可按 T06 备注合并 `PayKernel` 与 `PayResults`（须先改 D-13 与 `G-04` 登记表） |
 | **R-6** | 内核 API 语义变动（IJPay 活跃迭代） | 升级可能改动 `AliPayTradeApi` 方法签名 | 版本锁定 + 公共面隔离：第三方类型只在 4 个 `internal` 文件出现，升级改动面被门禁限定 |
 | **R-7** | 证书模式强依赖 BouncyCastle | 消费方漏引 `bcprov-jdk18on` 时证书解析失败 | `PayDeps.requireBouncyCastle()` 在证书模式装配期即探测并给可读异常；README 在依赖片段中把 bcprov 列为**必需** |
+
+## 极简设计取舍
+
+- 公共面固定：根包 4 类型 + `model` 4 值对象 + `spi` 2 类型 + `aifei.PayHandler`；不把 IJPay / 渠道 SDK 类型带出，也不为每个渠道建独立公开 Facade。
+- 基于 IJPay 二次封装，不自行实现签名 / 验签 / 请求协议；渠道差异收进 `internal`，交易方法签名保持渠道无关。
+- 金额统一以「分」表达、`merchantId` 为交易方法首参、失败统一 `PayException`；不引入 Money 对象、幂等框架或状态机。
+- 零存储、零 DB、零日志绑定；不做全局 SDK 配置改写（`Configuration` / `AliPayApiConfigKit` / `Security` / `System`）。
+- 未落地通道不预留幽灵实现或伪 Handler；支付内核依赖保持 `optional`，消费方显式声明并锁版本。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

@@ -154,3 +154,11 @@ javap -verbose target/classes/cn/hg/aifei/pay/PayClient.class | grep major   # �
 - 涉及**公共行为**的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 配置），并更新 `docs/testing.md`。
 - 术语必须与 `docs/design.md` §4 统一：客户端 PayClient / 门面 PayKit / 验签门面 PayNotifyKit / 应用配置 PayAppConfig / 配置域 PayConfig / 验签凭据 PayVerifyKey / 内核边界 PayKernel / 网关环境 env / 同步与异步报文 / 幂等键。
 - **跨模块术语**：`aifei-weixin` 的 `PayApi` / `PayNotifyUtil` 与本模块是**同构但不同实现**——动作语义与错误契约对齐，**不产生模块间代码依赖**（不 import 对方任何类型）。本模块公共返回为**自有值对象**，不引入 `JSONObject`。
+
+## 极简约束
+
+- 公共面固定为根包 4 + `model` 4 + `spi` 2 类型（+ 非承诺接入层）；不得新增公共类型、方法、配置键或渠道幽灵实现，新增渠道先过设计决策。
+- 金额单位「分」、`merchantId` 首参、`PayException` 错误口径、回调验签双模式语义不得擅改；渠道差异只在 `internal` 处理。
+- 支付内核依赖保持 `optional`；不得新增必选第三方或日志绑定；保持零 DB、零存储、不做幂等状态机。
+- 禁止进程级全局改写：不得调用 `Configuration.setDefaultApiClient` / `AliPayApiConfigKit` / `Security.addProvider` / `System.setProperty`。
+- 规则保持唯一定义点；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

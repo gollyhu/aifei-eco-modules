@@ -1099,3 +1099,13 @@ aifei-mq-demo/                 仓库根平级：依赖 aifei-mq，自行声明 
 ---
 
 > **一句话总览**：`io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT` 单模块 —— 根包 8 个公共类型（`Message` / `Producer` / `Consumer` / `MessageListener` / `SendResult` / `MqException` / `ProducerKit` / `ConsumerKit`）+ `internal` 非承诺支撑（校验 / 配置 / 编解码 / 多实例注册表 / 总线契约 / provider 契约与发现）+ `aifei.MqPlugin` 单一装配入口（按 `mq.names` 装配多实例、关闭全部实例）+ 7 个后端实现包。稳定后端 `memory` / `rocketmq` / `rabbitmq`；`mqtt` / `mqtt5` / `kafka` / `redisstream` 随包提供但不承诺运行期语义。客户端一律 `optional`，消费方按 `mq.type` 自行引入；新增后端 = 新增实现包 + services 一行声明 + 重新发版。
+
+## 极简设计取舍
+
+- 公共面精确 8 类型；生产与消费各一个接口 + 一个静态门面，不把 7 个后端各自的客户端模型带进公共 API。
+- 单 JAR 内置 7 个后端，通过 `META-INF/services` 声明 provider；provider 是唯一扩展点，不再叠加额外 SPI / Factory / 注册表公共 API。
+- 公共契约底线（投递、异常、关闭与取消订阅语义）统一为单一口径，后端允许的差异在本文档逐项列明；各后端不得各自改写公共契约或复制规则。
+- 客户端依赖全部 `optional`、只在实现包出现；不引入日志绑定，公共签名不出现第三方与框架类型。
+- 不封装延迟 / 事务 / 回溯 / 死信等 broker 高级能力，不新增配置键或假想扩展。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

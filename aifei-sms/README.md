@@ -81,3 +81,13 @@ settings.addHandler(new IoHandler("view"));
 
 - 公共面签名与架构约束：[docs/design.md](docs/design.md)；测试策略：[docs/testing.md](docs/testing.md)；开发约束：[AGENTS.md](AGENTS.md)
 - 零外网演示工程：[aifei-sms-demo](../aifei-sms-demo/README.md)（端口 18180）
+
+## 极简设计
+
+- **四个根包类型**：`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`，加 `spi` 包 2 个回执类型；公共签名不暴露 sms4j 类型。
+- **一个同步发送动作**：`SmsClient.send`（模板 + 参数 + 手机号）阻塞到厂商返回；不提供异步 API、线程池、队列或批量发送。
+- **换厂商只改配置**：模板化发送走 `SmsKit.use(name)` 选择通道，换厂商只改 `sms.*`；回执由 `SmsHandler` 统一验签解析。
+- **不做存储与去重**：不落库、不做幂等去重（由业务按流水号处理），不绑定日志实现。
+- **内核可选、错误可读**：`sms4j-core` 为 `optional`，缺失时启动即抛可读 `SmsException`（含坐标与引入提示）；首期落地阿里云通道，其余按需追加。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

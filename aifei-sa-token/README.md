@@ -264,3 +264,14 @@ mvn clean test
 ## License
 
 Apache License 2.0
+
+## 极简设计
+
+- **接入只改一行**：用 `SaTokenUndertowDispatcher` 包装既有 `Dispatcher`，不改造 HIO，不写上下文适配类。
+- **一个鉴权拦截器**：`SaTokenInterceptor` 同时承担注解校验与路径规则；只做一种时用 `setAnnotationCheck(false)` 或只挂路径规则，不再拆第二个拦截器。
+- **取用方式直白**：`SaTokenPlugin` 注册 + 挂 `SaTokenInterceptor` + 业务用 Sa-Token 原生注解 / API。
+- **鉴权失败响应可控**：默认 401 / 403，也可切换为「HTTP 恒 200 + 业务码」语义，不引入响应包装层。
+- **持久层按需**：多实例会话复用 `aifei-cache` 的 `CacheSaTokenDao`（`optional`），不引则用框架默认；不做用户体系、登录页、权限管理后台。
+- **边界清楚**：`sa-token-core` 为唯一 `compile` 例外（公共 API 直接暴露 `StpInterface` / `SaTokenDao` 等类型），其余 `provided` 边界保持。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

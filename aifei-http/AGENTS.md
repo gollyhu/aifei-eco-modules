@@ -113,3 +113,11 @@ stop-demo.bat         # 停止 demo
 - 涉及**公共行为**的改动，必须同步 `docs/design.md`（契约）与 `README.md`（用法 / 配置），并更新 `docs/testing.md`。
 - 术语必须与 `docs/design.md` 统一：请求 HttpRequest / 响应 HttpResponse / 客户端 HttpClient / 拦截器 HttpInterceptor / 一次尝试 attempt / 资源名 resource / 幂等方法 / 传输层 transport / 装配插件 HttpPlugin。
 - **跨模块术语**：出站资源名维度（`METHOD host path`）与 `aifei-sentinel` 入站维度（`全限定类名#方法名`）是**两个不同维度**，同表可并存；需按业务方法维度埋点时由 sentinel 侧在 `HttpInterceptor` 内自行二次映射，**本模块不做**。
+
+## 极简约束
+
+- 公共面精确 6 类型；不得新增公共类型、公共方法、配置键；`internal.HttpTransport` 保持包级、仅测试注入，禁止升为 `public` 或提供注册入口。
+- 传输实现只允许 `HttpURLConnection` / `URL` 出现在 `internal` 包；不得新增 okhttp / jackson / slf4j 等依赖或任何日志绑定。
+- 重试条件、资源名拼装、拦截器顺序、非 2xx 与异常语义只在唯一定义点实现，调用侧不得复制。
+- 不得调用 `System.setProperty` 或改写 `http.maxConnections` / `http.keepAlive` 等 JVM 全局值（只读不写）。
+- 保持主流程扁平，不为假想需求增加抽象或开关；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。

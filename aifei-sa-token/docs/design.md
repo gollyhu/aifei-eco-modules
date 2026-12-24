@@ -357,3 +357,13 @@ dispatch(exchange)
 | 引用了 `dao` 包却未引入 `aifei-cache` | `aifei-cache` 为 `optional` 不向下传递；消费方须自行声明该依赖，否则运行到 `CacheSaTokenDao` 时报 `NoClassDefFoundError` |
 | Sa-Token 全局状态被改动而未还原 | 插件启动前保存、`stop()` 还原 |
 | 异步 / 跨线程调用 Sa-Token API | 上下文基于 ThreadLocal，跨线程不可见；文档声明，不做额外支持 |
+
+## 极简设计取舍
+
+- 单一鉴权拦截器 `SaTokenInterceptor` 合并方法注解与路径规则，只保留一个控制开关 `setAnnotationCheck`；不再另设注解拦截器。
+- 上下文接线集中在装饰 `Dispatcher` 的 `SaTokenUndertowDispatcher`，不改 HIO；请求、响应、登录态与清理一次完成。
+- 持久层以 `CacheSaTokenDao` 委托 `SaTokenDao`，复用 `aifei-cache`（`optional`），不在模块内新建存储、引入 JDBC 或暴露缓存类型。
+- 不做用户体系、登录页、权限管理后台、UI 或业务扩展；鉴权失败响应只有标准 HTTP 状态与「200 + 业务码」两种明确语义。
+- 包边界由门禁固定：`cn.aifei.aop.*` 只在 `aifei` 包，`io.undertow.*` 只在 `undertow` 包，`cn.hg.aifei.cache.*` 只在 `dao` 包；规则不跨包复制。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

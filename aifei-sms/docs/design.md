@@ -702,3 +702,13 @@ javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major v
 > **P0 覆盖核对**：R-01~R-06 + Q-01~Q-08 全部映射到 AC-01~AC-16 与 §9 门禁，无遗漏。Q-08（线程安全）在 §5.1 / §7.3 / §11.1 以契约 + 实现约定覆盖，并由 `SendContractTest` 并发用例验证。
 
 ---
+
+## 极简设计取舍
+
+- 薄门面：公共面固定根包 4 + `spi` 2 类型；发送全部经 sms4j `SmsFactory` / `SmsBlend`，不自实现协议、不提供多套 Provider 抽象。
+- 只做同步发送、零存储、零线程池、零日志绑定；不做异步、幂等去重、状态机、模板管理或对账。
+- 内核 `sms4j-core` 保持 `optional`，缺失时 `start()` 以可读 `SmsException` fail-fast；配置解析与错误消息集中于 `internal`。
+- 注入客户端统一使用动态委托代理（每次现取默认通道），避免 `stop() → start()` 后残留旧发送器；注册双检收敛在装配入口。
+- 回执处理集中在 `SmsHandler` 单点验签解析；新增厂商只补供应商映射与配置，不改变公共契约。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

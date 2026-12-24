@@ -332,3 +332,13 @@ Dashboard 模式下的启动顺序为：注入属性 → 注册回写（替换 p
 | 注解 `value` 与规则 `resource` 不一致 → 限流静默失效 | 逻辑名在注解与规则 JSON 两处同源维护；空白值回退默认名；子类覆盖 `resourceOf` 时注解不生效须自行保证对齐 |
 | 缓存强引用 `Method` 阻塞类卸载 | 缓存用 `ClassValue` 承载，随 `Class` 卸载自动回收，不用静态 `ConcurrentHashMap` 直接持有 `Method` |
 | 热点参数未透传实参 → 规则静默失效、拒绝 QPS 恒 0 | `SphU.entry` 统一携 `argsOf(inv)` 实参；AOP 路径由消费方覆盖 `argsOf` 从 `Input` 取值，未携带时 Sentinel 直接放行 |
+
+## 极简设计取舍
+
+- 公共面收敛为一个拦截器 + 一个降级 SPI + 一个装配期门面 `SentinelKit`；业务只注册拦截器并实现降级策略，不接触 Sentinel API。
+- 五种治理能力复用同一埋点与 `entry` / `entry.exit` 成对封装（`exit` 在 `finally`），不按能力拆分拦截器或规则适配层。
+- 运行模式二选一、互斥判定集中；`sentinel-transport-*` 只在运行时反射探测，不做硬依赖、不提供混合模式。
+- 不引入 Spring 生态；资源名与降级语义由唯一规则定义点产生，不把 Sentinel 内部类型带进公共签名。
+- 依赖范围明确：Sentinel 三内核为已登记的 `compile` 例外，传输依赖为 `provided + optional`；不改写 SDK 外的框架能力。
+
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

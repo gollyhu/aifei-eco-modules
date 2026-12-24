@@ -174,3 +174,13 @@ TraceKit.setTraceIdGenerator(DefaultTraceIdGenerator.INSTANCE);
 - **坐标与依赖口径**：`io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT`，aifei 为 `provided`，零第三方依赖。
 - **示例工程**：`aifei-trace-demo/`（平级目录、端口 18130、离线可跑），演示当前请求 TraceId 实时展示、日志前缀贯通、线程池手动传递、上游透传提取 4 个场景。
 - **常见问题**：日志没有前缀？——当前线程没有绑定值（检查是否经过 `TraceHandler` 或手动 `init`）；异步任务日志串了别的请求？——任务结束忘了 `clear()` 或未走手动传递；提取不到上游 TraceId？——`Input` 无 header 能力，确认已自定义 Input 并正确实现 `getHeader`。
+
+## 极简设计
+
+- **三件事三个落点**：`TraceKit` 读写链路上下文、`TraceLogFactory` 一行装配让日志带 `[traceId] ` 前缀、`TraceHandler` 作为第一个 `addHandler` 负责入口绑定与 `finally` 清理。
+- **七个公共类型封顶**：根包 5 个 + `web` 2 个；`TraceContext` 包级，仅经 `TraceKit` 读写，不暴露上下文对象。
+- **零第三方、零配置键、无 Plugin**：只面向 `cn.aifei.log` 接口，不引入 MDC / 日志绑定 / 遥测 SDK；装配写在应用自己的 `AppConfig`。
+- **失败永不拖垮业务**：生成 / 提取失败回退生成，模块不抛异常；跨线程传播刻意要求业务手动传递，不用 `InheritableThreadLocal` 防线程池串号。
+- **边界直说**：不做采样、上报、存储；MQ / WebSocket / Job 的跨模块传播 v1 由各消费模块自行承载。
+
+完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。
