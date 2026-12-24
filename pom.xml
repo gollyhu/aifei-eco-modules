@@ -69,6 +69,7 @@
         <module>aifei-i18n-demo</module>
         <module>aifei-id</module>
         <module>aifei-id-demo</module>
+        <module>aifei-ijpay</module>
         <module>aifei-job</module>
         <module>aifei-job-demo</module>
         <module>aifei-lock</module>
