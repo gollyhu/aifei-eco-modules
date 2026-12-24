@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.pay.internal.channels;
 
+import cn.hg.aifei.pay.internal.PayAmounts;
 import com.ijpay.stripe.StripeApi;
 import com.ijpay.stripe.StripeApiConfig;
 import com.stripe.StripeClient;
@@ -51,7 +52,7 @@ public final class StripeKernel implements ChannelKernel {
         result.put("out_trade_no", params.get(PARAM_OUT_TRADE_NO));
         result.put("trade_no", intent.getId());
         result.put("trade_status", intent.getStatus());
-        result.put("total_amount", String.valueOf(intent.getAmount()));
+        result.put("total_amount", intent.getAmount() == null ? "" : PayAmounts.fenToYuan(intent.getAmount()));
         return result;
     }
 
@@ -72,7 +73,7 @@ public final class StripeKernel implements ChannelKernel {
         result.put("out_trade_no", params.get(PARAM_OUT_TRADE_NO));
         result.put("trade_no", refund.getId());
         result.put("out_request_no", params.get(PARAM_OUT_REQUEST_NO));
-        result.put("refund_fee", String.valueOf(refund.getAmount()));
+        result.put("refund_fee", refund.getAmount() == null ? "" : PayAmounts.fenToYuan(refund.getAmount()));
         return result;
     }
 

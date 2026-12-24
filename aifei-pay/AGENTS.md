@@ -6,7 +6,7 @@
 
 ## 开发前提
 
-- **改代码前必读 `docs/design.md`**（尤其 §5 包结构与文件清单、§6 公共 API 逐字签名、§7 配置键名、§10 门禁）。
+- **改代码前必读 `docs/design.md`**（尤其 §3 包结构与唯一定义点、§5 配置模型、§6 公共 API 逐字签名、§8 门禁）。
 - 需求事实来源是 `docs/prd.md`。**需求与设计冲突时，先改设计决策再改代码**；设计决策变更须回写 `docs/design.md` 对应章节。
 - 未经设计决策，不得自行确定契约类行为（异常类型与消息、值对象字段、配置键名、验签凭据选取规则、金额单位等），也不得新增或扩大公共 API 面。
 
@@ -22,7 +22,7 @@
 - **不产出任何容器化产物**：不得新增容器构建文件、编排清单或 `helm/` / `charts/` 目录；`src/main/java` 不得出现 `public static void main(String[]`。
 - **零联网纪律**：`src/test/java` 内不得出现任何 `http://` / `https://` 字面量；单测只允许伪内核与本地密码学运算。`src/main/java` 的 `https://` 字面量**只允许**出现在 `PayKit.java` 的 `GATEWAY_SANDBOX` / `GATEWAY_PRODUCTION` 两个常量（支付宝网关）。
 
-### V2.0 多渠道纪律
+### 多渠道纪律
 
 - 公共交易面只有 `PayClient` / `PayKit` / `PayNotifyKit` / `PayException`；`spi` 只有 `PayNotify` / `PayNotifyListener`。不得新增 `AliPay*` 兼容类型。
 - 通道由 `pay.<name>.type` 与 `PayTypes` 白名单定义；未登记 type 启动失败；已登记未实装通道必须报「适配器未落地」，不得静默返回。
@@ -145,7 +145,7 @@ mvn clean verify                                  # 必须 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest          # 仅跑架构门禁（10 例）
 mvn test -Dtest=PayDepsBytecodeTest               # 仅跑依赖字节码断言（AC-02 依赖侧）
 mvn test -Dtest=PayConfigTest                     # 单用例：类名或 类名#方法名
-mvn dependency:tree                               # 断言：与 docs/design.md §2.2 定稿树逐行一致
+mvn dependency:tree                               # 断言：scope 与排除项与 docs/design.md §2.1 一致
 javap -verbose target/classes/cn/hg/aifei/pay/PayClient.class | grep major   # 断言 52
 ```
 
@@ -161,4 +161,4 @@ javap -verbose target/classes/cn/hg/aifei/pay/PayClient.class | grep major   # �
 - 金额单位「分」、`merchantId` 首参、`PayException` 错误口径、回调验签双模式语义不得擅改；渠道差异只在 `internal` 处理。
 - 支付内核依赖保持 `optional`；不得新增必选第三方或日志绑定；保持零 DB、零存储、不做幂等状态机。
 - 禁止进程级全局改写：不得调用 `Configuration.setDefaultApiClient` / `AliPayApiConfigKit` / `Security.addProvider` / `System.setProperty`。
-- 规则保持唯一定义点；交付前按 `docs/极简设计准则.md` 第四章对照 diff 复核并同步三处文档。
+- 规则保持唯一定义点；交付前按 [`../docs/极简设计准则.md`](../docs/极简设计准则.md) 第四章对照 diff 复核并同步三处文档。

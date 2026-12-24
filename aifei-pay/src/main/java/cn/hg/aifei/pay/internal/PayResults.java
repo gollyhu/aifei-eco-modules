@@ -28,11 +28,6 @@ public final class PayResults {
     private static final String GETTER_PREFIX = "get";
 
     /**
-     * 页面类下单的 HTTP 方法：GET 返回可跳转 URL。
-     */
-    private static final String PAGE_HTTP_GET = "GET";
-
-    /**
      * 禁止创建工具类实例。
      */
     private PayResults() {
@@ -54,7 +49,7 @@ public final class PayResults {
             return PayOrderResult.of(channel, echo, text(response, "getTradeNo"),
                     PayOrderResult.PayloadType.QRCODE, text(response, "getQrCode"));
         }
-        PayOrderResult.PayloadType payloadType = PAGE_HTTP_GET.equalsIgnoreCase(pageHttpMethod)
+        PayOrderResult.PayloadType payloadType = PayConfig.PAGE_HTTP_GET.equalsIgnoreCase(pageHttpMethod)
                 ? PayOrderResult.PayloadType.URL
                 : PayOrderResult.PayloadType.FORM;
         return PayOrderResult.of(channel, echo("", outTradeNo), "", payloadType, text(response, null));

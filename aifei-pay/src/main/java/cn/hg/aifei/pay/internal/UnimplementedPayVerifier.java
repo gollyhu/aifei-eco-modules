@@ -13,6 +13,9 @@ import java.util.Map;
  */
 public final class UnimplementedPayVerifier implements PayChannelVerifier {
 
+    /**
+     * 恒返回 {@code false}：未落地通道不接受任何回调。
+     */
     @Override
     public boolean verify(String merchantId, Map<String, String> params) {
         return false;

@@ -45,7 +45,7 @@ public final class PayDeps {
     private static final String BC_PROVIDER = "org.bouncycastle.jce.provider.BouncyCastleProvider";
 
     /**
-     * IJPay 坐标与版本，与 pom 的 {@code ijpay.version} 保持一致。
+     * IJPay 坐标与版本，与根 BOM 的 {@code ijpay.version} 保持一致。
      */
     private static final String IJPAY_GROUP = "com.github.javen205";
     private static final String IJPAY_ARTIFACT = "IJPay-AliPay-V3";
@@ -53,20 +53,20 @@ public final class PayDeps {
     private static final String IJPAY_VERSION = "3.0.0";
 
     /**
-     * 开放平台 V3 SDK 坐标与版本，与 pom 的 {@code alipay.v3.version} 保持一致。
+     * 开放平台 V3 SDK 坐标与版本，与根 BOM 的 {@code alipay.v3.version} 保持一致。
      */
     private static final String SDK_GROUP = "com.alipay.sdk";
     private static final String SDK_ARTIFACT = "alipay-sdk-java-v3";
     private static final String SDK_VERSION = "3.1.89.ALL";
 
     /**
-     * 开放平台 V2 SDK 坐标与版本，与 pom 的 {@code alipay.v2.version} 保持一致。
+     * 开放平台 V2 SDK 坐标与版本，与根 BOM 的 {@code alipay.v2.version} 保持一致。
      */
     private static final String SDK_ARTIFACT_V2 = "alipay-sdk-java";
     private static final String SDK_VERSION_V2 = "4.40.1067.ALL";
 
     /**
-     * BouncyCastle 坐标与版本，与 pom 的 {@code bcprov.version} 保持一致。
+     * BouncyCastle 坐标与版本，与根 BOM 的 {@code bcprov.version} 保持一致。
      */
     private static final String BC_GROUP = "org.bouncycastle";
     private static final String BC_ARTIFACT = "bcprov-jdk18on";

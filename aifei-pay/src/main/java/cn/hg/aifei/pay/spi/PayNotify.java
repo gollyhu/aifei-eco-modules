@@ -18,7 +18,21 @@ import java.util.Map;
  */
 public final class PayNotify {
 
-    public enum Type { TRADE, REFUND }
+    /**
+     * 回调事件类型。
+     */
+    public enum Type {
+
+        /**
+         * 交易类通知。
+         */
+        TRADE,
+
+        /**
+         * 退款类通知。
+         */
+        REFUND
+    }
 
     private final String channelName;
     private final String merchantId;
@@ -31,6 +45,18 @@ public final class PayNotify {
     private final String rawBody;
     private final Map<String, String> params;
 
+    /**
+     * @param channelName  通道名
+     * @param merchantId   商户 / 应用标识
+     * @param type         事件类型
+     * @param outTradeNo   商户订单号（交易幂等键）
+     * @param tradeNo      渠道交易号
+     * @param outRequestNo 退款请求号（退款幂等键）
+     * @param tradeStatus  交易状态
+     * @param totalAmount  订单总金额（元字符串）
+     * @param rawBody      原始报文体
+     * @param params       验签通过的报文参数
+     */
     public PayNotify(String channelName, String merchantId, Type type, String outTradeNo, String tradeNo,
                      String outRequestNo, String tradeStatus, String totalAmount, String rawBody,
                      Map<String, String> params) {
@@ -47,34 +73,58 @@ public final class PayNotify {
         this.params = Collections.unmodifiableMap(new LinkedHashMap<String, String>(source));
     }
 
+    /**
+     * @return 通道名
+     */
     public String channelName() {
         return channelName;
     }
 
+    /**
+     * @return 商户 / 应用标识，可为 {@code null}
+     */
     public String merchantId() {
         return merchantId;
     }
 
+    /**
+     * @return 事件类型
+     */
     public Type type() {
         return type;
     }
 
+    /**
+     * @return 商户订单号，缺失为空串
+     */
     public String outTradeNo() {
         return outTradeNo;
     }
 
+    /**
+     * @return 渠道交易号，缺失为空串
+     */
     public String tradeNo() {
         return tradeNo;
     }
 
+    /**
+     * @return 退款请求号，缺失为空串
+     */
     public String outRequestNo() {
         return outRequestNo;
     }
 
+    /**
+     * @return 交易状态，缺失为空串
+     */
     public String tradeStatus() {
         return tradeStatus;
     }
 
+    /**
+     * @return 订单总金额（元字符串），缺失为空串
+     */
     public String totalAmount() {
         return totalAmount;
     }
@@ -97,14 +147,26 @@ public final class PayNotify {
         return value(params.get("app_id"));
     }
 
+    /**
+     * @return 原始报文体，缺失为空串
+     */
     public String rawBody() {
         return rawBody;
     }
 
+    /**
+     * @return 验签通过的报文参数（不可变）
+     */
     public Map<String, String> params() {
         return params;
     }
 
+    /**
+     * 空值归一为空串。
+     *
+     * @param text 文本
+     * @return 非空文本原值，{@code null} 转空串
+     */
     private static String value(String text) {
         return text == null ? "" : text;
     }

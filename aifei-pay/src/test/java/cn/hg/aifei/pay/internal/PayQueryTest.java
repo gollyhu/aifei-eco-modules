@@ -66,7 +66,7 @@ public class PayQueryTest {
     public void setUp() {
         previousLogFactory = NoOpLogFactory.install();
         stub = new PayKernelStub();
-        client = new DefaultPayClient(PayConfig.parse(PayTestProps.keyMode(APP)), stub);
+        client = new DefaultPayClient(PayTestProps.parse(PayTestProps.keyMode(APP)), stub);
     }
 
     /**

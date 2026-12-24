@@ -61,7 +61,7 @@ public class PayOrderTest {
     public void setUp() {
         previousLogFactory = NoOpLogFactory.install();
         stub = new PayKernelStub();
-        client = new DefaultPayClient(PayConfig.parse(
+        client = new DefaultPayClient(PayTestProps.parse(
                 PayTestProps.withCallbacks(PayTestProps.keyMode(APP))), stub);
     }
 
@@ -151,7 +151,7 @@ public class PayOrderTest {
     @Test
     public void shouldFailWhenNotifyUrlMissingForPrecreate() {
         DefaultPayClient noCallbackClient = new DefaultPayClient(
-                PayConfig.parse(PayTestProps.keyMode(APP)), stub);
+                PayTestProps.parse(PayTestProps.keyMode(APP)), stub);
 
         PayException e = assertThrows(PayException.class,
                 () -> noCallbackClient.precreate(APP, OUT_TRADE_NO, 1L, "测试订单", null));
@@ -179,7 +179,7 @@ public class PayOrderTest {
     public void shouldReturnUrlPayloadWhenPageHttpMethodIsGet() {
         Properties properties = PayTestProps.withCallbacks(PayTestProps.with(PayTestProps.keyMode(APP),
                 "pay.page-http-method", "GET"));
-        DefaultPayClient getClient = new DefaultPayClient(PayConfig.parse(properties), stub);
+        DefaultPayClient getClient = new DefaultPayClient(PayTestProps.parse(properties), stub);
         stub.pagePayload("https" + "://" + "openapi.alipay.com/gateway.do?alipay_sdk=trade");
 
         PayOrderResult result = getClient.wapPay(APP, OUT_TRADE_NO, 1L, "测试订单", null, null);
@@ -236,7 +236,7 @@ public class PayOrderTest {
     public void shouldFailWhenReturnUrlMissingForWapPay() {
         Properties notifyOnly = PayTestProps.with(PayTestProps.keyMode(APP),
                 "pay.notify-url", PayTestProps.NOTIFY_URL);
-        DefaultPayClient noCallbackClient = new DefaultPayClient(PayConfig.parse(notifyOnly), stub);
+        DefaultPayClient noCallbackClient = new DefaultPayClient(PayTestProps.parse(notifyOnly), stub);
 
         PayException e = assertThrows(PayException.class,
                 () -> noCallbackClient.wapPay(APP, OUT_TRADE_NO, 1L, "测试订单", null, null));

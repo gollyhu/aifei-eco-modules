@@ -5,6 +5,26 @@
 
 ---
 
+## [1.0.0-SNAPSHOT] - 2026-12-24（契约收敛：通道前缀配置、验签门面 4 方法、成员精简）
+
+**破坏性变更**：
+
+- 支付宝通道配置直接取 `pay.<name>.*`：删除 `pay.apps.<appId>.*` 内部映射与 `pay.default-app-id` 映射键，报错消息直接指向用户书写的键（如 `pay.alipay-main.env`）。一个通道即一个商户（`default-merchant-id`）；`merchantId` 非空时必须与通道商户一致，否则抛 `PayException`。
+- `PayNotifyKit` 删除 `verify(String merchantId, Map)` 与 `verifyAndParse(String merchantId, Map)` 两个重载；参数表形态改用 `verify(channelName, merchantId, PayNotifyRequest.of(params))` / `verifyAndParse(...)`，默认通道的 urlencoded 表单仍为 `verifyForm` / `verifyAndParseForm`。
+- 删除零引用成员：`PayNotifyRequest.of(params, headers, body)`、`PayIo.header(String)`、`PayTypes.implemented()` / `PayTypes.isImplemented(String)`。
+
+**其它**：
+
+- Stripe 渠道查单 / 退款的 `total_amount` / `refund_fee` 由「分」数值改为「元字符串」，与其它渠道一致。
+- `AlipaySignature` / `ApiClient` 相关内部适配器（`AliPayV3Clients`、`AliPayV2Clients`、`AliPayV3Verifier`、`AliPayV2Verifier`）改为按 `PayConfig` 构造，内部只持有通道唯一应用。
+
+## [1.0.0-SNAPSHOT] - 2026-12-24（极简复审：回调闭环与 V2 验签一致性）
+
+- `PayHandler` 对非法回调路径、非法 urlencoded 报文的处理由「抛出未捕获异常」改为回 `400` 与渠道失败应答，不再向容器外泄异常；行为对已接入方只增不减。
+- 回调验签的 `merchantId` 传空 / 空白时回退该通道唯一配置的应用（此前对支付宝通道会报「应用未配置」）；传入未配置的 `merchantId` 仍抛 `PayException`。
+- 支付宝 V2 验签器：多凭据轮换时单个凭据校验异常只淘汰该凭据、继续尝试其余候选，与 V3 口径一致（此前会在首个异常处直接判失败）。
+- 内部实现清理：删除零引用 `PayAppConfig#signMode()`；空白判断、HTTP 方法常量、分 → 元换算统一复用既有唯一定义点；补齐公共接入层与 V2 适配器的契约注释。
+
 ## [1.0.0-SNAPSHOT] - 2026-12-17（命名规范化：表单便捷方法独立命名）
 
 **破坏性变更**：`PayNotifyKit` 的 urlencoded 表单便捷方法更名为 `verifyForm` / `verifyAndParseForm`；`aifei.PayIo#write` 更名为 `reply`（参数序不变）。

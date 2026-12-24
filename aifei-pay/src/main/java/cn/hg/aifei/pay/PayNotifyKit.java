@@ -7,6 +7,7 @@
 package cn.hg.aifei.pay;
 
 import cn.hg.aifei.pay.internal.PayChannelManager;
+import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.internal.PayErrors;
 import cn.hg.aifei.pay.internal.PayForms;
 import cn.hg.aifei.pay.model.PayNotifyRequest;
@@ -15,6 +16,9 @@ import java.util.Map;
 
 /**
  * 回调验签门面：依赖插件装配的通道验签器，未装配 / 已停止即失败；不读 HTTP、不写响应、不调监听器。
+ *
+ * <p>参数表形态经 {@link PayNotifyRequest#of(Map)} 构造入参，urlencoded 表单报文用
+ * {@link #verifyForm} / {@link #verifyAndParseForm} 两个默认通道便捷入口。</p>
  */
 public final class PayNotifyKit {
 
@@ -38,17 +42,6 @@ public final class PayNotifyKit {
     }
 
     /**
-     * 默认通道验签（参数表形态）。
-     *
-     * @param merchantId 商户 / 应用标识，可为空
-     * @param params     回调参数表
-     * @return 通过为 {@code true}
-     */
-    public static boolean verify(String merchantId, Map<String, String> params) {
-        return verify(defaultChannel(), merchantId, PayNotifyRequest.of(params));
-    }
-
-    /**
      * 默认通道验签（urlencoded 表单报文入参）。
      *
      * @param merchantId 商户 / 应用标识，可为空
@@ -57,17 +50,6 @@ public final class PayNotifyKit {
      */
     public static boolean verifyForm(String merchantId, String formBody) {
         return verify(defaultChannel(), merchantId, PayNotifyRequest.of(null, formBody));
-    }
-
-    /**
-     * 默认通道验签并解析（参数表形态）。
-     *
-     * @param merchantId 商户 / 应用标识，可为空
-     * @param params     回调参数表
-     * @return 验签通过的回调事件
-     */
-    public static PayNotify verifyAndParse(String merchantId, Map<String, String> params) {
-        return verifyAndParse(defaultChannel(), merchantId, PayNotifyRequest.of(params));
     }
 
     /**
@@ -95,9 +77,7 @@ public final class PayNotifyKit {
             throw PayErrors.verifyFailed(merchantId, "签名校验不通过");
         }
         Map<String, String> copy = PayForms.copy(params);
-        PayNotify.Type type = notifyType(copy) == PayNotify.Type.REFUND
-                ? PayNotify.Type.REFUND : PayNotify.Type.TRADE;
-        return new PayNotify(channelName, merchantId, type, value(copy, "out_trade_no"),
+        return new PayNotify(channelName, merchantId, notifyType(copy), value(copy, "out_trade_no"),
                 value(copy, "trade_no"), value(copy, "out_request_no"),
                 value(copy, "trade_status"), value(copy, "total_amount"),
                 request == null ? "" : request.body(), copy);
@@ -127,13 +107,10 @@ public final class PayNotifyKit {
     }
 
     private static PayNotify.Type notifyType(Map<String, String> params) {
-        if (!isEmpty(params.get(PARAM_REFUND_FEE)) || !isEmpty(params.get(PARAM_OUT_REQUEST_NO))) {
+        if (!PayConfig.isBlank(params.get(PARAM_REFUND_FEE))
+                || !PayConfig.isBlank(params.get(PARAM_OUT_REQUEST_NO))) {
             return PayNotify.Type.REFUND;
         }
         return PayNotify.Type.TRADE;
-    }
-
-    private static boolean isEmpty(String value) {
-        return value == null || value.trim().isEmpty();
     }
 }

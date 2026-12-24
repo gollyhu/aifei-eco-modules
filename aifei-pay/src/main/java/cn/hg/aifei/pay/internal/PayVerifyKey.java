@@ -79,7 +79,7 @@ public final class PayVerifyKey {
     /**
      * 构造凭据：读取凭据文本，证书类型额外计算序列号并提取公钥。
      *
-     * @param baseKey     凭据配置键前缀（如 {@code pay.apps.<appId>.verify.<n>}）
+     * @param baseKey     凭据配置键前缀（如 {@code pay.<name>.verify.<n>}）
      * @param typeText    类型配置值 {@code cert} / {@code key}
      * @param rawValue    凭据原始配置值（内联 PEM 或 {@code @file:} 路径）
      * @param certSnText  显式配置的证书序列号，可为 {@code null}

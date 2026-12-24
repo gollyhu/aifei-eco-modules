@@ -22,18 +22,18 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * 多商户 / 多通道：{@code merchantId} 首参 + 通道 {@code pay.<name>.default-merchant-id} 回退，
- * 不同商户 / 通道的配置与内核实例互不串扰。
+ * 多商户 / 多通道：{@code merchantId} 首参与通道 {@code pay.<name>.default-merchant-id} 的回退与匹配，
+ * 不同通道的配置与内核实例互不串扰。
  */
 public class PayMultiAppTest {
 
     /**
-     * 主应用编号（沙箱）。
+     * 主通道名 / 商户标识（沙箱）。
      */
     private static final String APP_A = PayTestProps.APP_MAIN;
 
     /**
-     * 副应用编号（生产）。
+     * 副通道名 / 商户标识（生产）。
      */
     private static final String APP_B = PayTestProps.APP_SUB;
 
@@ -43,135 +43,132 @@ public class PayMultiAppTest {
     private PayKernelStub stub;
 
     /**
-     * 双应用配置。
+     * 两条通道在同一份配置源中各自解析。
      */
-    private PayConfig config;
+    private Properties properties;
 
     /**
-     * 装配双应用配置（A 沙箱 / B 生产），默认应用为 A。
+     * 装配两条通道配置（A 沙箱 / B 生产）。
      */
     @Before
     public void setUp() {
-        Properties properties = PayTestProps.keyMode(APP_A);
-        PayTestProps.with(properties,
-                PayTestProps.key(APP_B, "env"), "production",
-                PayTestProps.key(APP_B, "sign-mode"), "key",
-                PayTestProps.key(APP_B, "private-key"), PayTestCrypto.PRIVATE_KEY_NEW,
-                PayTestProps.key(APP_B, "verify.0.type"), "key",
-                PayTestProps.key(APP_B, "verify.0.value"), PayTestCrypto.PUBLIC_KEY_NEW,
-                "pay.default-app-id", APP_A);
-        config = PayConfig.parse(properties);
+        properties = PayTestProps.keyMode(APP_A);
+        PayTestProps.addKeyChannel(properties, APP_B, "production",
+                PayTestCrypto.PRIVATE_KEY_NEW, PayTestCrypto.PUBLIC_KEY_NEW);
         stub = new PayKernelStub();
     }
 
     /**
-     * 两个商户 / 通道各自使用对应配置，结果互不串扰。
+     * 两条通道各自使用对应配置，结果互不串扰。
      */
     @Test
-    public void shouldResolveEachApplicationIndependently() {
-        DefaultPayClient client = new DefaultPayClient(config, stub);
-
-        client.precreate(APP_A, "T-A-0001", 1L, "订单A", PayTestProps.NOTIFY_URL);
+    public void shouldResolveEachChannelIndependently() {
+        new DefaultPayClient(PayTestProps.parse(properties, APP_A), stub)
+                .precreate(APP_A, "T-A-0001", 1L, "订单A", PayTestProps.NOTIFY_URL);
         PayKernelStub.Call callA = stub.lastCall();
-        client.precreate(APP_B, "T-B-0001", 2L, "订单B", PayTestProps.NOTIFY_URL);
+        new DefaultPayClient(PayTestProps.parse(properties, APP_B), stub)
+                .precreate(APP_B, "T-B-0001", 2L, "订单B", PayTestProps.NOTIFY_URL);
         PayKernelStub.Call callB = stub.lastCall();
 
-        assertEquals("A 的应用编号", APP_A, callA.app().appId());
+        assertEquals("A 的商户标识", APP_A, callA.app().appId());
         assertEquals("A 走沙箱网关", PayKit.GATEWAY_SANDBOX, callA.app().gatewayUrl());
-        assertEquals("B 的应用编号", APP_B, callB.app().appId());
+        assertEquals("B 的商户标识", APP_B, callB.app().appId());
         assertEquals("B 走生产网关", PayKit.GATEWAY_PRODUCTION, callB.app().gatewayUrl());
-        assertNotSame("两次调用应拿到不同的应用配置快照", callA.app(), callB.app());
+        assertNotSame("两条通道应拿到不同的配置快照", callA.app(), callB.app());
     }
 
     /**
      * {@code merchantId} 为 {@code null} / 空白时回退通道默认商户。
      */
     @Test
-    public void shouldFallbackToDefaultAppIdWhenAppIdBlank() {
-        DefaultPayClient client = new DefaultPayClient(config, stub);
+    public void shouldFallbackToChannelMerchantWhenBlank() {
+        DefaultPayClient client = new DefaultPayClient(PayTestProps.parse(properties, APP_A), stub);
 
         client.query(null, "T-A-0001");
-        assertEquals("null 应回退默认应用", APP_A, stub.lastCall().app().appId());
+        assertEquals("null 应回退通道商户", APP_A, stub.lastCall().app().appId());
 
         client.query("", "T-A-0002");
-        assertEquals("空串应回退默认应用", APP_A, stub.lastCall().app().appId());
+        assertEquals("空串应回退通道商户", APP_A, stub.lastCall().app().appId());
 
         client.query("   ", "T-A-0003");
-        assertEquals("空白应回退默认应用", APP_A, stub.lastCall().app().appId());
+        assertEquals("空白应回退通道商户", APP_A, stub.lastCall().app().appId());
     }
 
     /**
-     * 显式指定的商户标识优先于通道默认商户。
+     * 显式传入的商户标识与通道配置一致时通过。
      */
     @Test
-    public void shouldPreferExplicitAppIdOverDefault() {
-        DefaultPayClient client = new DefaultPayClient(config, stub);
+    public void shouldAcceptExplicitMerchantMatchingChannel() {
+        DefaultPayClient client = new DefaultPayClient(PayTestProps.parse(properties, APP_B), stub);
 
         client.query(APP_B, "T-B-0001");
 
-        assertEquals("显式 appId 应优先", APP_B, stub.lastCall().app().appId());
+        assertEquals("显式商户标识应直接命中通道配置", APP_B, stub.lastCall().app().appId());
     }
 
     /**
-     * 未配置的商户标识 → 抛 {@link PayException}，消息含该商户标识。
+     * 传入非该通道配置的商户标识 → 抛 {@link PayException}，消息含该商户标识。
      */
     @Test
-    public void shouldThrowWhenAppIdNotConfigured() {
-        DefaultPayClient client = new DefaultPayClient(config, stub);
+    public void shouldThrowWhenMerchantNotConfigured() {
+        DefaultPayClient client = new DefaultPayClient(PayTestProps.parse(properties, APP_A), stub);
 
         PayException e = assertThrows(PayException.class,
                 () -> client.query("2021999999999999", "T-0001"));
 
-        assertTrue("消息应含 appId：" + e.getMessage(), e.getMessage().contains("2021999999999999"));
-        assertEquals("未知应用不应触达内核", 0, stub.callCount());
+        assertTrue("消息应含 merchantId：" + e.getMessage(), e.getMessage().contains("2021999999999999"));
+        assertEquals("未知商户不应触达内核", 0, stub.callCount());
     }
 
     /**
-     * 既未传商户标识又未配置通道默认商户 → 抛 {@link PayException}，消息含默认商户键名。
+     * 通道缺 {@code default-merchant-id} → 配置解析即失败，消息含该键名。
      */
     @Test
-    public void shouldThrowWhenNoDefaultAppIdAndAppIdBlank() {
-        DefaultPayClient client = new DefaultPayClient(PayConfig.parse(PayTestProps.keyMode(APP_A)), stub);
+    public void shouldRejectConfigWithoutMerchantId() {
+        Properties missing = PayTestProps.without(PayTestProps.keyMode(APP_A),
+                PayTestProps.key(APP_A, "default-merchant-id"));
 
-        PayException e = assertThrows(PayException.class, () -> client.query(null, "T-0001"));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(missing));
 
-        assertTrue("消息应含默认应用键名：" + e.getMessage(),
-                e.getMessage().contains(PayConfig.KEY_DEFAULT_APP_ID));
+        assertTrue("消息应含键名：" + e.getMessage(),
+                e.getMessage().contains(PayTestProps.key(APP_A, "default-merchant-id")));
     }
 
     /**
-     * 连续交替调用不同应用不会残留上一个应用的配置。
+     * 连续交替调用不同通道不会残留上一条通道的配置。
      */
     @Test
-    public void shouldNotLeakApplicationAcrossSequentialCalls() {
-        DefaultPayClient client = new DefaultPayClient(config, stub);
+    public void shouldNotLeakChannelAcrossSequentialCalls() {
+        DefaultPayClient clientA = new DefaultPayClient(PayTestProps.parse(properties, APP_A), stub);
+        DefaultPayClient clientB = new DefaultPayClient(PayTestProps.parse(properties, APP_B), stub);
 
-        client.query(APP_A, "T-A-0001");
-        client.query(APP_B, "T-B-0001");
-        client.query(APP_A, "T-A-0002");
-        client.query(APP_B, "T-B-0002");
+        clientA.query(APP_A, "T-A-0001");
+        clientB.query(APP_B, "T-B-0001");
+        clientA.query(APP_A, "T-A-0002");
+        clientB.query(APP_B, "T-B-0002");
 
         assertEquals(4, stub.callCount());
         assertEquals(APP_A, stub.calls().get(0).app().appId());
         assertEquals(APP_B, stub.calls().get(1).app().appId());
         assertEquals(APP_A, stub.calls().get(2).app().appId());
         assertEquals(APP_B, stub.calls().get(3).app().appId());
-        assertEquals("每次调用的订单号应对应各自应用",
+        assertEquals("每次调用的订单号应对应各自通道",
                 "T-B-0002", stub.calls().get(3).param("out_trade_no"));
     }
 
     /**
-     * 每个商户拥有独立的 SDK 客户端实例，且网关与超时按各自配置注入并缓存复用。
+     * 每条通道拥有独立的 SDK 客户端实例，且网关与超时按各自配置注入并复用。
      */
     @Test
-    public void shouldBuildIsolatedSdkClientPerApplication() {
-        AliPayV3Clients clients = new AliPayV3Clients(config);
+    public void shouldBuildIsolatedSdkClientPerChannel() {
+        AliPayV3Clients clientsA = new AliPayV3Clients(PayTestProps.parse(properties, APP_A));
+        AliPayV3Clients clientsB = new AliPayV3Clients(PayTestProps.parse(properties, APP_B));
 
-        ApiClient clientA = clients.apiClient(APP_A);
-        ApiClient clientB = clients.apiClient(APP_B);
+        ApiClient clientA = clientsA.apiClient(APP_A);
+        ApiClient clientB = clientsB.apiClient(APP_B);
 
-        assertNotSame("不同应用必须使用不同客户端实例", clientA, clientB);
-        assertSame("同一应用应复用缓存实例", clientA, clients.apiClient(APP_A));
+        assertNotSame("不同通道必须使用不同客户端实例", clientA, clientB);
+        assertSame("同一通道应复用缓存实例", clientA, clientsA.apiClient(APP_A));
         assertEquals("A 的网关", PayKit.GATEWAY_SANDBOX, clientA.getBasePath());
         assertEquals("B 的网关", PayKit.GATEWAY_PRODUCTION, clientB.getBasePath());
         assertEquals("A 的连接超时", 5000, clientA.getConnectTimeout());
@@ -179,14 +176,15 @@ public class PayMultiAppTest {
     }
 
     /**
-     * 页面下单接口实例同样按商户隔离（不得共用进程级默认客户端）。
+     * 页面下单接口实例同样按通道隔离（不得共用进程级默认客户端）。
      */
     @Test
-    public void shouldBuildIsolatedPageApiPerApplication() {
-        AliPayV3Clients clients = new AliPayV3Clients(config);
+    public void shouldBuildIsolatedPageApiPerChannel() {
+        AliPayV3Clients clientsA = new AliPayV3Clients(PayTestProps.parse(properties, APP_A));
+        AliPayV3Clients clientsB = new AliPayV3Clients(PayTestProps.parse(properties, APP_B));
 
-        assertNotSame("不同应用的页面接口实例必须不同",
-                clients.pageApi(APP_A), clients.pageApi(APP_B));
-        assertSame("同一应用应复用页面接口实例", clients.pageApi(APP_A), clients.pageApi(APP_A));
+        assertNotSame("不同通道的页面接口实例必须不同",
+                clientsA.pageApi(APP_A), clientsB.pageApi(APP_B));
+        assertSame("同一通道应复用页面接口实例", clientsA.pageApi(APP_A), clientsA.pageApi(APP_A));
     }
 }

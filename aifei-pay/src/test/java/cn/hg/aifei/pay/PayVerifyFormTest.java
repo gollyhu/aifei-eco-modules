@@ -15,6 +15,7 @@ import cn.aifei.log.LogFactory;
 import cn.hg.aifei.pay.spi.PayNotify;
 import cn.hg.aifei.pay.support.NoOpLogFactory;
 import cn.hg.aifei.pay.support.PayTestCrypto;
+import cn.hg.aifei.pay.model.PayNotifyRequest;
 import cn.hg.aifei.pay.support.PayTestEnv;
 import cn.hg.aifei.pay.support.PayTestProps;
 import java.io.UnsupportedEncodingException;
@@ -101,7 +102,7 @@ public class PayVerifyFormTest {
         String encoded = encode(params);
 
         PayNotify fromBody = PayNotifyKit.verifyAndParseForm(APP, encoded);
-        PayNotify fromMap = PayNotifyKit.verifyAndParse(APP, params);
+        PayNotify fromMap = PayNotifyKit.verifyAndParse(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params));
 
         assertEquals(fromMap.outTradeNo(), fromBody.outTradeNo());
         assertEquals(fromMap.tradeNo(), fromBody.tradeNo());

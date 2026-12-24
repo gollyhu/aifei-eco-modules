@@ -16,6 +16,7 @@ import cn.aifei.log.LogFactory;
 import cn.hg.aifei.pay.spi.PayNotify;
 import cn.hg.aifei.pay.support.NoOpLogFactory;
 import cn.hg.aifei.pay.support.PayTestCrypto;
+import cn.hg.aifei.pay.model.PayNotifyRequest;
 import cn.hg.aifei.pay.support.PayTestEnv;
 import cn.hg.aifei.pay.support.PayTestProps;
 import java.util.LinkedHashMap;
@@ -73,9 +74,9 @@ public class PayVerifyKeyTest {
         PayTestEnv.install(PayTestProps.keyMode(APP));
         Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
 
-        assertTrue("合法签名应通过", PayNotifyKit.verify(APP, params));
+        assertTrue("合法签名应通过", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
 
-        PayNotify result = PayNotifyKit.verifyAndParse(APP, params);
+        PayNotify result = PayNotifyKit.verifyAndParse(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params));
         assertEquals("应为交易类通知", PayNotify.Type.TRADE, result.type());
         assertEquals("应透出交易幂等键", OUT_TRADE_NO, result.outTradeNo());
         assertEquals("应透出交易号", "2026010122001445101000000001", result.tradeNo());
@@ -93,10 +94,10 @@ public class PayVerifyKeyTest {
         Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
         params.put("total_amount", "9999.00");
 
-        assertFalse("篡改金额必须验签失败", PayNotifyKit.verify(APP, params));
+        assertFalse("篡改金额必须验签失败", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
 
         try {
-            PayNotifyKit.verifyAndParse(APP, params);
+            PayNotifyKit.verifyAndParse(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params));
             fail("验签失败必须抛 PayException");
         } catch (PayException e) {
             assertTrue("消息应含 appId：" + e.getMessage(), e.getMessage().contains(APP));
@@ -114,7 +115,7 @@ public class PayVerifyKeyTest {
         Map<String, String> params = tradeNotify();
         params.put("sign_type", "RSA2");
 
-        assertFalse("缺签名必须失败", PayNotifyKit.verify(APP, params));
+        assertFalse("缺签名必须失败", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -127,7 +128,7 @@ public class PayVerifyKeyTest {
         params.put("sign", PayTestCrypto.sign(params, PayTestCrypto.KEY_PAIR_OLD));
         params.put("sign_type", "RSA");
 
-        assertFalse("RSA（SHA1）不受支持，必须失败", PayNotifyKit.verify(APP, params));
+        assertFalse("RSA（SHA1）不受支持，必须失败", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -139,9 +140,20 @@ public class PayVerifyKeyTest {
         Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
 
         PayException e = assertThrows(PayException.class,
-                () -> PayNotifyKit.verify("2021999999999999", params));
+                () -> PayNotifyKit.verify(PayTestEnv.CHANNEL, "2021999999999999", PayNotifyRequest.of(params)));
 
         assertTrue("消息应含 appId：" + e.getMessage(), e.getMessage().contains("2021999999999999"));
+    }
+
+    /**
+     * {@code merchantId} 为空 → 回退通道唯一配置的应用（一个通道即一个应用）。
+     */
+    @Test
+    public void shouldResolveSoleApplicationWhenMerchantIdBlank() {
+        PayTestEnv.install(PayTestProps.keyMode(APP));
+        Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
+
+        assertTrue("merchantId 为空应回退唯一应用", PayNotifyKit.verify(PayTestEnv.CHANNEL, null, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -152,7 +164,7 @@ public class PayVerifyKeyTest {
         PayTestEnv.install(PayTestProps.keyMode(APP));
 
         PayException e = assertThrows(PayException.class,
-                () -> PayNotifyKit.verify(APP, (Map<String, String>) null));
+                () -> PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of((Map<String, String>) null)));
 
         assertTrue("消息应为验签失败：" + e.getMessage(), e.getMessage().contains("验签失败"));
     }
@@ -164,7 +176,7 @@ public class PayVerifyKeyTest {
     public void shouldThrowWhenNotInstalled() {
         Map<String, String> params = signedNotify(PayTestCrypto.KEY_PAIR_OLD);
 
-        PayException e = assertThrows(PayException.class, () -> PayNotifyKit.verify(APP, params));
+        PayException e = assertThrows(PayException.class, () -> PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
 
         assertEquals("支付客户端未装配或已停止", e.getMessage());
     }
@@ -176,8 +188,8 @@ public class PayVerifyKeyTest {
     public void shouldVerifyWithEitherOldOrNewKeyWhenBothConfigured() {
         PayTestEnv.install(rotationProps());
 
-        assertTrue("旧凭据签名应通过", PayNotifyKit.verify(APP, signedNotify(PayTestCrypto.KEY_PAIR_OLD)));
-        assertTrue("新凭据签名应通过", PayNotifyKit.verify(APP, signedNotify(PayTestCrypto.KEY_PAIR_NEW)));
+        assertTrue("旧凭据签名应通过", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(signedNotify(PayTestCrypto.KEY_PAIR_OLD))));
+        assertTrue("新凭据签名应通过", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(signedNotify(PayTestCrypto.KEY_PAIR_NEW))));
     }
 
     /**
@@ -189,9 +201,9 @@ public class PayVerifyKeyTest {
                 PayTestProps.key(APP, "verify.0.value"), PayTestCrypto.PUBLIC_KEY_NEW));
 
         assertFalse("旧凭据已移除，旧签名必须失败",
-                PayNotifyKit.verify(APP, signedNotify(PayTestCrypto.KEY_PAIR_OLD)));
+                PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(signedNotify(PayTestCrypto.KEY_PAIR_OLD))));
         assertTrue("新凭据签名应通过",
-                PayNotifyKit.verify(APP, signedNotify(PayTestCrypto.KEY_PAIR_NEW)));
+                PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(signedNotify(PayTestCrypto.KEY_PAIR_NEW))));
     }
 
     /**

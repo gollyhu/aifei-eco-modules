@@ -16,6 +16,7 @@ import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.spi.PayNotify;
 import cn.hg.aifei.pay.support.NoOpLogFactory;
 import cn.hg.aifei.pay.support.PayTestCrypto;
+import cn.hg.aifei.pay.model.PayNotifyRequest;
 import cn.hg.aifei.pay.support.PayTestEnv;
 import cn.hg.aifei.pay.support.PayTestProps;
 import cn.aifei.log.LogFactory;
@@ -82,9 +83,9 @@ public class PayVerifyCertTest {
         params.put(PARAM_CERT_SN, certSn);
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_OLD);
 
-        assertTrue("证书序列号匹配且签名正确时应通过", PayNotifyKit.verify(APP, params));
+        assertTrue("证书序列号匹配且签名正确时应通过", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
 
-        PayNotify result = PayNotifyKit.verifyAndParse(APP, params);
+        PayNotify result = PayNotifyKit.verifyAndParse(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params));
         assertEquals(PayNotify.Type.TRADE, result.type());
         assertEquals("out_trade_no 应透出为幂等键", "T2026010100001", result.outTradeNo());
     }
@@ -100,7 +101,7 @@ public class PayVerifyCertTest {
         params.put(PARAM_CERT_SN, PayTestCrypto.UNKNOWN_CERT_SN);
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_OLD);
 
-        assertFalse("序列号无匹配凭据时必须失败", PayNotifyKit.verify(APP, params));
+        assertFalse("序列号无匹配凭据时必须失败", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -115,7 +116,7 @@ public class PayVerifyCertTest {
         params.put(PARAM_CERT_SN, certSn);
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_NEW);
 
-        assertFalse("签名与证书不匹配时必须失败", PayNotifyKit.verify(APP, params));
+        assertFalse("签名与证书不匹配时必须失败", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -128,7 +129,7 @@ public class PayVerifyCertTest {
         Map<String, String> params = tradeNotify();
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_OLD);
 
-        assertTrue("单证书配置不应强制要求报文携带序列号", PayNotifyKit.verify(APP, params));
+        assertTrue("单证书配置不应强制要求报文携带序列号", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -141,7 +142,7 @@ public class PayVerifyCertTest {
         Map<String, String> params = tradeNotify();
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_OLD);
 
-        assertFalse("多证书且无序列号时不应猜测凭据", PayNotifyKit.verify(APP, params));
+        assertFalse("多证书且无序列号时不应猜测凭据", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -163,8 +164,8 @@ public class PayVerifyCertTest {
         byNew.put(PARAM_CERT_SN, newCertSn);
         PayTestCrypto.signNotify(byNew, PayTestCrypto.KEY_PAIR_NEW);
 
-        assertTrue("轮换期旧凭据应仍可通过", PayNotifyKit.verify(APP, byOld));
-        assertTrue("轮换期新凭据应可通过", PayNotifyKit.verify(APP, byNew));
+        assertTrue("轮换期旧凭据应仍可通过", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(byOld)));
+        assertTrue("轮换期新凭据应可通过", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(byNew)));
     }
 
     /**
@@ -172,7 +173,7 @@ public class PayVerifyCertTest {
      */
     @Test
     public void shouldRejectOldCertSignatureWhenOnlyNewCertConfigured() {
-        String oldCertSn = PayConfig.parse(PayTestProps.certMode(APP)).apps().get(APP)
+        String oldCertSn = PayTestProps.parse(PayTestProps.certMode(APP)).app()
                 .verifyKeys().get(0).certSn();
         PayTestEnv.install(PayTestProps.with(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "verify.0.value"), PayTestCrypto.CERT_NEW));
@@ -181,7 +182,7 @@ public class PayVerifyCertTest {
         params.put(PARAM_CERT_SN, oldCertSn);
         PayTestCrypto.signNotify(params, PayTestCrypto.KEY_PAIR_OLD);
 
-        assertFalse("旧凭据移除后旧签名必须失败", PayNotifyKit.verify(APP, params));
+        assertFalse("旧凭据移除后旧签名必须失败", PayNotifyKit.verify(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params)));
     }
 
     /**
@@ -196,7 +197,7 @@ public class PayVerifyCertTest {
         params.put("subject", "被篡改的标题");
 
         try {
-            PayNotifyKit.verifyAndParse(APP, params);
+            PayNotifyKit.verifyAndParse(PayTestEnv.CHANNEL, APP, PayNotifyRequest.of(params));
             fail("验签失败必须抛 PayException");
         } catch (PayException e) {
             assertTrue("消息应含 appId：" + e.getMessage(), e.getMessage().contains(APP));
@@ -212,7 +213,7 @@ public class PayVerifyCertTest {
      */
     private static PayAppConfig install(Properties properties) {
         PayConfig config = PayTestEnv.install(properties);
-        return config.apps().get(APP);
+        return config.app();
     }
 
     /**

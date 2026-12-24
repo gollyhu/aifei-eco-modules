@@ -13,5 +13,12 @@ import java.util.Map;
  */
 public interface PayChannelVerifier {
 
+    /**
+     * 校验回调报文签名，不改入参。
+     *
+     * @param merchantId 商户 / 应用标识
+     * @param params     回调报文参数
+     * @return 通过为 {@code true}
+     */
     boolean verify(String merchantId, Map<String, String> params);
 }

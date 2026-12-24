@@ -91,6 +91,18 @@ public class PayHandlerTest {
     }
 
     @Test
+    public void shouldReplyFailureForIllegalPath() {
+        FakeIo io = new FakeIo("/other/path", true);
+        PayHandler handler = new PayHandler(io, Collections.<PayNotifyListener>singletonList(received::add));
+
+        handler.handle();
+
+        assertEquals("非法路径状态码", 400, io.status);
+        assertEquals("非法路径应答", "failure", io.response);
+        assertTrue("非法路径不得分发", received.isEmpty());
+    }
+
+    @Test
     public void shouldShareVerifyCoreWithPayNotifyKit() {
         Map<String, String> params = signedParams();
         PayNotify direct = PayNotifyKit.verifyAndParse(ALIPAY, null, PayNotifyRequest.of(params));
@@ -138,11 +150,6 @@ public class PayHandlerTest {
         @Override
         public Map<String, String> params() {
             return params;
-        }
-
-        @Override
-        public String header(String name) {
-            return null;
         }
 
         @Override

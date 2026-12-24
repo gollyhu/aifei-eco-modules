@@ -51,42 +51,39 @@ public final class AliPayV3Verifier implements PayChannelVerifier {
      */
     private static final String PARAM_ALIPAY_CERT_SN = "alipay_cert_sn";
 
-    private final Map<String, PayAppConfig> apps;
+    private final PayConfig config;
 
     /**
-     * @param apps appId → 应用配置（装配期快照，本类只读）
+     * @param config 通道配置域（装配期快照，本类只读）
      */
-    public AliPayV3Verifier(Map<String, PayAppConfig> apps) {
-        if (apps == null || apps.isEmpty()) {
-            throw new IllegalArgumentException("apps 不能为空");
+    public AliPayV3Verifier(PayConfig config) {
+        if (config == null) {
+            throw new IllegalArgumentException("config 不能为 null");
         }
-        this.apps = apps;
+        this.config = config;
     }
 
     /**
      * 验签：任一凭据通过即通过。
      *
-     * @param appId  应用编号
+     * @param appId  商户 / 应用标识，空白取通道默认商户
      * @param params 报文参数（本方法不修改它）
      * @return 通过为 {@code true}；签名缺失、签名类型不受支持、凭据不匹配或校验不通过均为 {@code false}
-     * @throws cn.hg.aifei.pay.PayException 内核依赖缺失、appId 未配置、报文为 {@code null}
+     * @throws cn.hg.aifei.pay.PayException 内核依赖缺失、appId 非该通道商户、报文为 {@code null}
      */
     @Override
     public boolean verify(String appId, Map<String, String> params) {
         PayDeps.requireV3Kernel();
-        PayAppConfig app = apps.get(appId);
-        if (app == null) {
-            throw PayErrors.unknownApp(appId);
-        }
+        PayAppConfig app = config.resolve(appId);
         if (params == null) {
             throw PayErrors.verifyFailed(appId, "报文参数为 null");
         }
         Map<String, String> copy = PayForms.copy(params);
-        if (!hasText(copy.get(PARAM_SIGN))) {
+        if (PayConfig.isBlank(copy.get(PARAM_SIGN))) {
             return fail(appId);
         }
         String signType = copy.get(PARAM_SIGN_TYPE);
-        if (hasText(signType) && !SIGN_TYPE.equalsIgnoreCase(signType.trim())) {
+        if (!PayConfig.isBlank(signType) && !SIGN_TYPE.equalsIgnoreCase(signType.trim())) {
             return fail(appId);
         }
         for (PayVerifyKey candidate : PayVerifyKeys.candidates(app, copy.get(PARAM_ALIPAY_CERT_SN))) {
@@ -126,15 +123,5 @@ public final class AliPayV3Verifier implements PayChannelVerifier {
     private static boolean fail(String appId) {
         Log.get(AliPayV3Verifier.class).warn("支付宝回调验签失败：appId=" + appId);
         return false;
-    }
-
-    /**
-     * 判断文本非空白。
-     *
-     * @param value 文本
-     * @return 非空白时 {@code true}
-     */
-    private static boolean hasText(String value) {
-        return value != null && !value.trim().isEmpty();
     }
 }

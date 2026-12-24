@@ -121,13 +121,6 @@ public final class PayAppConfig {
     }
 
     /**
-     * @return 签名方式 {@code cert} / {@code key}
-     */
-    public String signMode() {
-        return signMode;
-    }
-
-    /**
      * @return 是否为公钥证书模式
      */
     public boolean certMode() {

@@ -157,11 +157,11 @@ public class PayErrorsTest {
      */
     @Test
     public void shouldMaskCredentialValuesCompletely() {
-        assertEquals("***（长度 6）", PayMask.mask("pay.apps.2021.private-key", "secret"));
-        assertEquals("***（长度 0）", PayMask.mask("pay.apps.2021.private-key", null));
-        assertEquals("***（长度 3）", PayMask.mask("pay.apps.2021.app-cert", "abc"));
-        assertEquals("***（长度 3）", PayMask.mask("pay.apps.2021.root-cert", "abc"));
-        assertEquals("***（长度 3）", PayMask.mask("pay.apps.2021.verify.0.value", "abc"));
+        assertEquals("***（长度 6）", PayMask.mask("pay.alipay-main.private-key", "secret"));
+        assertEquals("***（长度 0）", PayMask.mask("pay.alipay-main.private-key", null));
+        assertEquals("***（长度 3）", PayMask.mask("pay.alipay-main.app-cert", "abc"));
+        assertEquals("***（长度 3）", PayMask.mask("pay.alipay-main.root-cert", "abc"));
+        assertEquals("***（长度 3）", PayMask.mask("pay.alipay-main.verify.0.value", "abc"));
     }
 
     /**
@@ -169,11 +169,11 @@ public class PayErrorsTest {
      */
     @Test
     public void shouldShowIdentifierValues() {
-        assertEquals("sandbox", PayMask.mask("pay.apps.2021.env", "sandbox"));
-        assertEquals("production", PayMask.mask("pay.apps.2021.env", "production"));
-        assertEquals("cert", PayMask.mask("pay.apps.2021.sign-mode", "cert"));
-        assertEquals("RSA2", PayMask.mask("pay.apps.2021.sign-type", "RSA2"));
-        assertEquals("UTF-8", PayMask.mask("pay.apps.2021.charset", "UTF-8"));
+        assertEquals("sandbox", PayMask.mask("pay.alipay-main.env", "sandbox"));
+        assertEquals("production", PayMask.mask("pay.alipay-main.env", "production"));
+        assertEquals("cert", PayMask.mask("pay.alipay-main.sign-mode", "cert"));
+        assertEquals("RSA2", PayMask.mask("pay.alipay-main.sign-type", "RSA2"));
+        assertEquals("UTF-8", PayMask.mask("pay.alipay-main.charset", "UTF-8"));
         assertEquals("GET", PayMask.mask("pay.page-http-method", "GET"));
         assertEquals("2021000000000001", PayMask.mask("pay.default-app-id", "2021000000000001"));
     }
@@ -185,9 +185,9 @@ public class PayErrorsTest {
     public void shouldShowOnlyPrefixOfCertSn() {
         String certSn = "0123456789abcdef0123456789abcdef";
 
-        assertEquals("01234567...", PayMask.mask("pay.apps.2021.verify.0.cert-sn", certSn));
-        assertEquals("短值应原样返回", "abc", PayMask.mask("pay.apps.2021.verify.0.cert-sn", "abc"));
-        assertEquals("空值返回空串", "", PayMask.mask("pay.apps.2021.verify.0.cert-sn", ""));
+        assertEquals("01234567...", PayMask.mask("pay.alipay-main.verify.0.cert-sn", certSn));
+        assertEquals("短值应原样返回", "abc", PayMask.mask("pay.alipay-main.verify.0.cert-sn", "abc"));
+        assertEquals("空值返回空串", "", PayMask.mask("pay.alipay-main.verify.0.cert-sn", ""));
     }
 
     /**
@@ -195,7 +195,7 @@ public class PayErrorsTest {
      */
     @Test
     public void shouldMaskUnknownKeysByDefault() {
-        assertEquals("***", PayMask.mask("pay.apps.2021.some-new-key", "value"));
+        assertEquals("***", PayMask.mask("pay.alipay-main.some-new-key", "value"));
         assertEquals("***", PayMask.mask(null, "value"));
     }
 
@@ -204,9 +204,9 @@ public class PayErrorsTest {
      */
     @Test
     public void shouldComposeInvalidConfigMessageWithMaskedValue() {
-        PayException e = PayErrors.invalidConfig("pay.apps.2021.private-key", "TOPSECRET", "格式非法");
+        PayException e = PayErrors.invalidConfig("pay.alipay-main.private-key", "TOPSECRET", "格式非法");
 
-        assertTrue("消息应含键名：" + e.getMessage(), e.getMessage().contains("pay.apps.2021.private-key"));
+        assertTrue("消息应含键名：" + e.getMessage(), e.getMessage().contains("pay.alipay-main.private-key"));
         assertTrue("消息应含脱敏占位：" + e.getMessage(), e.getMessage().contains("***（长度 9）"));
         assertFalse("消息不得含凭据明文：" + e.getMessage(), e.getMessage().contains("TOPSECRET"));
     }
@@ -216,8 +216,8 @@ public class PayErrorsTest {
      */
     @Test
     public void shouldComposeDocumentedMessageTemplates() {
-        assertTrue(PayErrors.missingConfig("pay.apps.2021.env").getMessage()
-                .startsWith("支付宝配置缺失：pay.apps.2021.env"));
+        assertTrue(PayErrors.missingConfig("pay.alipay-main.env").getMessage()
+                .startsWith("支付宝配置缺失：pay.alipay-main.env"));
         assertTrue(PayErrors.unknownApp("2021999999999999").getMessage()
                 .contains("appId=2021999999999999"));
         assertTrue(PayErrors.gatewayEnvMismatch("sandbox", "openapi-sandbox.dl.alipaydev.com",

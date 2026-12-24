@@ -17,6 +17,7 @@ import cn.hg.aifei.pay.model.PayOrderResult;
 import cn.hg.aifei.pay.model.PayQueryResult;
 import cn.hg.aifei.pay.model.PayRefundResult;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -27,6 +28,10 @@ public final class ChannelPayClient implements PayClient {
     private final ChannelConfig config;
     private final ChannelKernel kernel;
 
+    /**
+     * @param config 通道配置快照
+     * @param kernel 渠道内核
+     */
     ChannelPayClient(ChannelConfig config, ChannelKernel kernel) {
         if (config == null || kernel == null) {
             throw new IllegalArgumentException("config / kernel 不能为 null");
@@ -39,7 +44,7 @@ public final class ChannelPayClient implements PayClient {
     public PayOrderResult createOrder(String merchantId, String outTradeNo, long amountFen, String subject,
                                       String payType, String returnUrl, String notifyUrl,
                                       Map<String, String> options) {
-        String type = PayConfig.isBlank(payType) ? "QRCODE" : payType.trim().toUpperCase();
+        String type = PayConfig.isBlank(payType) ? "QRCODE" : payType.trim().toUpperCase(Locale.ROOT);
         PayTexts.require(outTradeNo, "outTradeNo", PayTexts.MAX_TRADE_NO_LENGTH);
         PayAmounts.requirePositive(amountFen, "amountFen");
         PayTexts.require(subject, "subject", PayTexts.MAX_SUBJECT_LENGTH);
@@ -128,6 +133,12 @@ public final class ChannelPayClient implements PayClient {
         return config.channelName();
     }
 
+    /**
+     * 构造各动作共用的报文基底：商户号与币种。
+     *
+     * @param merchantId 显式商户号，空白回退通道默认值
+     * @return 报文参数容器
+     */
     private Map<String, String> base(String merchantId) {
         Map<String, String> params = new LinkedHashMap<String, String>();
         params.put("merchant_id", PayConfig.isBlank(merchantId) ? config.merchantId() : merchantId.trim());
@@ -135,6 +146,13 @@ public final class ChannelPayClient implements PayClient {
         return params;
     }
 
+    /**
+     * 回调地址回退：显式入参优先，其次通道 / 全局配置。
+     *
+     * @param configured 配置值
+     * @param explicit   入参
+     * @return 可用的回调地址
+     */
     private static String callback(String configured, String explicit) {
         String value = PayConfig.isBlank(explicit) ? configured : explicit.trim();
         if (PayConfig.isBlank(value)) {

@@ -15,7 +15,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * IJPay 渠道类型白名单：合法值、必填键与适配器落地状态的唯一定义点。
+ * IJPay 渠道类型白名单：合法值与必填键的唯一定义点。
+ *
+ * <p>已登记但未落地适配器的类型（当前为 {@code wxpay}）仍属合法类型，装配为占位实现并明确报错。</p>
  */
 public final class PayTypes {
 
@@ -31,7 +33,6 @@ public final class PayTypes {
     public static final String XPAY = "xpay";
 
     private static final Map<String, Set<String>> REQUIRED_KEYS;
-    private static final Set<String> IMPLEMENTED;
 
     static {
         Map<String, Set<String>> required = new LinkedHashMap<String, Set<String>>();
@@ -49,8 +50,6 @@ public final class PayTypes {
         required.put(FUIOU, keys("default-merchant-id", "mchnt-key"));
         required.put(XPAY, keys("default-merchant-id", "app-id", "api-key", "server-url"));
         REQUIRED_KEYS = Collections.unmodifiableMap(required);
-        IMPLEMENTED = Collections.unmodifiableSet(new LinkedHashSet<String>(Arrays.asList(ALIPAY2, ALIPAY3,
-                QQ, JDPAY, UNIONPAY, PAYPAL, STRIPE, FUIOU, XPAY)));
     }
 
     private PayTypes() {
@@ -60,27 +59,37 @@ public final class PayTypes {
         return Collections.unmodifiableSet(new LinkedHashSet<String>(Arrays.asList(values)));
     }
 
+    /**
+     * @return 合法类型集合（白名单）
+     */
     public static Set<String> supported() {
         return REQUIRED_KEYS.keySet();
     }
 
-    public static Set<String> implemented() {
-        return IMPLEMENTED;
-    }
-
+    /**
+     * @param type 通道类型
+     * @return 在白名单内时 {@code true}
+     */
     public static boolean isSupported(String type) {
         return type != null && REQUIRED_KEYS.containsKey(type.trim().toLowerCase());
     }
 
-    public static boolean isImplemented(String type) {
-        return type != null && IMPLEMENTED.contains(type.trim().toLowerCase());
-    }
-
+    /**
+     * @param type 通道类型
+     * @return 该类型的必填键集合（不含 {@code type} 与 {@code default-merchant-id}）
+     */
     public static Set<String> requiredKeys(String type) {
         Set<String> keys = type == null ? null : REQUIRED_KEYS.get(type.trim().toLowerCase());
         return keys == null ? Collections.<String>emptySet() : keys;
     }
 
+    /**
+     * 校验并归一化通道类型。
+     *
+     * @param key  键名（用于异常消息）
+     * @param type 配置值
+     * @return 归一化后的类型
+     */
     public static String requireSupported(String key, String type) {
         if (!isSupported(type)) {
             throw new PayException("支付配置非法：" + key + "=" + type + "，合法类型为 " + supported());

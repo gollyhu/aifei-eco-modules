@@ -16,6 +16,7 @@ import cn.hg.aifei.pay.support.PayTestCrypto;
 import cn.hg.aifei.pay.support.PayTestProps;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Properties;
 import org.junit.Test;
 
 /**
@@ -36,7 +37,7 @@ public class PayAlipayVersionTest {
 
     @Test
     public void shouldBuildV2Client() {
-        PayConfig config = PayConfig.parse(PayTestProps.keyMode(APP));
+        PayConfig config = PayTestProps.parse(PayTestProps.keyMode(APP));
         AliPayV2Clients clients = new AliPayV2Clients(config);
         clients.preload();
 
@@ -45,14 +46,27 @@ public class PayAlipayVersionTest {
 
     @Test
     public void shouldVerifyWithV2Signature() {
-        PayConfig config = PayConfig.parse(PayTestProps.keyMode(APP));
+        PayConfig config = PayTestProps.parse(PayTestProps.keyMode(APP));
         Map<String, String> params = signedParams();
-        AliPayV2Verifier verifier = new AliPayV2Verifier(config.apps());
+        AliPayV2Verifier verifier = new AliPayV2Verifier(config);
 
         assertTrue("V2 验签应通过", verifier.verify(APP, params));
 
         params.put("total_amount", "9.99");
         assertTrue("篡改报文应验签失败", !verifier.verify(APP, params));
+    }
+
+    @Test
+    public void shouldContinueRotationWhenOneCredentialFails() {
+        Properties properties = PayTestProps.keyMode(APP);
+        PayTestProps.with(properties,
+                PayTestProps.key(APP, "verify.0.type"), "key",
+                PayTestProps.key(APP, "verify.0.value"), "not-a-public-key",
+                PayTestProps.key(APP, "verify.1.type"), "key",
+                PayTestProps.key(APP, "verify.1.value"), PayTestCrypto.PUBLIC_KEY_OLD);
+        AliPayV2Verifier verifier = new AliPayV2Verifier(PayTestProps.parse(properties));
+
+        assertTrue("单个凭据损坏不应中断轮换", verifier.verify(APP, signedParams()));
     }
 
     @Test

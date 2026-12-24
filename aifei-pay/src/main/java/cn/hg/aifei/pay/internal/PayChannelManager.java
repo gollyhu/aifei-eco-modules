@@ -85,7 +85,7 @@ public final class PayChannelManager {
 
     private static void requireStarted() {
         if (!started) {
-            throw new PayException(PayErrors.NOT_STARTED);
+            throw PayErrors.notStarted();
         }
     }
 }

@@ -9,13 +9,11 @@
 
 | 项 | 结果 |
 | --- | --- |
-| 用例总数 | **174** |
-| 通过 | **174** |
+| 用例总数 | **177** |
+| 通过 | **177** |
 | 失败 / 错误 / 跳过 | **0 / 0 / 0** |
 | 构建 | `mvn clean verify` **BUILD SUCCESS**（AC-22） |
-
-
-| 遗留风险 | 5 项未验证项中 1 项本轮闭环、2 项部分闭环、2 项必须实机（见 §6） |
+| 遗留风险 | 见 §6 未验证项 |
 
 ---
 
@@ -36,28 +34,31 @@ mvn test -Dtest=PayVerifyCertTest
 
 | 用例类 | 用例数 | 结果 |
 | --- | --- | --- |
-| `cn.hg.aifei.pay.ArchitectureBoundaryTest`（G-01~G-06 + 附加 ①~④，代码关产出） | 10 | 通过 |
-| `cn.hg.aifei.pay.internal.PayDepsBytecodeTest`（依赖字节码，代码关产出） | 2 | 通过 |
-| `cn.hg.aifei.pay.internal.PayConfigTest` | 30 | 通过 |
-| `cn.hg.aifei.pay.internal.PayEnvTest` | 10 | 通过 |
-| `cn.hg.aifei.pay.internal.PayMultiAppTest` | 8 | 通过 |
-| `cn.hg.aifei.pay.internal.PayDepsTest` | 6 | 通过 |
-| `cn.hg.aifei.pay.internal.PayErrorsTest` | 16 | 通过 |
+| `cn.hg.aifei.pay.ArchitectureBoundaryTest`（G-01~G-06 + 附加 ①~④） | 10 | 通过 |
+| `cn.hg.aifei.pay.PayChannelManagerTest` | 3 | 通过 |
+| `cn.hg.aifei.pay.PayChannelsTest` | 8 | 通过 |
+| `cn.hg.aifei.pay.PayHandlerTest` | 5 | 通过 |
+| `cn.hg.aifei.pay.PayIdempotencyTest` | 5 | 通过 |
+| `cn.hg.aifei.pay.PayKernelAttributionTest` | 4 | 通过 |
+| `cn.hg.aifei.pay.PayKitTest` | 5 | 通过 |
 | `cn.hg.aifei.pay.PayPluginTest` | 6 | 通过 |
-| `cn.hg.aifei.pay.PayKitTest` | 4 | 通过 |
+| `cn.hg.aifei.pay.PayVerifyCertTest` | 8 | 通过 |
+| `cn.hg.aifei.pay.PayVerifyFormTest` | 7 | 通过 |
+| `cn.hg.aifei.pay.PayVerifyKeyTest` | 10 | 通过 |
+| `cn.hg.aifei.pay.internal.PayAlipayVersionTest` | 6 | 通过 |
+| `cn.hg.aifei.pay.internal.PayAmountTest` | 3 | 通过 |
+| `cn.hg.aifei.pay.internal.PayConfigTest` | 30 | 通过 |
+| `cn.hg.aifei.pay.internal.PayDepsBytecodeTest`（依赖字节码） | 2 | 通过 |
+| `cn.hg.aifei.pay.internal.PayDepsTest` | 6 | 通过 |
+| `cn.hg.aifei.pay.internal.PayEnvTest` | 10 | 通过 |
+| `cn.hg.aifei.pay.internal.PayErrorsTest` | 16 | 通过 |
+| `cn.hg.aifei.pay.internal.PayMultiAppTest` | 8 | 通过 |
 | `cn.hg.aifei.pay.internal.PayOrderTest` | 13 | 通过 |
 | `cn.hg.aifei.pay.internal.PayQueryTest` | 6 | 通过 |
 | `cn.hg.aifei.pay.internal.PayRefundTest` | 6 | 通过 |
-| `cn.hg.aifei.pay.internal.PayAmountTest` | 3 | 通过 |
-| `cn.hg.aifei.pay.PayVerifyKeyTest` | 9 | 通过 |
-| `cn.hg.aifei.pay.PayVerifyCertTest` | 8 | 通过 |
-| `cn.hg.aifei.pay.PayVerifyFormTest` | 7 | 通过 |
-| `cn.hg.aifei.pay.PayIdempotencyTest` | 5 | 通过 |
-| `cn.hg.aifei.pay.PayKernelAttributionTest` | 4 | 通过 |
-| `cn.hg.aifei.pay.PayChannelsTest`（V2.5 七渠道落地，含测试关补测 2 例） | 8 | 通过 |
-| **合计** | **174** | **Failures 0 / Errors 0 / Skipped 0** |
+| **合计** | **177** | **Failures 0 / Errors 0 / Skipped 0** |
 
-原始汇总行：`[INFO] Tests run: 174, Failures: 0, Errors: 0, Skipped: 0` / `[INFO] BUILD SUCCESS`。
+原始汇总行：`[INFO] Tests run: 177, Failures: 0, Errors: 0, Skipped: 0` / `[INFO] BUILD SUCCESS`。
 
 ### 2.3 测试辅助件（非用例）
 
@@ -86,15 +87,15 @@ mvn test -Dtest=PayVerifyCertTest
 
 ## 4. AC ↔ 用例 ↔ 实跑结果
 
-> 用例列格式为 `全限定类#方法`；同一 AC 的多个用例以换行分隔。「结果」列为本轮 `mvn clean verify` 的实跑结论。
+> 用例列格式为 `全限定类#方法`；同一 AC 的多个用例以换行分隔。「结果」列为 `mvn clean verify` 的实跑结论。
 
 | AC | 对应用例 | 结果 |
 | --- | --- | --- |
 | `AC-01` 装配 | `cn.hg.aifei.pay.PayPluginTest#shouldRegisterClientSingleton`<br>`cn.hg.aifei.pay.PayPluginTest#shouldFailFastOnInvalidConfigAndLeaveNoHalfState`<br>`cn.hg.aifei.pay.PayPluginTest#shouldBeIdempotent`<br>`cn.hg.aifei.pay.PayPluginTest#shouldReuseClientAcrossRestart`<br>`cn.hg.aifei.pay.PayPluginTest#shouldRejectNullProp`<br>`cn.hg.aifei.pay.PayPluginTest#shouldStartWithCertificateMode`<br>`cn.hg.aifei.pay.PayKitTest#shouldThrowWhenNotInstalled`<br>`cn.hg.aifei.pay.PayKitTest#shouldReturnInstalledClient`<br>`cn.hg.aifei.pay.PayKitTest#shouldFailAfterStop`<br>`cn.hg.aifei.pay.PayVerifyKeyTest#shouldThrowWhenNotInstalled` | 通过 |
-| `AC-02` Java 8 字节码 | 门禁侧（代码关产出，本轮回归）：`cn.hg.aifei.pay.ArchitectureBoundaryTest#g05Java8AndBytecode`<br>`cn.hg.aifei.pay.internal.PayDepsBytecodeTest#dependencyClassesWithinJava8Baseline`<br>`cn.hg.aifei.pay.internal.PayDepsBytecodeTest#dependencyCoordinatesAreLocked` | 通过 |
+| `AC-02` Java 8 字节码 | 门禁侧：`cn.hg.aifei.pay.ArchitectureBoundaryTest#g05Java8AndBytecode`<br>`cn.hg.aifei.pay.internal.PayDepsBytecodeTest#dependencyClassesWithinJava8Baseline`<br>`cn.hg.aifei.pay.internal.PayDepsBytecodeTest#dependencyCoordinatesAreLocked` | 通过 |
 | `AC-03` 公共面数量 | `cn.hg.aifei.pay.ArchitectureBoundaryTest#g01PublicSurfaceExact` | 通过 |
 | `AC-04` 零第三方类型 | `cn.hg.aifei.pay.ArchitectureBoundaryTest#g02NoThirdPartyInPublicSurface`<br>`cn.hg.aifei.pay.ArchitectureBoundaryTest#g04LayerBoundary` | 通过 |
-| `AC-05` 配置非法启动即失败 | `cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenNoApplicationConfigured`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenAppIdSegmentIsEmpty`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenApplicationKeyHasNoSubKey`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenEnvMissing`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenEnvValueInvalid`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewayHostMismatchesEnv`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewaySchemeIsNotHttps`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCertModeLacksAppCert`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCertModeLacksRootCert`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyIndexHasGap`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyTypeHasNoValue`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyValueHasNoType`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyTypeUnknown`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenDeclaredCertSnIsNotHex`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenDeclaredCertSnDiffersFromCertificate`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCredentialFileMissing`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCredentialFileIsEmpty`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenConnectTimeoutIsNotPositive`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenReadTimeoutIsNotNumeric`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenPageHttpMethodInvalid`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCharsetIsNotUtf8`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenSignTypeIsNotRsa2`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldNotLeakCredentialValueInConfigError`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldRejectNullProperties`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldMaskCredentialValuesCompletely`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldShowIdentifierValues`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldShowOnlyPrefixOfCertSn`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldMaskUnknownKeysByDefault`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldComposeInvalidConfigMessageWithMaskedValue`<br>`cn.hg.aifei.pay.PayPluginTest#shouldFailFastOnInvalidConfigAndLeaveNoHalfState` | 通过 |
+| `AC-05` 配置非法启动即失败 | `cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenChannelKeysMissing`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenMerchantIdMissing`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldRejectBlankChannelName`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenEnvMissing`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenEnvValueInvalid`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewayHostMismatchesEnv`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewaySchemeIsNotHttps`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCertModeLacksAppCert`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCertModeLacksRootCert`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyIndexHasGap`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyTypeHasNoValue`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyValueHasNoType`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenVerifyTypeUnknown`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenDeclaredCertSnIsNotHex`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenDeclaredCertSnDiffersFromCertificate`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCredentialFileMissing`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCredentialFileIsEmpty`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenConnectTimeoutIsNotPositive`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenReadTimeoutIsNotNumeric`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenPageHttpMethodInvalid`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenCharsetIsNotUtf8`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenSignTypeIsNotRsa2`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldNotLeakCredentialValueInConfigError`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldRejectNullProperties`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldMaskCredentialValuesCompletely`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldShowIdentifierValues`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldShowOnlyPrefixOfCertSn`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldMaskUnknownKeysByDefault`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldComposeInvalidConfigMessageWithMaskedValue`<br>`cn.hg.aifei.pay.PayPluginTest#shouldFailFastOnInvalidConfigAndLeaveNoHalfState` | 通过 |
 | `AC-06` 扫码下单 | `cn.hg.aifei.pay.internal.PayOrderTest#shouldReturnQrcodePayloadForPrecreate`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldConvertAmountAndUseGlobalNotifyUrlForPrecreate`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldPreferExplicitNotifyUrlForPrecreate`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldFailWhenNotifyUrlMissingForPrecreate`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldNormalizeMissingPayloadToEmptyString` | 通过 |
 | `AC-07` H5 / PC 下单 | `cn.hg.aifei.pay.internal.PayOrderTest#shouldReturnFormPayloadWhenPageHttpMethodIsPost`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldReturnUrlPayloadWhenPageHttpMethodIsGet`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldReturnPageChannelForPagePay`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldUseWapMethodForWapPay`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldPassBizContentAndCallbacksForPagePay`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldRejectNonPositiveAmount`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldRejectBlankOrOverlongTextParameters`<br>`cn.hg.aifei.pay.internal.PayOrderTest#shouldFailWhenReturnUrlMissingForWapPay`<br>`cn.hg.aifei.pay.internal.PayAmountTest#shouldConvertFenToYuan`<br>`cn.hg.aifei.pay.internal.PayAmountTest#shouldProduceExactDecimalTextWithoutFloatArtifacts`<br>`cn.hg.aifei.pay.internal.PayAmountTest#shouldRejectNonPositiveAmount` | 通过 |
 | `AC-08` 查单 | `cn.hg.aifei.pay.internal.PayQueryTest#shouldReturnTradeFieldsForExistingOrder`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldThrowWithTradeNotExistCodeWhenOrderMissing`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldLeaveCodeNullWhenKernelProvidesNoCode`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldWrapCheckedKernelException`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldNormalizeAbsentFieldsToEmptyString`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldRejectBlankOutTradeNo` | 通过 |
@@ -104,15 +105,16 @@ mvn test -Dtest=PayVerifyCertTest
 | `AC-12` 同步 / 异步报文 | `cn.hg.aifei.pay.PayVerifyFormTest#shouldVerifySyncReturnQueryString`<br>`cn.hg.aifei.pay.PayVerifyFormTest#shouldVerifyAsyncNotifyFormBody`<br>`cn.hg.aifei.pay.PayVerifyFormTest#shouldParseBothFormsToSameResult`<br>`cn.hg.aifei.pay.PayVerifyFormTest#shouldDecodeUrlEncodedValuesBeforeVerifying`<br>`cn.hg.aifei.pay.PayVerifyFormTest#shouldRejectTamperedFormBody`<br>`cn.hg.aifei.pay.PayVerifyFormTest#shouldRejectMalformedFormBody`<br>`cn.hg.aifei.pay.PayVerifyFormTest#shouldThrowWhenFormBodyNull` | 通过 |
 | `AC-13` 凭据轮换 | `cn.hg.aifei.pay.PayVerifyKeyTest#shouldVerifyWithEitherOldOrNewKeyWhenBothConfigured`<br>`cn.hg.aifei.pay.PayVerifyKeyTest#shouldRejectOldKeySignatureWhenOnlyNewKeyConfigured`<br>`cn.hg.aifei.pay.PayVerifyCertTest#shouldVerifyBothOldAndNewCertsDuringRotation`<br>`cn.hg.aifei.pay.PayVerifyCertTest#shouldRejectOldCertSignatureWhenOnlyNewCertConfigured`<br>`cn.hg.aifei.pay.PayVerifyCertTest#shouldRejectWhenMultipleCertsAndMessageHasNoCertSn` | 通过 |
 | `AC-14` 幂等边界 | `cn.hg.aifei.pay.PayIdempotencyTest#shouldReturnStableResultAcrossRepeatedCalls`<br>`cn.hg.aifei.pay.PayIdempotencyTest#shouldNotMutateInputMap`<br>`cn.hg.aifei.pay.PayIdempotencyTest#shouldExposeTradeAndRefundIdempotencyKeys`<br>`cn.hg.aifei.pay.PayIdempotencyTest#shouldReturnUnmodifiableParamsCopy`<br>`cn.hg.aifei.pay.PayIdempotencyTest#shouldHoldNoDedupStateInVerifyPath` | 通过 |
-| `AC-15` 环境切换 | `cn.hg.aifei.pay.internal.PayEnvTest#shouldUseSandboxGatewayWhenEnvIsSandbox`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldUseProductionGatewayWhenEnvIsProduction`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldKeepExplicitOfficialGatewayForProduction`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldFailWhenGatewayHostIsNotOfficial`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldRoutePrecreateToConfiguredGateway`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldRoutePagePayToProductionGateway`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldNotShareGatewayBetweenApps`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldAcceptSameCredentialForBothEnvironments`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldNormalizeEnvCaseInsensitively`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldHaveDistinctHostsForSandboxAndProduction`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewayHostMismatchesEnv`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewaySchemeIsNotHttps`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldAcceptOfficialGatewayIgnoringHostCase`<br>`cn.hg.aifei.pay.PayKitTest#shouldExposeOfficialGateways`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldBuildIsolatedSdkClientPerApplication` | 通过 |
-| `AC-16` 多应用 | `cn.hg.aifei.pay.internal.PayMultiAppTest#shouldResolveEachApplicationIndependently`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldFallbackToDefaultAppIdWhenAppIdBlank`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldPreferExplicitAppIdOverDefault`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldThrowWhenAppIdNotConfigured`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldThrowWhenNoDefaultAppIdAndAppIdBlank`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldNotLeakApplicationAcrossSequentialCalls`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldBuildIsolatedSdkClientPerApplication`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldBuildIsolatedPageApiPerApplication`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldParseMultipleApplicationsIndependently`<br>`cn.hg.aifei.pay.PayVerifyKeyTest#shouldThrowWhenAppIdUnknown` | 通过 |
+| `AC-15` 环境切换 | `cn.hg.aifei.pay.internal.PayEnvTest#shouldUseSandboxGatewayWhenEnvIsSandbox`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldUseProductionGatewayWhenEnvIsProduction`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldKeepExplicitOfficialGatewayForProduction`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldFailWhenGatewayHostIsNotOfficial`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldRoutePrecreateToConfiguredGateway`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldRoutePagePayToProductionGateway`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldNotShareGatewayBetweenApps`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldAcceptSameCredentialForBothEnvironments`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldNormalizeEnvCaseInsensitively`<br>`cn.hg.aifei.pay.internal.PayEnvTest#shouldHaveDistinctHostsForSandboxAndProduction`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewayHostMismatchesEnv`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldFailWhenGatewaySchemeIsNotHttps`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldAcceptOfficialGatewayIgnoringHostCase`<br>`cn.hg.aifei.pay.PayKitTest#shouldExposeOfficialGateways`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldBuildIsolatedSdkClientPerChannel` | 通过 |
+| `AC-16` 多应用 | `cn.hg.aifei.pay.internal.PayMultiAppTest#shouldResolveEachChannelIndependently`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldFallbackToChannelMerchantWhenBlank`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldAcceptExplicitMerchantMatchingChannel`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldThrowWhenMerchantNotConfigured`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldRejectConfigWithoutMerchantId`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldNotLeakChannelAcrossSequentialCalls`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldBuildIsolatedSdkClientPerChannel`<br>`cn.hg.aifei.pay.internal.PayMultiAppTest#shouldBuildIsolatedPageApiPerChannel`<br>`cn.hg.aifei.pay.internal.PayConfigTest#shouldParseTwoChannelsIndependently`<br>`cn.hg.aifei.pay.PayVerifyKeyTest#shouldThrowWhenAppIdUnknown` | 通过 |
 | `AC-17` 依赖缺失可读异常 | `cn.hg.aifei.pay.internal.PayDepsTest#shouldPassWhenDependenciesArePresent`<br>`cn.hg.aifei.pay.internal.PayDepsTest#shouldReportMissingIjpayWithCoordinates`<br>`cn.hg.aifei.pay.internal.PayDepsTest#shouldReportMissingSdkWithCoordinates`<br>`cn.hg.aifei.pay.internal.PayDepsTest#shouldReportMissingBouncyCastle`<br>`cn.hg.aifei.pay.internal.PayDepsTest#shouldSurfaceMissingDependencyFromTradeCall`<br>`cn.hg.aifei.pay.internal.PayDepsTest#shouldSurfaceMissingDependencyFromVerifyCall` | 通过 |
 | `AC-18` 异常收敛 | `cn.hg.aifei.pay.internal.PayErrorsTest#shouldExposeCodeAndCauseFromKernelFailure`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldExtractCodeFromResponseBody`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldExtractCodeFromExceptionMessage`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldLeaveCodeNullWhenNothingToExtract`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldTruncateOverlongKernelMessage`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldHideOriginalExceptionTypeInMessage`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldComposeDocumentedMessageTemplates`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldComposeMissingDependencyMessageWithoutStackTrace`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldBeRobustWhenExtractingCodeFromNull`<br>`cn.hg.aifei.pay.internal.PayErrorsTest#shouldIgnoreNonStringCodeAndFallBackToResponseBody`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldWrapCheckedKernelException`<br>`cn.hg.aifei.pay.internal.PayQueryTest#shouldThrowWithTradeNotExistCodeWhenOrderMissing` | 通过 |
 | `AC-19` 依赖 scope | `cn.hg.aifei.pay.ArchitectureBoundaryTest#g06DependencyDiscipline`<br>`cn.hg.aifei.pay.PayKernelAttributionTest#shouldDependOnIjpayAsMavenArtifact` | 通过 |
 | `AC-20` 零 DB / 零 aifei-weixin 依赖 | `cn.hg.aifei.pay.ArchitectureBoundaryTest#g03NoSqlAndNoOtherChannels` | 通过 |
 | `AC-21` 依赖内核不复制 | `cn.hg.aifei.pay.PayKernelAttributionTest#shouldNotContainKernelPackageSource`<br>`cn.hg.aifei.pay.PayKernelAttributionTest#shouldNotRedefineKernelTypes`<br>`cn.hg.aifei.pay.PayKernelAttributionTest#shouldDependOnIjpayAsMavenArtifact`<br>`cn.hg.aifei.pay.PayKernelAttributionTest#shouldDeclareUpstreamOriginAndLicense`<br>`cn.hg.aifei.pay.ArchitectureBoundaryTest#a02NoForbiddenDocWord` | 通过 |
 | `AC-22` 构建 | `mvn clean verify`（构建级判定，无对应用例类） | 通过（174/0/0/0，BUILD SUCCESS） |
-| V2.5 七渠道落地 | `PayChannelsTest#whiteListAndImplementedState`<br>`PayChannelsTest#requiredKeysAreChannelSpecific`<br>`PayChannelsTest#eachChannelBuildsRealAdapter`<br>`PayChannelsTest#qqVerifierAcceptsValidSignAndRejectsTamperedSign`<br>`PayChannelsTest#fuiouVerifierUsesMd5NotifySign`<br>`PayChannelsTest#pluginRegistersChannelWithoutCallingGateway` | 通过（离线、零真实网关调用） |
+| V2.5 七渠道落地 | `PayChannelsTest#whiteListCoversTenTypes`<br>`PayChannelsTest#requiredKeysAreChannelSpecific`<br>`PayChannelsTest#eachChannelBuildsRealAdapter`<br>`PayChannelsTest#qqVerifierAcceptsValidSignAndRejectsTamperedSign`<br>`PayChannelsTest#fuiouVerifierUsesMd5NotifySign`<br>`PayChannelsTest#pluginRegistersChannelWithoutCallingGateway` | 通过（离线、零真实网关调用） |
+| 多通道注册 / 入站闭环 / 支付宝 V2 | `PayChannelManagerTest`（3 例）<br>`PayHandlerTest`（5 例）<br>`PayAlipayVersionTest`（6 例） | 通过 |
 
 ### 4.1 顺带覆盖的模块附加约束（非 AC，但同批用例守护）
 
@@ -129,25 +131,25 @@ mvn test -Dtest=PayVerifyCertTest
 
 | AC | 覆盖状态 | 说明 |
 | --- | --- | --- |
-| `AC-02` | **部分**（依赖侧由代码关用例承载） | 本轮未新增字节码用例，仅回归 `PayDepsBytecodeTest`（2 例）。主 JAR 侧由 `g05Java8AndBytecode` 断言。依赖树实际条目数与 `mvn dependency:tree` 的逐行比对属发布关核对范围。 |
-| `AC-03` / `AC-04` / `AC-19` / `AC-20` | **门禁承载**（本轮只回归） | 由 `ArchitectureBoundaryTest` 的 `G-01` / `G-02` / `G-04` / `G-06` / `G-03` 断言，未放宽、未改写。 |
-| `AC-06` | 通过（伪内核） | AC 原文的「沙箱集成（可选）」分支**未执行**——需要真实沙箱 appId 与商户密钥，本轮无凭据。 |
+| `AC-02` | **部分**（依赖侧由专门用例承载） | 未新增字节码用例，仅回归 `PayDepsBytecodeTest`（2 例）。主 JAR 侧由 `g05Java8AndBytecode` 断言。依赖树实际条目数与 `mvn dependency:tree` 的逐行比对属发布核对范围。 |
+| `AC-03` / `AC-04` / `AC-19` / `AC-20` | **门禁承载** | 由 `ArchitectureBoundaryTest` 的 `G-01` / `G-02` / `G-04` / `G-06` / `G-03` 断言，未放宽、未改写。 |
+| `AC-06` | 通过（伪内核） | AC 原文的「沙箱集成（可选）」分支**未执行**——需要真实沙箱 appId 与商户密钥，当前无凭据。 |
 | `AC-08` | 通过（模块口径唯一） | 已断言「不存在订单 → 抛 `PayException` 且 `code()=ACQ.TRADE_NOT_EXIST`」；**内核是否真的稳定返回该错误码**属未验证项 V-2（需沙箱）。 |
 | `AC-15` | 通过（可机械验证边界内） | 仅覆盖 `env` 必填、网关 host 与 `env` 一致、不同 appId 网关互不串扰。**「凭据归属环境」明确不可机械验证**——`PayEnvTest#shouldAcceptSameCredentialForBothEnvironments` 用「同一套凭据可同时配置到沙箱与生产应用」把该边界固定成事实，防止后人误以为模块能拦截。 |
 | `AC-10`~`AC-12` | 通过（固定向量） | 使用自签证书与测试密钥构造向量，**不是**支付宝真实报文样本（真实样本字段名属未验证项 V-1）。 |
-| `AC-22` | 通过（构建级） | 由 `mvn clean verify` 判定，本轮实跑通过；正式发布需在发布关重跑。 |
+| `AC-22` | 通过（构建级） | 由 `mvn clean verify` 判定，当前实跑通过；正式发布需再跑一次。 |
 
 ---
 
-## 6. 未验证项（设计 §14.2 V-1~V-5）本轮收口情况
+## 6. 未验证项（设计 §10.2 V-1~V-5）收口情况
 
-| 编号 | 设计列出的未验证项 | 本轮结论 | 依据 / 后续 |
+| 编号 | 设计列出的未验证项 | 结论 | 依据 / 后续 |
 | --- | --- | --- | --- |
-| `V-1` | 回调报文中证书序列号字段名是否为 `alipay_cert_sn` | **仍不能核**（需沙箱真实报文） | 本轮按设计假设固化行为：报文带 `alipay_cert_sn` 时只尝试序列号相等者（`PayVerifyCertTest#shouldVerifyNotifyWhenCertSnMatchesConfiguredCert`）。字段名真实性**留待实机抓取 notify 报文**。 |
+| `V-1` | 回调报文中证书序列号字段名是否为 `alipay_cert_sn` | **仍不能核**（需沙箱真实报文） | 按设计假设固化行为：报文带 `alipay_cert_sn` 时只尝试序列号相等者（`PayVerifyCertTest#shouldVerifyNotifyWhenCertSnMatchesConfiguredCert`）。字段名真实性**留待实机抓取 notify 报文**。 |
 | `V-2` | 不存在订单时内核是否稳定返回 `ACQ.TRADE_NOT_EXIST` 且非 2xx | **仍不能核**（需沙箱调用一次） | 已核模块侧：只要内核给出该错误码，`code()` 即透出且抛 `PayException`（`PayQueryTest#shouldThrowWithTradeNotExistCodeWhenOrderMissing`）。 |
-| `V-3` | `setConnectTimeout` / `setReadTimeout` 是否被请求路径实际消费 | **部分核**（赋值已核，消费未核） | 已断言配置值确实写入 SDK 客户端（`PayMultiAppTest#shouldBuildIsolatedSdkClientPerApplication` 读取 `getConnectTimeout()` / `getReadTimeout()`）。「被 execute 路径消费」需真实（或回环）请求，本轮受零联网纪律约束不做，留待实机。 |
+| `V-3` | `setConnectTimeout` / `setReadTimeout` 是否被请求路径实际消费 | **部分核**（赋值已核，消费未核） | 已断言配置值确实写入 SDK 客户端（`PayMultiAppTest#shouldBuildIsolatedSdkClientPerChannel` 读取 `getConnectTimeout()` / `getReadTimeout()`）。「被 execute 路径消费」需真实（或回环）请求，受零联网纪律约束不做，留待实机。 |
 | `V-4` | `pay.page-http-method=GET` 时内核返回可跳转 URL | **部分核**（模块侧已核） | 已断言 GET 会传给内核，返回字符串被标记为 `payloadType=URL`（`PayOrderTest#shouldReturnUrlPayloadWhenPageHttpMethodIsGet`）。内核真实返回形态需沙箱。 |
-| `V-5` | `*Content` 形态与 `*Path` 形态在 `ApiClient` 内是否等价 | **本轮闭环（代码级 + 装配实测）** | 依据本模块已核对的 SDK 源码：`ApiClient#setAlipayConfig` 对两类形态是「内容优先、路径读成内容」的单一路径（`getXxxContent()` 为空时才 `readCertContent(getXxxPath())`），因此**证书模式下单可完全不落盘**；并由 `PayPluginTest#shouldStartWithCertificateMode` 用纯内容形态装配成功固化。 |
+| `V-5` | `*Content` 形态与 `*Path` 形态在 `ApiClient` 内是否等价 | **已闭环（代码级 + 装配实测）** | 依据本模块已核对的 SDK 源码：`ApiClient#setAlipayConfig` 对两类形态是「内容优先、路径读成内容」的单一路径（`getXxxContent()` 为空时才 `readCertContent(getXxxPath())`），因此**证书模式下单可完全不落盘**；并由 `PayPluginTest#shouldStartWithCertificateMode` 用纯内容形态装配成功固化。 |
 
 ---
 
@@ -167,11 +169,11 @@ mvn test -Dtest=PayVerifyCertTest
 ## 8. 观察项
 
 - 模块的两处 `warn`（内核失败、验签失败）依赖应用侧已装配 `LogFactory`；在**完全没有日志绑定**的裸环境中，`Log.get(...)` 会抛 `IllegalStateException`。这与仓库既有出站 HTTP 模块的行为一致，属框架既有契约（应用启动流程负责装配日志工厂），故**不作为缺陷回流**，但发布说明宜提示消费方需配置日志工厂。
-- **真实内核的错误码提取路径与本轮伪内核不同，已专门加用例守护**：`com.alipay.v3.ApiException#getCode()` 返回的是 **HTTP 状态码（`int`）**，不是业务错误码；`PayErrors.errorCodeOf` 的口径是「只取返回 `String` 的 `getCode()`」，因此真实链路上会**跳过**它并回落到响应体 JSON 的 `code` 字段。`PayErrorsTest#shouldIgnoreNonStringCodeAndFallBackToResponseBody` 已用「`int getCode()` + 响应体 JSON」的异常形态固定该行为，防止后人把 HTTP 状态码误当业务错误码。**推论**：若真实内核失败时没有响应体（如网络异常），`code()` 将是 `null`——这与设计 §6.4「本模块自检类失败时为 `null`」的口径一致，调用方不应假定 `code()` 必非空。
+- **真实内核的错误码提取路径与伪内核不同，已专门加用例守护**：`com.alipay.v3.ApiException#getCode()` 返回的是 **HTTP 状态码（`int`）**，不是业务错误码；`PayErrors.errorCodeOf` 的口径是「只取返回 `String` 的 `getCode()`」，因此真实链路上会**跳过**它并回落到响应体 JSON 的 `code` 字段。`PayErrorsTest#shouldIgnoreNonStringCodeAndFallBackToResponseBody` 已用「`int getCode()` + 响应体 JSON」的异常形态固定该行为，防止后人把 HTTP 状态码误当业务错误码。**推论**：若真实内核失败时没有响应体（如网络异常），`code()` 将是 `null`——这与设计 §6.4「本模块自检类失败时为 `null`」的口径一致，调用方不应假定 `code()` 必非空。
 
 ---
 
-## 10. 维护指引
+## 9. 维护指引
 
 - **跑用例**：`cd aifei-pay && mvn clean verify`（门禁与源码扫描依赖模块根，别在仓库根跑）。
 - **单跑一类**：`mvn test -Dtest=PayConfigTest`；单跑一例：`mvn test -Dtest=PayConfigTest#shouldFailWhenEnvMissing`。

@@ -21,7 +21,10 @@ import java.util.Properties;
  */
 public final class PayTestEnv {
 
-    private static final String CHANNEL = "alipay3";
+    /**
+     * 验签夹具注册的通道名（回调验签按通道路由）。
+     */
+    public static final String CHANNEL = "alipay3";
 
     /**
      * 哑客户端：验签路径不应触碰交易动作。
@@ -62,10 +65,10 @@ public final class PayTestEnv {
      * @return 配置域，供用例读取期望值
      */
     public static PayConfig install(Properties properties) {
-        PayConfig config = PayConfig.parse(properties);
+        PayConfig config = PayTestProps.parse(properties);
         PayChannelManager.clear();
         PayChannelManager.register(CHANNEL, UNUSED_CLIENT,
-                new AliPayV3Verifier(config.apps()));
+                new AliPayV3Verifier(config));
         PayChannelManager.registerDefault(CHANNEL);
         PayChannelManager.setStarted(true);
         return config;

@@ -10,28 +10,18 @@ import cn.hg.aifei.pay.PayKit;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 
 /**
- * 配置域：{@code pay.*} 键名、默认值、解析、校验与脱敏的唯一实现。
+ * 配置域：单通道支付宝配置的键名、默认值、解析与校验的唯一实现。
  *
- * <p>解析是装配期的一次性动作，产物是 appId → 不可变 {@link PayAppConfig} 的映射；
- * 任一校验失败立即抛 {@link cn.hg.aifei.pay.PayException}，不保留半装配态。</p>
+ * <p>键名直接取通道前缀 {@code pay.<name>.*}，解析是装配期的一次性动作，产物是一个不可变
+ * {@link PayAppConfig}；任一校验失败立即抛 {@link cn.hg.aifei.pay.PayException}，不保留半装配态。</p>
  */
 public final class PayConfig {
-
-    /**
-     * 全局键：默认应用编号。
-     */
-    public static final String KEY_DEFAULT_APP_ID = "pay.default-app-id";
 
     /**
      * 全局键：连接超时（毫秒）。
@@ -59,9 +49,14 @@ public final class PayConfig {
     public static final String KEY_RETURN_URL = "pay.return-url";
 
     /**
-     * 单应用键前缀。
+     * 通道键前缀。
      */
-    public static final String APP_PREFIX = "pay.apps.";
+    public static final String CHANNEL_PREFIX = "pay.";
+
+    /**
+     * 通道必填键后缀：默认商户 / 应用标识。
+     */
+    public static final String KEY_DEFAULT_MERCHANT_ID = "default-merchant-id";
 
     /**
      * 环境标签：沙箱。
@@ -119,41 +114,47 @@ public final class PayConfig {
     private static final String SCHEME_HTTPS = "https";
 
     /**
-     * 单应用键后缀。
+     * 单通道键后缀。
      */
-    private static final String SUFFIX_ENV = ".env";
-    private static final String SUFFIX_GATEWAY_URL = ".gateway-url";
-    private static final String SUFFIX_SIGN_MODE = ".sign-mode";
-    private static final String SUFFIX_PRIVATE_KEY = ".private-key";
-    private static final String SUFFIX_APP_CERT = ".app-cert";
-    private static final String SUFFIX_ROOT_CERT = ".root-cert";
-    private static final String SUFFIX_CHARSET = ".charset";
-    private static final String SUFFIX_SIGN_TYPE = ".sign-type";
-    private static final String SUFFIX_VERIFY = ".verify.";
+    private static final String SUFFIX_ENV = "env";
+    private static final String SUFFIX_GATEWAY_URL = "gateway-url";
+    private static final String SUFFIX_SIGN_MODE = "sign-mode";
+    private static final String SUFFIX_PRIVATE_KEY = "private-key";
+    private static final String SUFFIX_APP_CERT = "app-cert";
+    private static final String SUFFIX_ROOT_CERT = "root-cert";
+    private static final String SUFFIX_CHARSET = "charset";
+    private static final String SUFFIX_SIGN_TYPE = "sign-type";
+    private static final String SUFFIX_VERIFY = "verify.";
     private static final String SUFFIX_VERIFY_TYPE = ".type";
     private static final String SUFFIX_VERIFY_VALUE = ".value";
     private static final String SUFFIX_VERIFY_CERT_SN = ".cert-sn";
 
-    private final Map<String, PayAppConfig> apps;
+    private final PayAppConfig app;
 
-    private final String defaultAppId;
-
-    private PayConfig(Map<String, PayAppConfig> apps, String defaultAppId) {
-        this.apps = Collections.unmodifiableMap(new LinkedHashMap<>(apps));
-        this.defaultAppId = defaultAppId;
+    private PayConfig(PayAppConfig app) {
+        this.app = app;
     }
 
     /**
-     * 解析并校验配置。
+     * 解析并校验单通道支付宝配置。
      *
-     * @param properties 配置源
+     * @param properties  配置源
+     * @param channelName 通道名（键前缀 {@code pay.<channelName>.}）
+     * @param merchantId  通道商户 / 应用标识（{@code pay.<channelName>.default-merchant-id}）
      * @return 配置域
-     * @throws IllegalArgumentException {@code properties} 为 {@code null}
+     * @throws IllegalArgumentException {@code properties} 为 {@code null} 或通道名为空
      * @throws cn.hg.aifei.pay.PayException 配置缺失或非法
      */
-    public static PayConfig parse(Properties properties) {
+    public static PayConfig parse(Properties properties, String channelName, String merchantId) {
         if (properties == null) {
             throw new IllegalArgumentException("properties 不能为 null");
+        }
+        if (isBlank(channelName)) {
+            throw new IllegalArgumentException("channelName 不能为空");
+        }
+        String prefix = CHANNEL_PREFIX + channelName.trim() + ".";
+        if (isBlank(merchantId)) {
+            throw PayErrors.missingConfig(prefix + KEY_DEFAULT_MERCHANT_ID);
         }
         int connectTimeout = positiveInt(KEY_CONNECT_TIMEOUT,
                 text(properties, KEY_CONNECT_TIMEOUT, DEFAULT_CONNECT_TIMEOUT));
@@ -162,63 +163,36 @@ public final class PayConfig {
         String pageHttpMethod = pageHttpMethod(properties);
         String notifyUrl = optional(properties, KEY_NOTIFY_URL);
         String returnUrl = optional(properties, KEY_RETURN_URL);
-        String defaultAppId = optional(properties, KEY_DEFAULT_APP_ID);
-
-        Set<String> appIds = appIds(properties);
-        if (appIds.isEmpty()) {
-            throw PayErrors.missingConfig(APP_PREFIX + "<appId>");
-        }
-        Map<String, PayAppConfig> apps = new LinkedHashMap<>();
-        for (String appId : appIds) {
-            apps.put(appId, appConfig(properties, appId, connectTimeout, readTimeout, pageHttpMethod,
-                    notifyUrl, returnUrl));
-        }
-        return new PayConfig(apps, defaultAppId);
+        return new PayConfig(appConfig(properties, prefix, merchantId.trim(), connectTimeout, readTimeout,
+                pageHttpMethod, notifyUrl, returnUrl));
     }
 
     /**
-     * @return appId → 应用配置（不可变）
+     * @return 通道的唯一应用配置
      */
-    public Map<String, PayAppConfig> apps() {
-        return apps;
+    public PayAppConfig app() {
+        return app;
     }
 
     /**
-     * @return 配置的默认应用编号，未配置时为 {@code null}
+     * 解析 merchantId：空白或与通道默认商户一致时返回唯一应用配置，其它值视为未配置应用。
+     *
+     * @param merchantId 商户 / 应用标识，可为空
+     * @return 应用配置
+     * @throws cn.hg.aifei.pay.PayException merchantId 不是该通道配置的商户
      */
-    public String defaultAppId() {
-        return defaultAppId;
+    public PayAppConfig resolve(String merchantId) {
+        if (isBlank(merchantId) || app.appId().equals(merchantId.trim())) {
+            return app;
+        }
+        throw PayErrors.unknownApp(merchantId);
     }
 
     /**
-     * @return 是否存在证书模式的应用（决定装配期是否必须探测 BouncyCastle）
+     * @return 是否为证书模式（决定装配期是否必须探测 BouncyCastle）
      */
     public boolean certMode() {
-        for (PayAppConfig app : apps.values()) {
-            if (app.certMode()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 解析 appId：{@code null} / 空白回退默认应用。
-     *
-     * @param appId 应用编号
-     * @return 应用配置
-     * @throws cn.hg.aifei.pay.PayException 未配置默认应用或 appId 不存在
-     */
-    public PayAppConfig resolve(String appId) {
-        String resolved = isBlank(appId) ? defaultAppId : appId.trim();
-        if (isBlank(resolved)) {
-            throw PayErrors.missingConfig(KEY_DEFAULT_APP_ID);
-        }
-        PayAppConfig app = apps.get(resolved);
-        if (app == null) {
-            throw PayErrors.unknownApp(resolved);
-        }
-        return app;
+        return app.certMode();
     }
 
     /**
@@ -232,36 +206,11 @@ public final class PayConfig {
     }
 
     /**
-     * 收集全部应用编号（按字典序，保证解析顺序可复现）。
-     *
-     * @param properties 配置源
-     * @return 应用编号集合
-     */
-    private static Set<String> appIds(Properties properties) {
-        Set<String> appIds = new TreeSet<>();
-        for (String name : properties.stringPropertyNames()) {
-            if (!name.startsWith(APP_PREFIX)) {
-                continue;
-            }
-            String rest = name.substring(APP_PREFIX.length());
-            int dot = rest.indexOf('.');
-            if (dot < 0) {
-                throw PayErrors.invalidConfig(name, null, "缺少应用级子键，形如 " + APP_PREFIX + "<appId>.env");
-            }
-            String appId = rest.substring(0, dot).trim();
-            if (appId.isEmpty()) {
-                throw PayErrors.invalidConfig(name, null, "应用编号不能为空");
-            }
-            appIds.add(appId);
-        }
-        return appIds;
-    }
-
-    /**
      * 解析单个应用的全部键并校验。
      *
      * @param properties     配置源
-     * @param appId          应用编号
+     * @param prefix         通道键前缀
+     * @param merchantId     商户 / 应用标识
      * @param connectTimeout 连接超时（毫秒）
      * @param readTimeout    读取超时（毫秒）
      * @param pageHttpMethod 页面类下单的 HTTP 方法
@@ -269,14 +218,14 @@ public final class PayConfig {
      * @param returnUrl      全局默认同步回调地址
      * @return 应用配置
      */
-    private static PayAppConfig appConfig(Properties properties, String appId, int connectTimeout, int readTimeout,
-                                          String pageHttpMethod, String notifyUrl, String returnUrl) {
-        String prefix = APP_PREFIX + appId;
+    private static PayAppConfig appConfig(Properties properties, String prefix, String merchantId,
+                                          int connectTimeout, int readTimeout, String pageHttpMethod,
+                                          String notifyUrl, String returnUrl) {
         String env = env(properties, prefix);
         String gatewayUrl = gatewayUrl(properties, prefix, env);
         String signMode = signMode(properties, prefix);
-        String privateKey = PayResource.read(prefix + SUFFIX_PRIVATE_KEY, optional(properties,
-                prefix + SUFFIX_PRIVATE_KEY));
+        String privateKey = PayResource.read(prefix + SUFFIX_PRIVATE_KEY,
+                optional(properties, prefix + SUFFIX_PRIVATE_KEY));
         boolean certMode = PayAppConfig.SIGN_MODE_CERT.equals(signMode);
         String appCert = certMode
                 ? PayResource.read(prefix + SUFFIX_APP_CERT, optional(properties, prefix + SUFFIX_APP_CERT))
@@ -287,15 +236,15 @@ public final class PayConfig {
         String charset = charset(properties, prefix);
         String signType = signType(properties, prefix);
         List<PayVerifyKey> verifyKeys = verifyKeys(properties, prefix);
-        return new PayAppConfig(appId, env, gatewayUrl, signMode, privateKey, appCert, rootCert, charset, signType,
-                connectTimeout, readTimeout, pageHttpMethod, notifyUrl, returnUrl, verifyKeys);
+        return new PayAppConfig(merchantId, env, gatewayUrl, signMode, privateKey, appCert, rootCert, charset,
+                signType, connectTimeout, readTimeout, pageHttpMethod, notifyUrl, returnUrl, verifyKeys);
     }
 
     /**
      * 解析并校验环境标签。
      *
      * @param properties 配置源
-     * @param prefix     应用键前缀
+     * @param prefix     通道键前缀
      * @return 归一化后的环境标签
      */
     private static String env(Properties properties, String prefix) {
@@ -317,7 +266,7 @@ public final class PayConfig {
      * 解析并校验网关：缺省取环境对应官方网关；显式配置时 scheme 与 host 必须与环境一致。
      *
      * @param properties 配置源
-     * @param prefix     应用键前缀
+     * @param prefix     通道键前缀
      * @param env        环境标签
      * @return 网关地址
      */
@@ -349,7 +298,7 @@ public final class PayConfig {
      * 解析并校验签名方式。
      *
      * @param properties 配置源
-     * @param prefix     应用键前缀
+     * @param prefix     通道键前缀
      * @return 归一化后的签名方式
      */
     private static String signMode(Properties properties, String prefix) {
@@ -366,7 +315,7 @@ public final class PayConfig {
      * 解析并校验字符集（内核仅支持 UTF-8）。
      *
      * @param properties 配置源
-     * @param prefix     应用键前缀
+     * @param prefix     通道键前缀
      * @return 归一化后的字符集
      */
     private static String charset(Properties properties, String prefix) {
@@ -382,7 +331,7 @@ public final class PayConfig {
      * 解析并校验签名类型（内核仅支持 RSA2）。
      *
      * @param properties 配置源
-     * @param prefix     应用键前缀
+     * @param prefix     通道键前缀
      * @return 归一化后的签名类型
      */
     private static String signType(Properties properties, String prefix) {
@@ -413,7 +362,7 @@ public final class PayConfig {
      * 解析有序验签凭据列表：序号必须从 0 起连续，类型与取值必须成对。
      *
      * @param properties 配置源
-     * @param prefix     应用键前缀
+     * @param prefix     通道键前缀
      * @return 有序凭据列表
      */
     private static List<PayVerifyKey> verifyKeys(Properties properties, String prefix) {
@@ -516,7 +465,7 @@ public final class PayConfig {
                 return value;
             }
         } catch (NumberFormatException e) {
-            throw PayErrors.invalidConfig(key, text, "必须为正整数（毫秒）");
+            // 非数字与「不大于 0」同归为非法配置，统一在下方抛出
         }
         throw PayErrors.invalidConfig(key, text, "必须为正整数（毫秒）");
     }

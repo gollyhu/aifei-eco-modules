@@ -9,7 +9,7 @@
 本模块是**库模块（SDK）**，不是应用工程：没有 `AppConfig` / `Launcher` / `service/` 包 / 路由 / HIO / 表结构 /
 `Db+Row` / UI 页面。交易数据落在消费方业务库，不属于本模块交付物。
 
-## 1. 公共 API 一览（V2.0）
+## 1. 公共 API 一览
 
 | 类型 | 角色 |
 | --- | --- |
@@ -54,7 +54,7 @@ PayNotifyKit.verifyAndParse("alipay-main", null, PayNotifyRequest.of(params));
 `qq` / `jdpay` / `unionpay` / `paypal` / `stripe` / `fuiou` / `xpay` 七个渠道均已真实落地（下单 / 查单 / 退款 / 验签），按 `pay.<name>.type` 装配，配置键见 `docs/channels.md` §3.3；对应 IJPay 构件均为 `optional`，消费方按需声明。
 `wxpay` 与 `aifei-weixin` 并存、用户二选一，本模块源码零 `cn.aifei.weixin` import；`wxpay` 是当前唯一未落地通道，交易动作会明确抛 `PayException("支付通道适配器未落地：...")`，不会冒充可用能力。
 
-## 2. 支付宝通道接入细节（V2.0 通道化配置见 §1.1）
+## 2. 支付宝通道接入细节（通道化配置见 §1.1）
 
 以下依赖与凭据说明对 `type=alipay3` / `type=alipay2` 的通道仍然有效；交易动作统一为
 `createOrder(..., payType, ...)`，`payType` 取 `QRCODE` / `WAP` / `PAGE` 对应扫码 / H5 / PC。
@@ -62,7 +62,8 @@ PayNotifyKit.verifyAndParse("alipay-main", null, PayNotifyRequest.of(params));
 ### 2.1 声明依赖
 
 `aifei` 由应用自带（`provided`）；支付宝内核相关构件在本模块是 `optional`，**不会向下游传递**，
-消费方必须自己声明。
+消费方必须自己声明。其它渠道（`qq` / `jdpay` / `unionpay` / `paypal` / `stripe` / `fuiou` / `xpay`）
+同理：用到哪个通道就声明哪个构件的 `optional` 依赖，构件清单见 [`docs/channels.md`](docs/channels.md) §3.3。
 
 ```xml
 <dependencies>
@@ -138,7 +139,7 @@ public class AppConfig implements AifeiConfig {
 }
 ```
 
-装配顺序（`start()`）：解析 `pay.*` → 探测内核依赖 →（证书模式）探测 BouncyCastle → 为每个 appId 预建客户端 →
+装配顺序（`start()`）：解析 `pay.*` → 探测内核依赖 →（证书模式）探测 BouncyCastle → 预建通道客户端 →
 注册 `@Inject PayClient` 单例 → 写入门面实例。
 
 - 重复 `start()` / `stop()` 无副作用。
@@ -182,43 +183,22 @@ pay.alipay-sandbox.verify.0.value = @file:/etc/pay/alipay-sandbox-public.pem
 凭据取值支持两种形态：以 `@file:` 开头的文件引用（按 UTF-8 读取）与内联 PEM 文本（可含 `-----BEGIN/END-----`）。
 **不支持** classpath 引用。已支持：私钥允许裸 Base64。
 
-## 3. 配置键全表
+## 3. 全局配置键
 
-本节只列模块级键。各支付渠道的通道键、适配器状态与配置示例见 [`docs/channels.md`](docs/channels.md)。
+通道级键（支付宝与七渠道）一律直接写在 `pay.<name>.*` 下，完整表与示例见 [`docs/channels.md`](docs/channels.md) §3。
 
 ### 3.1 全局键
 
 | 键名 | 必填 | 默认值 | 合法值 | 说明 |
 | --- | --- | --- | --- | --- |
-| `pay.default-app-id` | 否 | 无 | 非空白字符串 | V2.0 中由通道的 `pay.<name>.default-merchant-id` 自动映射，不作为用户配置项读取 |
+| `pay.default-channel` | 否 | 仅声明一个通道时取该通道 | 已声明的 `<name>` | 默认通道；多通道并存时必填 |
 | `pay.connect-timeout` | 否 | `5000` | 正整数（毫秒） | 连接超时 |
 | `pay.read-timeout` | 否 | `15000` | 正整数（毫秒） | 读取超时（支付网关往返较长） |
 | `pay.page-http-method` | 否 | `POST` | `GET` / `POST` | `POST` → `payloadType=FORM`；`GET` → `payloadType=URL` |
 | `pay.notify-url` | 否 | 无 | 非空白字符串 | 全局默认异步回调地址 |
 | `pay.return-url` | 否 | 无 | 非空白字符串 | 全局默认同步回调地址 |
 
-### 3.2 支付宝通道映射后的应用键（`<appId>` 为 `default-merchant-id`，`<n>` 为凭据序号）
-
-用户侧应配置 `pay.<name>.*` 形式的通道键（见 `docs/channels.md`）；下表是运行时映射后的内部配置域，用于排障。
-
-| 键名 | 必填 | 默认值 | 合法值 | 说明 |
-| --- | --- | --- | --- | --- |
-| `pay.apps.<appId>.env` | **是** | 无 | `sandbox` / `production` | 环境标签；决定默认网关并校验网关一致性 |
-| `pay.apps.<appId>.gateway-url` | 否 | 环境对应官方网关 | URL | 显式配置时 scheme 必须为 `https`，host 必须等于环境对应官方网关 host |
-| `pay.apps.<appId>.sign-mode` | 否 | `cert` | `cert` / `key` | 签名方式 |
-| `pay.apps.<appId>.private-key` | **是** | 无 | PEM 或 `@file:` | 应用私钥（RSA PKCS#8） |
-| `pay.apps.<appId>.app-cert` | `cert` 模式必填 | 无 | PEM 或 `@file:` | 应用公钥证书（下单签名用） |
-| `pay.apps.<appId>.root-cert` | `cert` 模式必填 | 无 | PEM 或 `@file:` | 支付宝根证书 |
-| `pay.apps.<appId>.charset` | 否 | `UTF-8` | `UTF-8` | 内核仅支持 UTF-8，其它值启动失败 |
-| `pay.apps.<appId>.sign-type` | 否 | `RSA2` | `RSA2` | 内核仅支持 RSA2，其它值启动失败 |
-| `pay.apps.<appId>.verify.<n>.type` | **是**（至少 `n=0`） | 无 | `cert` / `key` | 验签凭据类型 |
-| `pay.apps.<appId>.verify.<n>.value` | **是** | 无 | PEM 或 `@file:` | `cert` → 支付宝公钥证书；`key` → 支付宝公钥 |
-| `pay.apps.<appId>.verify.<n>.cert-sn` | 否 | 自动计算 | 32 位小写 hex | 显式配置时必须与证书实际序列号一致 |
-
-启动期校验（违反即 `PayException`，消息含键名，凭据类值一律显示为 `***（长度 n）`）：
-至少一个应用；`env` 必填且合法；`gateway-url` 的 scheme 与 host 必须与环境一致；`cert` 模式下 `app-cert` /
-`root-cert` 必填；`verify.<n>` 序号必须从 0 起连续；`type` 与 `value` 必须成对；`cert-sn` 必须与证书一致；
-凭据文件必须可读且非空。
+启动期校验失败抛出 `PayException`，消息含完整键名（如 `pay.alipay-main.env`），凭据类值一律显示为 `***（长度 n）`；校验规则与示例见 [`docs/channels.md`](docs/channels.md) §3.1。
 
 ## 4. 交易动作（三类下单 + 查单 + 退款）
 
@@ -273,8 +253,8 @@ PayClient pay = PayKit.defaultClient();   // 与 @Inject 注入的是同一个�
 
 ```java
 // 异步通知：Spring MVC 风格拿 form body 字符串，或自行构造成 Map
-public String handleNotify(String appId, String formBody) {
-    PayNotify notify = PayNotifyKit.verifyAndParseForm(appId, formBody);  // 失败抛 PayException
+public String handleNotify(String merchantId, String formBody) {
+    PayNotify notify = PayNotifyKit.verifyAndParseForm(merchantId, formBody);  // 失败抛 PayException
     String outTradeNo = notify.outTradeNo();      // 交易幂等键
     String tradeStatus = notify.tradeStatus();    // 如 TRADE_SUCCESS
     String totalAmount = notify.totalAmount();    // 元字符串
@@ -282,22 +262,23 @@ public String handleNotify(String appId, String formBody) {
     return "success";                             // 业务处理成功后回 "success"
 }
 
-// 需要布尔语义时
-boolean ok = PayNotifyKit.verify(appId, paramsMap);
+// 需要布尔语义时（显式通道 + 参数表形态）
+boolean ok = PayNotifyKit.verify("alipay-main", merchantId, PayNotifyRequest.of(paramsMap));
 
 // 同步跳转：把 query string 原样传入
-PayNotify sync = PayNotifyKit.verifyAndParseForm(appId, request.getQueryString());
+PayNotify sync = PayNotifyKit.verifyAndParseForm(merchantId, request.getQueryString());
 ```
 
 契约要点：
 
 1. **不改入参、无缓存**：不改入参 `Map`（内部先做防御性拷贝）、不写缓存；已装配前提下同一入参重复调用结果一致。
-2. 验签失败：`verify` 返回 `false`；`verifyAndParse` 抛 `PayException`（消息含 `verify failed` 语义与 appId，
+2. 验签失败：`verify` 返回 `false`；`verifyAndParse` 抛 `PayException`（消息含「回调验签失败」与 merchantId，
    **不含报文内容与凭据**）。
 3. 缺失 `sign` 视为失败；`sign_type` 仅支持 `RSA2`，其它值一律失败（不静默放过）。
-4. 凭据轮换：同一 appId 下可配置多组 `verify.<n>`，**任一**通过即通过；证书模式且报文带 `alipay_cert_sn` 时优先
+4. 凭据轮换：同一通道下可配置多组 `verify.<n>`，**任一**通过即通过；证书模式且报文带 `alipay_cert_sn` 时优先
    选取序列号相等者，无匹配即失败。
 5. **模块不做去重、不做状态机**：业务必须自行按 `outTradeNo` / `outRequestNo` + `tradeStatus` 做前置校验。
+6. `merchantId` 为空时回退该通道唯一配置的应用（一个通道即一个应用）；传入未配置的 `merchantId` 抛 `PayException`。
 
 ## 6. 证书模式说明
 
@@ -335,9 +316,13 @@ PayNotify sync = PayNotifyKit.verifyAndParseForm(appId, request.getQueryString()
 | 构件 | 版本 | 许可 | 版权 |
 | --- | --- | --- | --- |
 | `com.github.javen205:IJPay-AliPay-V3` | `3.0.0` | Apache License 2.0 | Copyright (c) 2017 IJPay Authors |
+| `com.github.javen205:IJPay-AliPay` / `IJPay-QQ` / `IJPay-JDPay` / `IJPay-UnionPay` / `IJPay-PayPal` / `IJPay-Stripe` / `IJPay-FuiYou` / `IJPay-XPay` | `3.0.0` | Apache License 2.0 | Copyright (c) 2017 IJPay Authors |
 | `com.alipay.sdk:alipay-sdk-java-v3` | `3.1.89.ALL` | Apache License 2.0 | Ant Open (alipay.com) |
+| `com.alipay.sdk:alipay-sdk-java` | `4.40.1067.ALL` | Apache License 2.0 | Ant Open (alipay.com) |
+| `com.stripe:stripe-java` | `34.1.0` | Apache License 2.0 | Stripe, Inc. |
 | `org.bouncycastle:bcprov-jdk18on` | `1.86` | Bouncy Castle Licence（MIT 式） | The Legion of the Bouncy Castle |
 | `org.dom4j:dom4j` | `2.1.5` | BSD 式 | MetaStuff / dom4j 贡献者 |
+| `com.alibaba:fastjson` / `com.squareup.okhttp3:okhttp` | `2.0.66` / `4.12.0` | Apache License 2.0 | Alibaba / Square |
 
 上游项目地址：`gitee.com/javen205/IJPay`。本模块自身的许可为 Apache License 2.0（见仓库根 `LICENSE`）。
 

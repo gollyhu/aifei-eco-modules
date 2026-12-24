@@ -21,6 +21,10 @@ public final class UnimplementedPayClient implements PayClient {
     private final String channelName;
     private final String type;
 
+    /**
+     * @param channelName 通道名
+     * @param type        通道类型
+     */
     public UnimplementedPayClient(String channelName, String type) {
         this.channelName = channelName;
         this.type = type;
@@ -49,6 +53,11 @@ public final class UnimplementedPayClient implements PayClient {
         return channelName;
     }
 
+    /**
+     * 构造「适配器未落地」异常。
+     *
+     * @return 统一异常
+     */
     private PayException unimplemented() {
         return new PayException("支付通道适配器未落地：" + channelName + "（type=" + type + "）");
     }

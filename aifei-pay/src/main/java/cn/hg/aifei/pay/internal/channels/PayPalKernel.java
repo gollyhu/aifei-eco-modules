@@ -6,11 +6,11 @@
 
 package cn.hg.aifei.pay.internal.channels;
 
+import cn.hg.aifei.pay.internal.PayAmounts;
 import cn.hg.aifei.pay.internal.PayConfig;
 import com.ijpay.paypal.PayPalApi;
 import com.ijpay.paypal.PayPalApiConfig;
 import java.io.ByteArrayInputStream;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 import java.security.Signature;
@@ -86,7 +86,7 @@ public final class PayPalKernel implements ChannelKernel {
     }
 
     private static String yuan(String fen) {
-        return new BigDecimal(fen).movePointLeft(2).toPlainString();
+        return PayAmounts.fenToYuan(Long.parseLong(fen));
     }
 
     private static String first(String value, String fallback) {

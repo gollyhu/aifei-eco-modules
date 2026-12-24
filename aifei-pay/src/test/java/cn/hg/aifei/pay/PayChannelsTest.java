@@ -73,16 +73,16 @@ public class PayChannelsTest {
         NoOpLogFactory.restore(previousLogFactory);
     }
 
+    /**
+     * 类型白名单：10 个合法类型（含待落地的 wxpay），无版本含义的 alipay 非法。
+     */
     @Test
-    public void whiteListAndImplementedState() {
+    public void whiteListCoversTenTypes() {
         assertEquals("合法类型应为 10 个（含待落地的 wxpay）", 10, PayTypes.supported().size());
-        assertEquals("已落地应为 9 个", 9, PayTypes.implemented().size());
         for (String channel : CHANNELS) {
             assertTrue("应支持 " + channel, PayTypes.isSupported(channel));
-            assertTrue("应已落地 " + channel, PayTypes.isImplemented(channel));
         }
-        assertTrue(PayTypes.isSupported(PayTypes.WXPAY));
-        assertFalse("wxpay 本次不落地", PayTypes.isImplemented(PayTypes.WXPAY));
+        assertTrue("应支持 " + PayTypes.WXPAY, PayTypes.isSupported(PayTypes.WXPAY));
         assertFalse("无版本含义的 alipay 非法", PayTypes.isSupported("alipay"));
     }
 

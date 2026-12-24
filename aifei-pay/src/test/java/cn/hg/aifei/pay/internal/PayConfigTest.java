@@ -62,39 +62,38 @@ public class PayConfigTest {
     private Path tempFile;
 
     /**
-     * 校验 1：没有配置任何应用 → 启动失败并指出键名前缀。
+     * 校验 1：没有任何通道配置 → 启动失败并指出缺失键。
      */
     @Test
-    public void shouldFailWhenNoApplicationConfigured() {
-        PayException e = assertThrows(PayException.class,
-                () -> PayConfig.parse(PayTestProps.fresh()));
+    public void shouldFailWhenChannelKeysMissing() {
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(PayTestProps.fresh()));
 
-        assertTrue("消息应含键名 pay.apps.：" + e.getMessage(), e.getMessage().contains("pay.apps."));
+        assertTrue("消息应含缺失键：" + e.getMessage(),
+                e.getMessage().contains(PayTestProps.key(APP, "default-merchant-id")));
     }
 
     /**
-     * 校验 1：应用编号段为空（{@code pay.apps..env}）→ 启动失败。
+     * 校验 1：缺 {@code pay.<channel>.default-merchant-id} → 启动失败并指出该键。
      */
     @Test
-    public void shouldFailWhenAppIdSegmentIsEmpty() {
-        Properties properties = PayTestProps.with(PayTestProps.fresh(),
-                "pay.apps..env", "sandbox");
+    public void shouldFailWhenMerchantIdMissing() {
+        Properties properties = PayTestProps.without(PayTestProps.keyMode(APP),
+                PayTestProps.key(APP, "default-merchant-id"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
-        assertTrue("消息应指出应用编号不能为空：" + e.getMessage(), e.getMessage().contains("应用编号"));
+        assertTrue("消息应含键名：" + e.getMessage(),
+                e.getMessage().contains(PayTestProps.key(APP, "default-merchant-id")));
     }
 
     /**
-     * 校验 1：应用级键缺少子键（{@code pay.apps.<appId>} 后无 {@code .}）→ 启动失败。
+     * 通道名为空白属调用方写错（{@link IllegalArgumentException}）。
      */
     @Test
-    public void shouldFailWhenApplicationKeyHasNoSubKey() {
-        Properties properties = PayTestProps.with(PayTestProps.fresh(), "pay.apps." + APP, "sandbox");
+    public void shouldRejectBlankChannelName() {
+        Properties properties = PayTestProps.keyMode(APP);
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
-
-        assertTrue("消息应提示缺少子键：" + e.getMessage(), e.getMessage().contains("子键"));
+        assertThrows(IllegalArgumentException.class, () -> PayConfig.parse(properties, " ", APP));
     }
 
     /**
@@ -105,7 +104,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.without(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "env"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "env")));
@@ -119,7 +118,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "env"), "staging");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "env")));
@@ -135,7 +134,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "gateway-url"), PayKit.GATEWAY_PRODUCTION);
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应指出网关与环境不一致：" + e.getMessage(), e.getMessage().contains("网关与环境不一致"));
         assertTrue("消息应含 env：" + e.getMessage(), e.getMessage().contains("env=sandbox"));
@@ -152,7 +151,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "gateway-url"), insecure);
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "gateway-url")));
@@ -168,9 +167,9 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "gateway-url"), upperCase);
 
-        PayConfig config = PayConfig.parse(properties);
+        PayConfig config = PayTestProps.parse(properties);
 
-        assertEquals("显式配置的官方网关应原样保留", upperCase, config.apps().get(APP).gatewayUrl());
+        assertEquals("显式配置的官方网关应原样保留", upperCase, config.app().gatewayUrl());
     }
 
     /**
@@ -181,7 +180,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.without(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "app-cert"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含 app-cert 键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "app-cert")));
@@ -195,7 +194,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.without(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "root-cert"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含 root-cert 键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "root-cert")));
@@ -206,7 +205,7 @@ public class PayConfigTest {
      */
     @Test
     public void shouldAcceptKeyModeWithoutCertificates() {
-        PayAppConfig app = PayConfig.parse(PayTestProps.keyMode(APP)).apps().get(APP);
+        PayAppConfig app = PayTestProps.parse(PayTestProps.keyMode(APP)).app();
 
         assertFalse("普通公钥模式不应被判定为证书模式", app.certMode());
         assertNull("普通公钥模式下应用证书应为 null", app.appCert());
@@ -222,7 +221,7 @@ public class PayConfigTest {
                 PayTestProps.key(APP, "verify.2.type"), "key",
                 PayTestProps.key(APP, "verify.2.value"), PayTestCrypto.PUBLIC_KEY_NEW);
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应指出缺少序号 1：" + e.getMessage(), e.getMessage().contains("缺少序号 1"));
     }
@@ -235,7 +234,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.without(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "verify.0.value"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含 value 键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "verify.0.value")));
@@ -249,7 +248,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.without(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "verify.0.type"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含 type 键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "verify.0.type")));
@@ -263,7 +262,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "verify.0.type"), "public-key");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含 type 键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "verify.0.type")));
@@ -278,7 +277,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "verify.0.cert-sn"), "not-a-cert-sn");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含 cert-sn 键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "verify.0.cert-sn")));
@@ -293,7 +292,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "verify.0.cert-sn"), PayTestCrypto.UNKNOWN_CERT_SN);
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应指出与证书不一致：" + e.getMessage(), e.getMessage().contains("不一致"));
     }
@@ -303,12 +302,12 @@ public class PayConfigTest {
      */
     @Test
     public void shouldAcceptDeclaredCertSnMatchingCertificate() {
-        String actualCertSn = PayConfig.parse(PayTestProps.certMode(APP)).apps().get(APP)
+        String actualCertSn = PayTestProps.parse(PayTestProps.certMode(APP)).app()
                 .verifyKeys().get(0).certSn();
         Properties properties = PayTestProps.with(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "verify.0.cert-sn"), actualCertSn);
 
-        PayAppConfig app = PayConfig.parse(properties).apps().get(APP);
+        PayAppConfig app = PayTestProps.parse(properties).app();
 
         assertEquals("显式序列号应与自动计算值一致", actualCertSn, app.verifyKeys().get(0).certSn());
     }
@@ -323,7 +322,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "private-key"), location);
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "private-key")));
@@ -342,7 +341,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "private-key"), "@file:" + tempFile.toString().replace('\\', '/'));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应指出内容为空：" + e.getMessage(), e.getMessage().contains("内容为空"));
     }
@@ -355,7 +354,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 "pay.connect-timeout", "0");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(), e.getMessage().contains("pay.connect-timeout"));
     }
@@ -368,7 +367,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 "pay.read-timeout", "15s");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(), e.getMessage().contains("pay.read-timeout"));
     }
@@ -381,7 +380,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 "pay.page-http-method", "PUT");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(), e.getMessage().contains("pay.page-http-method"));
     }
@@ -394,7 +393,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "charset"), "GBK");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "charset")));
@@ -408,7 +407,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.with(PayTestProps.keyMode(APP),
                 PayTestProps.key(APP, "sign-type"), "RSA");
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "sign-type")));
@@ -419,8 +418,8 @@ public class PayConfigTest {
      */
     @Test
     public void shouldApplyDocumentedDefaults() {
-        PayConfig config = PayConfig.parse(PayTestProps.keyMode(APP));
-        PayAppConfig app = config.apps().get(APP);
+        PayConfig config = PayTestProps.parse(PayTestProps.keyMode(APP));
+        PayAppConfig app = config.app();
 
         assertEquals("默认连接超时", 5000, app.connectTimeout());
         assertEquals("默认读取超时", 15000, app.readTimeout());
@@ -429,7 +428,7 @@ public class PayConfigTest {
         assertEquals("默认签名类型", "RSA2", app.signType());
         assertEquals("默认环境为沙箱", "sandbox", app.env());
         assertEquals("沙箱默认网关", PayKit.GATEWAY_SANDBOX, app.gatewayUrl());
-        assertNull("未配置默认应用时为空", config.defaultAppId());
+        assertEquals("通道商户标识", APP, app.appId());
     }
 
     /**
@@ -440,7 +439,7 @@ public class PayConfigTest {
         Properties properties = PayTestProps.without(PayTestProps.certMode(APP),
                 PayTestProps.key(APP, "sign-mode"));
 
-        PayAppConfig app = PayConfig.parse(properties).apps().get(APP);
+        PayAppConfig app = PayTestProps.parse(properties).app();
 
         assertTrue("未配置 sign-mode 时应默认证书模式", app.certMode());
     }
@@ -454,7 +453,7 @@ public class PayConfigTest {
                 PayTestProps.key(APP, "private-key"), SECRET_PLACEHOLDER);
         PayTestProps.without(properties, PayTestProps.key(APP, "app-cert"));
 
-        PayException e = assertThrows(PayException.class, () -> PayConfig.parse(properties));
+        PayException e = assertThrows(PayException.class, () -> PayTestProps.parse(properties));
 
         assertTrue("消息应含键名：" + e.getMessage(),
                 e.getMessage().contains(PayTestProps.key(APP, "app-cert")));
@@ -466,26 +465,24 @@ public class PayConfigTest {
      */
     @Test
     public void shouldRejectNullProperties() {
-        assertThrows(IllegalArgumentException.class, () -> PayConfig.parse(null));
+        assertThrows(IllegalArgumentException.class, () -> PayTestProps.parse(null));
     }
 
     /**
-     * 多应用：两个应用各自解析出独立配置（同一份 {@code Properties} 中互不干扰）。
+     * 多通道：同一份 {@code Properties} 中两条通道各自解析出独立配置。
      */
     @Test
-    public void shouldParseMultipleApplicationsIndependently() {
+    public void shouldParseTwoChannelsIndependently() {
         Properties properties = PayTestProps.keyMode(APP);
-        PayTestProps.with(properties,
-                PayTestProps.key(PayTestProps.APP_SUB, "env"), "production",
-                PayTestProps.key(PayTestProps.APP_SUB, "sign-mode"), "key",
-                PayTestProps.key(PayTestProps.APP_SUB, "private-key"), PayTestCrypto.PRIVATE_KEY_NEW,
-                PayTestProps.key(PayTestProps.APP_SUB, "verify.0.type"), "key",
-                PayTestProps.key(PayTestProps.APP_SUB, "verify.0.value"), PayTestCrypto.PUBLIC_KEY_NEW);
+        PayTestProps.addKeyChannel(properties, PayTestProps.APP_SUB, "production",
+                PayTestCrypto.PRIVATE_KEY_NEW, PayTestCrypto.PUBLIC_KEY_NEW);
 
-        PayConfig config = PayConfig.parse(properties);
+        PayConfig first = PayTestProps.parse(properties, APP);
+        PayConfig second = PayTestProps.parse(properties, PayTestProps.APP_SUB);
 
-        assertEquals("应解析出两个应用", 2, config.apps().size());
-        assertEquals(PayKit.GATEWAY_SANDBOX, config.apps().get(APP).gatewayUrl());
-        assertEquals(PayKit.GATEWAY_PRODUCTION, config.apps().get(PayTestProps.APP_SUB).gatewayUrl());
+        assertEquals("主通道商户", APP, first.app().appId());
+        assertEquals("主通道网关", PayKit.GATEWAY_SANDBOX, first.app().gatewayUrl());
+        assertEquals("副通道商户", PayTestProps.APP_SUB, second.app().appId());
+        assertEquals("副通道网关", PayKit.GATEWAY_PRODUCTION, second.app().gatewayUrl());
     }
 }

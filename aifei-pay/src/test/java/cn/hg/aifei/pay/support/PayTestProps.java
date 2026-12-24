@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.pay.support;
 
+import cn.hg.aifei.pay.internal.PayConfig;
 import java.util.Properties;
 
 /**
@@ -42,9 +43,9 @@ public final class PayTestProps {
     public static final String RETURN_URL = SCHEME + "pay.example.com/return";
 
     /**
-     * 单应用键前缀。
+     * 通道键前缀：测试约定通道名与商户标识同值（如 {@code pay.2021000000000001.env}）。
      */
-    private static final String APP_PREFIX = "pay.apps.";
+    private static final String CHANNEL_PREFIX = "pay.";
 
     /**
      * 禁止创建工厂实例。
@@ -62,48 +63,85 @@ public final class PayTestProps {
     }
 
     /**
-     * 普通公钥模式单应用配置：沙箱环境、旧凭据、无全局默认值。
-     *
-     * @param appId 应用编号
-     * @return 配置源
-     */
-    public static Properties keyMode(String appId) {
-        Properties properties = fresh();
-        put(properties, key(appId, "env"), "sandbox");
-        put(properties, key(appId, "sign-mode"), "key");
-        put(properties, key(appId, "private-key"), PayTestCrypto.PRIVATE_KEY_OLD);
-        put(properties, key(appId, "verify.0.type"), "key");
-        put(properties, key(appId, "verify.0.value"), PayTestCrypto.PUBLIC_KEY_OLD);
-        return properties;
-    }
-
-    /**
-     * 公钥证书模式单应用配置：沙箱环境、旧证书作为应用证书 / 根证书 / 验签凭据。
-     *
-     * @param appId 应用编号
-     * @return 配置源
-     */
-    public static Properties certMode(String appId) {
-        Properties properties = fresh();
-        put(properties, key(appId, "env"), "sandbox");
-        put(properties, key(appId, "sign-mode"), "cert");
-        put(properties, key(appId, "private-key"), PayTestCrypto.PRIVATE_KEY_OLD);
-        put(properties, key(appId, "app-cert"), PayTestCrypto.CERT_OLD);
-        put(properties, key(appId, "root-cert"), PayTestCrypto.CERT_OLD);
-        put(properties, key(appId, "verify.0.type"), "cert");
-        put(properties, key(appId, "verify.0.value"), PayTestCrypto.CERT_OLD);
-        return properties;
-    }
-
-    /**
-     * 设置默认应用编号。
+     * 解析单通道配置（通道名同商户标识）。
      *
      * @param properties 配置源
-     * @param appId      应用编号
+     * @return 配置域
+     */
+    public static PayConfig parse(Properties properties) {
+        return parse(properties, APP_MAIN);
+    }
+
+    /**
+     * 解析指定通道的配置，商户取该通道的 {@code default-merchant-id}。
+     *
+     * @param properties 配置源
+     * @param channel    通道名
+     * @return 配置域
+     */
+    public static PayConfig parse(Properties properties, String channel) {
+        String merchantId = properties == null ? null : properties.getProperty(key(channel, "default-merchant-id"));
+        return PayConfig.parse(properties, channel, merchantId);
+    }
+
+    /**
+     * 普通公钥模式单通道配置：沙箱环境、旧凭据、无全局默认值；通道名与商户标识同值。
+     *
+     * @param channel 通道名（同时作为 {@code default-merchant-id}）
+     * @return 配置源
+     */
+    public static Properties keyMode(String channel) {
+        Properties properties = fresh();
+        put(properties, key(channel, "type"), "alipay3");
+        put(properties, key(channel, "default-merchant-id"), channel);
+        put(properties, key(channel, "env"), "sandbox");
+        put(properties, key(channel, "sign-mode"), "key");
+        put(properties, key(channel, "private-key"), PayTestCrypto.PRIVATE_KEY_OLD);
+        put(properties, key(channel, "verify.0.type"), "key");
+        put(properties, key(channel, "verify.0.value"), PayTestCrypto.PUBLIC_KEY_OLD);
+        return properties;
+    }
+
+    /**
+     * 公钥证书模式单通道配置：沙箱环境、旧证书作为应用证书 / 根证书 / 验签凭据。
+     *
+     * @param channel 通道名（同时作为 {@code default-merchant-id}）
+     * @return 配置源
+     */
+    public static Properties certMode(String channel) {
+        Properties properties = fresh();
+        put(properties, key(channel, "type"), "alipay3");
+        put(properties, key(channel, "default-merchant-id"), channel);
+        put(properties, key(channel, "env"), "sandbox");
+        put(properties, key(channel, "sign-mode"), "cert");
+        put(properties, key(channel, "private-key"), PayTestCrypto.PRIVATE_KEY_OLD);
+        put(properties, key(channel, "app-cert"), PayTestCrypto.CERT_OLD);
+        put(properties, key(channel, "root-cert"), PayTestCrypto.CERT_OLD);
+        put(properties, key(channel, "verify.0.type"), "cert");
+        put(properties, key(channel, "verify.0.value"), PayTestCrypto.CERT_OLD);
+        return properties;
+    }
+
+    /**
+     * 追加第二条普通公钥模式通道（通道名与商户标识同值、指定环境与凭据）。
+     *
+     * @param properties 已有配置源
+     * @param channel    通道名
+     * @param env        环境标签
+     * @param privateKey 应用私钥
+     * @param publicKey  验签公钥
      * @return 入参本身，便于链式使用
      */
-    public static Properties withDefaultAppId(Properties properties, String appId) {
-        return with(properties, "pay.default-app-id", appId);
+    public static Properties addKeyChannel(Properties properties, String channel, String env, String privateKey,
+                                           String publicKey) {
+        return with(properties,
+                key(channel, "type"), "alipay3",
+                key(channel, "default-merchant-id"), channel,
+                key(channel, "env"), env,
+                key(channel, "sign-mode"), "key",
+                key(channel, "private-key"), privateKey,
+                key(channel, "verify.0.type"), "key",
+                key(channel, "verify.0.value"), publicKey);
     }
 
     /**
@@ -146,14 +184,14 @@ public final class PayTestProps {
     }
 
     /**
-     * 拼出单应用键名。
+     * 拼出单通道键名。
      *
-     * @param appId  应用编号
-     * @param suffix 后缀，如 {@code env}
+     * @param channel 通道名
+     * @param suffix  后缀，如 {@code env}
      * @return 完整键名
      */
-    public static String key(String appId, String suffix) {
-        return APP_PREFIX + appId + "." + suffix;
+    public static String key(String channel, String suffix) {
+        return CHANNEL_PREFIX + channel + "." + suffix;
     }
 
     /**

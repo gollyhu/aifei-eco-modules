@@ -131,7 +131,7 @@ public final class PayErrors {
      * @return 统一异常，{@code code()} 为 {@code null}
      */
     public static PayException missingDependency(String groupId, String artifactId, String version,
-                                                    Throwable cause) {
+                                                 Throwable cause) {
         return new PayException("缺少支付宝依赖：" + artifactId + "，请在使用方声明 optional 依赖 "
                 + groupId + ":" + artifactId + ":" + version, cause);
     }
@@ -146,7 +146,7 @@ public final class PayErrors {
      * @return 统一异常
      */
     public static PayException kernelFailure(String action, String code, String kernelMessage,
-                                                Throwable cause) {
+                                             Throwable cause) {
         Log.get(PayErrors.class).warn("支付宝接口调用失败：action=" + action + "，code=" + code);
         return new PayException("支付宝接口调用失败：" + action + "，code=" + code + "，message="
                 + kernelMessage, code, cause);

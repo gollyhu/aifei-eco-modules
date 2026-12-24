@@ -21,6 +21,12 @@ public final class ChannelConfig {
     private final String merchantId;
     private final Map<String, String> values;
 
+    /**
+     * @param channelName 通道名
+     * @param type        通道类型
+     * @param merchantId  通道默认商户 / 应用标识
+     * @param values      相对键配置
+     */
     ChannelConfig(String channelName, String type, String merchantId, Map<String, String> values) {
         this.channelName = channelName;
         this.type = type;
@@ -28,14 +34,23 @@ public final class ChannelConfig {
         this.values = Collections.unmodifiableMap(new LinkedHashMap<String, String>(values));
     }
 
+    /**
+     * @return 通道名
+     */
     public String channelName() {
         return channelName;
     }
 
+    /**
+     * @return 通道类型
+     */
     public String type() {
         return type;
     }
 
+    /**
+     * @return 通道默认商户 / 应用标识
+     */
     public String merchantId() {
         return merchantId;
     }

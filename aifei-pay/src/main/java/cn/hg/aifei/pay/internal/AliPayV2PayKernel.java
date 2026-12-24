@@ -22,6 +22,9 @@ final class AliPayV2PayKernel implements PayKernel {
 
     private final AliPayV2Clients clients;
 
+    /**
+     * @param clients V2 客户端缓存
+     */
     AliPayV2PayKernel(AliPayV2Clients clients) {
         if (clients == null) {
             throw new IllegalArgumentException("clients 不能为 null");
@@ -29,6 +32,9 @@ final class AliPayV2PayKernel implements PayKernel {
         this.clients = clients;
     }
 
+    /**
+     * 当面付扫码预下单。
+     */
     @Override
     public Object precreate(PayAppConfig app, Map<String, Object> bizParams) throws Exception {
         PayDeps.requireV2Kernel();
@@ -42,6 +48,9 @@ final class AliPayV2PayKernel implements PayKernel {
                 text(bizParams, AliPayV3PayKernel.PARAM_NOTIFY_URL));
     }
 
+    /**
+     * 页面类下单：H5 走 {@code wapPayStr}，PC 走 {@code tradePage}。
+     */
     @Override
     public String pagePay(PayAppConfig app, String method, String httpMethod, Map<String, Object> bizParams)
             throws Exception {
@@ -60,6 +69,9 @@ final class AliPayV2PayKernel implements PayKernel {
         return AliPayApi.tradePage(client, model, returnUrl, notifyUrl);
     }
 
+    /**
+     * 查单。
+     */
     @Override
     public Object query(PayAppConfig app, Map<String, Object> bizParams) throws Exception {
         PayDeps.requireV2Kernel();
@@ -68,6 +80,9 @@ final class AliPayV2PayKernel implements PayKernel {
         return AliPayApi.tradeQueryToResponse(clients.client(app.appId()), Boolean.TRUE, model);
     }
 
+    /**
+     * 退款。
+     */
     @Override
     public Object refund(PayAppConfig app, Map<String, Object> bizParams) throws Exception {
         PayDeps.requireV2Kernel();
@@ -79,6 +94,12 @@ final class AliPayV2PayKernel implements PayKernel {
         return AliPayApi.tradeRefundToResponse(clients.client(app.appId()), Boolean.TRUE, model);
     }
 
+    /**
+     * 填充 H5 下单模型（含退出地址）。
+     *
+     * @param model   下单模型
+     * @param content {@code biz_content} 参数
+     */
     private static void fillPage(AlipayTradeWapPayModel model, Map<String, Object> content) {
         model.setOutTradeNo(text(content, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
         model.setTotalAmount(text(content, AliPayV3PayKernel.PARAM_TOTAL_AMOUNT));
@@ -87,6 +108,12 @@ final class AliPayV2PayKernel implements PayKernel {
         model.setQuitUrl(text(content, AliPayV3PayKernel.PARAM_QUIT_URL));
     }
 
+    /**
+     * 填充 PC 下单模型。
+     *
+     * @param model   下单模型
+     * @param content {@code biz_content} 参数
+     */
     private static void fillPage(AlipayTradePagePayModel model, Map<String, Object> content) {
         model.setOutTradeNo(text(content, AliPayV3PayKernel.PARAM_OUT_TRADE_NO));
         model.setTotalAmount(text(content, AliPayV3PayKernel.PARAM_TOTAL_AMOUNT));
@@ -94,6 +121,12 @@ final class AliPayV2PayKernel implements PayKernel {
         model.setProductCode(text(content, AliPayV3PayKernel.PARAM_PRODUCT_CODE));
     }
 
+    /**
+     * 取 {@code biz_content} 子报文。
+     *
+     * @param bizParams 报文参数
+     * @return 子报文
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> content(Map<String, Object> bizParams) {
         Object value = bizParams.get(AliPayV3PayKernel.PARAM_BIZ_CONTENT);
@@ -103,6 +136,13 @@ final class AliPayV2PayKernel implements PayKernel {
         return (Map<String, Object>) value;
     }
 
+    /**
+     * 取报文参数为字符串（缺失为空串）。
+     *
+     * @param params 报文参数
+     * @param key    键名
+     * @return 参数文本
+     */
     private static String text(Map<String, Object> params, String key) {
         Object value = params.get(key);
         return value == null ? "" : String.valueOf(value);

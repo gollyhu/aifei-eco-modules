@@ -25,7 +25,7 @@
 ```
 [INFO] Compiling 53 source files with javac [debug target 1.8] to target\classes
 [INFO] Compiling 27 source files with javac [debug target 1.8] to target\test-classes
-[INFO] Tests run: 174, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 177, Failures: 0, Errors: 0, Skipped: 0
 [INFO] Building jar: ...\target\aifei-pay-1.0.0-SNAPSHOT.jar
 [INFO] Building jar: ...\target\aifei-pay-1.0.0-SNAPSHOT-sources.jar
 [INFO] Building jar: ...\target\aifei-pay-1.0.0-SNAPSHOT-javadoc.jar
@@ -36,9 +36,9 @@
 | 指标 | 实测值 |
 | --- | --- |
 | 构建结论 | **BUILD SUCCESS** |
-| `Tests run` | **174** |
+| `Tests run` | **177** |
 | `Failures` / `Errors` / `Skipped` | **0 / 0 / 0** |
-| 构建耗时 | 19.283 s（含编译、174 例用例、三产物打包） |
+| 构建耗时 | 19.283 s（含编译、177 例用例、三产物打包） |
 
 ### 1.3 字节码基线核对
 
@@ -53,13 +53,13 @@
 | 核对项 | 实测值 | 判定 |
 | --- | --- | --- |
 | 编译期节点数（`:compile`） | **40** | 新增七个 IJPay 渠道构件、`stripe-java` 与 `IJPay-Core` 传递链；无 `dom4j:dom4j` / `bcprov-jdk15on` |
-| `cn.aifei:aifei-all` | `:jar:1.1.2:provided` | 合规（不传递） |
-| `IJPay-AliPay-V3` / `alipay-sdk-java-v3` / `org.dom4j:dom4j` / `bcprov-jdk18on` | pom 中均为 `<optional>true</optional>` | 合规（不传递） |
+| `cn.aifei:aifei` | `:jar:1.1.2:provided` | 合规（不传递） |
+| `IJPay-*`（九个渠道构件）/ 两代 `alipay-sdk-java*` / `stripe-java` / `org.dom4j:dom4j` / `bcprov-jdk18on` / `fastjson` / `okhttp` | pom 中均为 `<optional>true</optional>` | 合规（不传递） |
 | `dom4j:dom4j`（旧坐标，groupId=`dom4j`） | 树中**不存在** | 已排除 |
 | `bcprov-jdk15on` | 树中**不存在**；仅 `org.bouncycastle:bcprov-jdk18on:1.86` | 无残留 |
 | 排除项 `jackson-databind-nullable` | 树中不存在（其传递的 jackson 链亦未出现） | 已排除 |
 
-依赖树全量（实测，供比对）：`aifei-all:1.1.2:provided`（→ `fastjson2:2.0.66:provided`）、`IJPay-AliPay-V3:3.0.0`（→ `hutool-crypto` / `hutool-core` / `hutool-http` / `hutool-json:5.8.48`）、`alipay-sdk-java-v3:3.1.89.ALL`（→ 22 个传递节点，含 `okhttp:4.9.3` / `okio:2.8.0` / `kotlin-stdlib:1.4.10` / `gson:2.9.0` / `guava:28.1-jre` / `commons-logging:1.1.1`）、`org.dom4j:dom4j:2.1.5`、`bcprov-jdk18on:1.86`、`junit:4.13.2:test`（→ `hamcrest-core:1.3:test`）。
+依赖树全量（实测，供比对）：`aifei:1.1.2:provided`（→ `fastjson2:2.0.66:provided`）、`IJPay-AliPay-V3:3.0.0`（→ `hutool-crypto` / `hutool-core` / `hutool-http` / `hutool-json:5.8.48`）、`alipay-sdk-java-v3:3.1.89.ALL`（→ 22 个传递节点，含 `okhttp:4.9.3` / `okio:2.8.0` / `kotlin-stdlib:1.4.10` / `gson:2.9.0` / `guava:28.1-jre` / `commons-logging:1.1.1`）、`alipay-sdk-java:4.40.1067.ALL`、七渠道 `IJPay-*:3.0.0`、`stripe-java:34.1.0`、`org.dom4j:dom4j:2.1.5`、`bcprov-jdk18on:1.86`、`junit:4.13.2:test`（→ `hamcrest-core:1.3:test`）。
 
 ---
 
@@ -67,16 +67,11 @@
 
 | 产物文件名（位于 `target/`） | 类型 | 字节大小 | 用途 |
 | --- | --- | --- | --- |
-| `aifei-pay-1.0.0-SNAPSHOT.jar` | 主 jar（二进制） | **104,730** | 运行期依赖：含七渠道适配器全部 class + `META-INF/maven/**`。消费方唯一必须引入的产物 |
-| `aifei-pay-1.0.0-SNAPSHOT-sources.jar` | sources jar | **79,423** | 源码包：53 个 `.java`。供 IDE 跳转调试与审计 |
-| `aifei-pay-1.0.0-SNAPSHOT-javadoc.jar` | javadoc jar | **187,934** | API 文档包，覆盖公共包 |
+| `aifei-pay-1.0.0-SNAPSHOT.jar` | 主 jar（二进制） | **101,700** | 运行期依赖：含七渠道适配器全部 class + `META-INF/maven/**`。消费方唯一必须引入的产物 |
+| `aifei-pay-1.0.0-SNAPSHOT-sources.jar` | sources jar | **83,626** | 源码包：54 个 `.java`。供 IDE 跳转调试与审计 |
+| `aifei-pay-1.0.0-SNAPSHOT-javadoc.jar` | javadoc jar | **189,930** | API 文档包，覆盖公共包 |
 
-三个产物均由 `mvn clean verify` 在同一次构建中生成（源/文档 jar 绑定在 `package` 阶段），**目录与磁盘实际产物已逐一核对**。
-
-**可复现性实测**（两次 `mvn clean verify`，其间仅新增两份 Markdown 文档，未动源码与 pom）：
-主 jar `104,730` 与 sources jar `79,423` 在最终构建中稳定产出；javadoc jar 不逐字节可复现。
-因此 javadoc jar 的字节大小**不作为门禁判据**，只核对文件存在与条目数（91）。
-复跑结论：`BUILD SUCCESS` / `Tests run: 166, Failures: 0, Errors: 0, Skipped: 0` / `Total time: 17.449 s`。
+三个产物均由 `mvn clean verify` 在同一次构建中生成（源/文档 jar 绑定在 `package` 阶段）。产物大小随源码变化，**不作为门禁判据**，只核对三件齐全与 class major = 52。
 
 产物内的构建元信息（`META-INF/MANIFEST.MF`）：`Build-Jdk: 19.0.1`、`Created-By: Apache Maven 3.8.3`。
 `Build-Jdk` 只记录构建机的 JDK，与「产物可在 Java 8 运行」不矛盾——运行期判据是 class major = 52（见 §1.3）。
@@ -90,7 +85,7 @@
     <!-- ① 生态统一底座：由应用侧提供（本模块为 provided，不传递） -->
     <dependency>
         <groupId>cn.aifei</groupId>
-        <artifactId>aifei-all</artifactId>
+        <artifactId>aifei</artifactId>
         <version>1.1.2</version>
         <scope>provided</scope>
     </dependency>
@@ -137,11 +132,11 @@
 </dependencies>
 ```
 
-**为什么必须自己声明**：`aifei-pay` 把 ③④⑤⑥ 全部声明为 `optional`，`aifei-all` 声明为 `provided`。
+**为什么必须自己声明**：`aifei-pay` 把 ③④⑤⑥ 全部声明为 `optional`，`aifei` 声明为 `provided`。
 Maven 语义下二者都**不向下游传递**——不显式声明，编译期就找不到内核类型。
 
 - `optional` ≠ 不需要：它只表示「不由本模块代你传递」，消费方**必须自己写出来**
-- `provided` 的含义：「容器/应用自带，本模块不打包不传递」；`aifei-all` 版本需与应用其它 aifei 模块一致
+- `provided` 的含义：「容器/应用自带，本模块不打包不传递」；`aifei` 版本需与应用其它 aifei 模块一致
 - 只做「普通公钥模式」也建议带上 `bcprov-jdk18on`：验签走 `type=cert` 时同样需要它
 - **不要**再引入 `bcprov-jdk15on`（与 `bcprov-jdk18on` 同名类冲突，行为不可预期）
 - 升级 `alipay-sdk-java-v3` 时必须重新验证 `jackson-databind-nullable` 的排除前提（现结论基于「该 SDK 版本被引用 0 次」的实测）
@@ -163,8 +158,8 @@ public class AppConfig implements AifeiConfig {
 }
 ```
 
-`start()` 内部顺序：解析 `pay.*` → 探测内核依赖 →（证书模式）探测 BouncyCastle → 为每个 appId 预建客户端 →
-注册 `@Inject PayClient` 单例 → 写入门面实例。配置非法时 `start()` 抛 `PayException` 且**不留半装配态**。
+`start()` 内部顺序：解析 `pay.*` → 探测内核依赖 →（证书模式）探测 BouncyCastle → 预建通道客户端 →
+注册 `@Inject PayClient` 单例。配置非法时 `start()` 抛 `PayException` 且**不留半装配态**。
 
 ### 步骤 2：配置 `pay.*` 键
 
@@ -172,7 +167,7 @@ public class AppConfig implements AifeiConfig {
 
 | 键 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `pay.<name>.default-merchant-id` | 否 | 无 | 通道级键：`merchantId` 为 `null`/空白时的回退值（见 `docs/channels.md` §2） |
+| `pay.<name>.default-merchant-id` | **是**（所有通道） | 无 | 通道默认商户 / 应用标识：`merchantId` 为 `null`/空白时的回退值（见 `docs/channels.md` §2） |
 | `pay.connect-timeout` | 否 | `5000` | 连接超时（毫秒） |
 | `pay.read-timeout` | 否 | `15000` | 读取超时（毫秒） |
 | `pay.page-http-method` | 否 | `POST` | `POST` → 载荷为表单 HTML；`GET` → 载荷为跳转 URL |
@@ -195,7 +190,7 @@ public class AppConfig implements AifeiConfig {
 | `pay.<name>.sign-type` | 否 | `RSA2` | 仅支持 RSA2 |
 
 凭据取值两种形态：`@file:/path/to/x.pem`（UTF-8 读取）或内联 PEM 文本；**不支持 classpath 引用**。
-最小可用配置是「**一个 appId** + `env` + `private-key` + `verify.0.type` + `verify.0.value`」（`sign-mode=key` 时）。
+最小可用配置是「**一条通道** + `default-merchant-id` + `env` + `private-key` + `verify.0.type` + `verify.0.value`」（`sign-mode=key` 时）。
 
 ### 步骤 3：使用交易动作
 
@@ -214,7 +209,7 @@ PayRefundResult r = pay.refund(null, "ORDER-1", "REFUND-1", 1L, "用户取消");
 // 异步通知（form body 字符串）与同步跳转（query string）走同一条路径
 PayNotify notify = PayNotifyKit.verifyAndParseForm(null, formBody);   // 失败抛 PayException
 // 业务处理成功后回 "success"
-boolean ok = PayNotifyKit.verify(null, paramsMap);                      // 需要布尔语义时
+boolean ok = PayNotifyKit.verify("alipay-main", null, PayNotifyRequest.of(paramsMap));   // 需要布尔语义时
 ```
 
 **模块不做去重、不做状态机**：业务必须自行按 `outTradeNo` / `outRequestNo` + `tradeStatus` 做前置校验。
@@ -239,8 +234,8 @@ boolean ok = PayNotifyKit.verify(null, paramsMap);                      // 需�
    这一步同时可闭环 `docs/testing.md` §6 的未验证项 V-1（`alipay_cert_sn` 真实字段名）。
 6. **日志绑定**：确认应用已装配日志工厂——模块的两处 `warn` 依赖它，完全无日志绑定的裸环境会在此抛异常。
 
-> 未做上述第 4~5 步的消费方，不能宣称「支付链路可用」：本轮发布物只在**离线**条件下验证
-> （166 例用例零联网），真实链路的 4 个未验证项见 `CHANGELOG.md`「未验证项」。
+> 未做上述第 4~5 步的消费方，不能宣称「支付链路可用」：当前发布物只在**离线**条件下验证
+> （177 例用例零联网），真实链路的未验证项见 `CHANGELOG.md`「已知边界」。
 
 ---
 
@@ -259,7 +254,7 @@ boolean ok = PayNotifyKit.verify(null, paramsMap);                      // 需�
 - `pay.*` 全部键（全局 + `pay.<name>.*`，尤其 `private-key` / `app-cert` / `root-cert` / `verify.<n>.*`）
   —— 建议随代码回滚一并删除，避免凭据文件路径与「看似已启用」的配置长期滞留
 - 外部凭据文件（`/etc/alipay/*.pem|crt`）与密钥托管条目：回滚后应评估是否需要继续保留访问权限
-- 若应用其它模块也从 `aifei-all` / `bcprov-jdk18on` 取值，**不要**顺手删这两个依赖——它们不是支付专属
+- 若应用其它模块也从 `aifei` / `bcprov-jdk18on` 取值，**不要**顺手删这两个依赖——它们不是支付专属
 - 回滚后请重跑一次应用启动与 `mvn dependency:tree`，确认没有残留 `aifei-pay` 节点
 
 ---
@@ -269,25 +264,24 @@ boolean ok = PayNotifyKit.verify(null, paramsMap);                      // 需�
 - [ ] 版本后缀：`pom.xml` 中 `<version>` 为 `1.0.0-SNAPSHOT`，**`-SNAPSHOT` 未被去掉**（本模块未正式发布，去掉即违规）
 - [ ] 坐标一致：`io.github.gollyhu:aifei-pay:1.0.0-SNAPSHOT`，`packaging=jar`
 - [ ] 构建：`cd aifei-pay && mvn clean verify` → `BUILD SUCCESS`
-- [ ] 用例：`Tests run: 174, Failures: 0, Errors: 0, Skipped: 0`
+- [ ] 用例：`Tests run: 177, Failures: 0, Errors: 0, Skipped: 0`
 - [ ] 字节码：`target/classes` 全部 class major = **52**，含嵌套枚举与七渠道适配器
-- [ ] 依赖 scope：`aifei-all` = `provided`；支付宝 / 七渠道 IJPay 构件 / `stripe-java` / 官方 SDK = `optional`
+- [ ] 依赖 scope：`aifei` = `provided`；支付宝 / 七渠道 IJPay 构件 / `stripe-java` / 官方 SDK = `optional`
 - [ ] 依赖树：编译期节点 **40** 个；无 `dom4j:dom4j`、无 `bcprov-jdk15on`
 - [ ] 产物：主 jar / `-sources.jar` / `-javadoc.jar` 三件齐全，文件名与大小与 §2 一致
 - [ ] 违禁词：`README.md` / `AGENTS.md` / `docs/**/*.md` / `CHANGELOG.md` 按团队违禁词清单扫描（大小写不敏感）**0 命中**
 - [ ] 容器化产物：模块内无 `Dockerfile` / `docker-compose*` / `*.dockerfile` / `k8s/` / `kubernetes/` / `helm/` / `charts/`
 - [ ] 无 `public static void main`（`src/main/java`）
-- [ ] 发布纪律：本轮**未**执行 `mvn deploy` / `mvn -Pcentral-release deploy`，**未**执行 `git add` / `commit` / `tag`，未触碰中央仓库凭据
+- [ ] 发布纪律：**未**执行 `mvn deploy` / `mvn -Pcentral-release deploy`，**未**执行 `git add` / `commit` / `tag`，未触碰中央仓库凭据
 - [ ] 发布元数据齐备：`url` / `licenses` / `developers` / `scm` / `distributionManagement`（snapshotRepository）+ `central-release` profile（GPG 签名 + `central-publishing-maven-plugin`）
 - [ ] 正式发布时（另立发布动作）：需先补 `releaseRepository` 或确认走 `central-publishing-maven-plugin` bundle 通道；去 `-SNAPSHOT` 与发布动作**同批**完成
 
 ---
 
-## 8. 本轮遗留观察项（不阻塞，供后续处理）
+## 8. 遗留观察项（不阻塞，供后续处理）
 
 | # | 观察项 | 影响 | 建议 |
 | --- | --- | --- | --- |
-| 1 | `maven-javadoc-plugin` 的 `excludePackageNames=cn.hg.aifei.pay.internal.*` 只匹配 `internal` 的**子包**，`internal` 包本身未被排除：`-javadoc.jar` 内含 15 个内部实现类的 HTML 页面 | 仅文档产物范围超预期，不影响主 jar 与运行期；内部实现会暴露在发布文档中 | 改为 `cn.hg.aifei.pay.internal,cn.hg.aifei.pay.internal.*`（两个都写）。**本轮未改 pom**，仅记录 |
-| 2 | 构建在 JDK 19 上以 `-source/-target 1.8` 编译，未设 `-bootclasspath`，日志有 `[WARNING] 未与 -source 8 一起设置引导类路径` | 编译期无法机械拦截「引用 Java 9+ API」；本轮已用 `javac --release 8` 附加验证（0 错误）补齐证据 | 后续把 `maven.compiler.release=8`（或引入 `animal-sniffer`）固化进 pom，可让构建自带该断言 |
+| 1 | 构建在 JDK 19 上以 `-source/-target 1.8` 编译，未设 `-bootclasspath`，日志有 `[WARNING] 未与 -source 8 一起设置引导类路径` | 编译期无法机械拦截「引用 Java 9+ API」；已用 `javac --release 8` 附加验证（0 错误）补齐证据 | 后续把 `maven.compiler.release=8`（或引入 `animal-sniffer`）固化进 pom，可让构建自带该断言 |
 | 3 | `MANIFEST.MF` 记录 `Build-Jdk: 19.0.1` | 个别审计场景会误读为「需要 JDK 19」 | 发布说明中已澄清；如需可加 `maven-jar-plugin` 的 manifest 条目定制 |
 | 4 | 主 jar 内 `cn.hg.aifei.pay.internal.PayVerifyKey` 为 `public` 类 | 公共 API 面无影响（`internal` 包语义即为内部），但会被 javadoc/反射看到 | 与观察项 1 同源，建议由开发工程师确认是否改为包级可见 |

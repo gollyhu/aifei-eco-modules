@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>aifei-pay</name>
-    <description>支付宝支付的 aifei 统一接入门面：配置装配、交易动作、回调验签与类型隔离（IJPay-AliPay-V3 内核，optional 依赖）</description>
+    <description>基于 IJPay 的多支付通道聚合 SDK：配置装配、交易动作、回调验签与类型隔离（各渠道内核均为 optional 依赖）</description>
     <url>https://github.com/gollyhu/aifei-pay</url>
 
     <!-- 以下为发布到 Maven Central 的必需元数据，许可证与仓库根 LICENSE 的 Apache License 2.0 一致。 -->
@@ -66,8 +66,6 @@
         <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
         <central.publishing.server.id>aifei</central.publishing.server.id>
         <aifei.eco.bom.version>1.0.0-SNAPSHOT</aifei.eco.bom.version>
-
-
     </properties>
 
     <!-- 根 pom 兼作 BOM：子模块不设 parent，通过 import 统一版本 -->
@@ -182,7 +180,7 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- 以下七个渠道构件均为 optional：按 pay.<name>.type 选择，消费方按需自带。 -->
+        <!-- 以下七渠道内核（七个 IJPay 构件 + stripe-java）均为 optional：按 pay.<name>.type 选择，消费方按需自带。 -->
         <dependency>
             <groupId>com.github.javen205</groupId>
             <artifactId>IJPay-QQ</artifactId>

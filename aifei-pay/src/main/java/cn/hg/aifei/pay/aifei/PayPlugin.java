@@ -12,19 +12,19 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.pay.PayClient;
 import cn.hg.aifei.pay.internal.AliPayV2Clients;
 import cn.hg.aifei.pay.internal.AliPayV2Verifier;
+import cn.hg.aifei.pay.internal.AliPayV3Clients;
+import cn.hg.aifei.pay.internal.AliPayV3Verifier;
 import cn.hg.aifei.pay.internal.DefaultPayClient;
-import cn.hg.aifei.pay.internal.channels.ChannelAdapters;
-import cn.hg.aifei.pay.internal.channels.ChannelConfig;
-import cn.hg.aifei.pay.internal.channels.ChannelConfigLoader;
 import cn.hg.aifei.pay.internal.PayChannelConfigLoader;
 import cn.hg.aifei.pay.internal.PayChannelManager;
-import cn.hg.aifei.pay.internal.AliPayV3Clients;
 import cn.hg.aifei.pay.internal.PayConfig;
 import cn.hg.aifei.pay.internal.PayDeps;
 import cn.hg.aifei.pay.internal.PayTypes;
-import cn.hg.aifei.pay.internal.AliPayV3Verifier;
 import cn.hg.aifei.pay.internal.UnimplementedPayClient;
 import cn.hg.aifei.pay.internal.UnimplementedPayVerifier;
+import cn.hg.aifei.pay.internal.channels.ChannelAdapters;
+import cn.hg.aifei.pay.internal.channels.ChannelConfig;
+import cn.hg.aifei.pay.internal.channels.ChannelConfigLoader;
 import java.util.List;
 import java.util.Properties;
 
@@ -47,6 +47,9 @@ public class PayPlugin implements Plugin {
         this.prop = prop;
     }
 
+    /**
+     * 解析通道配置并逐通道装配；任一通道失败即清空已注册状态，不留半装配态。
+     */
     @Override
     public synchronized void start() {
         if (started) {
@@ -81,6 +84,9 @@ public class PayPlugin implements Plugin {
         }
     }
 
+    /**
+     * 清空通道注册表；仅清门面，容器中已注入的实例不会自动置空。
+     */
     @Override
     public synchronized void stop() {
         if (!started) {
@@ -90,8 +96,14 @@ public class PayPlugin implements Plugin {
         this.started = false;
     }
 
+    /**
+     * 装配支付宝 V3 通道：解析配置 → 探测依赖 → 预建客户端 → 注册客户端与验签器。
+     *
+     * @param spec       通道摘要
+     * @param properties 配置源
+     */
     private static void registerAlipay3(PayChannelConfigLoader.ChannelSpec spec, Properties properties) {
-        PayConfig config = parseAlipayConfig(properties, spec);
+        PayConfig config = PayConfig.parse(properties, spec.name(), spec.merchantId());
         PayDeps.requireV3Kernel();
         if (config.certMode()) {
             PayDeps.requireBouncyCastle();
@@ -99,11 +111,17 @@ public class PayPlugin implements Plugin {
         AliPayV3Clients clients = new AliPayV3Clients(config);
         clients.preload();
         PayChannelManager.register(spec.name(), DefaultPayClient.create(config, clients, spec.name()),
-                new AliPayV3Verifier(config.apps()));
+                new AliPayV3Verifier(config));
     }
 
+    /**
+     * 装配支付宝 V2 通道：与 V3 同构，换用 V2 内核与验签器。
+     *
+     * @param spec       通道摘要
+     * @param properties 配置源
+     */
     private static void registerAlipay2(PayChannelConfigLoader.ChannelSpec spec, Properties properties) {
-        PayConfig config = parseAlipayConfig(properties, spec);
+        PayConfig config = PayConfig.parse(properties, spec.name(), spec.merchantId());
         PayDeps.requireV2Kernel();
         if (config.certMode()) {
             PayDeps.requireBouncyCastle();
@@ -111,16 +129,18 @@ public class PayPlugin implements Plugin {
         AliPayV2Clients clients = new AliPayV2Clients(config);
         clients.preload();
         PayChannelManager.register(spec.name(), DefaultPayClient.createV2(config, clients, spec.name()),
-                new AliPayV2Verifier(config.apps()));
+                new AliPayV2Verifier(config));
     }
 
+    /**
+     * 装配七渠道之一：构建通道配置快照，再建客户端与验签器。
+     *
+     * @param spec       通道摘要
+     * @param properties 配置源
+     */
     private static void registerChannel(PayChannelConfigLoader.ChannelSpec spec, Properties properties) {
         ChannelConfig config = ChannelConfigLoader.load(properties, spec.name(), spec.type(), spec.merchantId());
         PayChannelManager.register(spec.name(), ChannelAdapters.createClient(config),
                 ChannelAdapters.createVerifier(config));
-    }
-
-    private static PayConfig parseAlipayConfig(Properties properties, PayChannelConfigLoader.ChannelSpec spec) {
-        return PayConfig.parse(PayChannelConfigLoader.legacyAlipayProperties(properties, spec));
     }
 }

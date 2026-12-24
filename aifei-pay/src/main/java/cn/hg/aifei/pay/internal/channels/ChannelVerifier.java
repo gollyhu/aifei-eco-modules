@@ -17,6 +17,9 @@ public final class ChannelVerifier implements PayChannelVerifier {
 
     private final ChannelConfig config;
 
+    /**
+     * @param config 通道配置
+     */
     public ChannelVerifier(ChannelConfig config) {
         if (config == null) {
             throw new IllegalArgumentException("config 不能为 null");
@@ -24,6 +27,9 @@ public final class ChannelVerifier implements PayChannelVerifier {
         this.config = config;
     }
 
+    /**
+     * 按通道类型分派到对应内核的验签实现。
+     */
     @Override
     public boolean verify(String merchantId, Map<String, String> params) {
         if (params == null || params.isEmpty()) {

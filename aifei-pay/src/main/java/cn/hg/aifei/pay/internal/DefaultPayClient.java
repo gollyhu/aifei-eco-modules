@@ -12,6 +12,7 @@ import cn.hg.aifei.pay.model.PayOrderResult;
 import cn.hg.aifei.pay.model.PayQueryResult;
 import cn.hg.aifei.pay.model.PayRefundResult;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -56,7 +57,10 @@ public final class DefaultPayClient implements PayClient {
     private final boolean v2;
 
     /**
-     * 测试夹具快捷构造：使用默认支付宝 V3 通道标识。
+     * 测试夹具用构造：默认支付宝 V3 通道标识。
+     *
+     * @param config 配置域
+     * @param kernel 内核边界
      */
     DefaultPayClient(PayConfig config, PayKernel kernel) {
         this(config, kernel, "alipay3", false);
@@ -139,7 +143,8 @@ public final class DefaultPayClient implements PayClient {
     public PayOrderResult createOrder(String merchantId, String outTradeNo, long amountFen, String subject,
                                       String payType, String returnUrl, String notifyUrl,
                                       Map<String, String> options) {
-        String type = payType == null || payType.trim().isEmpty() ? "QRCODE" : payType.trim().toUpperCase();
+        String type = payType == null || payType.trim().isEmpty()
+                ? "QRCODE" : payType.trim().toUpperCase(Locale.ROOT);
         if ("QRCODE".equals(type)) {
             return precreate(merchantId, outTradeNo, amountFen, subject, notifyUrl);
         }

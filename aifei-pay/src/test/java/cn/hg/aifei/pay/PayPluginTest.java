@@ -124,11 +124,17 @@ public class PayPluginTest {
         assertTrue("消息应含非法 type", e.getMessage().contains("pay.main.type=unknown"));
     }
 
-    private static Properties channelProps(Properties legacy) {
+    /**
+     * 把测试通道（其名即商户标识）的键改写到装配用的示例通道 {@code main}，并补 type 与默认通道。
+     *
+     * @param source 测试通道配置源
+     * @return 装配用配置源
+     */
+    private static Properties channelProps(Properties source) {
         Properties target = new Properties();
-        String prefix = "pay.apps." + APP + ".";
-        for (String key : legacy.stringPropertyNames()) {
-            String value = legacy.getProperty(key);
+        String prefix = "pay." + APP + ".";
+        for (String key : source.stringPropertyNames()) {
+            String value = source.getProperty(key);
             if (key.startsWith(prefix)) {
                 target.setProperty("pay.main." + key.substring(prefix.length()), value);
             } else {
