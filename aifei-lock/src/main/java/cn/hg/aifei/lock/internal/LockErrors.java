@@ -17,9 +17,7 @@ import cn.hg.aifei.lock.LockException;
  */
 public final class LockErrors {
 
-    /**
-     * 禁止创建工具类实例。
-     */
+    /** 禁止创建工具类实例。 */
     private LockErrors() {
     }
 
@@ -38,122 +36,67 @@ public final class LockErrors {
         return new LockException("lock " + operation + " failed, name: " + name, cause);
     }
 
-    /**
-     * 后端不支持条件操作时的启动期异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 后端不支持条件操作时的启动期异常。 */
     public static IllegalStateException newNotSharedStore() {
         return new IllegalStateException("lock backend is not a shared store");
     }
 
-    /**
-     * 能力查询自身抛异常时的启动期异常。
-     *
-     * @param cause 能力查询抛出的原始异常
-     * @return 保留 cause 的异常
-     */
+    /** 能力查询自身抛异常时的启动期异常，保留 cause。 */
     public static IllegalStateException newCapabilityCheckFailed(RuntimeException cause) {
         return new IllegalStateException("lock backend capability check failed", cause);
     }
 
-    /**
-     * 主缓存实例取不到时的启动期异常。
-     *
-     * @param cause cache 侧抛出的原始异常
-     * @return 保留 cause 的异常
-     */
+    /** 主缓存实例取不到时的启动期异常，保留 cache 侧 cause。 */
     public static IllegalStateException newMainInstanceNotInitialized(RuntimeException cause) {
         return new IllegalStateException("cache __MAIN__ instance is not initialized", cause);
     }
 
-    /**
-     * 未装配时的取用期异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 未装配时的取用期异常。 */
     public static IllegalStateException newNotInitialized() {
         return new IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.");
     }
 
-    /**
-     * 存储实现为 null 时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 存储实现为 {@code null} 时的参数校验异常。 */
     public static IllegalArgumentException newNullStore() {
         return new IllegalArgumentException("lock store can not be null");
     }
 
-    /**
-     * 锁名为空时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 锁名为 {@code null} 或空串时的参数校验异常。 */
     public static IllegalArgumentException newBlankName() {
         return new IllegalArgumentException("lock name can not be blank");
     }
 
-    /**
-     * 锁名超长时的参数校验异常。
-     *
-     * @param maxLength 允许的最大长度
-     * @return 消息固定的异常
-     */
+    /** 锁名超长时的参数校验异常，消息含长度上限。 */
     public static IllegalArgumentException newNameTooLong(int maxLength) {
         return new IllegalArgumentException("lock name can not be longer than " + maxLength + " chars");
     }
 
-    /**
-     * 锁名含空白时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 锁名含空白时的参数校验异常。 */
     public static IllegalArgumentException newNameHasWhitespace() {
         return new IllegalArgumentException("lock name must not contain whitespace");
     }
 
-    /**
-     * 租约为 null 时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 租约为 {@code null} 时的参数校验异常。 */
     public static IllegalArgumentException newNullLease() {
         return new IllegalArgumentException("lease can not be null");
     }
 
-    /**
-     * 租约低于下限时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 租约低于 1ms 下限时的参数校验异常。 */
     public static IllegalArgumentException newLeaseTooSmall() {
         return new IllegalArgumentException("lease must be at least 1ms");
     }
 
-    /**
-     * 等待时长为 null 时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 等待时长为 {@code null} 时的参数校验异常。 */
     public static IllegalArgumentException newNullWait() {
         return new IllegalArgumentException("wait can not be null");
     }
 
-    /**
-     * 等待时长为负时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 等待时长为负时的参数校验异常。 */
     public static IllegalArgumentException newNegativeWait() {
         return new IllegalArgumentException("wait must not be negative");
     }
 
-    /**
-     * 动作回调为 null 时的参数校验异常。
-     *
-     * @return 消息固定的异常
-     */
+    /** 动作回调为 {@code null} 时的参数校验异常。 */
     public static IllegalArgumentException newNullAction() {
         return new IllegalArgumentException("action can not be null");
     }

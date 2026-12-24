@@ -1,6 +1,6 @@
 # aifei-lock
 
-面向 aifei 应用的**分布式锁**：基于共享缓存的跨实例互斥。业务代码只依赖三个类型（`Lock` / `LockKit` / `LockException`），锁落在主缓存实例的 `__LOCK__` 保留分区，不新建连接、零配置键。
+面向 aifei 应用的**分布式锁**：基于共享缓存的跨实例互斥。业务代码只依赖三个类型（`Lock` / `LockKit` / `LockException`），锁落在主缓存实例的锁分区（`__LOCK__`，保留分区），不新建连接、零配置键。
 
 坐标：`io.github.gollyhu:aifei-lock:1.0.0-SNAPSHOT`，包名 `cn.hg.aifei.lock`，Java 8。
 
@@ -12,7 +12,8 @@
 - Redis 主从切换导致锁丢失
 - GC / 长时间停顿期间锁过期
 - 跨库、跨服务以及 DB 与 MQ 之间的原子性
-- 无锁降级：未装配即抛 `IllegalStateException`，不会静默无锁执行
+
+本模块不降级为无锁执行：未装配时 `LockKit.tryLock` / `withLock` 抛 `IllegalStateException`。
 
 **不做**：分布式事务、单机 / caffeine 后端、可重入、公平排队、读写锁、锁丢失回调、JDBC 后端、多实例、自动续期看门狗。
 
@@ -92,10 +93,11 @@ try (Lock lock = LockKit.tryLock("job:coupon:issue", Duration.ofSeconds(60))) {
 <dependency>
     <groupId>io.github.gollyhu</groupId>
     <artifactId>aifei-cache</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0-SNAPSHOT</version>
 </dependency>
 ```
 
+- 本模块要求 `aifei-cache` ≥ 1.1.0；源码期由 BOM 解析为 `1.2.0-SNAPSHOT`。
 - `cn.aifei:aifei` 为 `provided`，消费方应用自带（日志门面 `cn.aifei.log` 由它提供）。
 - **`aifei-cache` 为 `optional`，不向下游传递**：漏引入时 `cn.hg.aifei.lock.cache.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`，早于 `LockPlugin` 的启动校验，无法转成可读错误。
 - 锁只对**共享存储**后端有意义：主缓存必须是 `jedis`。`caffeine` 后端会在启动期被能力校验拒绝（`lock backend is not a shared store`），因为进程内锁静默无互斥比报错更危险。
@@ -217,6 +219,5 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 
 ## 文档
 
-- 用法与本页：[README.md](README.md)
 - 公共面与行为契约：[docs/design.md](docs/design.md)
 - 开发约束：[AGENTS.md](AGENTS.md)

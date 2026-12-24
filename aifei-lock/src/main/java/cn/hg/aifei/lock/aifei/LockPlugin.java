@@ -19,9 +19,9 @@ import cn.hg.aifei.lock.internal.LockHolder;
 public class LockPlugin implements Plugin {
 
     /**
-     * 是否已完成装配；{@code start()} 与 {@code stop()} 据此保持幂等。
+     * 是否已完成装配；{@code start()} 与 {@code stop()} 都在同步块内读写，据此保持幂等。
      */
-    private volatile boolean started = false;
+    private boolean started = false;
 
     /**
      * 校验主缓存能力并注册运行期存储；重复启动不会重复注册，校验失败不留半装配状态。

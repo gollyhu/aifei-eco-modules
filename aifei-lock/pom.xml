@@ -61,7 +61,6 @@
         <central.publishing.server.id>aifei</central.publishing.server.id>
         <aifei.eco.bom.version>1.0.0-SNAPSHOT</aifei.eco.bom.version>
 
-        <!-- 仅集成测试：与 aifei-cache 保持同一版本 -->
         <!-- Redis 集成用例开关：默认关闭；开启后连不上必须失败 -->
         <redis.integration>false</redis.integration>
         <redis.uri>redis://127.0.0.1:6379/0</redis.uri>

@@ -32,9 +32,7 @@ public final class LockKit {
      */
     private static final Duration MIN_LEASE = Duration.ofMillis(1);
 
-    /**
-     * 禁止创建工具类实例。
-     */
+    /** 禁止创建工具类实例。 */
     private LockKit() {
     }
 
@@ -44,7 +42,7 @@ public final class LockKit {
      * @param name 锁名
      * @param lease 租约时长，至少 1ms
      * @return 成功时返回句柄；抢不到时返回 {@code null}
-     * @throws IllegalArgumentException 锁名为空、含空白、长度超过 128，或租约小于 1ms
+     * @throws IllegalArgumentException 锁名为空、含空白、长度超过 128，租约为 {@code null} 或小于 1ms
      * @throws IllegalStateException 本模块未装配
      * @throws LockException 存储不可用、超时或序列化失败；不返回 {@code null}
      */
@@ -82,7 +80,7 @@ public final class LockKit {
      * @param action 持锁期间执行的动作，不得为 {@code null}
      * @param <T> 动作返回值类型
      * @return 动作的返回值；抢不到锁时返回 {@code null}
-     * @throws IllegalArgumentException 锁名非法、租约小于 1ms，或 {@code action} 为 {@code null}
+     * @throws IllegalArgumentException 锁名非法、租约为 {@code null} 或小于 1ms，或 {@code action} 为 {@code null}
      * @throws IllegalStateException 本模块未装配
      * @throws LockException 加锁时存储不可用、超时或序列化失败；不返回 {@code null}
      */
@@ -104,14 +102,7 @@ public final class LockKit {
         }
     }
 
-    /**
-     * 校验参数、取运行期存储并按需轮询。
-     *
-     * @param name 锁名
-     * @param lease 租约时长
-     * @param wait 最长等待时长
-     * @return 成功时返回句柄；否则返回 {@code null}
-     */
+    /** 校验参数、取运行期存储并按需轮询；返回句柄，抢不到时返回 {@code null}。 */
     private static Lock doTryLock(String name, Duration lease, Duration wait) {
         LockNames.requireName(name);
         requireLease(lease);
@@ -139,14 +130,7 @@ public final class LockKit {
         }
     }
 
-    /**
-     * 生成标识并尝试一次加锁；存储异常按包装规则上抛。
-     *
-     * @param store 存储实现
-     * @param name 锁名
-     * @param lease 租约时长
-     * @return 成功时返回句柄；已被他人持有时返回 {@code null}
-     */
+    /** 生成标识并尝试一次加锁；存储异常按包装规则上抛。 */
     private static Lock acquire(LockStore store, String name, Duration lease) {
         String token = LockNames.newToken();
         boolean acquired;
@@ -158,12 +142,7 @@ public final class LockKit {
         return acquired ? new Lock(name, token, lease, store) : null;
     }
 
-    /**
-     * 睡眠不超过剩余等待时间。
-     *
-     * @param remaining 剩余等待纳秒数
-     * @return 正常睡醒时 {@code true}；被中断时恢复中断位并返回 {@code false}
-     */
+    /** 睡眠不超过剩余等待时间；被中断时恢复中断位并返回 {@code false}。 */
     private static boolean sleep(long remaining) {
         try {
             TimeUnit.NANOSECONDS.sleep(Math.min(remaining, RETRY_INTERVAL_NANOS));
@@ -174,11 +153,7 @@ public final class LockKit {
         }
     }
 
-    /**
-     * 校验租约下限；上限由 cache 的 TTL 校验承担并原样抛出 {@link IllegalArgumentException}。
-     *
-     * @param lease 租约时长
-     */
+    /** 校验租约非空且不低于下限；上限由 cache 的 TTL 校验承担并原样抛出 {@link IllegalArgumentException}。 */
     private static void requireLease(Duration lease) {
         if (lease == null) {
             throw LockErrors.newNullLease();
@@ -188,11 +163,7 @@ public final class LockKit {
         }
     }
 
-    /**
-     * 校验等待时长。
-     *
-     * @param wait 等待时长
-     */
+    /** 校验等待时长非空且不为负。 */
     private static void requireWait(Duration wait) {
         if (wait == null) {
             throw LockErrors.newNullWait();

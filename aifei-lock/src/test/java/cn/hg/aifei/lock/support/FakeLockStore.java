@@ -32,11 +32,6 @@ public class FakeLockStore implements LockStore {
     private final List<Duration> renewLeases = new ArrayList<>();
 
     /**
-     * 下一次 {@code tryAcquire} 要抛出的异常。
-     */
-    private RuntimeException nextAcquireFailure;
-
-    /**
      * 指定第几次 {@code tryAcquire} 抛出异常，1 起算。
      */
     private int scheduledAcquireCall;
@@ -67,11 +62,6 @@ public class FakeLockStore implements LockStore {
         if (scheduledAcquireFailure != null && acquireCalls == scheduledAcquireCall) {
             RuntimeException error = scheduledAcquireFailure;
             scheduledAcquireFailure = null;
-            throw error;
-        }
-        if (nextAcquireFailure != null) {
-            RuntimeException error = nextAcquireFailure;
-            nextAcquireFailure = null;
             throw error;
         }
         if (holders.containsKey(name)) {
@@ -122,16 +112,8 @@ public class FakeLockStore implements LockStore {
     }
 
     /**
-     * 让下一次 {@code tryAcquire} 抛异常。
-     *
-     * @param error 待抛出的异常
-     */
-    public synchronized void failNextAcquire(RuntimeException error) {
-        this.nextAcquireFailure = error;
-    }
-
-    /**
-     * 让第 {@code call} 次 {@code tryAcquire} 抛异常，用于验证轮询期间异常立即上抛。
+     * 让第 {@code call} 次 {@code tryAcquire} 抛异常（1 起算，触发一次后失效），用于验证首次尝试与
+     * 轮询期间的异常立即上抛。
      *
      * @param call 第几次调用，1 起算
      * @param error 待抛出的异常

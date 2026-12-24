@@ -126,7 +126,7 @@ public final class Lock implements AutoCloseable {
      */
     private RuntimeException fail(String operation, RuntimeException cause) {
         RuntimeException error = LockErrors.wrap(operation, name, cause);
-        LOG.error("lock " + operation + " failed, name: " + name, error);
+        LOG.error(error.getMessage(), error);
         return error;
     }
 }

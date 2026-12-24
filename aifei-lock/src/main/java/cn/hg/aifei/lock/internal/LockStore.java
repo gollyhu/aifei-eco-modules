@@ -20,12 +20,12 @@ import java.time.Duration;
 public interface LockStore {
 
     /**
-     * 原子加锁：仅当锁名当前无人持有时写入 {@code token} 并设置租约。
+     * 原子加锁：无人持有时写入 {@code token} 并设置租约。
      *
      * @param name 锁名
-     * @param token 本次持有的标识
+     * @param token 持有标识
      * @param lease 租约时长
-     * @return 加锁成功时 {@code true}；已被他人持有（未过期）时 {@code false}
+     * @return 成功 {@code true}；已被他人持有 {@code false}
      */
     boolean tryAcquire(String name, String token, Duration lease);
 
@@ -33,8 +33,8 @@ public interface LockStore {
      * 原子释放：当前值与 {@code token} 一致时删除锁。
      *
      * @param name 锁名
-     * @param token 本次持有的标识
-     * @return 值匹配并删除成功时 {@code true}；不存在、已过期或值不匹配时 {@code false}
+     * @param token 持有标识
+     * @return 值匹配并删除 {@code true}；不存在、已过期或值不匹配 {@code false}
      */
     boolean release(String name, String token);
 
@@ -42,9 +42,9 @@ public interface LockStore {
      * 原子续期：当前值与 {@code token} 一致时重设租约。
      *
      * @param name 锁名
-     * @param token 本次持有的标识
-     * @param lease 新的租约时长
-     * @return 值匹配并续期成功时 {@code true}；不存在、已过期或值不匹配时 {@code false}
+     * @param token 持有标识
+     * @param lease 新租约时长
+     * @return 值匹配并续期 {@code true}；不存在、已过期或值不匹配 {@code false}
      */
     boolean renew(String name, String token, Duration lease);
 }

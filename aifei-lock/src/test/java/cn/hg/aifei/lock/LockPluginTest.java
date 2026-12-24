@@ -13,8 +13,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import cn.aifei.log.LogKit;
-import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.lock.aifei.LockPlugin;
 import cn.hg.aifei.lock.internal.LockHolder;
 import cn.hg.aifei.lock.support.FakeCaches;
@@ -27,7 +27,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 装配期校验用例：主缓存实例取用、能力查询、后端不是共享存储与未装配四种失败路径。
+ * 装配期用例：主缓存实例缺失、能力不支持 / 查询失败与未装配等失败路径，以及能力查询只执行一次、
+ * 重复启停幂等两类正常路径。
  */
 public class LockPluginTest {
 
@@ -131,6 +132,29 @@ public class LockPluginTest {
         plugin.start();
         assertEquals(1, checks.get());
 
+        plugin.stop();
+        try {
+            LockKit.tryLock("order:1", Duration.ofSeconds(30));
+            fail("停止后取用必须抛 IllegalStateException");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("has not been initialized"));
+        }
+    }
+
+    /**
+     * 重复启动不重复注册：能力查询仍只执行一次；重复停止不抛异常，其后取用抛 {@link IllegalStateException}。
+     */
+    @Test
+    public void startTwiceIsIdempotent() {
+        AtomicInteger checks = new AtomicInteger();
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCaches.capability(true, checks));
+        LockPlugin plugin = new LockPlugin();
+
+        plugin.start();
+        plugin.start();
+        assertEquals(1, checks.get());
+
+        plugin.stop();
         plugin.stop();
         try {
             LockKit.tryLock("order:1", Duration.ofSeconds(30));

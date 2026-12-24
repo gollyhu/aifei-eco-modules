@@ -100,7 +100,7 @@ public class LockKitTest {
     @Test
     public void acquireFailureThrowsInsteadOfNull() {
         RuntimeException failure = new RuntimeException("sadd failed");
-        store.failNextAcquire(failure);
+        store.failAcquireOnCall(1, failure);
 
         try {
             LockKit.tryLock(NAME, LEASE);
@@ -195,12 +195,13 @@ public class LockKitTest {
     @Test
     public void releaseFailureFollowedByMissIsNotAnError() {
         Lock lock = LockKit.tryLock(NAME, LEASE);
+        String originalToken = store.tokenOf(NAME);
         store.failNextRelease(new RuntimeException("timeout"));
         try {
             lock.release();
             fail("存储故障必须抛 LockException");
         } catch (LockException expected) {
-            assertNotNull("异常不代表已删除，锁仍应在", store.tokenOf(NAME));
+            assertEquals("异常不代表已删除，锁仍归本句柄持有", originalToken, store.tokenOf(NAME));
         }
         store.expire(NAME);
         assertFalse(lock.release());
@@ -327,13 +328,13 @@ public class LockKitTest {
     }
 
     /**
-     * 轮询期间存储故障立即上抛，不继续轮询。
+     * 轮询期间存储故障立即上抛，不继续轮询：第 3 次（轮询首次重试）抛异常即上抛。
      */
     @Test
     public void pollingStopsOnStoreFailure() {
         assertNotNull(LockKit.tryLock(NAME, LEASE));
         RuntimeException failure = new RuntimeException("redis down");
-        store.failAcquireOnCall(2, failure);
+        store.failAcquireOnCall(3, failure);
 
         try {
             LockKit.tryLock(NAME, LEASE, Duration.ofMillis(500));
@@ -341,17 +342,20 @@ public class LockKitTest {
         } catch (LockException e) {
             assertSame(failure, e.getCause());
         }
-        assertEquals("不得继续轮询", 2, store.acquireCalls());
+        assertEquals("不得继续轮询", 3, store.acquireCalls());
     }
 
     /**
-     * {@code close()} 吞掉异常，避免 try-with-resources 抑制业务真实异常。
+     * {@code close()} 吞掉释放异常，避免 try-with-resources 抑制业务真实异常：异常已被本次释放消费，
+     * 之后重试释放仍可成功。
      */
     @Test
     public void closeSwallowsFailure() {
         Lock lock = LockKit.tryLock(NAME, LEASE);
         store.failNextRelease(new RuntimeException("timeout"));
+
         lock.close();
+        assertTrue("close 已执行过一次失败的 release 并吞掉异常", lock.release());
     }
 
     /**
@@ -403,7 +407,7 @@ public class LockKitTest {
         assertEquals("ok", LockKit.withLock(NAME, LEASE, () -> "ok"));
 
         RuntimeException failure = new RuntimeException("redis down");
-        store.failNextAcquire(failure);
+        store.failAcquireOnCall(2, failure);
         try {
             LockKit.withLock(NAME, LEASE, () -> "unexpected");
             fail("存储故障必须抛 LockException");
@@ -431,13 +435,13 @@ public class LockKitTest {
     }
 
     /**
-     * 锁分区名须通过 cache 的缓存名校验：不含分段符，且本身是合法锁名。
+     * 锁分区名须通过 cache 的缓存名校验：不含分段符，且本身是合法锁名（不抛即通过）。
      */
     @Test
     public void lockPartitionNameIsAcceptedByCache() {
         assertFalse("锁分区名含 ':' 会被 cache 侧 requireCacheName 拒绝",
                 CacheLockStore.CACHE_NAME.contains(":"));
-        assertEquals(CacheLockStore.CACHE_NAME, LockNames.requireName(CacheLockStore.CACHE_NAME));
+        LockNames.requireName(CacheLockStore.CACHE_NAME);
     }
 
     /**

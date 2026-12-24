@@ -10,12 +10,13 @@ import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.Counter;
 import cn.hg.aifei.cache.internal.CounterFactory;
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 缓存替身工厂：以动态代理实现 {@link Cache} 与 {@link CounterFactory}，仅提供启动校验需要的能力声明，
- * 其余方法一律抛 {@link UnsupportedOperationException}。
+ * 缓存替身工厂：以动态代理实现 {@link Cache} 与 {@link CounterFactory}，仅支持 {@code supportsCas}
+ * 与 {@code createCounter}，其余方法抛 {@link UnsupportedOperationException}。
  */
 public final class FakeCaches {
 
@@ -54,25 +55,20 @@ public final class FakeCaches {
      * @param capabilityError 能力查询要抛出的异常；非空时优先于返回值
      * @return 缓存替身
      */
-    private static Cache create(final boolean supportsCas, final AtomicInteger checks,
-                                final RuntimeException capabilityError) {
+    private static Cache create(boolean supportsCas, AtomicInteger checks,
+                                RuntimeException capabilityError) {
         final Counter counter = (Counter) Proxy.newProxyInstance(
                 FakeCaches.class.getClassLoader(),
                 new Class<?>[]{Counter.class},
                 new UnsupportedHandler("counter"));
         InvocationHandler handler = new InvocationHandler() {
+            /** 处理能力查询与计数器工厂，其余方法一律不支持。 */
             @Override
-            public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
-                String name = method.getName();
+            public Object invoke(Object proxy, Method method, Object[] args) {
                 if (method.getDeclaringClass() == Object.class) {
-                    if ("toString".equals(name)) {
-                        return "FakeCache";
-                    }
-                    if ("hashCode".equals(name)) {
-                        return System.identityHashCode(proxy);
-                    }
-                    return proxy == args[0];
+                    return objectMethod(proxy, "FakeCache", method, args);
                 }
+                String name = method.getName();
                 if ("createCounter".equals(name)) {
                     return counter;
                 }
@@ -95,26 +91,49 @@ public final class FakeCaches {
     }
 
     /**
-     * 除 Object 方法外一律不支持的处理器。
+     * 统一处理 {@code Object} 的 toString / hashCode / equals。
+     *
+     * @param proxy 代理对象
+     * @param label {@code toString} 返回的标签
+     * @param method 被调用的方法
+     * @param args 调用参数
+     * @return 方法返回值
+     */
+    private static Object objectMethod(Object proxy, String label, Method method, Object[] args) {
+        String name = method.getName();
+        if ("toString".equals(name)) {
+            return label;
+        }
+        if ("hashCode".equals(name)) {
+            return System.identityHashCode(proxy);
+        }
+        return proxy == args[0];
+    }
+
+    /**
+     * 除 {@code Object} 方法外一律不支持的处理器。
      */
     private static final class UnsupportedHandler implements InvocationHandler {
 
+        /**
+         * 异常消息前缀，用于区分被调用的替身。
+         */
         private final String prefix;
 
+        /**
+         * 用指定前缀创建处理器。
+         *
+         * @param prefix 异常消息前缀
+         */
         private UnsupportedHandler(String prefix) {
             this.prefix = prefix;
         }
 
+        /** {@code Object} 方法照常处理，其余一律抛 {@link UnsupportedOperationException}。 */
         @Override
-        public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+        public Object invoke(Object proxy, Method method, Object[] args) {
             if (method.getDeclaringClass() == Object.class) {
-                if ("toString".equals(method.getName())) {
-                    return "Fake" + prefix;
-                }
-                if ("hashCode".equals(method.getName())) {
-                    return System.identityHashCode(proxy);
-                }
-                return proxy == args[0];
+                return objectMethod(proxy, "Fake" + prefix, method, args);
             }
             throw new UnsupportedOperationException(prefix + "." + method.getName());
         }

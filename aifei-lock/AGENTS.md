@@ -2,7 +2,7 @@
 
 本文件面向开发代理与贡献者：改本模块代码前必须遵守的硬约束、包边界与门禁、唯一定义点清单、行为契约要点与验证命令。
 
-三份文档的分工：`README.md` 面向使用者（安装、用法、使用顺序、反例、能力声明、异常语义）；`docs/design.md` 面向设计者与实现者（契约、7 条设计决策、数据格式、验收对照，是**设计事实来源**）；本文件面向开发代理与贡献者。**不单设 `docs/testing.md`**：测试策略写在 `docs/design.md` 第 7 节与本文件的测试约定里。
+三份文档的分工：`README.md` 面向使用者（安装、用法、使用顺序、反例、能力声明、异常语义）；`docs/design.md` 面向设计者与实现者（定位与范围、依赖与发布序列、公共面、契约、数据格式、测试策略、验收对照，是**设计事实来源**）；本文件面向开发代理与贡献者。**不单设 `docs/testing.md`**：测试策略写在 `docs/design.md` 第 6 节与本文件的测试约定里。
 
 ## 开发前提
 
@@ -23,7 +23,7 @@
 - 代码、依赖与 API 兼容 **Java 8**：语法与 API 双约束；主 JAR 全部 class 的 major version 必须为 **52**。
 - 源码 UTF-8、缩进 4 空格；注释一律简体中文（保留英文原文的只有 javadoc 标签名、代码标识符、异常消息）；文件头版权块不得改写。
 - **`cn.aifei:aifei` 为 `provided`**，消费方自带。
-- **`io.github.gollyhu:aifei-cache`（BOM 管理为 1.2.0-SNAPSHOT） 为 `optional`**：不向下游传递。消费方漏引入时 `cache.CacheLockStore` 在类加载期即 `NoClassDefFoundError`（早于启动校验），该须知必须保留在 README 与 `docs/design.md`。
+- **`io.github.gollyhu:aifei-cache`（BOM 管理为 1.2.0-SNAPSHOT）为 `optional`**：不向下游传递。消费方漏引入时 `cache.CacheLockStore` 在类加载期即 `NoClassDefFoundError`（早于启动校验），该须知必须保留在 README 与 `docs/design.md`。
 - **不直接引入 Jedis**；连接、编解码与 TTL 校验全部由 `aifei-cache` 负责。
 
 ### 公共面收敛
@@ -34,13 +34,16 @@
 
 ## 包边界与门禁
 
-`ArchitectureBoundaryTest` 扫描 `src/main/java` 下全部 `.java`，因此**必须在模块根目录执行**：
+`ArchitectureBoundaryTest` 扫描 `src/main/java` 全部 `.java`，门禁⑥另扫 `src/test/java`，因此**必须在模块根目录执行**：
 
 | 门禁 | 断言 |
 | --- | --- |
 | ① `cacheTypesOnlyInCachePackage` | `cn.hg.aifei.cache.*` 只允许出现在 `lock/cache` 包 |
 | ② `frameworkTypesOnlyInBridgePackage` | `cn.aifei.*`（框架类型）只允许出现在 `lock/aifei` 包，**唯一例外是日志门面 `cn.aifei.log`** |
-| ③ `rootPackageExactThreeFiles` | 根包直属 `.java` 精确 3 个（`Lock` / `LockKit` / `LockException`），实现类一律不放根包 |
+| ③ `rootPublicSurfaceExact` | 根包直属 `.java` 文件名集合精确为 `Lock` / `LockKit` / `LockException`（实现类一律不放根包）；根包文件正文（剥注释）不含 `cn.hg.aifei.cache` / `redis.clients.` / `org.apache.fury` 与非日志门面的 `cn.aifei.*`；反射断言 `Lock` 公共方法签名精确为 `name()` / `release()` / `renew()` / `close()` 且无 public 构造器，`LockKit` 公共方法签名精确为两个 `tryLock` 与 `withLock`（全为静态），`LockException` 父类为 `RuntimeException` 且 public 构造器仅 `(String)` / `(String, Throwable)` |
+| ④ `java8Compatibility` | 只按词表扫描：Java 9+ 集合工厂 `List.of(` / `Map.of(` / `Set.of(`、text block（`"""`）、`var` / `record` / `sealed` 声明、`instanceof` 模式匹配；**词表之外的 Java 9+ API 不在扫描范围**（`-source` / `target` 1.8 不限制 JDK 自带 API），编码时不得使用 |
+| ⑤ `errorMessagesOnlyInErrors` | 异常消息字面量只允许出现在 `internal/LockErrors.java` |
+| ⑥ `testSourcesOfflineOnly` | 测试源码（剥注释）不得出现 `http(s)://` 地址字面量 |
 
 **不得为兼容错误用法而放宽或绕过门禁断言。**
 
@@ -86,7 +89,7 @@ mvn test -Dredis.integration=true                         # 含 Redis 集成用�
 mvn test "-Dlock.timing=true"                             # 含离线计时用例
 ```
 
-当前基线：3 个默认运行的测试类（`ArchitectureBoundaryTest` 7 条 / `LockKitTest` 25 条 / `LockPluginTest` 5 条）+ Redis 集成类 5 条 + 离线计时类 1 条，共 43 个 `@Test` 方法（后两类默认跳过），`mvn clean verify` 实测 `Tests run: 39, Skipped: 2`、0 failure / 0 error。
+当前基线：3 个默认运行的测试类（`ArchitectureBoundaryTest` 6 条 / `LockKitTest` 25 条 / `LockPluginTest` 6 条）+ Redis 集成类 5 条 + 离线计时类 1 条，共 43 个 `@Test` 方法（后两类默认跳过），`mvn clean verify` 实测 `Tests run: 39, Skipped: 2`、0 failure / 0 error。
 
 ## 文档同步要求
 

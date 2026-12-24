@@ -27,13 +27,12 @@ public final class LockNames {
     }
 
     /**
-     * 校验锁名并原样返回。
+     * 校验锁名；非法时抛 {@link IllegalArgumentException}。
      *
      * @param name 锁名
-     * @return 传入的锁名
      * @throws IllegalArgumentException 为 {@code null}、为空、含空白或长度超过 128
      */
-    public static String requireName(String name) {
+    public static void requireName(String name) {
         if (name == null || name.isEmpty()) {
             throw LockErrors.newBlankName();
         }
@@ -45,7 +44,6 @@ public final class LockNames {
                 throw LockErrors.newNameHasWhitespace();
             }
         }
-        return name;
     }
 
     /**

@@ -8,11 +8,11 @@
 
 坐标 `io.github.gollyhu:aifei-lock:1.0.0-SNAPSHOT`，包名 `cn.hg.aifei.lock`，Java 8（class major 52）。
 
-**不做**：分布式事务（跨库一致性用 outbox + 幂等消费或 Saga）；单机 / caffeine 后端（静默无互斥比报错更危险，无共享存储的用户不能使用本模块）；可重入、公平排队、读写锁、锁丢失回调、jdbc 后端、多实例；自动续期看门狗。
+**不做**：分布式事务（跨库一致性用 outbox + 幂等消费或 Saga）；单机 / caffeine 后端（静默无互斥比报错更危险，无共享存储的用户不能使用本模块）；可重入、公平排队、读写锁、锁丢失回调、JDBC 后端、多实例；自动续期看门狗。
 
 ## 二、前置依赖：`aifei-cache:1.1.0`
 
-只依赖 release 版，先发、不同批发布。
+发布序列：先发布 `aifei-cache`（已发布 1.1.0；源码主线 1.2.0-SNAPSHOT），再发布 `aifei-lock`；本模块要求 `aifei-cache` ≥ 1.1.0，源码期由 BOM 解析为 `1.2.0-SNAPSHOT`。
 
 | 能力 | 性质 |
 | --- | --- |
@@ -95,7 +95,7 @@ public final class LockKit {
 ## 四、装配与配置
 
 - **配置键 0**：租约必填、等待显式传，无可调项；`LockPlugin` 无参构造，不设 `lock.enabled`（不想用就不装配）。
-- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例的命名空间下，专用 `cacheName` 常量 `__LOCK__`（唯一定义点 `cache.CacheLockStore#CACHE_NAME`，保留分区，业务不得读写，尤其不得 `Cache#clear("__LOCK__")`——那会清空全部锁；通过 cache 侧 `requireCacheName` 校验）。不新增 `lock.redis.*` 任何配置。
+- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例的命名空间下，专用 `cacheName` 常量 `__LOCK__`（锁分区，保留分区；唯一定义点 `cache.CacheLockStore#CACHE_NAME`；业务不得读写，尤其不得 `Cache#clear("__LOCK__")`——那会清空全部锁；通过 cache 侧 `requireCacheName` 校验）。不新增 `lock.redis.*` 任何配置。
 - **启动校验 = 能力查询，非白名单**：`CacheLockStore.fromMainCache()` 通过 aifei-cache 的实例获取 API 取 `__MAIN__` 主缓存实例（固定为无参 `CacheKit.use()`——只返回实例、不设置任何「当前实例」状态，无副作用；`supportsCas()` **不提供门面镜像**，故只能取实例后调实例方法），调其 `supportsCas()`，为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。**本模块不维护后端类型白名单**：cache 未来新增共享后端时，其能力声明自动生效，本模块零改动、无登记义务。`LockPlugin` 不引用 `cn.hg.aifei.cache.*`（门禁①）。
 - **能力查询自身无 I/O**：`aifei-cache:1.1.0` 的 `supportsCas()` 是纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性、不发起任何存储命令。因此启动校验不会因存储不可用而失败——存储故障推迟到首次 `tryAcquire`，由第六节的 `LockException` 语义承载（启动期不承担「探活」职责，也不额外建连）。
 - **能力查询失败（防御分支）**：仍保留 —— `supportsCas()` 自身抛 `RuntimeException` 时，`fromMainCache()` 包装为 `IllegalStateException("lock backend capability check failed")` 并保留 cause，`Error` 不捕获。内置后端不会触发该分支；保留它是为了不把「实例方法抛异常」误当成「后端不支持」，也便于测试替身覆盖。启动期一律用 `IllegalStateException` 表达「不能装配」，消息同样由 `LockErrors` 构造，但不走第六节的 `LockException` 包装规则。
@@ -158,7 +158,7 @@ static Lock current;  current = LockKit.tryLock(...);          // ✗ 句柄只�
 
 ### 能力声明
 
-本模块提供的是**互斥**，不是**一致性**。不在保证范围：租约到期后仍有并发执行（双持有）、Redis 主从切换导致锁丢失、GC / 长时间停顿期间锁过期、跨库跨服务以及 DB 与 MQ 的原子性、无锁降级（未装配即抛 `IllegalStateException`）。
+本模块提供的是**互斥**，不是**一致性**。不在保证范围：租约到期后仍有并发执行（双持有）、Redis 主从切换导致锁丢失、GC / 长时间停顿期间锁过期、跨库跨服务以及 DB 与 MQ 的原子性。本模块不降级为无锁执行：未装配时 `LockKit.tryLock` / `withLock` 抛 `IllegalStateException`。
 
 ### 返回值与异常
 
@@ -172,11 +172,11 @@ static Lock current;  current = LockKit.tryLock(...);          // ✗ 句柄只�
 - **`release()` 也遵守「异常 ≠ 丢失」**：抛 `LockException` 表示「是否删除未知」，不代表锁仍在；重试 `release()` 是安全的（CAS 不会误删他人锁），重试返回 `false` 只表示「本次未删除」——可能第一次其实已删除成功，也可能已过期。
 - **竞争失败与故障必须可区分**：抢不到锁返回 `null` / `false`（DEBUG），存储故障抛 `LockException`（`extends RuntimeException`，公共方法不声明 `throws`）——把故障返回 `false` 会让它被当成「有人持锁」而静默掩盖。
 - **包装规则**（唯一定义点 `internal.LockErrors`）：`IllegalArgumentException` 原样抛；`LockException` 不重复包装；其他 `RuntimeException` 包装并保留 cause；`Error` 不捕获。
-- **消息格式**（英文小写短语 + 操作 + 锁名；由 `internal.LockErrors` 构造）：`lock acquire failed, name: <name>`、`lock release failed, name: <name>`、`lock renew failed, name: <name>`、`lock backend is not a shared store`、`lock backend capability check failed`、`cache __MAIN__ instance is not initialized`、`LockHolder has not been initialized. Add LockPlugin first.`、`action can not be null`。
+- **消息格式**（英文小写短语 + 操作 + 锁名；16 条全部由 `internal.LockErrors` 构造）：`lock acquire failed, name: <name>`、`lock release failed, name: <name>`、`lock renew failed, name: <name>`、`lock backend is not a shared store`、`lock backend capability check failed`、`cache __MAIN__ instance is not initialized`、`LockHolder has not been initialized. Add LockPlugin first.`、`action can not be null`、`lock store can not be null`、`lock name can not be blank`、`lock name can not be longer than <N> chars`（`<N>` 取自 `LockNames.MAX_LENGTH`）、`lock name must not contain whitespace`、`lease can not be null`、`lease must be at least 1ms`、`wait can not be null`、`wait must not be negative`。
 
 ### 日志
 
-- **统一经 aifei 框架日志门面 `cn.aifei.log.Log`**：`Log.get(本类.class)` 取本类 logger，用 `debug` / `info` / `warn` / `error`。不新增依赖（随 `cn.aifei:aifei-all` provided 提供），**不引入任何日志绑定**；禁止 `System.err`、禁止 `org.slf4j.*`、禁止自建记录通道。
+- **统一经 aifei 框架日志门面 `cn.aifei.log.Log`**：`Log.get(本类.class)` 取本类 logger，用 `debug` / `info` / `warn` / `error`。不新增依赖（随 `cn.aifei:aifei` provided 提供），**不引入任何日志绑定**；禁止 `System.err`、禁止 `org.slf4j.*`、禁止自建记录通道。
 - 门禁例外：`cn.aifei.log.*` 允许出现在 `lock/` 任意包（见第七节门禁②），这是唯一可在接入包之外出现的框架类型；其余 `cn.aifei.*` 仍只允许在 `lock/aifei/`。
 - 记录口径与第六节返回值表一致：`release()` / `renew()` 的 `false` 与 `true` 记 DEBUG，存储故障记 ERROR 并带 `cause` 堆栈，`close()` 吞掉的异常记 ERROR。日志文案中的锁名一律取自句柄 `name()`，不另行拼装。
 - 未装配 `LogFactory` 时按框架既有行为（README 声明）；测试须先装配（见第七节测试约束）。
@@ -186,15 +186,15 @@ static Lock current;  current = LockKit.tryLock(...);          // ✗ 句柄只�
 - **Java 8**：语法与 API 双约束；主 JAR class major 52。
 - **公共 API 极简、实现无关**：零 `cn.aifei.*`、零第三方类型、零 `cn.hg.aifei.cache.*`。
 - **每类规则唯一定义点**：锁名校验、`cacheName` 常量、token 生成、异常消息构造、CAS 比较语义、等待与中断处理，实现类不得复制。
-- **依赖**：`cn.aifei:aifei-all` provided；`io.github.gollyhu:aifei-cache` ≥1.1.0 且 **optional**；不直接引入 Jedis。**optional 不向消费方传递**：消费方必须显式引入 `aifei-cache` ≥1.1.0，否则 `cache.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`（早于 `LockPlugin` 启动校验，无法转成可读错误）——写入 README 与 `docs/design.md`。
-- **架构门禁 `ArchitectureBoundaryTest`**（源码文本扫描，范围 `src/main/java`，模块根目录执行，不得放宽）：① `cn.hg.aifei.cache.*` 只允许出现在 `lock/cache/`；② `cn.aifei.*` 只允许出现在 `lock/aifei/`，**唯一例外是 `cn.aifei.log.*`**（日志门面，允许出现在任意包，见第六节「日志」）；③ 根包直属 `.java` **文件数精确 3 个**（`Lock` / `LockKit` / `LockException`；统计不区分 public 与包私有、不解析嵌套类，实现类一律不放根包）。
+- **依赖**：`cn.aifei:aifei`（1.1.2，provided）；`io.github.gollyhu:aifei-cache` ≥1.1.0 且 **optional**（源码期由 BOM 解析为 `1.2.0-SNAPSHOT`）；不直接引入 Jedis。**optional 不向消费方传递**：消费方必须显式引入 `aifei-cache` ≥1.1.0，否则 `cache.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`（早于 `LockPlugin` 启动校验，无法转成可读错误）——写入 README 与 `docs/design.md`。
+- **架构门禁 `ArchitectureBoundaryTest`**（源码文本扫描，范围 `src/main/java`，模块根目录执行，不得放宽）：① `cn.hg.aifei.cache.*` 只允许出现在 `lock/cache/`；② `cn.aifei.*` 只允许出现在 `lock/aifei/`，**唯一例外是 `cn.aifei.log.*`**（日志门面，允许出现在任意包，见第六节「日志」）；③ 根包公共面精确：根包直属 `.java` 名称集合精确为 `Lock` / `LockKit` / `LockException`（实现类一律不放根包），正文（剥注释）不含存储与序列化实现标识符与非日志门面的 `cn.aifei.*`，反射断言三类的公共方法、构造器与父类精确（门禁共 6 条）。
 - **测试**：运行期实例经 `LockHolder.register(...)` / `clear()` 注入与清理，测试结束必须 `clear()`；非集成用例注入 `FakeLockStore`，不连真实 Redis。不设契约测试基类（根 `AGENTS.md` 该要求限定为「公共接口 + 多实现」，`Lock` 为 final class 唯一实现形态）。集成测试默认关闭，一旦开启连不上 Redis 必须失败。**计时用例标注离线**：`wait = 10ms` 且总耗时 ≤ 35ms 的断言对 CI 抖动敏感，标注为离线用例、不进默认 CI（与 Redis 集成测试同策略），本地/离线环境执行。**测试须先装配日志工厂**：`Log.get(...)` 依赖 `LogFactory`，非集成用例在 `@BeforeClass` 调 `LogKit.get().setLogFactory(...)` 装配 Noop 实现（参考 `aifei-weixin` 的 `support/NoopLogFactory`），否则日志路径 NPE；测试替身不引入任何日志绑定依赖。
 - 模块内 `mvn clean verify` 0 failure / 0 error。
 - **文档与注释**：`README.md`（用法、使用顺序、反例、能力声明、日志口径）、`docs/design.md`（契约事实来源）、`AGENTS.md`（开发约束）。注释简体中文，公共类型与成员全 javadoc，统一版权头。
 
-## 九、验收标准
+## 八、验收标准
 
-- [ ] 模块目录内 `mvn clean verify` 通过（0 failure / 0 error）；非集成用例基于 `FakeLockStore`、无 Redis 环境可跑；门禁三条通过，根包直属 `.java` 精确 3 个。
+- [ ] 模块目录内 `mvn clean verify` 通过（0 failure / 0 error）；非集成用例基于 `FakeLockStore`、无 Redis 环境可跑；门禁六条通过，根包直属 `.java` 精确 3 个。
 - [ ] **误删防护**：租约到期、他人持锁后，原持有者 `release()` 返回 `false` 且不删除新持有者的锁。
 - [ ] **幂等释放**：重复 `release()` 不抛异常，第二次返回 `false`；`close()` 重复调用不抛。
 - [ ] **配对安全**：句柄内部绑定 name 与 token；两把锁 A、B，`a.release()` 后 `b.renew()` 仍返回 `true`。
@@ -210,7 +210,7 @@ static Lock current;  current = LockKit.tryLock(...);          // ✗ 句柄只�
 - [ ] **启动顺序**：cache 注册表未初始化或主实例缺失时 `LockPlugin.start()` 失败，消息含 `cache __MAIN__ instance is not initialized`；`supportsCas()` 抛 `RuntimeException`（由测试替身触发，内置后端不抛）时消息含 `lock backend capability check failed` 且 `getCause()` 非空。
 - [ ] **未装配**：`LockHolder.clear()` 后 `LockKit.tryLock(...)` / `LockKit.withLock(...)` 抛 `IllegalStateException`，消息含 `has not been initialized`。
 - [ ] **持锁执行**：`LockKit.withLock(name, lease, action)` 抢到锁时执行动作并返回其结果、结束即释放；抢不到锁返回 `null` 且不执行动作；动作异常原样传播且锁仍释放；加锁阶段存储故障抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。
-- [ ] 公共面零框架类型、零第三方类型、零 `cn.hg.aifei.cache.*`；`LockException` 继承 `RuntimeException`，方法签名不声明 `throws`；`Lock` 不暴露 `token()` 与 `lease()`。
+- [ ] 公共面零框架类型、零第三方类型、零 `cn.hg.aifei.cache.*`；`LockException` 继承 `RuntimeException`，方法签名不声明 `throws`；`Lock` 不暴露 `token()` 与 `lease()`（由门禁 `rootPublicSurfaceExact` 断言）。
 - [ ] `pom.xml` 中 aifei-cache 为 optional，README 已声明「消费方须显式引入 `aifei-cache` ≥1.1.0」。
 - [ ] README 含「使用顺序」「反例」「能力声明」「返回值与异常语义」四节，并声明日志经 aifei 框架 `Log`（未装配 `LogFactory` 时按框架既有行为）；`docs/design.md`、`AGENTS.md` 齐备，且 `docs/design.md` 已记录各项设计决策；根 `README.md` 模块总览补充 `aifei-lock` 条目。
 
