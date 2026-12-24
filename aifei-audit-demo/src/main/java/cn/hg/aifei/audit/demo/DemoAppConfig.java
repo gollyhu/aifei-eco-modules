@@ -19,10 +19,10 @@ import cn.aifei.log.log4j.Log4jLogFactory;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.Prop;
 import cn.aifei.util.PropKit;
-import cn.hg.aifei.audit.AuditEvent;
-import cn.hg.aifei.audit.aifei.AuditInterceptor;
-import cn.hg.aifei.audit.aifei.AuditPlugin;
-import cn.hg.aifei.audit.demo.actor.SaTokenActorProvider;
+import cn.hg.aifei.audit.AuditInterceptor;
+import cn.hg.aifei.audit.AuditPlugin;
+import cn.hg.aifei.audit.AuditSink;
+import cn.hg.aifei.audit.demo.actor.SaTokenActorSupplier;
 import cn.hg.aifei.audit.demo.biz.AuditedOrderService;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
@@ -31,8 +31,6 @@ import cn.hg.aifei.audit.demo.sink.ConsoleAuditSink;
 import cn.hg.aifei.audit.demo.sink.MemoryAuditSink;
 import cn.hg.aifei.audit.demo.sink.MqAuditSink;
 import cn.hg.aifei.audit.demo.sink.SwitchableAuditSink;
-import cn.hg.aifei.audit.spi.AuditActorProvider;
-import cn.hg.aifei.audit.spi.AuditSink;
 import cn.hg.aifei.mq.aifei.MqPlugin;
 import cn.hg.aifei.satoken.aifei.SaTokenPlugin;
 import cn.hg.aifei.satoken.undertow.SaTokenUndertowDispatcher;
@@ -51,6 +49,11 @@ import cn.hg.aifei.trace.web.TraceHandler;
  * <p>Handler 链：{@code TraceHandler} → {@code IoHandler}。</p>
  */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
+
+    /**
+     * demo 事件的固定租户标识（演示 {@code setTenantIdSupplier}，真实应用应读取当前请求租户）。
+     */
+    public static final String DEMO_TENANT = "tenant-demo";
 
     /**
      * 切换配置文件的系统属性名。
@@ -82,7 +85,6 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         SwitchableAuditSink sink = SwitchableAuditSink.create(
                 new MemoryAuditSink(), new ConsoleAuditSink(), new MqAuditSink());
         AopKit.get().addSingletonObject(AuditSink.class, sink);
-        AopKit.get().addSingletonObject(AuditActorProvider.class, new SaTokenActorProvider());
     }
 
     @Override
@@ -96,30 +98,10 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     public void config(Plugins plugins) {
         plugins.add(new MqPlugin(p));
         plugins.add(new SaTokenPlugin(p));
-        plugins.add(new AuditPlugin(p)
-                .addScanPackages("cn.hg.aifei.audit.demo.biz")
+        plugins.add(new AuditPlugin()
+                .setActorSupplier(new SaTokenActorSupplier())
                 .setTraceIdSupplier(TraceKit::getTraceId)
-                .setTerminalSupplier(DemoAppConfig::demoTerminal)
-                .setAccessSupplier(DemoAppConfig::demoAccess));
-    }
-
-    /**
-     * demo 的固定终端值：只演示 7 个子项的非空展示，不为演示引入请求上下文读取。
-     *
-     * @return 来源终端
-     */
-    public static AuditEvent.Terminal demoTerminal() {
-        return new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0", "Windows 11",
-                "demo-device", "1.0.0", "aifei-audit-demo");
-    }
-
-    /**
-     * demo 的固定访问入口：渠道取自闭集，入口为本 demo 的端点前缀。
-     *
-     * @return 访问入口
-     */
-    public static AuditEvent.Access demoAccess() {
-        return new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE, "/audit/demo");
+                .setTenantIdSupplier(() -> DEMO_TENANT));
     }
 
     @Override

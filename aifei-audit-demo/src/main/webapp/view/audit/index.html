@@ -12,17 +12,15 @@
     <span class="brand-mark" aria-hidden="true"></span>
     <div class="brand-text">
       <h1>aifei-audit</h1>
-      <p>注解式操作审计 · 零存储 / 零线程池 / 零生态依赖</p>
+      <p>注解式操作审计 · 单包六类公共面 / 零配置键 / 零存储 / 零线程池 / 零生态依赖</p>
     </div>
   </div>
 
   <div class="status" role="status" aria-live="polite">
     <span class="chip chip-accent" data-chip="sink">落点：—</span>
-    <span class="chip" data-chip="args">入参记录：—</span>
-    <span class="chip" data-chip="max">摘要上限：—</span>
-    <span class="chip" data-chip="failfast">fail-fast：—</span>
-    <span class="chip" data-chip="out">返回值记录：—</span>
-    <span class="chip" data-chip="instance">实例：—</span>
+    <span class="chip" data-chip="config">配置键：—</span>
+    <span class="chip" data-chip="failfast">失败隔离：—</span>
+    <span class="chip" data-chip="tenant">租户：—</span>
     <span class="chip" data-chip="module">模块：—</span>
     <span class="chip chip-mono" data-chip="trace" title="当前请求 traceId">traceId：—</span>
     <span class="chip chip-actor" data-chip="actor">操作人：未登录</span>
@@ -50,7 +48,7 @@
           <h3>注解采集</h3>
           <span class="tag">AC-01 / AC-02</span>
         </header>
-        <p class="scenario-hint">同一业务包内两种方法：一个标了 <code>@Audit</code>，一个没标。前者应产 1 条事件，后者 0 条。</p>
+        <p class="scenario-hint">同一业务包内两种方法：一个标了 <code>@Audit(action = "order.cancel")</code>，一个没标。前者应产 1 条事件，后者 0 条。</p>
         <div class="btn-row">
           <button class="btn btn-primary" type="button" data-act="annotated">已标注 order.cancel</button>
           <button class="btn" type="button" data-act="unannotated">未标注动作（对照）</button>
@@ -64,7 +62,7 @@
           <h3>手动埋点</h3>
           <span class="tag">AC-07</span>
         </header>
-        <p class="scenario-hint">不经注解的批处理循环调用 <code>AuditKit.record</code>：一次请求产多条，字段口径与注解路径一致（耗时恒 0）。</p>
+        <p class="scenario-hint">不经注解的批处理循环调用 <code>AuditKit.record(action, desc)</code>：一次请求产多条，字段口径与注解路径一致（耗时恒 0）。</p>
         <div class="btn-row">
           <label class="field">
             <span>次数</span>
@@ -83,20 +81,6 @@
       <article class="scenario" data-scenario="3">
         <header class="scenario-head">
           <span class="scenario-index">03</span>
-          <h3>脱敏对照</h3>
-          <span class="tag">AC-13 / AC-14</span>
-        </header>
-        <p class="scenario-hint">同一动作两种配置并排：不记录入参 → 摘要为空；记录且 <code>mask={1}</code> → 只剔除第二个参数。</p>
-        <div class="btn-row">
-          <button class="btn" type="button" data-act="masked-off">record=false</button>
-          <button class="btn btn-primary" type="button" data-act="masked">record=true</button>
-        </div>
-        <div class="feedback" data-role="feedback">等待触发</div>
-      </article>
-
-      <article class="scenario" data-scenario="4">
-        <header class="scenario-head">
-          <span class="scenario-index">04</span>
           <h3>落点切换</h3>
           <span class="tag">AC-08</span>
         </header>
@@ -115,9 +99,9 @@
         <div class="feedback" data-role="feedback">等待触发</div>
       </article>
 
-      <article class="scenario" data-scenario="5">
+      <article class="scenario" data-scenario="4">
         <header class="scenario-head">
-          <span class="scenario-index">05</span>
+          <span class="scenario-index">04</span>
           <h3>业务异常</h3>
           <span class="tag">AC-03 / AC-21</span>
         </header>
@@ -129,9 +113,9 @@
         <div class="evidence" data-role="evidence" hidden></div>
       </article>
 
-      <article class="scenario" data-scenario="6">
+      <article class="scenario" data-scenario="5">
         <header class="scenario-head">
-          <span class="scenario-index">06</span>
+          <span class="scenario-index">05</span>
           <h3>traceId 关联</h3>
           <span class="tag">AC-20</span>
         </header>
@@ -142,9 +126,9 @@
         <div class="feedback" data-role="feedback">等待触发</div>
       </article>
 
-      <article class="scenario" data-scenario="7">
+      <article class="scenario" data-scenario="6">
         <header class="scenario-head">
-          <span class="scenario-index">07</span>
+          <span class="scenario-index">06</span>
           <h3>空态</h3>
           <span class="tag">空态 / 重置</span>
         </header>
@@ -155,13 +139,13 @@
         <div class="feedback" data-role="feedback">等待触发</div>
       </article>
 
-      <article class="scenario scenario-alert" data-scenario="8">
+      <article class="scenario scenario-alert" data-scenario="7">
         <header class="scenario-head">
-          <span class="scenario-index">08</span>
+          <span class="scenario-index">07</span>
           <h3>错误态（落点抛异常）</h3>
           <span class="tag">AC-16 / AC-17</span>
         </header>
-        <p class="scenario-hint">打开开关后落点每次交付先抛异常：<code>fail-fast=false</code> 时异常被吞掉并记一条模块日志，业务返回值不变。</p>
+        <p class="scenario-hint">打开开关后落点每次交付先抛异常：模块恒隔离（无 fail-fast 开关），异常被吞掉并记一条模块日志，业务返回值不变。</p>
         <div class="btn-row">
           <button class="btn" type="button" data-act="sink-fail-on">打开 sink 异常</button>
           <button class="btn" type="button" data-act="sink-fail-off">关闭 sink 异常</button>

@@ -8,7 +8,6 @@ package cn.hg.aifei.audit.demo.biz;
 
 import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
-import cn.aifei.core.Para;
 import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.audit.Audit;
@@ -47,7 +46,7 @@ public class AuditedOrderService {
     }
 
     /**
-     * 场景 5：必抛业务异常，验证失败事件与异常原样上抛。
+     * 场景 4：必抛业务异常，验证失败事件与异常原样上抛。
      *
      * @return 不会返回
      */
@@ -57,38 +56,6 @@ public class AuditedOrderService {
         IllegalStateException error = new IllegalStateException("order-cancel-rejected");
         thrownByBiz = error;
         throw error;
-    }
-
-    /**
-     * 场景 3 之一：同参数形态，开启入参记录并按参数位剔除第二个参数。
-     *
-     * @param keep   可见参数（索引 0）
-     * @param secret 被剔除参数（索引 1）
-     * @return 标记本次开启了入参记录
-     */
-    @Path("masked")
-    @Audit(action = "order.masked", desc = "脱敏对照（记录入参）", args = true, mask = {1})
-    public Out masked(@Para(name = "keep") String keep, @Para(name = "secret") String secret) {
-        Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("recordArgs", true);
-        data.put("returnValue", "ok");
-        return Out.ok().data(data);
-    }
-
-    /**
-     * 场景 3 之二：同一业务动作，注解不开启入参记录（注解属性编译期固定，故用独立动作表达两种配置）。
-     *
-     * @param keep   参数（不会被记录）
-     * @param secret 参数（不会被记录）
-     * @return 标记本次未开启入参记录
-     */
-    @Path("masked/off")
-    @Audit(action = "order.masked", desc = "脱敏对照（不记录入参）")
-    public Out maskedOff(@Para(name = "keep") String keep, @Para(name = "secret") String secret) {
-        Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("recordArgs", false);
-        data.put("returnValue", "ok");
-        return Out.ok().data(data);
     }
 
     /**
@@ -110,6 +77,10 @@ public class AuditedOrderService {
      */
     public static final class ThrownCaptureInterceptor implements Interceptor {
 
+        /**
+         * @param inv 调用现场
+         * @throws Exception 业务异常原样上抛
+         */
         @Override
         public void intercept(Invocation inv) throws Exception {
             try {

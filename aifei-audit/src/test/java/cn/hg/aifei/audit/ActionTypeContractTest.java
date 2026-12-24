@@ -8,8 +8,6 @@ package cn.hg.aifei.audit;
 
 import cn.aifei.aop.Invocation;
 import cn.aifei.log.LogFactory;
-import cn.hg.aifei.audit.aifei.AuditInterceptor;
-import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
@@ -25,45 +23,80 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 枚举契约用例：动作类型闭集、{@code code()} / {@code label()} 纪律、显式声明与兜底口径。
+ * 枚举契约用例：动作类型闭集、{@code code()} / {@code label()} 纪律、默认兜底与注解显式声明口径。
  */
 public class ActionTypeContractTest {
 
     private static LogFactory previous;
 
+    /**
+     * 换入记录型日志工厂。
+     */
     @BeforeClass
     public static void setUpClass() {
         previous = RecordingLogFactory.install();
     }
 
+    /**
+     * 还原日志工厂。
+     */
     @AfterClass
     public static void tearDownClass() {
         RecordingLogFactory.restore(previous);
     }
 
+    /**
+     * 每个用例前清空日志记录。
+     */
     @Before
     public void setUp() {
         RecordingLogFactory.clear();
     }
 
+    /**
+     * 每个用例后清理装配状态。
+     */
     @After
     public void tearDown() {
-        AuditHolder.clear();
+        AuditTestUtil.reset();
     }
 
     /**
-     * 动作类型对照对象：显式声明 / 未声明但动作码形似登录。
+     * 动作类型对照对象：动作码形似取消 / 登录，注解不声明动作类型。
      */
     public static class TypeService {
 
-        @Audit(action = "order.cancel", desc = "取消订单", type = AuditEvent.ActionType.DELETE)
+        /**
+         * 取消订单。
+         *
+         * @param orderId 订单号
+         * @return 处理结果
+         */
+        @Audit(action = "order.cancel", desc = "取消订单")
         public String cancel(String orderId) {
             return "cancelled-" + orderId;
         }
 
+        /**
+         * 登录。
+         *
+         * @param user 用户名
+         * @return 处理结果
+         */
         @Audit(action = "login", desc = "登录")
         public String login(String user) {
             return "ok:" + user;
+        }
+
+        /**
+         * 显式声明动作类型为删除。
+         *
+         * @param orderId 订单号
+         * @return 处理结果
+         */
+        @Audit(action = "order.delete", type = AuditEvent.ActionType.DELETE)
+        public String remove(String orderId) {
+            return "removed-" + orderId;
         }
     }
 
@@ -208,16 +241,49 @@ public class ActionTypeContractTest {
     }
 
     /**
-     * 注解显式声明的动作类型逐项落到事件，动作码不被改写。
+     * 注解不声明动作类型，一律兜底 {@code OTHER}，且不按动作码字符串推导；动作码原样保留。
      *
      * @throws Exception 调用失败
      */
     @Test
-    public void explicitAnnotationTypeLandsVerbatim() throws Exception {
+    public void annotationPathAlwaysFallsBackToOtherWithoutDerivation() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.start(new AuditPlugin(), sink);
 
-        Invocation inv = AuditTestUtil.invocation(TypeService.class, "cancel",
+        Invocation cancel = AuditTestUtil.invocation(TypeService.class, "cancel",
+                new Object[]{"o-1"}, new AuditInterceptor());
+        cancel.invoke();
+        Invocation login = AuditTestUtil.invocation(TypeService.class, "login",
+                new Object[]{"alice"}, new AuditInterceptor());
+        login.invoke();
+
+        Assert.assertEquals(2, sink.count());
+        AuditEvent cancelEvent = sink.events().get(0);
+        AuditEvent loginEvent = sink.events().get(1);
+        Assert.assertEquals("未声明 type 应兜底 OTHER", AuditEvent.ActionType.OTHER,
+                cancelEvent.getActionType());
+        Assert.assertEquals("order.cancel", cancelEvent.getActionCode());
+        Assert.assertEquals("cancelled-o-1", cancel.getReturnValue());
+        Assert.assertEquals("未声明 type 应兜底 OTHER", AuditEvent.ActionType.OTHER,
+                loginEvent.getActionType());
+        Assert.assertNotSame("action=login 不得被推导为登录", AuditEvent.ActionType.LOGIN,
+                loginEvent.getActionType());
+        Assert.assertEquals("动作码原样保留", "login", loginEvent.getActionCode());
+        Assert.assertEquals("ok:alice", login.getReturnValue());
+        Assert.assertEquals("兜底不得产生告警", 0, RecordingLogFactory.count("warn"));
+    }
+
+    /**
+     * 注解显式声明动作类型即逐项落到事件，动作码不被改写，其余未采集维度保持空值。
+     *
+     * @throws Exception 调用失败
+     */
+    @Test
+    public void annotationCanDeclareActionTypeVerbatim() throws Exception {
+        CountingSink sink = new CountingSink();
+        AuditTestUtil.start(new AuditPlugin(), sink);
+
+        Invocation inv = AuditTestUtil.invocation(TypeService.class, "remove",
                 new Object[]{"o-1"}, new AuditInterceptor());
         inv.invoke();
 
@@ -225,32 +291,17 @@ public class ActionTypeContractTest {
         AuditEvent event = sink.first();
         Assert.assertEquals("actionType 取注解声明值", AuditEvent.ActionType.DELETE,
                 event.getActionType());
-        Assert.assertEquals("action 码不得被 actionType 改写", "order.cancel", event.getActionCode());
-        Assert.assertEquals("cancelled-o-1", inv.getReturnValue());
-    }
-
-    /**
-     * 未声明动作类型即兜底 {@code OTHER}，且不按 action 字符串推导。
-     *
-     * @throws Exception 调用失败
-     */
-    @Test
-    public void missingAnnotationTypeFallsBackToOtherWithoutDerivation() throws Exception {
-        CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
-
-        Invocation inv = AuditTestUtil.invocation(TypeService.class, "login",
-                new Object[]{"alice"}, new AuditInterceptor());
-        inv.invoke();
-
-        Assert.assertEquals(1, sink.count());
-        AuditEvent event = sink.first();
-        Assert.assertEquals("未声明时应兜底 OTHER", AuditEvent.ActionType.OTHER,
-                event.getActionType());
-        Assert.assertNotSame("action=login 不得被推导为登录",
-                AuditEvent.ActionType.LOGIN, event.getActionType());
-        Assert.assertEquals("动作码原样保留", "login", event.getActionCode());
-        Assert.assertEquals("ok:alice", inv.getReturnValue());
-        Assert.assertEquals("兜底不得产生告警", 0, RecordingLogFactory.count("warn"));
+        Assert.assertEquals("action 码不得被 actionType 改写", "order.delete",
+                event.getActionCode());
+        Assert.assertEquals("removed-o-1", inv.getReturnValue());
+        Assert.assertNull("默认不填模块", event.getModule());
+        Assert.assertNull("默认不填目标", event.getTarget());
+        Assert.assertNull("默认不记录入参摘要", event.getInSummary());
+        Assert.assertNull("默认不记录返回值摘要", event.getOutSummary());
+        Assert.assertNull("默认不填终端", event.getTerminal());
+        Assert.assertNull("默认不填访问入口", event.getAccess());
+        Assert.assertNull("默认不填实例标识", event.getServerInstance());
+        Assert.assertNull("默认不填操作人名", event.getActorName());
+        Assert.assertTrue("默认无扩展", event.getExtensions().isEmpty());
     }
 }

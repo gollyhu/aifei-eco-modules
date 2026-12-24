@@ -6,20 +6,11 @@
 
 package cn.hg.aifei.audit;
 
-import cn.aifei.log.LogFactory;
-import cn.hg.aifei.audit.internal.AuditHolder;
-import cn.hg.aifei.audit.support.AuditTestUtil;
-import cn.hg.aifei.audit.support.CountingSink;
-import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
@@ -27,53 +18,25 @@ import org.junit.Test;
  */
 public class ExtensionsImmutabilityTest {
 
-    private static LogFactory previous;
-
-    @BeforeClass
-    public static void setUpClass() {
-        previous = RecordingLogFactory.install();
-    }
-
-    @AfterClass
-    public static void tearDownClass() {
-        RecordingLogFactory.restore(previous);
-    }
-
-    @Before
-    public void setUp() {
-        RecordingLogFactory.clear();
-        AuditHolder.clear();
-    }
-
-    @After
-    public void tearDown() {
-        AuditHolder.clear();
-    }
-
     /**
-     * 外部修改原 map 不影响已交付事件（防御性拷贝）。
+     * 外部修改原 map 不影响已构造事件（防御性拷贝）。
      */
     @Test
-    public void mutatingSourceMapDoesNotAffectDeliveredEvent() {
-        CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
-
+    public void mutatingSourceMapDoesNotAffectEvent() {
         Map<String, String> source = new LinkedHashMap<String, String>();
-        source.put("tenant", "T-01");
+        source.put("sourceSystem", "erp");
         source.put("orderNo", "SO-9");
-        AuditKit.record("order.create", AuditEvent.ActionType.CREATE, "创建订单", "order-9", source);
+        AuditEvent event = event(source);
 
-        Assert.assertEquals(1, sink.count());
-        AuditEvent event = sink.first();
         Assert.assertEquals("事件应只保留原 2 个条目", 2, event.getExtensions().size());
-        Assert.assertEquals("T-01", event.getExtensions().get("tenant"));
+        Assert.assertEquals("erp", event.getExtensions().get("sourceSystem"));
         Assert.assertEquals("SO-9", event.getExtensions().get("orderNo"));
 
-        source.put("tenant", "T-02");
+        source.put("sourceSystem", "crm");
         source.put("extra", "leaked");
         source.remove("orderNo");
 
-        Assert.assertEquals("外部改值不得影响事件", "T-01", event.getExtensions().get("tenant"));
+        Assert.assertEquals("外部改值不得影响事件", "erp", event.getExtensions().get("sourceSystem"));
         Assert.assertEquals("外部追加键不得进入事件", 2, event.getExtensions().size());
         Assert.assertEquals("外部删除键不得影响事件", "SO-9",
                 event.getExtensions().get("orderNo"));
@@ -84,21 +47,16 @@ public class ExtensionsImmutabilityTest {
      * 读取返回不可修改视图，写操作一律抛异常且事件内容不变。
      */
     @Test
-    public void writeOperationsOnDeliveredMapAreRejected() {
-        CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
-
+    public void writeOperationsOnReturnedMapAreRejected() {
         Map<String, String> source = new HashMap<String, String>();
-        source.put("tenant", "T-01");
+        source.put("sourceSystem", "erp");
         source.put("orderNo", "SO-9");
-        AuditKit.record("order.create", AuditEvent.ActionType.CREATE, "创建订单", null, source);
-
-        AuditEvent event = sink.first();
+        AuditEvent event = event(source);
         Map<String, String> view = event.getExtensions();
 
         UnsupportedOperationException putFailure = null;
         try {
-            view.put("tenant", "T-02");
+            view.put("sourceSystem", "crm");
         } catch (UnsupportedOperationException e) {
             putFailure = e;
         }
@@ -106,7 +64,7 @@ public class ExtensionsImmutabilityTest {
 
         UnsupportedOperationException removeFailure = null;
         try {
-            view.remove("tenant");
+            view.remove("sourceSystem");
         } catch (UnsupportedOperationException e) {
             removeFailure = e;
         }
@@ -132,34 +90,24 @@ public class ExtensionsImmutabilityTest {
         Assert.assertNotNull("条目视图不得可写（无活视图）", entryFailure);
 
         Assert.assertEquals("写尝试后事件内容不得改变", 2, event.getExtensions().size());
-        Assert.assertEquals("T-01", event.getExtensions().get("tenant"));
+        Assert.assertEquals("erp", event.getExtensions().get("sourceSystem"));
         Assert.assertEquals("SO-9", event.getExtensions().get("orderNo"));
     }
 
     /**
-     * 未提供扩展、传入 null、传入空 map 三种情况均为空 map（非 null）。
+     * 传入 null 与传入空 map 均为空 map（非 null），且 toString 渲染空扩展。
      */
     @Test
-    public void missingOrEmptyExtensionsBecomeEmptyMap() {
-        CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
+    public void nullOrEmptyExtensionsBecomeEmptyMap() {
+        AuditEvent nullEvent = event(null);
+        AuditEvent emptyEvent = event(new LinkedHashMap<String, String>());
 
-        AuditKit.record("order.a", AuditEvent.ActionType.OTHER, "未提供扩展", null, null);
-        AuditKit.record("order.b", AuditEvent.ActionType.OTHER, "传入 null", null, null);
-        AuditKit.record("order.c", AuditEvent.ActionType.OTHER, "传入空 map", null,
-                new LinkedHashMap<String, String>());
-
-        Assert.assertEquals(3, sink.count());
-        for (int i = 0; i < sink.events().size(); i++) {
-            Map<String, String> extensions = sink.events().get(i).getExtensions();
-            Assert.assertNotNull("extensions 永不为 null: " + sink.events().get(i).getActionCode(),
-                    extensions);
-            Assert.assertTrue("无扩展时应为空 map: " + sink.events().get(i).getActionCode(),
-                    extensions.isEmpty());
-        }
-        String text = sink.first().toString();
-        Assert.assertNotNull("空扩展不得使 toString 抛异常", text);
-        Assert.assertTrue("toString 应渲染空扩展: " + text, text.contains("extensions={}"));
+        Assert.assertNotNull("extensions 永不为 null", nullEvent.getExtensions());
+        Assert.assertTrue("null 应视同空 map", nullEvent.getExtensions().isEmpty());
+        Assert.assertNotNull("extensions 永不为 null", emptyEvent.getExtensions());
+        Assert.assertTrue("空 map 仍为空 map", emptyEvent.getExtensions().isEmpty());
+        Assert.assertTrue("toString 应渲染空扩展: " + nullEvent,
+                nullEvent.toString().contains("extensions={}"));
     }
 
     /**
@@ -167,25 +115,26 @@ public class ExtensionsImmutabilityTest {
      */
     @Test
     public void blankKeysAndValuesAreDiscarded() {
-        CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
-
         Map<String, String> source = new LinkedHashMap<String, String>();
         source.put("  ", "blank-key");
         source.put("blank-value", "   ");
         source.put(" ", " ");
         source.put(null, "null-key");
         source.put("null-value", null);
-        source.put("tenant", "T-01");
+        source.put("b", "2");
+        source.put("a", "1");
 
-        AuditKit.record("order.create", AuditEvent.ActionType.CREATE, "创建订单", null, source);
-
-        Map<String, String> extensions = sink.first().getExtensions();
-        Assert.assertEquals("只应保留 tenant 一个条目", 1, extensions.size());
-        Assert.assertEquals("T-01", extensions.get("tenant"));
+        AuditEvent event = event(source);
+        Map<String, String> extensions = event.getExtensions();
+        Assert.assertEquals("只应保留 b / a 两个条目", 2, extensions.size());
+        Assert.assertEquals("2", extensions.get("b"));
+        Assert.assertEquals("1", extensions.get("a"));
         Assert.assertFalse(extensions.containsKey("  "));
         Assert.assertFalse(extensions.containsKey("blank-value"));
         Assert.assertFalse(extensions.containsKey("null-value"));
+        Iterator<String> keys = extensions.keySet().iterator();
+        Assert.assertEquals("应保留插入序", "b", keys.next());
+        Assert.assertEquals("应保留插入序", "a", keys.next());
     }
 
     /**
@@ -193,16 +142,30 @@ public class ExtensionsImmutabilityTest {
      */
     @Test
     public void allBlankEntriesDegradeToEmptyMap() {
-        CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
-
         Map<String, String> source = new LinkedHashMap<String, String>();
         source.put(" ", "x");
         source.put("y", "  ");
 
-        AuditKit.record("order.create", AuditEvent.ActionType.CREATE, "创建订单", null, source);
+        AuditEvent event = event(source);
+        Assert.assertNotNull(event.getExtensions());
+        Assert.assertTrue(event.getExtensions().isEmpty());
+    }
 
-        Assert.assertNotNull(sink.first().getExtensions());
-        Assert.assertTrue(sink.first().getExtensions().isEmpty());
+    /**
+     * 以给定扩展 map 构造一份完整事件。
+     *
+     * @param extensions 业务私有扩展，可为 null
+     * @return 事件
+     */
+    private static AuditEvent event(Map<String, String> extensions) {
+        return new AuditEvent(
+                new AuditEvent.Identity("evt-ext-1", 1700000000000L, "trace-ext-1", "T-01"),
+                new AuditEvent.Actor("alice", "Alice"),
+                new AuditEvent.ActionInfo("order.create", AuditEvent.ActionType.CREATE, "demo",
+                        "创建订单", "order-9"),
+                new AuditEvent.Source(null, null, "node-1"),
+                new AuditEvent.Outcome(AuditEvent.Result.SUCCESS, null, null, 5L),
+                new AuditEvent.Params(null, null),
+                extensions);
     }
 }

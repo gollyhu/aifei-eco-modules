@@ -1,22 +1,7 @@
 # ===== aifei-audit-demo 配置 =====
 # HTTP 端口不在本文件：start-demo.bat 用 -Dundertow.port=18160 传入。
 # 全程零外网：页面只请求本机自身的 /audit/demo/* 端点。
-
-# ===== aifei-audit =====
-audit.enabled = true
-# false：落点异常被吞掉并记一条模块日志，业务返回值不变（场景 8）
-audit.fail-fast = false
-# 全局入参开关；本 demo 主要靠注解的 args=true 逐方法打开（场景 3）
-audit.args.enabled = false
-audit.args.max-length = 512
-# 全局返回值摘要开关；本 demo 保持关闭，注解路径的 outSummary 恒为空
-audit.out.enabled = false
-audit.out.max-length = 512
-audit.module = aifei-audit-demo
-# 服务端实例标识：自由文本，空白归一为空
-audit.instance = audit-demo-01
-# 扫描范围由 DemoAppConfig 的 addScanPackages 给出，这里留空即可
-# audit.scan.packages = cn.hg.aifei.audit.demo.biz
+# aifei-audit 本身零配置键：装配只有 DemoAppConfig 里的 new AuditPlugin() + 三个 supplier 注入点。
 
 # ===== aifei-mq（内存后端，零第三方）=====
 mq.type = memory

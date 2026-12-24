@@ -11,7 +11,8 @@ import cn.aifei.util.Prop;
 /**
  * demo 侧运行态配置镜像：缓存装配期载入的配置源，供 {@code AuditDemoService} 读取配置展示项。
  *
- * <p>只是展示用的只读镜像：配置的解析与校验由 {@code AuditPlugin} 负责，本类不参与审计装配。
+ * <p>只是展示用的只读镜像：本类只承载 demo 自身配置源（如 sa-token 的 token 头名），
+ * 不参与审计装配（审计模块零配置键）。
  * 由 {@link DemoAppConfig#config(cn.aifei.config.Settings)} 在装配早期调用 {@link #init(Prop)} 写入一次，
  * 其余类只读静态 getter。</p>
  */

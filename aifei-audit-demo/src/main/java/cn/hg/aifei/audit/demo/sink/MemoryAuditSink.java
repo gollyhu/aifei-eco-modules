@@ -7,9 +7,9 @@
 package cn.hg.aifei.audit.demo.sink;
 
 import cn.hg.aifei.audit.AuditEvent;
+import cn.hg.aifei.audit.AuditSink;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
-import cn.hg.aifei.audit.spi.AuditSink;
 
 /**
  * 内存落点：写入页面读模型 + 计数。

@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 rem aifei-audit demo: HTTP on 18160, loopback only (-Dundertow.host=127.0.0.1; module config in app-config.txt)
 rem Page: http://localhost:18160/
-rem Endpoints: /audit/demo/state /events /annotated /unannotated /manual /masked /masked/off
+rem Endpoints: /audit/demo/state /events /annotated /unannotated /manual
 rem            /failure /failure/evidence /sink/switch /sink/fail /login /logout /reset
 echo [1/3] Build demo and classpath...
 call mvn -q -o -f .\pom.xml compile dependency:build-classpath -Dmdep.outputFile=target\cp.txt

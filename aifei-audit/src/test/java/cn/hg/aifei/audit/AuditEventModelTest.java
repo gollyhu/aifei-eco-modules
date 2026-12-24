@@ -7,8 +7,6 @@
 package cn.hg.aifei.audit;
 
 import cn.aifei.log.LogFactory;
-import cn.hg.aifei.audit.aifei.AuditPlugin;
-import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -26,14 +24,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 20 字段事件模型契约用例：字段集合 / 声明顺序 / 不可变性 / 无分组访问器 / 无 {@code client} 残留。
+ * 21 字段事件模型契约用例：字段集合 / 声明顺序 / 不可变性 / 无分组访问器 / 无 {@code client} 残留。
  */
 public class AuditEventModelTest {
 
@@ -42,21 +39,22 @@ public class AuditEventModelTest {
     private static final Path MAIN = Paths.get("").toAbsolutePath().resolve("src/main/java");
 
     /**
-     * 契约字段顺序（20 个要素平铺）：只允许在其后追加。
+     * 契约字段顺序（21 个要素平铺，含租户一等字段）：只允许在其后追加。
      */
     private static final List<String> FIELD_ORDER = Arrays.asList(
             "eventId", "occurredAt", "action", "actionType", "module", "desc", "actorId",
             "actorName", "target", "inSummary", "outSummary", "result", "errorCode", "errorMessage",
-            "elapsedMillis", "traceId", "terminal", "access", "serverInstance", "extensions");
+            "elapsedMillis", "traceId", "tenantId", "terminal", "access", "serverInstance",
+            "extensions");
 
     /**
-     * 与字段顺序一一对应的 20 个 getter 名称（{@code action} 字段的 getter 为 {@code getActionCode}）。
+     * 与字段顺序一一对应的 21 个 getter 名称（{@code action} 字段的 getter 为 {@code getActionCode}）。
      */
     private static final List<String> GETTER_ORDER = Arrays.asList(
             "getEventId", "getOccurredAt", "getActionCode", "getActionType", "getModule", "getDesc",
             "getActorId", "getActorName", "getTarget", "getInSummary", "getOutSummary", "getResult",
-            "getErrorCode", "getErrorMessage", "getElapsedMillis", "getTraceId", "getTerminal",
-            "getAccess", "getServerInstance", "getExtensions");
+            "getErrorCode", "getErrorMessage", "getElapsedMillis", "getTraceId", "getTenantId",
+            "getTerminal", "getAccess", "getServerInstance", "getExtensions");
 
     private static LogFactory previous;
 
@@ -70,11 +68,6 @@ public class AuditEventModelTest {
         RecordingLogFactory.restore(previous);
     }
 
-    @After
-    public void tearDown() {
-        AuditHolder.clear();
-    }
-
     /**
      * 全要素取值的事件，供 toString / 反射用例复用。
      *
@@ -82,17 +75,21 @@ public class AuditEventModelTest {
      */
     private static AuditEvent fullEvent() {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
-        extensions.put("tenant", "T-01");
         extensions.put("orderNo", "SO-9");
         AuditEvent.Terminal terminal = new AuditEvent.Terminal("10.0.0.7", "Chrome", "131.0",
                 "Windows 11", "dev-abc", "2.3.1",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0");
         AuditEvent.Access access = new AuditEvent.Access(AuditEvent.Channel.OPEN_API,
                 "/open/v1/orders/{id}");
-        return new AuditEvent("evt-model-1", 1700000000000L, "order.cancel",
-                AuditEvent.ActionType.DELETE, "demo-module", "取消订单", "alice", "Alice",
-                "order-9", "#0=<masked>", "#0=cancelled", AuditEvent.Result.SUCCESS, null, null,
-                7L, "trace-model-1", terminal, access, "audit-node-01", extensions);
+        return new AuditEvent(
+                new AuditEvent.Identity("evt-model-1", 1700000000000L, "trace-model-1", "T-01"),
+                new AuditEvent.Actor("alice", "Alice"),
+                new AuditEvent.ActionInfo("order.cancel", AuditEvent.ActionType.DELETE,
+                        "demo-module", "取消订单", "order-9"),
+                new AuditEvent.Source(terminal, access, "audit-node-01"),
+                new AuditEvent.Outcome(AuditEvent.Result.SUCCESS, null, null, 7L),
+                new AuditEvent.Params("#0=<masked>", "#0=cancelled"),
+                extensions);
     }
 
     /**
@@ -121,14 +118,18 @@ public class AuditEventModelTest {
                     "setClientSupplier".equals(pluginMethods[i].getName()));
         }
 
-        Assert.assertNotNull("正向对照：终端注入点应存在",
-                AuditPlugin.class.getMethod("setTerminalSupplier", Supplier.class));
-        Assert.assertNotNull("正向对照：入口注入点应存在",
-                AuditPlugin.class.getMethod("setAccessSupplier", Supplier.class));
+        try {
+            AuditPlugin.class.getMethod("setTerminalSupplier", Supplier.class);
+            Assert.fail("装配入口不得保留终端 supplier 注入点");
+        } catch (NoSuchMethodException expected) {
+            // 期望路径：终端维度已删除
+        }
+        Assert.assertNotNull("正向对照：租户注入点应存在",
+                AuditPlugin.class.getMethod("setTenantIdSupplier", Supplier.class));
     }
 
     /**
-     * {@code toString()} 不含 {@code client=} 段，且 20 个要素段仍逐项可见。
+     * {@code toString()} 不含 {@code client=} 段，且 21 个要素段（含租户一等字段）仍逐项可见。
      */
     @Test
     public void toStringCarriesNoClientSegment() {
@@ -139,16 +140,18 @@ public class AuditEventModelTest {
         Assert.assertTrue("toString 应含动作类型码", text.contains("actionType=DELETE"));
         Assert.assertTrue("toString 应含结果码", text.contains("result=SUCCESS"));
         Assert.assertTrue("toString 应含实例标识", text.contains("serverInstance=audit-node-01"));
-        Assert.assertTrue("toString 应含扩展内容", text.contains("tenant=T-01"));
+        Assert.assertTrue("toString 应含租户字段", text.contains("tenantId=T-01"));
+        Assert.assertTrue("toString 应含扩展内容", text.contains("orderNo=SO-9"));
+        Assert.assertFalse("租户不得再写入扩展槽: " + text, text.contains("tenant=T-01"));
     }
 
     /**
-     * 字段恰 20 个、getter 恰 20 个（一一对应），字段与声明顺序逐项对应。
+     * 字段恰 21 个、getter 恰 21 个（一一对应），字段与声明顺序逐项对应。
      */
     @Test
-    public void fieldsAndGettersAreExactlyTwentyInDeclarationOrder() throws Exception {
+    public void fieldsAndGettersAreExactlyTwentyOneInDeclarationOrder() throws Exception {
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertEquals("事件字段数应为 20", FIELD_ORDER.size(), fields.length);
+        Assert.assertEquals("事件字段数应为 21", FIELD_ORDER.size(), fields.length);
 
         List<String> names = new ArrayList<String>();
         for (int i = 0; i < fields.length; i++) {
@@ -165,7 +168,7 @@ public class AuditEventModelTest {
                 getterCount++;
             }
         }
-        Assert.assertEquals("getter 应恰为 20 个", 20, getterCount);
+        Assert.assertEquals("getter 应恰为 21 个", GETTER_ORDER.size(), getterCount);
 
         for (int i = 0; i < GETTER_ORDER.size(); i++) {
             String getter = GETTER_ORDER.get(i);
@@ -176,22 +179,22 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 20 个 getter 的名字、参数个数、返回类型逐项锁定，{@code getArgsSummary} 已不存在。
+     * 21 个 getter 的名字、参数个数、返回类型逐项锁定，{@code getArgsSummary} 已不存在。
      */
     @Test
     public void flatGetterSignaturesAreLocked() throws Exception {
         String[] names = {"getEventId", "getOccurredAt", "getActionCode", "getActionType", "getModule",
                 "getDesc", "getActorId", "getActorName", "getTarget", "getInSummary",
                 "getOutSummary", "getResult", "getErrorCode", "getErrorMessage",
-                "getElapsedMillis", "getTraceId", "getTerminal", "getAccess", "getServerInstance",
-                "getExtensions"};
+                "getElapsedMillis", "getTraceId", "getTenantId", "getTerminal", "getAccess",
+                "getServerInstance", "getExtensions"};
         Class<?>[] returns = {String.class, long.class, String.class,
                 AuditEvent.ActionType.class, String.class, String.class, String.class, String.class,
                 String.class, String.class, String.class, AuditEvent.Result.class, String.class,
-                String.class, long.class, String.class, AuditEvent.Terminal.class,
+                String.class, long.class, String.class, String.class, AuditEvent.Terminal.class,
                 AuditEvent.Access.class, String.class, Map.class};
 
-        Assert.assertEquals("扁平 getter 清单应恰为 20 项", 20, names.length);
+        Assert.assertEquals("扁平 getter 清单应恰为 21 项", 21, names.length);
         Assert.assertEquals("返回类型清单应与 getter 清单等长", names.length, returns.length);
         for (int i = 0; i < names.length; i++) {
             Method method = AuditEvent.class.getMethod(names[i]);
@@ -212,12 +215,12 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 20 个字段全 {@code final}，且不存在 setter。
+     * 21 个字段全 {@code final}，且不存在 setter。
      */
     @Test
     public void everyFieldIsFinalAndNoSetterExists() {
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertEquals(20, fields.length);
+        Assert.assertEquals(21, fields.length);
         for (int i = 0; i < fields.length; i++) {
             Assert.assertTrue("字段必须 final: " + fields[i].getName(),
                     Modifier.isFinal(fields[i].getModifiers()));
@@ -260,12 +263,12 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 分组访问器与 6 个分组值对象已移除，仅保留枚举与两个来源值对象作为嵌套类型。
+     * 事件自身仍不开放分组访问器；嵌套类型为 3 枚举 + 2 既有值对象 + 6 个构造分类值对象。
      *
      * @throws Exception 反射取方法 / 嵌套类失败
      */
     @Test
-    public void groupedAccessorsAndGroupTypesAreRemoved() throws Exception {
+    public void groupedAccessorsAreAbsentAndNestedTypesAreExactlyEleven() throws Exception {
         String[] removedGetters = {"getIdentity", "getActor", "getActionInfo", "getSource",
                 "getOutcome", "getParams", "getAction"};
         for (int i = 0; i < removedGetters.length; i++) {
@@ -282,11 +285,12 @@ public class AuditEventModelTest {
         for (int i = 0; i < nested.length; i++) {
             nestedNames.add(nested[i].getSimpleName());
         }
-        List<String> expected = Arrays.asList("Result", "ActionType", "Channel", "Terminal", "Access");
+        List<String> expected = Arrays.asList("Result", "ActionType", "Channel", "Terminal", "Access",
+                "Identity", "Actor", "ActionInfo", "Source", "Outcome", "Params");
         java.util.Collections.sort(nestedNames);
         List<String> sortedExpected = new ArrayList<String>(expected);
         java.util.Collections.sort(sortedExpected);
-        Assert.assertEquals("AuditEvent 嵌套类型应精确为 5 个（3 枚举 + Terminal / Access）",
+        Assert.assertEquals("AuditEvent 嵌套类型应精确为 11 个（3 枚举 + 2 既有值对象 + 6 分类值对象）",
                 sortedExpected, nestedNames);
     }
 

@@ -126,6 +126,7 @@ public final class EventFeed {
         item.put("errorMessage", event.getErrorMessage());
         item.put("elapsedMillis", event.getElapsedMillis());
         item.put("traceId", event.getTraceId());
+        item.put("tenantId", event.getTenantId());
         item.put("terminal", terminalView(event.getTerminal()));
         item.put("access", accessView(event.getAccess()));
         item.put("serverInstance", event.getServerInstance());

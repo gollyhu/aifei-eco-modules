@@ -11,6 +11,7 @@ import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hg.aifei.audit.AuditKit;
+import cn.hg.aifei.audit.demo.DemoAppConfig;
 import cn.hg.aifei.audit.demo.biz.AuditedOrderService;
 import cn.hg.aifei.audit.demo.DemoRuntimeConfig;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
@@ -113,7 +114,7 @@ public class AuditDemoService {
     public Out manual(@Para(name = "times") String times) {
         int count = clamp(parseInt(times, 1), 1, 50);
         for (int i = 0; i < count; i++) {
-            AuditKit.record("order.batch", "批量任务项", "item-" + (i + 1));
+            AuditKit.record("order.batch", "批量任务项");
         }
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("recorded", count);
@@ -184,20 +185,15 @@ public class AuditDemoService {
         return Out.ok().data(data);
     }
 
+    /**
+     * @return 模块装配口径：零配置键、失败恒隔离、租户来自注入的 supplier
+     */
     private static Map<String, Object> configView() {
         Map<String, Object> config = new LinkedHashMap<String, Object>();
-        config.put("argsEnabled", parseBoolean(DemoRuntimeConfig.prop().get("audit.args.enabled", "false"), false));
-        config.put("maxLength", parseInt(DemoRuntimeConfig.prop().get("audit.args.max-length", "512"), 512));
-        config.put("failFast", parseBoolean(DemoRuntimeConfig.prop().get("audit.fail-fast", "false"), false));
-        config.put("outEnabled", parseBoolean(DemoRuntimeConfig.prop().get("audit.out.enabled", "false"), false));
-        config.put("outMaxLength", parseInt(DemoRuntimeConfig.prop().get("audit.out.max-length", "512"), 512));
-        config.put("module", DemoRuntimeConfig.prop().get("audit.module", null));
-        config.put("instance", normalize(DemoRuntimeConfig.prop().get("audit.instance", null)));
+        config.put("configKeys", 0);
+        config.put("failFast", false);
+        config.put("tenantId", DemoAppConfig.DEMO_TENANT);
         return config;
-    }
-
-    private static String normalize(String value) {
-        return value == null || value.trim().isEmpty() ? null : value.trim();
     }
 
     private static Map<String, Object> actor() {
@@ -212,7 +208,6 @@ public class AuditDemoService {
         }
         Map<String, Object> actor = new LinkedHashMap<String, Object>();
         actor.put("id", id);
-        actor.put("name", "alice".equalsIgnoreCase(id) ? "Alice" : "bob".equalsIgnoreCase(id) ? "Bob" : id);
         return actor;
     }
 

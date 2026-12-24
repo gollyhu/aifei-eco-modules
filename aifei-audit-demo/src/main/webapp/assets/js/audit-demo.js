@@ -39,11 +39,12 @@
     { key: "errorMessage", label: "错误消息", index: "14" },
     { key: "elapsedMillis", label: "耗时(ms)", index: "15" },
     { key: "traceId", label: "traceId", index: "16" },
-    { key: "terminal", label: "来源终端", index: "17",
+    { key: "tenantId", label: "租户", index: "17" },
+    { key: "terminal", label: "来源终端", index: "18",
       group: ["ip", "browser", "browserVersion", "os", "deviceId", "appVersion", "userAgent"] },
-    { key: "access", label: "访问入口", index: "18", group: ["channel", "entry"] },
-    { key: "serverInstance", label: "服务端实例", index: "19" },
-    { key: "extensions", label: "扩展字段", index: "20", pairs: true }
+    { key: "access", label: "访问入口", index: "19", group: ["channel", "entry"] },
+    { key: "serverInstance", label: "服务端实例", index: "20" },
+    { key: "extensions", label: "扩展字段", index: "21", pairs: true }
   ];
 
   /* ---------- 基础请求 ---------- */
@@ -119,16 +120,13 @@
     var config = data.config || {};
 
     chip("sink").textContent = "落点：" + show(data.sink);
-    chip("args").textContent = "入参记录：" + (config.argsEnabled ? "on" : "off");
-    chip("max").textContent = "摘要上限：" + show(config.maxLength);
-    chip("failfast").textContent = "fail-fast：" + (config.failFast ? "true" : "false");
-    chip("out").textContent = "返回值记录：" + (config.outEnabled ? "on" : "off")
-      + " / 上限 " + show(config.outMaxLength);
-    chip("instance").textContent = "实例：" + show(config.instance);
-    chip("module").textContent = "模块：" + show(config.module);
+    chip("config").textContent = "配置键：" + show(config.configKeys) + " 项";
+    chip("failfast").textContent = "失败隔离：恒隔离（无 fail-fast 开关）";
+    chip("tenant").textContent = "租户：" + show(config.tenantId);
+    chip("module").textContent = "模块：-（默认不采集）";
     chip("trace").textContent = "traceId：" + show(data.traceId);
     chip("actor").textContent = data.actor
-      ? "操作人：" + data.actor.name + " (" + data.actor.id + ")"
+      ? "操作人：" + data.actor.id
       : "操作人：未登录";
 
     var counters = data.counters || {};
@@ -225,7 +223,7 @@
     card.appendChild(grid);
 
     var foot = el("div", "event-foot");
-    foot.appendChild(el("span", null, "要素 13/13 · 字段 20/20"));
+    foot.appendChild(el("span", null, "字段 21/21 · 平铺 getter"));
     foot.appendChild(el("span", null, "traceId " + (item.traceId ? "已携带" : "为空")));
     card.appendChild(foot);
 
@@ -361,30 +359,6 @@
       });
     },
 
-    masked: function (button) {
-      var node = feedbackOf(button);
-      run(button, function () {
-        return api("/masked", { keep: "VISIBLE-OK", secret: "SECRET-XYZ" }).then(function (result) {
-          return pollEvents().then(refreshState).then(function () {
-            var recordArgs = result.data && result.data.recordArgs;
-            say(node, "recordArgs=" + recordArgs + " → 摘要应含 VISIBLE-OK、只把第 2 个参数换成 <masked>", "is-ok");
-          });
-        });
-      });
-    },
-
-    "masked-off": function (button) {
-      var node = feedbackOf(button);
-      run(button, function () {
-        return api("/masked/off", { keep: "VISIBLE-OK", secret: "SECRET-XYZ" }).then(function (result) {
-          return pollEvents().then(refreshState).then(function () {
-            var recordArgs = result.data && result.data.recordArgs;
-            say(node, "recordArgs=" + recordArgs + " → 摘要为 -（不记录入参，与上一条对照）", "is-ok");
-          });
-        });
-      });
-    },
-
     "switch-sink": function (button) {
       var node = feedbackOf(button);
       var scenario = button.closest(".scenario");
@@ -466,7 +440,7 @@
       run(button, function () {
         return api("/sink/fail", { on: "true" }).then(function () {
           return refreshState().then(function () {
-            say(node, "已打开：落点每次交付先抛异常（fail-fast=false → 吞掉并记一条模块日志）", "is-warn");
+            say(node, "已打开：落点每次交付先抛异常（模块恒隔离 → 吞掉并记一条模块日志）", "is-warn");
           });
         });
       });

@@ -7,10 +7,10 @@
 package cn.hg.aifei.audit.demo.sink;
 
 import cn.hg.aifei.audit.AuditEvent;
+import cn.hg.aifei.audit.AuditSink;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
 import cn.hg.aifei.audit.demo.mq.AuditMqSubscription;
-import cn.hg.aifei.audit.spi.AuditSink;
 import cn.hg.aifei.mq.ProducerKit;
 
 /**

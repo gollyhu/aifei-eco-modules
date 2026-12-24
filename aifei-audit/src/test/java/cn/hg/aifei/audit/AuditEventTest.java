@@ -7,8 +7,6 @@
 package cn.hg.aifei.audit;
 
 import cn.aifei.aop.Invocation;
-import cn.hg.aifei.audit.aifei.AuditInterceptor;
-import cn.hg.aifei.audit.internal.AuditHolder;
 import cn.hg.aifei.audit.support.AuditTestUtil;
 import cn.hg.aifei.audit.support.CountingSink;
 import cn.hg.aifei.audit.support.RecordingLogFactory;
@@ -60,15 +58,21 @@ public class AuditEventTest {
     @Test
     public void eventExposesAllFieldsThroughFlatGetters() {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
-        extensions.put("tenant", "T-01");
-        AuditEvent event = new AuditEvent("id-1", 1700000000000L, "order.cancel",
-                AuditEvent.ActionType.DELETE, "demo", "取消订单", "alice", "Alice", "order-9",
-                "#0=<masked>", "#0=cancelled", AuditEvent.Result.FAILURE,
-                "java.lang.IllegalStateException", "boom", 7L, "trace-1",
-                new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0", "Windows 11",
-                        "demo-device", "1.0.0", "aifei-audit-demo"),
-                new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE, "/audit/demo"),
-                "audit-demo-01", extensions);
+        extensions.put("orderNo", "SO-9");
+        AuditEvent.Terminal terminal = new AuditEvent.Terminal("127.0.0.1", "Chrome", "131.0",
+                "Windows 11", "demo-device", "1.0.0", "aifei-audit-demo");
+        AuditEvent.Access access = new AuditEvent.Access(AuditEvent.Channel.WEB_CONSOLE,
+                "/audit/demo");
+        AuditEvent event = new AuditEvent(
+                new AuditEvent.Identity("id-1", 1700000000000L, "trace-1", "T-01"),
+                new AuditEvent.Actor("alice", "Alice"),
+                new AuditEvent.ActionInfo("order.cancel", AuditEvent.ActionType.DELETE, "demo",
+                        "取消订单", "order-9"),
+                new AuditEvent.Source(terminal, access, "audit-demo-01"),
+                new AuditEvent.Outcome(AuditEvent.Result.FAILURE,
+                        "java.lang.IllegalStateException", "boom", 7L),
+                new AuditEvent.Params("#0=<masked>", "#0=cancelled"),
+                extensions);
 
         Assert.assertEquals("id-1", event.getEventId());
         Assert.assertEquals(1700000000000L, event.getOccurredAt());
@@ -86,6 +90,7 @@ public class AuditEventTest {
         Assert.assertEquals("boom", event.getErrorMessage());
         Assert.assertEquals(7L, event.getElapsedMillis());
         Assert.assertEquals("trace-1", event.getTraceId());
+        Assert.assertEquals("T-01", event.getTenantId());
         Assert.assertEquals("127.0.0.1", event.getTerminal().getIp());
         Assert.assertEquals("Chrome", event.getTerminal().getBrowser());
         Assert.assertEquals("131.0", event.getTerminal().getBrowserVersion());
@@ -96,11 +101,12 @@ public class AuditEventTest {
         Assert.assertEquals(AuditEvent.Channel.WEB_CONSOLE, event.getAccess().getChannel());
         Assert.assertEquals("/audit/demo", event.getAccess().getEntry());
         Assert.assertEquals("audit-demo-01", event.getServerInstance());
-        Assert.assertEquals("T-01", event.getExtensions().get("tenant"));
+        Assert.assertEquals("SO-9", event.getExtensions().get("orderNo"));
+        Assert.assertFalse("租户不写入扩展槽", event.getExtensions().containsKey("tenant"));
     }
 
     /**
-     * 20 个要素取互不相同的值：每个 getter 返回对应要素，不串位。
+     * 21 个要素取互不相同的值：每个 getter 返回对应要素，不串位。
      */
     @Test
     public void flatGettersReturnEachElementIndependently() {
@@ -109,11 +115,17 @@ public class AuditEventTest {
         AuditEvent.Access access = new AuditEvent.Access(AuditEvent.Channel.SCHEDULER, "entry-8");
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("extKey-1", "extValue-1");
-        AuditEvent event = new AuditEvent("evt-delegate-1", 1700000000123L, "action-code-9",
-                AuditEvent.ActionType.REVOKE, "module-3", "desc-4", "actor-7", "Actor Seven",
-                "target-5", "inSummary-1", "outSummary-2", AuditEvent.Result.FAILURE,
-                "errorCode-1", "errorMessage-2", 4242L, "trace-delegate-1", terminal, access,
-                "instance-6", extensions);
+        AuditEvent event = new AuditEvent(
+                new AuditEvent.Identity("evt-delegate-1", 1700000000123L, "trace-delegate-1",
+                        "tenant-10"),
+                new AuditEvent.Actor("actor-7", "Actor Seven"),
+                new AuditEvent.ActionInfo("action-code-9", AuditEvent.ActionType.REVOKE,
+                        "module-3", "desc-4", "target-5"),
+                new AuditEvent.Source(terminal, access, "instance-6"),
+                new AuditEvent.Outcome(AuditEvent.Result.FAILURE, "errorCode-1", "errorMessage-2",
+                        4242L),
+                new AuditEvent.Params("inSummary-1", "outSummary-2"),
+                extensions);
 
         Assert.assertEquals("evt-delegate-1", event.getEventId());
         Assert.assertEquals(1700000000123L, event.getOccurredAt());
@@ -131,6 +143,7 @@ public class AuditEventTest {
         Assert.assertEquals("errorMessage-2", event.getErrorMessage());
         Assert.assertEquals(4242L, event.getElapsedMillis());
         Assert.assertEquals("trace-delegate-1", event.getTraceId());
+        Assert.assertEquals("tenant-10", event.getTenantId());
         Assert.assertSame(terminal, event.getTerminal());
         Assert.assertSame(access, event.getAccess());
         Assert.assertEquals("instance-6", event.getServerInstance());
@@ -138,6 +151,7 @@ public class AuditEventTest {
 
         String text = event.toString();
         Assert.assertTrue("toString 应含入参摘要段: " + text, text.contains("inSummary=inSummary-1"));
+        Assert.assertTrue("toString 应含租户段: " + text, text.contains("tenantId=tenant-10"));
         Assert.assertFalse("toString 不得渲染分组段: " + text, text.contains("Identity{"));
     }
 
@@ -147,7 +161,7 @@ public class AuditEventTest {
                 AuditEvent.Result.SUCCESS);
 
         Field[] fields = AuditEvent.class.getDeclaredFields();
-        Assert.assertEquals("字段数应为 20", 20, fields.length);
+        Assert.assertEquals("字段数应为 21", 21, fields.length);
         for (int i = 0; i < fields.length; i++) {
             Assert.assertTrue("字段必须 final: " + fields[i].getName(), Modifier.isFinal(fields[i].getModifiers()));
         }
@@ -190,8 +204,14 @@ public class AuditEventTest {
 
     private static AuditEvent event(String eventId, String action, AuditEvent.ActionType actionType,
                                     AuditEvent.Result result) {
-        return new AuditEvent(eventId, 1L, action, actionType, null, null, null, null, null,
-                null, null, result, null, null, 0L, null, null, null, null, null);
+        return new AuditEvent(
+                new AuditEvent.Identity(eventId, 1L, null, null),
+                new AuditEvent.Actor(null, null),
+                new AuditEvent.ActionInfo(action, actionType, null, null, null),
+                new AuditEvent.Source(null, null, null),
+                new AuditEvent.Outcome(result, null, null, 0L),
+                new AuditEvent.Params(null, null),
+                null);
     }
 
     private static void assertRejected(String eventId, String action,
@@ -208,7 +228,7 @@ public class AuditEventTest {
     @Test
     public void eventIdsAreUniqueUnderConcurrentCollection() throws Exception {
         final CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.start(new AuditPlugin(), sink);
 
         final int threads = 4;
         final int perThread = 25;
@@ -242,7 +262,7 @@ public class AuditEventTest {
             Assert.assertTrue("采集应在 10 秒内完成", done.await(10, TimeUnit.SECONDS));
         } finally {
             pool.shutdownNow();
-            AuditHolder.clear();
+            AuditTestUtil.reset();
         }
 
         List<AuditEvent> events = sink.events();
@@ -257,7 +277,7 @@ public class AuditEventTest {
     @Test
     public void toStringCarriesIdentifiersAndNoArgumentText() throws Exception {
         CountingSink sink = new CountingSink();
-        AuditTestUtil.install(AuditTestUtil.runtime(sink, null, null, null, null, null));
+        AuditTestUtil.start(new AuditPlugin(), sink);
         try {
             Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
                     new Object[]{"SECRET-XYZ"}, new AuditInterceptor());
@@ -270,7 +290,7 @@ public class AuditEventTest {
             Assert.assertTrue("toString 应含动作码", text.contains("order.cancel"));
             Assert.assertFalse("toString 不得出现入参原文", text.contains("SECRET-XYZ"));
         } finally {
-            AuditHolder.clear();
+            AuditTestUtil.reset();
         }
     }
 }

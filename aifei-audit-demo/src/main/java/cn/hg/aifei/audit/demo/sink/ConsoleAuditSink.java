@@ -7,9 +7,9 @@
 package cn.hg.aifei.audit.demo.sink;
 
 import cn.hg.aifei.audit.AuditEvent;
+import cn.hg.aifei.audit.AuditSink;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
-import cn.hg.aifei.audit.spi.AuditSink;
 
 /**
  * 控制台落点：打印一行摘要（示例工程允许标准输出，库模块禁止）。
