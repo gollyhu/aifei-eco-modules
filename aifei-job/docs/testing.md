@@ -20,7 +20,7 @@ mvn test -Dtest=JobScheduleTest#nextDelayOfFixedRateIsBasedOnLastStart   # 单�
 
 | 测试类 | 类型 | 覆盖 | 对应验收项 |
 | --- | --- | --- | --- |
-| `ArchitectureBoundaryTest` | 架构门禁（**6 例**） | 包边界、公共面 7 类型、`local` 包唯一 Quartz 触点、`cn.aifei.log.*` 例外、接入包存在（设计 §11） | A02 |
+| `ArchitectureBoundaryTest` | 架构门禁（**6 例**） | 包边界、公共面 7 类型、`local` 包唯一 Quartz 触点、`cn.aifei.log.*` 例外、接入包存在（设计 §10） | A02 |
 | `CronExpressionCasesTest` | 单元（纯计算） | 表达式用例 **≥20**：合法（含月末 / 闰年 / 跨年 / `?` `L` `W` `#`）与非法（越界 / 段数不足 / 非法字符） | A03 |
 | `JobConfigTest` | 单元 | 4 个配置键：缺必填、空项、默认值、越界、非整数；消息含键名与原值 | A11 |
 | `JobTriggerTest` | 单元 | 注解属性规则：`period` / `delay` ≥ 1、`initialDelay` ≥ 0、负数与非正数 | A11 |
@@ -33,24 +33,30 @@ mvn test -Dtest=JobScheduleTest#nextDelayOfFixedRateIsBasedOnLastStart   # 单�
 | `JobInstancesTest` | 单元（容器替身） | 取不到 → 任务实例失败 / 监听器为 `null`；多例 → 两者均失败（消息区分）；单例 → 正常 | A10 / A17 |
 | `JobEventsTest` | 单元 | 无监听器时 `dispatch` 静默；回调抛异常被隔离（不外抛、不改变事件）；同步执行在调用线程 | A14 / A16 |
 | `JobRunnerSemanticsTest` | 语义 | 「注册 → 触发 → 执行」闭环、同任务不重叠、异常隔离、fixedRate 超时跳过记账、错过不补跑 | A04 / A05 |
+| `FixedRateSkipTest` | 语义 | fixedRate 任务耗时超过间隔：记 `SKIPPED`（事件时间 = `lastStart + period`）、立即重排、已过触发点不补跑 | A05 |
+| `InitialDelayTest` | 语义 | `initialDelay` 只作用于首次（首次不早于该延迟、第二次起间隔回到 `period`）；首次即被拒与后续周期同口径 | A06 / A19 |
 | `LongTaskDoesNotBlockWakeupTest` | 语义 | 长任务不阻塞唤醒层：一个任务阻塞时其余任务照常到点触发 | A07 |
 | `RejectionRescheduleTest` | 语义 | 队列占满时：唤醒线程不阻塞、本轮记 `SKIPPED`、不产生提交空转、队列腾空后该任务下一周期仍触发、拒绝信号确实以 `RejectedExecutionException` 到达唤醒层 | A08 / A19 |
 | `ShutdownTest` | 语义 | 优雅停机等待、超时后 `shutdownNow` 剩余任务记 `SKIPPED`、在途任务续排被拒不外抛、`stop()` 幂等 | A09 |
 | `ListenerContractTest` | 语义 | 监听器可选（无实现时任务照常）、多例启动失败、`start()` 只解析一次、`STARTED` 先于任务体、事件时间不晚于 `lastStart`、耗时不计入 fixedRate 判定、并发回调不冲突、`STARTED → 终态` 顺序 | A16 / A17 |
 | `StateViewTest` | 语义 | 首次执行中不出现、再次执行中保留上一次终态、结束后终态覆盖、回调内 `state()` 已见本次终态（记账顺序） | A15 / A18 |
-| `StartupExceptionContractTest`（装配/启动期断言）+ `ListenerContractTest` | 单元（装配） | 装配生命周期、`start()` / `stop()` 幂等、启动期失败不留半装配、任务名契约端到端 | A12 / A17 |
+| `StartupExceptionContractTest` | 单元 | 启动期异常契约汇总：配置 / 注解属性 / 签名 / 表达式 / 容器五类失败一律 `JobException`，消息含定位片段、底层异常留在 `getCause()` | A10 / A11 / A12 |
+| `JobPluginTest` | 装配（真实 `AopKit` / `AopFactory`） | 构造期 `prop == null` 抛 `IllegalArgumentException`；`start()` / `stop()` 幂等且停机后可再次启动；启动失败不留半装配、补全配置后可重试；`AifeiJobContainer#isSingleton` 三分支（映射到实现类、实现类带 `@Singleton`、无注解回落默认） | A12 / A17 |
 
 
 **测试替身（`src/test/java/cn/hg/aifei/job/support/`）**：
 
 | 替身 | 用途 |
 | --- | --- |
-| `NoopLog` / `NoopLogFactory` | 从 `aifei-weixin` 的同名类**复制**（保留詹波原版权头，仅改 `package`）；`@BeforeClass` 装配 `LogKit.get().setLogFactory(new NoopLogFactory())` |
+| `NoopLog` / `NoopLogFactory` | 从 `aifei-weixin` 的同名类**复制**（保留詹波原版权头，仅改 `package`）；由 `TestLogs` 装配进 `LogKit` |
+| `TestLogs` | 测试期日志装配入口：`@BeforeClass` 调 `install()` 把框架日志工厂换成 `NoopLogFactory`（22 个测试类中 21 个经它装配；`ArchitectureBoundaryTest` 不涉框架类型、不调它） |
 | `TestJobContainer` | `internal.JobContainer` 的测试实现：预置「类型 → 实例」与「类型 → 是否单例」，可构造「取不到」与「多例」两种情形 |
-| `EventProbe` | 实现 `JobListener` 的探针：线程安全记录全部事件，提供 `awaitPhase(taskName, phase, count, timeoutMillis)` / `awaitStartedCount(...)` / `events()` / `reset()`，并记录**回调线程** |
+| `StubCronCalculator` | `internal.CronCalculator` 的替身：预置某个表达式被接受时的 `nextAfter` 返回值（使用方：`JobNamesTest`、`JobScannerTest`、`JobScheduleTest`、`StartupExceptionContractTest`） |
+| `EventProbe` | 实现 `JobListener` 的探针：线程安全记录全部事件与**回调线程**，提供 `awaitPhase(taskName, phase, count, timeoutMillis)` / `events()` / `eventsOf(taskName)` / `phasesOf(taskName)` / `count(taskName, phase)` |
 | `TestJobs` | 带注解的测试任务类集合（可注入 `CountDownLatch`、可抛异常、可阻塞），供语义用例服用 |
+| `PluginTask`（`support/plugin/`） | 装配用例的最小任务类：包内唯一任务方法且首次延迟一小时，使 `JobPlugin` 扫描该包时任务表精确只有一项、用例期间不触发 |
 
-> **装配路径两条，用途不同**：① **语义用例直接构造** `internal.JobScheduler`（registry / state / events / schedule / config 手工装配，任务实例来自 `TestJobContainer`）——不出线程池以外的装配噪声，可在毫秒级控制；② **装配用例走 `aifei.JobPlugin`**（真实 `AopKit` / `Aop` 容器）——验证容器解析、监听器解析与回滚语义。
+> **装配路径两条，用途不同**：① **语义用例直接构造** `internal.JobScheduler`（registry / state / events / schedule / config 手工装配，任务实例来自 `TestJobContainer`）——不出线程池以外的装配噪声，可在毫秒级控制；② **装配用例走 `aifei.JobPlugin`**（`JobPluginTest`，真实 `AopKit` / `AopFactory` 容器）——验证容器解析、监听器解析与启动失败回滚语义。
 
 ## 3. 用例矩阵（与需求验收项对齐）
 
@@ -77,7 +83,7 @@ mvn test -Dtest=JobScheduleTest#nextDelayOfFixedRateIsBasedOnLastStart   # 单�
 | A17 | 监听器注册 | `ListenerContractTest` + `StartupExceptionContractTest` | 无实现时正常启动并照常触发；有实现时事件全部送达；`start()` 只解析一次；多例 → 启动失败 |
 | A18 | 记账顺序 | `StateViewTest` | 终态回调内 `state()` 已是本次终态；`STARTED` 回调内为上一次终态（首次执行时不在 `state()`） |
 | A19 | 被拒重排入参 | `RejectionRescheduleTest` + `JobScheduleTest` | `isFirst` 已置 `false`（不重复消费 `initialDelay`、连续被拒不累加）；`lastStart` / `lastEnd` 取自同一 `now`（纯计算等价断言 `nextDelay(t, now, now, now, false)` 与 `nextDelay(t, now, now, now, true)` 差异仅在 `isFirst`）；`SKIPPED` 事件时间 = 原计划触发时刻 ≠ 重置基准 |
-| A20 | 公共面零框架 / 零第三方类型 + 依赖树 | `ArchitectureBoundaryTest` + 人工核对 | 门禁①–⑥ 通过；`mvn dependency:tree` 与设计 §10.3 允许清单一致，无日志绑定；`aifei` 为 `provided` |
+| A20 | 公共面零框架 / 零第三方类型 + 依赖树 | `ArchitectureBoundaryTest` + 人工核对 | 门禁①–⑥ 通过；`mvn dependency:tree` 与设计 §9.3 允许清单一致，无日志绑定；`aifei` 为 `provided` |
 | A21 | 日志装配 | 全部测试 | 模块代码零 `org.slf4j.*`（门禁③）；用例 `@BeforeClass` 装配 Noop 工厂后无日志相关异常 |
 | A22 | README 七处声明 | 人工核对 | 语义表 / v1 不支持多实例互斥 / 参数由业务自行获取 / 慢监听器拖慢全部触发 / 监听器可选且单例须自行注册 / 日志经 aifei `Log` / **消费方须自带 `aifei`** |
 | A23 | 四份文档齐备且与实现一致 | 人工核对 | `design.md` / `testing.md` / `README.md` / `AGENTS.md` |
@@ -154,9 +160,9 @@ TaskC（@FixedRate period=50, initialDelay=0，任务体立即返回）         
 
 1. `probe.awaitPhase(C, SKIPPED, 1, 5s)` 成功 → 拒绝确实发生且**记账**；
 2. 断言 `TaskC` 的 `SKIPPED` 事件时间 = 原计划触发时刻（`plannedTime ≤ SKIPPED.triggerTime` 且 `SKIPPED.triggerTime < 事件观测时刻`）——证明事件时间不是「重置基准的 now」；
-3. 断言唤醒线程未被阻塞：`TaskA` 仍阻塞时，`TaskB` 的 `STARTED` 计数持续增长（唤醒层在 1 个线程内连续投递）；
-4. `holdLatch.countDown()` 释放 `TaskA` → `probe.awaitStartedCount(C, +1, 5s)` 成功 → **队列腾空后 `TaskC` 下一周期仍被触发**（证明唤醒层已就地重排、未永久停摆）；
-5. 拒绝信号以 `RejectedExecutionException` 到达唤醒层：用 `JobScheduler` 的**可注入探针**断言——测试侧在 `Thread.setDefaultUncaughtExceptionHandler` 收集器之外，再断言「无任何 `SKIPPED` 由自定义 handler 产生」（**实现约束**：拒绝策略为 `AbortPolicy`、模块内**只有** `JobWakeTask` 一处 `catch RejectedExecutionException`，该点由代码评审 + `RejectionRescheduleTest` 的「`SKIPPED` 恰好 1 条/次拒绝」间接锁定）。
+3. 断言唤醒线程未被阻塞：`TaskA` 仍阻塞期间，`TaskC` 的 `SKIPPED` 计数持续增长（`probe.awaitPhase(C.name(), Phase.SKIPPED, 3, 5s)`）——唤醒层在 1 个线程内连续按节拍投递；同时断言 `TaskC` 未出现任何 `STARTED` 且 `runs() == 0`，全部 `SKIPPED` 的回调线程是唤醒层同一线程、且不同于 `TaskA` 任务体所在的执行层线程；
+4. `holdLatch.countDown()` 释放 `TaskA` → `probe.awaitPhase(C.name(), Phase.SUCCESS, 1, 5s)` 成功（且 `runs() >= 1`）→ **队列腾空后被拒任务下一周期恢复触发**（证明唤醒层已就地重排、未永久停摆）；
+5. 拒绝信号以 `RejectedExecutionException` 到达唤醒层：拒绝策略固定为 `AbortPolicy`（不静默丢弃、不阻塞提交方），模块内**只有** `JobWakeTask#run` 一处 `catch RejectedExecutionException`，故「每次拒绝恰好产生 1 条 `SKIPPED`」即证明该异常确实沿提交路径回到唤醒层；本类与 `RejectionRescheduleTest` 共同锁定该点，不存在自定义 `RejectedExecutionHandler` 记账点。
 
 ### 5.2 被拒重排的入参（A19）
 
@@ -174,7 +180,7 @@ TaskC（@FixedRate period=50, initialDelay=0，任务体立即返回）         
 任务体阻塞到 `period` 之后：`period = 50`，任务体 `await(gateLatch)`；`probe.awaitPhase(Task, SUCCESS, 1, 5s)` 后 `gateLatch.countDown()`（此时 `now - lastStart > period`）。断言：
 
 1. 收到 `SKIPPED`，其 `triggerTime == lastStart + period`（事件时间口径），且 `≤ now`（无倒挂）；
-2. `SUCCESS` 与 `SKIPPED` 的到达顺序为 `SUCCESS` → `SKIPPED`，故 `state()` 最终为 `SKIPPED`（设计 §3.7 的记账顺序，**必须**在用例注释中写明这是预期）；
+2. `SUCCESS` 与 `SKIPPED` 的到达顺序为 `SUCCESS` → `SKIPPED`，故 `state()` 最终为 `SKIPPED`（设计 §5 契约表与 §4.3 第 7 条的记账顺序，**必须**在用例注释中写明这是预期）；
 3. 之后不出现「补跑」：`STARTED` 计数不因过期计划点而额外增加。
 
 ### 5.5 错过不补跑 / 异常隔离（A05）
@@ -221,7 +227,7 @@ try {
 
 ## 6. demo 观测点清单与验收（A24）
 
-> 本节是 demo 的验收依据与联调清单。端口 `18110`、端点契约、5 个观测点见 `docs/design.md` §13。
+> 本节是 demo 的验收依据与联调清单。端口 `18110`、端点契约、5 个观测点见 `docs/design.md` §11。
 
 ### 6.1 观测点 5 项（逐项验收）
 
@@ -242,7 +248,7 @@ try {
 
 ### 6.3 完整 demo 验收清单
 
-> 实测回填：**2026-11-10**，详见 §9.2–§9.4。
+> 实测回填：**2026-12-24 复核**，详见 §9.2–§9.4。
 
 - [x] `start-demo.bat` / `stop-demo.bat` 可用，HTTP 端口 **18110**（起：约 3.5s 内开始监听；停：端口立即释放，无残留 `DemoApp` 进程）；
 - [x] 端点全部 GET、`/job/demo/...` 命名空间、HTTP 恒 200、语义由业务 `code` 承载（7 端点均 `code=0`）；
@@ -250,11 +256,11 @@ try {
 - [x] 覆盖 cron / fixedRate / fixedDelay / 异常任务 / 长任务（超时跳过）/ 停机任务六类演示任务（`/job/demo/tasks` 返回 6 条，`registered=true`）；
 - [x] 停机收敛可在页面上演示（停止 → 「等待中」→「已中断」计数；页面对 `applying=false`、`timeoutMillis`、三步语义、`inFlight[]` / `runningTotal` / `skippedTotal` 均有只读展示，并明示**不真停应用**）。
 
-## 7. 计数与状态（实测回填：2026-11-10）
+## 7. 计数与状态（实测回填：2026-12-24 复核）
 
 | 项 | 状态 |
 | --- | --- |
-| `mvn clean verify` 的 `Tests run / Failures / Errors` | **184 / 0 / 0**（`Skipped: 0`，详见 §9.1） |
+| `mvn clean verify` 的 `Tests run / Failures / Errors` | **190 / 0 / 0**（`Skipped: 0`，详见 §9.1） |
 | 表达式用例条数 | 实测 **30 个用例方法**（`CronExpressionCasesTest`，覆盖 §4 的 31 条断言口径：22 合法 + 9 非法），满足「≥20」 |
 | 门禁用例条数 | **6**（`ArchitectureBoundaryTest`，全绿） |
 | demo 构建 | `mvn -B clean package -DskipTests` → BUILD SUCCESS（§9.2） |
@@ -268,7 +274,7 @@ try {
 - 用例须独立、幂等：每例自建 `JobScheduler` / `JobPlugin`，`@After` 释放 latch、`stop()` 调度器、清 `JobStore`、还原默认时区与未捕获异常处理器。
 - 表达式期望值**必须**是硬编码字面量；需要新用例时按 §4 表格追加一行，**不得**用被测实现生成期望值。
 
-## 9. 实测结果（2026-11-10 全量验收）
+## 9. 实测结果（2026-12-24 复核）
 
 > 环境：Windows（win32）+ Maven 3.6+ + JDK 8 编译目标；`aifei-job` 已 `install` 到本地仓库。
 > 全部命令在对应模块根目录执行。
@@ -276,11 +282,11 @@ try {
 ### 9.1 库本体全量回归
 
 ```bash
-cd aifei-job && mvn -B clean verify      # Tests run: 184, Failures: 0, Errors: 0, Skipped: 0 → BUILD SUCCESS（约 8.7s）
+cd aifei-job && mvn -B clean verify      # Tests run: 190, Failures: 0, Errors: 0, Skipped: 0 → BUILD SUCCESS
 cd aifei-job && mvn -B -DskipTests install   # BUILD SUCCESS（装入本地仓库，供 demo 消费）
 ```
 
-逐类实测计数（Surefire 输出，共 **21** 个测试类）：
+逐类实测计数（Surefire 输出，共 **22** 个测试类）：
 
 | 测试类 | 用例数 | 测试类 | 用例数 |
 | --- | --- | --- | --- |
@@ -294,7 +300,8 @@ cd aifei-job && mvn -B -DskipTests install   # BUILD SUCCESS（装入本地仓�
 | `JobInstancesTest` | 8 | `RejectionRescheduleTest` | 2 |
 | `JobKitTest` | 7 | `ShutdownTest` | 4 |
 | `JobNamesTest` | 6 | `StartupExceptionContractTest` | 13 |
-| `StateViewTest` | 3 | **合计** | **184** |
+| `StateViewTest` | 3 | `JobPluginTest` | 6 |
+| **合计** | **190** | | |
 
 ### 9.2 demo 构建与启停
 

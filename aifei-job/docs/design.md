@@ -2,8 +2,6 @@
 
 本文是 `aifei-job` 的**设计事实来源**：模块定位、公共 API 契约、调度内核的触发与执行语义、装配链路、门禁设计以本文为准。面向使用者的说明见 `README.md`；面向开发代理的约束见模块 `AGENTS.md`；测试策略与用例清单见 `docs/testing.md`。
 
->
-
 ---
 
 ## 1. 模块定位与边界
@@ -16,13 +14,13 @@
 - 包名：`cn.hg.aifei.job`
 - 技术基线：**Java 8**（语法与 API 双约束，主 JAR class major version = 52）
 - 调度内核：JDK `ScheduledThreadPoolExecutor` 上的**单飞自续排模型**——每个任务始终至多一个待触发实例，执行结束后于 `finally` 计算下次延迟并重排；**不重叠、不堆叠、不补跑是结构属性**，不是附加守卫
-- cron 解析：委托 Quartz `CronExpression`（**全模块唯一用途**，见 §10）
+- cron 解析：委托 Quartz `CronExpression`（**全模块唯一用途**，见 §9）
 
-### 1.3 工程结构（单模块）
+### 1.2 工程结构（单模块）
 
 单模块 `io.github.gollyhu:aifei-job:1.0.0-SNAPSHOT`：公共 7 类型 + `internal` + `local` + `aifei` 同处一个 JAR。
 
-### 1.4 v1 不做清单（能力边界）
+### 1.3 v1 不做清单（能力边界）
 
 1. 工作流 / DAG 编排：任务之间不建立依赖与编排关系。
 2. 分布式调度：不做选主、分片、任务分发；v1 也不做执行互斥（v1.1 经 `aifei-lock` 增补）。
@@ -34,18 +32,18 @@
 
 > **v1 不留任何 v1.1 桩代码与占位配置**：不建 `cluster` 包、不留 `job.cluster.*` 键、不写 `TODO` / 被注释掉的代码、不预留未使用的方法参数。v1.1 会**修改** `JobPlugin.start()`（非纯新增），因此桩代码没有复用价值，只会误导读者。
 
-### 1.5 公共面收敛纪律（硬约束）
+### 1.4 公共面收敛纪律（硬约束）
 
 | # | 纪律 |
 | --- | --- |
 | 1 | **公共 API 零第三方类型**：根包 7 类型不含任何第三方类型（含零 `org.quartz.*`） |
 | 2 | **公共 API 零框架类型**：根包 7 类型不出现任何 `cn.aifei.*` |
-| 3 | 根包公共类型**逐个列出并说明职责**（§4），**精确 7 个**；新增公共类型必须先过设计决策 |
-| 4 | 依赖分层：契约层（根包 / `internal` / `aifei`）零第三方类型；`org.quartz.*` **只允许**出现在 `local` 包（§11）；`cn.aifei.log.*` 是唯一允许出现在任意包的框架类型（模块自身记录通道） |
+| 3 | 根包公共类型**逐个列出并说明职责**（§3），**精确 7 个**；新增公共类型必须先过设计决策 |
+| 4 | 依赖分层：契约层（根包 / `internal` / `aifei`）零第三方类型；`org.quartz.*` **只允许**出现在 `local` 包（§10）；`cn.aifei.log.*` 是唯一允许出现在任意包的框架类型（模块自身记录通道） |
 | 5 | Java 8 语法与 API；主 JAR class major = 52 |
-| 6 | 每类规则只有一个定义点（§5.3） |
+| 6 | 每类规则只有一个定义点（§4.3） |
 
-> 第 1–4 条由**架构门禁测试** `ArchitectureBoundaryTest` 强制（§11，共 6 例），不得放宽或绕过。
+> 第 1–4 条由**架构门禁测试** `ArchitectureBoundaryTest` 强制（§10，共 6 例），不得放宽或绕过。
 
 ---
 
@@ -60,17 +58,17 @@
 | **唤醒层** | `ScheduledThreadPoolExecutor`，**固定 1 线程**，只做「提交到执行层」，微秒级返回 | `internal.JobScheduler` |
 | **执行层** | `ThreadPoolExecutor`（`job.pool.size` 线程 + `job.pool.queue` 有界队列），跑任务体 | `internal.JobScheduler` |
 | **待触发实例** | 唤醒层队列中的一个 `JobWakeTask`；同一任务**恒至多一个** | `internal.JobWakeTask` |
-| **续排** | 计算下次延迟并重新投递一个待触发实例；全模块**只有两处**（执行结束点、提交被拒点） | §5.3 / §6.1 |
+| **续排** | 计算下次延迟并重新投递一个待触发实例；全模块**只有两处**（执行结束点、提交被拒点） | §4.3 / §5.1 |
 | **终态** | `SUCCESS` / `FAILED` / `SKIPPED` 三者之一；只有终态进入观测面 | `internal.JobStore` |
 | **观测面** | `JobKit.state()`（最近一次终态快照）与 `JobKit.names()`（已注册任务名） | 公共 API / `internal.JobStore` |
 
 ---
 
-## 4. 公共 API 契约（根包精确 7 类型）
+## 3. 公共 API 契约（根包精确 7 类型）
 
 根包 `cn.hg.aifei.job` **精确 7 个公共类型**：`JobKit` / `JobEvent` / `JobListener` / `JobException` / `Cron` / `FixedRate` / `FixedDelay`。此清单是门禁常量 `EXPECTED_ROOT_TYPES` 的**唯一事实来源**。
 
-### 4.1 `JobEvent`（不可变状态快照）
+### 3.1 `JobEvent`（不可变状态快照）
 
 ```java
 public final class JobEvent {
@@ -99,10 +97,10 @@ public final class JobEvent {
 - `triggerTime` 为 `long`（epoch 毫秒），**不用** `Date` / `Calendar`（可变类型，`final` 字段挡不住）。
 - 除 `Throwable` 引用外不可变；`Throwable` 仅作故障记录、不作调度判据，**不做**防御性拷贝。
 - **不实现** `equals` / `hashCode`（无值比较语义需求；`JobKit.state()` 每次返回**新实例**，暗示值相等会误导）。
-- `Phase` 是**嵌套类型**，门禁不单独计数（§11）。
-- 唯一装配入口：`JobEvent#of`（§5.1 / §5.3 第 8 条）。
+- `Phase` 是**嵌套类型**，门禁不单独计数（§10）。
+- 唯一装配入口：`JobEvent#of`（§4.1 / §4.3 第 8 条）。
 
-### 4.2 `JobListener`（公共函数式接口）
+### 3.2 `JobListener`（公共函数式接口）
 
 ```java
 @FunctionalInterface
@@ -111,12 +109,12 @@ public interface JobListener {
 }
 ```
 
-- **同步调用、运行在产生该事件的线程上**（线程归属见 §5.4）；不提供异步派发，无监听队列与监听线程池。
+- **同步调用、运行在产生该事件的线程上**（线程归属见 §4.4）；不提供异步派发，无监听队列与监听线程池。
 - 监听器为**可选单例**：`JobPlugin.start()` 从容器按类型取一次并持有——**取不到即无监听器**，不启动失败；`stop()` 释放引用。
 - 多例 Bean → 启动失败；**v1 不支持多个监听器**（框架按类型注册、同类型重复注册抛 `Singleton object already exists`，且无 `@Order` / 按名通道）。
 - 须快速返回、无阻塞 IO / 长计算、线程安全；回调异常被捕获，不影响调度。
 
-### 4.3 `JobException`（唯一启动期异常）
+### 3.3 `JobException`（唯一启动期异常）
 
 ```java
 public final class JobException extends RuntimeException {
@@ -134,7 +132,7 @@ javadoc **必须显著声明**（原文照写）：
 - **启动期只用它**：不复用 `IllegalArgumentException` / `IllegalStateException`（与 `aifei-cache` 用前者、`aifei-lock` 用后者的差异在此显式声明）。
 - **运行期不抛它**：任务体异常、续排被拒、监听器回调异常一律就地捕获记录。
 
-### 4.4 `JobKit`（只读观测门面）
+### 3.4 `JobKit`（只读观测门面）
 
 ```java
 public final class JobKit {
@@ -150,7 +148,7 @@ public final class JobKit {
 - **未启动（或已停机）时两个方法返回空集合，不抛异常**（该让步仅覆盖 `JobKit` 两个只读方法；`XxxKit` 未装配即失败对写入 / 触发类门面仍适用）。
 - `state()`：`Value` 为该任务**最近一次终态**（`SUCCESS` / `FAILED` / `SKIPPED`）快照；`STARTED` **既不作结果也不清除记录**；**每次调用构建新的不可变 `Map` 与新 `JobEvent` 值**，不返回内部记录实例、不返回活视图；从未执行过的任务不出现。
 
-### 4.5 三个触发注解
+### 3.5 三个触发注解
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)
@@ -169,9 +167,9 @@ public @interface FixedDelay { long delay() default 0; long initialDelay() defau
 - 三注解各自**语义单义**，不提供任何其它属性（无任务名、无分组、无优先级、无「允许重叠」、无入参）。
 - `initialDelay` 是**首次触发延迟**而非节拍参数：`@FixedRate` / `@FixedDelay` 对称持有、语义一致（只影响首次）；`@Cron` **不设**（首次触发点由表达式自身定义，两套来源会冲突）。
 - 时间单位一律**毫秒**。
-- 属性校验**唯一实现点** = `internal.JobTrigger` 的静态工厂（§5.3），越界经 `JobErrors` 抛 `JobException`。
+- 属性校验**唯一实现点** = `internal.JobTrigger` 的静态工厂（§4.3），越界经 `JobErrors` 抛 `JobException`。
 
-### 4.6 公共面计数口径（供门禁复用）
+### 3.6 公共面计数口径（供门禁复用）
 
 「根包公共类型」= `src/main/java/cn/hg/aifei/job/` 的**直接子 `.java` 文件**（子包 `internal` / `local` / `aifei` 均不计入）——**精确 7 个**，文件名集合精确为：
 
@@ -181,9 +179,9 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 
 ---
 
-## 5. 内部结构
+## 4. 内部结构
 
-### 5.1 `internal`（非承诺 API）
+### 4.1 `internal`（非承诺 API）
 
 > 关键约束：门禁规定 `cn.aifei.*` 只允许出现在 `aifei` 包，**`cn.aifei.log.*` 为唯一例外**。故 `internal` 可以 `import cn.aifei.log.Log`，但**不得** import `Prop` / `Aop` / `AopKit` / `Scanner` / `Singleton` 等其它框架类型。配置**装载**（`prop.getProperties()`）留在 `aifei.JobPlugin` 一行完成，解析与校验全在 `internal.JobConfig`。
 
@@ -199,23 +197,23 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 | `JobScanner` | final | **注解扫描与签名校验唯一定义点**：`scan(Collection<Class<?>> candidates)` → `List<JobTask>`；识别三注解、校验方法签名、拒绝多注解、经 `JobTrigger` 校验属性、经 `JobNames` 生成任务名、经 `JobInstances` 取实例、经 `CronCalculator#validate` 校验表达式；结果为空 → `noTaskFound` |
 | `JobStore` | final | **运行期任务表唯一定义点**：构造期插入并判重（重名 → `duplicateTask`）；`tasks()`（按任务名排序的不可变列表）/ `names()` / `record(JobEvent)`（只接受终态，`STARTED` 直接忽略）/ `snapshot()`（新 `TreeMap` + 每个 value 经 `JobEvent#of` 复制成新实例 + `Collections.unmodifiableMap`）；静态安装槽 `install(JobStore)` / `clear()` / `installedNames()` / `installedSnapshot()`（未安装 → 空集合，**不抛**） |
 | `JobEvents` | final | **监听器分发与异常捕获唯一定义点**：`dispatch(JobEvent)`（同步回调、`catch Throwable` 记日志、无监听器直接返回）；事件装配统一经 `JobEvent#of` |
-| `JobSchedule` | final（构造注入 `CronCalculator`） | **下次触发延迟纯函数唯一定义点**：`nextDelay(task, lastStart, lastEnd, scheduleNow, isFirst)`（三触发方式的唯一分叉点，`initialDelay` 只在此读取一次；返回 `-1` 表示「无下次触发」）、`overduePlanTime(task, lastStart, scheduleNow)`（fixedRate 超时跳过判定，返回跳过事件时间或 `-1`）；两个方法**都不读时钟** |
-| `CronCalculator` | interface | cron 计算契约（隔离 `org.quartz.*`）：`validate(expression, taskName)` / `nextAfter(expression, epochMillis, taskName)`（返回 `-1` = 无下次） |
-| `JobScheduler` | final | 调度内核装配与生命周期：构造唤醒层 / 执行层、`start()`（为每个任务排首个待触发实例）、`stop()`（优雅停机全流程，见 §6.1）、`reschedule(task, delay)`（唯一续排投递实现，返回是否成功）；`volatile boolean stopping` |
+| `JobSchedule` | final（构造注入 `CronCalculator`） | **下次触发延迟纯函数唯一定义点**：`nextDelay(task, lastStart, lastEnd, scheduleNow, isFirst)`（三触发方式的唯一分叉点，`initialDelay` 只在此读取一次；返回 `NONE` 表示「无下次触发」）、`overduePlanTime(task, lastStart, scheduleNow)`（fixedRate 超时跳过判定，返回跳过事件时间或 `NONE`）；哨兵 `NONE`（`-1L`）全模块唯一定义点在 `JobSchedule`；两个方法**都不读时钟** |
+| `CronCalculator` | interface | cron 计算契约（隔离 `org.quartz.*`）：`validate(expression, taskName)` / `nextAfter(expression, epochMillis, taskName)`（返回 `NO_NEXT` = 无下次，其值即 `JobSchedule.NONE`） |
+| `JobScheduler` | final | 调度内核装配与生命周期：构造唤醒层 / 执行层、`start()`（为每个任务排首个待触发实例）、`stop()`（优雅停机全流程，见 §5.1）、`reschedule(task, delay)`（唯一续排投递实现，返回是否成功）；`volatile boolean stopping` |
 | `JobWakeTask` | final（包级，`implements Runnable`） | 待触发实例：持 `JobTask` 与 **`plannedTime`**（计划触发时刻）；`run()` 提交执行层，`catch (RejectedExecutionException)` 内完成**拒绝记账 + 就地重排** |
 | `JobRunner` | final（包级，`implements Runnable`） | 执行单元：持 `JobTask` 与 **`plannedTime`**；`run()` 完成 `STARTED` → 采样 `lastStart` → 调任务体 → 终态记账与回调 → fixedRate 跳过记账 → `finally` 续排（被拒静默） |
 
-### 5.2 `local` 与 `aifei` 包
+### 4.2 `local` 与 `aifei` 包
 
 | 类型 | 形态 | 职责 |
 | --- | --- | --- |
-| `local.QuartzCronCalculator` | final `implements CronCalculator` | **全模块唯一出现 `org.quartz.*` 的类**：校验（构造 `CronExpression`）+ 下次触发计算（`getNextValidTimeAfter`）；`CronExpression` 按**表达式字符串**缓存在 `ConcurrentHashMap`，命中失败时构造并缓存（同一构造点） |
+| `local.QuartzCronCalculator` | final `implements CronCalculator` | **全模块唯一出现 `org.quartz.*` 的类**：校验（构造 `CronExpression`）+ 下次触发计算（`getNextValidTimeAfter`）；`CronExpression` 按**表达式 `trim()` 后的字符串**缓存在 `ConcurrentHashMap`，命中失败时构造并缓存（同一构造点） |
 | `aifei.JobPlugin` | `implements cn.aifei.plugin.Plugin` | **唯一 import aifei 插件 / 容器 / 扫描器类型的类**（`Prop` / `Aop` / `AopKit` / `Singleton` / `Scanner`）；构造只持 `Prop`，`start()` 全量解析校验装配，`stop()` 收敛；另含候选类发现的私有方法 |
 | `aifei.AifeiJobContainer` | final `implements internal.JobContainer` | **容器语义映射唯一定义点**：`get(type)` → `Aop.get(type)`；`isSingleton(type)` → 先 `AopKit.get().getAopFactory().getMappingClass(type)` 解析出实际类型，再取其上的 `@Singleton#value()`，未声明则回落 `AopKit.get().isSingleton()` |
 
 > **命名口径说明**：`QuartzCronCalculator` 是 **`CronCalculator` 的实现类**（实现类冠以实现前缀「Quartz」，后缀沿用接口的名词性 `Calculator`），不属仓库根 `AGENTS.md`「无状态工具类用 `Util`」的适用范围。
 
-### 5.3 每类规则的唯一定义点（实现类不得复制）
+### 4.3 每类规则的唯一定义点（实现类不得复制）
 
 | # | 规则 | 唯一定义点 | 禁用的复制位置（示例） |
 | --- | --- | --- | --- |
@@ -234,8 +232,9 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 | 13 | 任务名判重 | `internal.JobStore` 构造期 | `JobScanner` 内另建 `Set` 判重 |
 | 14 | 容器实例获取与多例判定（规则实现层） | `internal.JobInstances`（判定语句一处）；容器语义映射在 `aifei.AifeiJobContainer#isSingleton` | `JobScanner` 与 `JobPlugin` 各写一套 `@Singleton` 判断 |
 | 15 | 续排投递（含「无下次触发」放弃） | `internal.JobScheduler#reschedule` | `JobRunner` / `JobWakeTask` 各自 `wake.schedule(...)` |
+| 16 | 观测面安装与清除（安装由 `JobPlugin#start` 完成，清除由 `internal.JobScheduler#stop` 在停机完成时完成；`JobPlugin` 的 `stop()` 与失败回滚不重复清除） | `internal.JobStore#install`（安装）/ `JobScheduler#stop` 末尾的 `JobStore.clear()`（清除） | `JobPlugin#stop` / `rollback` 里再 `JobStore.clear()` 一次 |
 
-### 5.4 线程模型与日志纪律
+### 4.4 线程模型与日志纪律
 
 **线程归属**：
 
@@ -250,11 +249,11 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 1. 静态初始化早于框架装配时会失败；
 2. 异常会被包装成 `ExceptionInInitializerError`，类随后永久不可用（`NoClassDefFoundError`），故障点远离真实原因。
 
-因此在**方法内 / 实例构造内**取用。另注：本模块 `compile` 依赖 `slf4j-api`，`LogKit` 的静态初始化会探测到 `Slf4jLogFactory`（无绑定 → SLF4J 打印一次 NOP 警告、日志静默），故**未装配 `LogFactory` 时通常不会抛**；只有消费方同时排空 `slf4j-api` 才命中 `NoLogFactory`。README 按「未装配 `LogFactory` 时按框架既有语义」声明，测试一律先装配 Noop 实现（§13 / `docs/testing.md`）。
+因此在**方法内 / 实例构造内**取用。另注：本模块 `compile` 依赖 `slf4j-api`，`LogKit` 的静态初始化会探测到 `Slf4jLogFactory`（无绑定 → SLF4J 打印一次 NOP 警告、日志静默），故**未装配 `LogFactory` 时通常不会抛**；只有消费方同时排空 `slf4j-api` 才命中 `NoLogFactory`。README 按「未装配 `LogFactory` 时按框架既有语义」声明，测试一律先装配 Noop 实现（`docs/testing.md` §2）。
 
 ---
 
-## 6. 触发与执行语义（契约表）
+## 5. 触发与执行语义（契约表）
 
 > 与需求第五节第 1 小节**逐条一致**（原样落为契约）；右列为本设计的实现落点，便于实现与评审对照。
 
@@ -269,16 +268,16 @@ JobKit.java  JobEvent.java  JobListener.java  JobException.java  Cron.java  Fixe
 | 任务抛异常 | 捕获 + 记录（含堆栈）；不影响其他任务与后续触发；本轮不重试；续排不受影响 | `JobRunner` `catch Throwable` + `finally` 续排 |
 | 执行池队列满（提交被拒） | 唤醒层捕获 `RejectedExecutionException` → 记 `SKIPPED` → 重置节拍基准 → **唤醒层就地重排**；唤醒线程不阻塞，异常仅在内部流转、不向调用方外抛 | `JobWakeTask#run` |
 | 任务在队列等待 | 等待**不计入** `lastStart` | `lastStart` 在 `JobRunner` 内采样 |
-| 应用停机 | 停止新触发，等待在途任务；超时后中断并记录未完成 | `JobScheduler#stop` 固定顺序（§6.1） |
+| 应用停机 | 停止新触发，等待在途任务；超时后中断并记录未完成 | `JobScheduler#stop` 固定顺序（§5.1） |
 | 同一方法多个触发注解 | 配置错误，启动即失败（避免语义歧义） | `JobScanner` + `JobErrors#multipleTriggers` |
 | 非法 cron 表达式 | 启动即失败，指出方法全名与表达式原文 | `QuartzCronCalculator#validate` + `JobErrors#illegalCron` |
 
 **只读观测面补充**（需求第五节第 3 小节）：
 
-- `state()`：`STARTED` 已发、终态未发时**保留上一次终态**，观测口径是「最后已知结果」，执行中的任务不会暂时消失；首次执行且尚无终态的任务在执行中**仍不出现**；因此 `state()` **无法区分**「正在执行」与「空闲等待」——执行中视图只能由监听器事件流提供（demo 据此实现，§13）。
+- `state()`：`STARTED` 已发、终态未发时**保留上一次终态**，观测口径是「最后已知结果」，执行中的任务不会暂时消失；首次执行且尚无终态的任务在执行中**仍不出现**；因此 `state()` **无法区分**「正在执行」与「空闲等待」——执行中视图只能由监听器事件流提供（demo 据此实现，§11）。
 - `names()`：区分「已注册未执行」与「未注册」。
 
-### 6.1 调度内核实现口径
+### 5.1 调度内核实现口径
 
 **双层线程模型**：唤醒层为 `ScheduledThreadPoolExecutor` 固定 **1 线程**（不暴露配置，线程名 `aifei-job-wake`）；执行层为 `ThreadPoolExecutor`（`job.pool.size` 线程 + `job.pool.queue` 有界 `ArrayBlockingQueue`，线程名 `aifei-job-worker-N`）。两层线程均为 **daemon**（插件未被 `stop()` 时不拖住 JVM 退出；停机收敛仍由 `stop()` 负责）。
 
@@ -317,9 +316,9 @@ wake.shutdownNow()
 
 ---
 
-## 7. 数据结构与接口（类图）
+## 6. 数据结构与接口（类图）
 
-### 7.1 类图
+### 6.1 类图
 
 ```mermaid
 classDiagram
@@ -537,7 +536,7 @@ classDiagram
     JobEvents ..> JobListener : 同步回调
 ```
 
-### 7.2 类图事实要点
+### 6.2 类图事实要点
 
 - **依赖方向单向**：`local` → `internal`（`CronCalculator` 契约 + `JobErrors`）；`aifei` → `internal` + 框架；`internal` **不依赖** `local` / `aifei`（`CronCalculator` 与 `JobContainer` 两个内部接口把框架与第三方都挡在 `internal` 之外）。
 - **`org.quartz.*` 只在 `local.QuartzCronCalculator`**；`cn.aifei.*` 只在 `aifei` 包 + `cn.aifei.log.Log`（任意包）。
@@ -546,9 +545,9 @@ classDiagram
 
 ---
 
-## 8. 程序调用流程（时序图）
+## 7. 程序调用流程（时序图）
 
-### 8.1 启动与正常续排
+### 7.1 启动与正常续排
 
 ```mermaid
 sequenceDiagram
@@ -587,7 +586,7 @@ sequenceDiagram
     Plugin->>Sched: new JobScheduler(...) 与 start()
     Sched->>Sched: nextDelay(task, 0, 0, now, true)
     Sched->>Wake: schedule(new JobWakeTask(task, now + delay), delay)
-    Note over Plugin,Store: 任一环节抛异常 → scheduler.stop() + JobStore.clear()，不留半装配
+    Note over Plugin,Store: 任一环节抛异常 → scheduler.stop()（停机完成时已清观测面）再抛原异常，不留半装配
 
     Note over App,Kit: ② 到点触发：唤醒层只做提交，微秒级返回；执行层跑任务体
     Wake->>Run: run()（WakeTask 内 pool.execute(JobRunner)）
@@ -609,7 +608,7 @@ sequenceDiagram
     Store-->>Kit: 不可变快照（未启动 → 空集合）
 ```
 
-### 8.2 提交被拒：唤醒层就地重排
+### 7.2 提交被拒：唤醒层就地重排
 
 ```mermaid
 sequenceDiagram
@@ -640,7 +639,7 @@ sequenceDiagram
     end
 ```
 
-### 8.3 停机收敛
+### 7.3 停机收敛
 
 ```mermaid
 sequenceDiagram
@@ -679,15 +678,15 @@ sequenceDiagram
     end
     Note over Run,Wake: 在途任务被中断 → 任务体抛异常 → FAILED 记账；其 finally 续排被拒 → log.warn「停机续排终止」，不外抛
     Sched->>Wake: shutdownNow()（兜底清理延迟实例）
-    Plugin->>St: clear()（此后 JobKit 取用返回空集合）
-    Plugin->>Plugin: started = false（重复 stop() 直接返回）
+    Sched->>St: clear()（停机完成时清除观测面，此后 JobKit 取用返回空集合；Plugin 不再重复清除）
+    Plugin->>Plugin: scheduler = null, started = false（重复 stop() 直接返回）
 ```
 
 ---
 
-## 9. 配置键与注解属性
+## 8. 配置键与注解属性
 
-### 9.1 配置键（**4 个**，构造期只持 `Prop` 引用，解析与校验全部在 `start()`）
+### 8.1 配置键（**4 个**，构造期只持 `Prop` 引用，解析与校验全部在 `start()`）
 
 | 键 | 必填 | 默认值 | 规则 | 违规结果 |
 | --- | --- | --- | --- | --- |
@@ -698,9 +697,9 @@ sequenceDiagram
 
 - 键名常量与默认值常量集中在 `internal.JobConfig`（唯一定义点），其它类**不得**硬编码键名字面量。
 - 数值键解析失败（非整数）同样 `JobException`，消息含键名与原值。
-- 配置**不含**任何 `job.cluster.*` 键（v1.1 才有，见 §1.4）。
+- 配置**不含**任何 `job.cluster.*` 键（v1.1 才有，见 §1.3）。
 
-### 9.2 注解属性规则
+### 8.2 注解属性规则
 
 | 注解 | 属性 | 必填 | 声明默认值 | 规则 | 违规结果 |
 | --- | --- | --- | --- | --- | --- |
@@ -721,15 +720,17 @@ sequenceDiagram
 | 同一方法**只能有一个**触发注解 | `JobException#multipleTriggers` |
 | 同一任务名**只能出现一次**（跨包包含关系导致重复扫描） | `JobException#duplicateTask` |
 
-### 9.3 解析时机
+### 8.3 解析时机
 
-配置与注解校验**全部在 `JobPlugin.start()` 完成**；构造函数只保留 `Prop` 引用，不解析、不校验、不建线程池。任一环节失败即抛 `JobException`、回滚（`scheduler.stop()` + `JobStore.clear()`），**不留半装配状态**。
+配置与注解校验**全部在 `JobPlugin.start()` 完成**；构造函数只保留 `Prop` 引用，不解析、不校验、不建线程池。任一环节失败即抛 `JobException`、回滚（已创建的 `scheduler.stop()`，观测面随该停机清除），**不留半装配状态**。
+
+回滚的 `created != null` 分支是**防御性分支**：配置 / 注解类失败都发生在 `created` 赋值之前（此时 `created == null`，无需清理）；该分支只在 `JobStore.install` / `JobScheduler#start` 之后出现意外失败（如 `Error`）时才触发。
 
 ---
 
-## 10. 依赖
+## 9. 依赖
 
-### 10.1 依赖表
+### 9.1 依赖表
 
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
@@ -745,7 +746,7 @@ sequenceDiagram
 - **不引入任何日志绑定**（`slf4j-simple` / `logback` / `log4j` 等一律禁止）。
 - 除上述两项外**无其它第三方运行时依赖**；不再新增直接依赖（需先过设计决策）。
 
-### 10.2 传递依赖排除清单
+### 9.2 传递依赖排除清单
 
 Quartz 2.3.2 官方 POM 声明的依赖**全部为 `compile` 且均未标 `optional`**，共 4 项，全部真实出现在依赖树中：
 
@@ -760,14 +761,13 @@ Quartz 2.3.2 官方 POM 声明的依赖**全部为 `compile` 且均未标 `optio
 
 > **纪律**：`pom.xml` 的 `<exclusions>` 只允许写依赖树中真实存在的传递项——新增 exclusion 前必须先以 `mvn dependency:tree` 证明该项存在。当前 `pom.xml` 的 3 条 exclusion 均有效，无空操作项。
 
-### 10.3 `dependency:tree` 允许出现的依赖清单
+### 9.3 `dependency:tree` 允许出现的依赖清单
 
 `mvn dependency:tree -Dverbose` 输出（不含 `maven-*` 插件）：
 
 ```text
-io.github.gollyhu:aifei-job:jar:1.0.0
+io.github.gollyhu:aifei-job:jar:1.0.0-SNAPSHOT
 +- cn.aifei:aifei:jar:1.1.2:provided
-|  \- com.alibaba.fastjson2:fastjson2:jar:2.0.65:provided
 +- org.quartz-scheduler:quartz:jar:2.3.2:compile
 |  \- (org.slf4j:slf4j-api:jar:1.7.7:compile - omitted for conflict with 1.7.30)
 +- org.slf4j:slf4j-api:jar:1.7.30:compile
@@ -775,14 +775,13 @@ io.github.gollyhu:aifei-job:jar:1.0.0
    \- org.hamcrest:hamcrest-core:jar:1.3:test
 ```
 
-**计数口径**：树中节点 **8** 个（含根）；去掉根与「`omitted for conflict`」行后，实际参与构建的构件 **6** 个。`-Dverbose` 在原样输出中还会给直接声明的 `slf4j-api:1.7.30` 行追加 `(scope not updated to compile)` 提示（Maven 3.9 的最近优先说明，非告警、不影响解析结果）。
+**计数口径**（2026-12-24 实测）：树中节点 **7** 个（含根）；去掉根与「`omitted for conflict`」行后，实际参与构建的构件 **5** 个。`-Dverbose` 在原样输出中还会给直接声明的 `slf4j-api:1.7.30` 行追加 `(scope not updated to compile)` 提示（Maven 的最近优先说明，非告警、不影响解析结果）。
 
 **允许清单**：
 
 | 构件 | 范围 | 说明 |
 | --- | --- | --- |
 | `cn.aifei:aifei:1.1.2` | `provided` | 框架内核，消费方自带，**不传递** |
-| `com.alibaba.fastjson2:fastjson2:2.0.65` | `provided` | `aifei` 的传递项；随 `provided` 不向消费方传递，本模块代码零引用 |
 | `org.quartz-scheduler:quartz:2.3.2` | `compile` | **唯一第三方运行时依赖**（仅 `CronExpression`），**会传递** |
 | `org.slf4j:slf4j-api:1.7.30` | `compile` | 仅 Quartz 内部日志门面；模块代码零 `org.slf4j.*`（门禁③） |
 | `junit:junit:4.13.2` / `org.hamcrest:hamcrest-core:1.3` | `test` | 测试与架构门禁，不随发布 |
@@ -791,26 +790,26 @@ io.github.gollyhu:aifei-job:jar:1.0.0
 
 1. **零日志绑定**：树中不得出现 `slf4j-simple` / `slf4j-log4j12` / `slf4j-jdk14` / `logback-*` / `log4j*` / `commons-logging` / `spring-jcl` 任一；当前 **0 项**。
 2. **无 `java.sql` 相关传递项被本模块实际使用**：树中不含任何 JDBC 驱动与连接池（`com.mchange:*` / `com.zaxxer:*` / `*jdbc*` 均 0 项），且门禁④断言全模块零 `import java.sql.`——「不传递」与「不使用」双向成立。
-3. 除上表 6 个构件外出现任何条目即视为依赖失控，须修正 `pom.xml` 后重跑。
+3. 除上表 5 个构件外出现任何条目即视为依赖失控，须修正 `pom.xml` 后重跑。
 
-### 10.4 Quartz 与消费方的声明（README 必写）
+### 9.4 Quartz 与消费方的声明（README 必写）
 
 - 本模块 `compile` 依赖 Quartz 2.3.2 与 slf4j-api 1.7.30，**会传递**给消费方；
 - Quartz 只用于 cron 表达式计算，**不启动任何调度器、不建表、不连库**；
 - 若消费方已有其它 Quartz 版本，请自行 `exclusion` 或对齐版本；
 - 消费方**不得**依赖本模块带来的 slf4j-api 作为自身日志门面（本模块不承诺其日志语义）。
 
-### 10.5 根 `AGENTS.md` 的 `compile` 例外登记
+### 9.5 根 `AGENTS.md` 的 `compile` 例外登记
 
 仓库根 `AGENTS.md` 规定「第三方依赖一律 `optional` 或 `provided`；新增 `compile` 例外一律须先在该文件登记」。本模块的 Quartz 与 slf4j-api 为 `compile`，两条例外已登记于根 `AGENTS.md`「已登记的 `compile` 例外」清单：`org.quartz-scheduler:quartz`（cron 表达式校验与下次触发计算的实现内核）与 `org.slf4j:slf4j-api`（Quartz 内部日志门面）。
 
-### 10.6 构建插件
+### 9.6 构建插件
 
 `maven-compiler-plugin`（`source`/`target` = `1.8`、UTF-8）、`maven-surefire-plugin`，版本与 `aifei-mq/pom.xml` 对齐。
 
 ---
 
-## 11. 架构门禁设计（`ArchitectureBoundaryTest`）
+## 10. 架构门禁设计（`ArchitectureBoundaryTest`）
 
 - **位置 / 机制**：`src/test/java/cn/hg/aifei/job/ArchitectureBoundaryTest.java`；`Files.walk(Paths.get("src/main/java"))` 收集全部 `.java`，按**源码文本**断言（路径分隔符归一化为 `/`）。
 - **执行位置**：**必须在模块根目录 `aifei-job/`**（依赖相对路径 `src/main/java`），不得放宽断言。
@@ -829,7 +828,7 @@ private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Array
         "Cron.java", "FixedRate.java", "FixedDelay.java"));
 ```
 
-### 11.1 断言清单（**6 例，逐条写明判定口径**）
+### 10.1 断言清单（**6 例，逐条写明判定口径**）
 
 | # | 测试方法 | 判定口径 |
 | --- | --- | --- |
@@ -840,9 +839,9 @@ private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Array
 | ⑤ | `publicSurfaceExact` | 根包**直接子文件**（路径含 `ROOT_PACKAGE` 且其后不再含 `/`）的 `.java` 数量**精确等于** `EXPECTED_PUBLIC_TYPES`（= 7），且其文件名集合**精确等于** `EXPECTED_ROOT_TYPES`（防同名替换）。`JobEvent.Phase` 为**嵌套类型**，不单独计数 |
 | ⑥ | `aifeiBridgePackageExists` | `SOURCE_ROOT/BRIDGE_PACKAGE` 必须为目录，且存在以 `BRIDGE_PACKAGE + "JobPlugin.java"` 结尾的源文件；否则失败 |
 
-## 13. demo 工程（`aifei-job-demo`，示例工程，不属本模块发布件）
+## 11. demo 工程（`aifei-job-demo`，示例工程，不属本模块发布件）
 
-### 13.2 端口与端点契约
+### 11.1 端口与端点契约
 
 - **HTTP 端口 `18110`**（`start-demo.bat` 以 `-Dundertow.port=18110` 传入）。
 - **全部端点 GET**，`/job/demo/...` 命名空间；**HTTP 状态恒 200，语义由业务 `code` 承载**（信封 `code` / `message` / `data`，对齐 `aifei-mq-demo` 的 `Out`）。
@@ -854,23 +853,23 @@ private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Array
 | `GET /job/demo/state` | — | 任务名 → { phase, triggerTime, error 摘要 } | `JobKit.state()` |
 | `GET /job/demo/events` | — | demo 监听器收集的事件流（环形缓冲，最新在前）：{ seq, taskName, phase, triggerTime, error 摘要 } | **demo 自己的 `JobListener`**（执行中视图唯一来源） |
 | `GET /job/demo/events/clear` | — | 清空事件流 | demo |
-| `GET /job/demo/tasks` | — | 任务清单：{ name, trigger 描述, period / delay / cron, **nextFireTime** } | **demo 端按自身配置自算**（§13.4） |
+| `GET /job/demo/tasks` | — | 任务清单：{ name, trigger 描述, period / delay / cron, **nextFireTime** } | **demo 端按自身配置自算**（§11.3） |
 
-### 13.3 原型与完整 demo 必须覆盖的 5 个观测点
+### 11.2 原型与完整 demo 必须覆盖的 5 个观测点
 
 | # | 观测点 | 视图要求 | 语义依据 |
 | --- | --- | --- | --- |
 | 1 | **任务列表** | 名称（`类全名#方法名`）/ 触发方式 / 最近触发时间 / 阶段；`STARTED` 显示「执行中」 | `state()` 只给终态，执行中视图取**监听器事件流** |
 | 2 | **到点触发** | 触发瞬间高亮（新事件插入动画 / 行闪烁），并显示距下次触发的倒计时 | 事件流 `STARTED`；倒计时由 demo 自算 |
 | 3 | **跳过 `SKIPPED`** | `SKIPPED` 与 `SUCCESS` 视觉可区分；展示其事件时间（原计划触发时刻）与当前时间的差 | fixedRate 超时跳过 / 队列拒绝 |
-| 4 | **异常隔离** | 一个任务 `FAILED`（红色 + 异常摘要）时，其他任务的触发时间点**照常推进** | §6 任务异常就地隔离 |
-| 5 | **停机收敛** | 「等待中（在途任务数）」与「已中断（超时 `shutdownNow` 后的 `SKIPPED` 计数）」两个状态可见 | §6.1 优雅停机；`stop()` 期间由 demo 主动调用 `Plugin.stop()` / 重新 `start()` 演示 |
+| 4 | **异常隔离** | 一个任务 `FAILED`（红色 + 异常摘要）时，其他任务的触发时间点**照常推进** | §5 任务异常就地隔离 |
+| 5 | **停机收敛** | 「等待中（在途任务数）」与「已中断（超时 `shutdownNow` 后的 `SKIPPED` 计数）」两个状态可见 | §5.1 优雅停机；`stop()` 期间由 demo 主动调用 `Plugin.stop()` / 重新 `start()` 演示 |
 
-### 13.4 硬约束：「触发方式」与「下次触发时间」由 demo 自算
+### 11.3 硬约束：「触发方式」与「下次触发时间」由 demo 自算
 
 **触发方式与下次触发时间由 demo 端按自身配置自算**——这是**示例工程的行为，不是模块能力**。公共面只提供 `state()`（最近终态）与 `names()`，**不提供、也不承诺**这两项；demo **不得**为此要求模块新增公共字段或 API（含不得要求 `JobEvent` 增加 `period` / `cron` / `nextFireTime`）。
 
-### 13.5 demo 任务清单（示例，供原型与联调对齐）
+### 11.4 demo 任务清单（示例，供原型与联调对齐）
 
 | 任务（示例名） | 触发方式 | 演示目的 |
 | --- | --- | --- |

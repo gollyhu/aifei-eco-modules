@@ -25,16 +25,16 @@
 - **`org.quartz-scheduler:quartz:2.3.2` 为 `compile`**：仅用于 cron 表达式计算（`CronExpression`），**会向消费方传递**（版本冲突由消费方 `exclusion` 或对齐，README 声明）。除 `CronExpression` 外**不得**使用 Quartz 任何其它类型（`Scheduler` / `JobDetail` / `Trigger` / `JobDataMap` / `JobStore` / misfire 策略全禁）。
 - **`org.slf4j:slf4j-api:1.7.30` 为 `compile`**：**仅 Quartz 内部日志门面**，显式直接声明；**模块代码零 `org.slf4j.*` 引用**（门禁③）。
 - **不引入任何日志绑定**（`slf4j-simple` / `logback` / `log4j` 系一律禁止）。
-- 除上述两项第三方依赖外**不新增任何直接依赖**；传递依赖排除清单与允许清单见 `docs/design.md` §10.2 / §10.3（**已实测回填**，2026-11-10：Maven 3.9.16 / JDK 21.0.11，主 JAR 仍为 class major 52）。
+- 除上述两项第三方依赖外**不新增任何直接依赖**；传递依赖排除清单与允许清单见 `docs/design.md` §9.2 / §9.3（**已实测回填**，2026-12-24 复核：依赖树 7 行 / 5 构件，主 JAR 仍为 class major 52）。
 - **`<exclusions>` 只允许写实测真实存在的传递项**：当前 3 条（`com.mchange:c3p0` / `com.mchange:mchange-commons-java` / `com.zaxxer:HikariCP-java7`）经去掉 exclusion 前后对照实测均为**有效排除**；`c3p0:c3p0` 旧 groupId 变体在 Quartz 2.3.2 中**不存在**，故**不得**写入（空操作 exclusion 会造成「已排空」的错觉）。新增 exclusion 前必须先以 `mvn dependency:tree` 证明该项存在。
 - **实测允许清单（5 个构件）**：`cn.aifei:aifei:1.1.2`(provided，版本由根 BOM 管理) / `org.quartz-scheduler:quartz:2.3.2`(compile) / `org.slf4j:slf4j-api:1.7.30`(compile) / `junit:junit:4.13.2`(test) / `org.hamcrest:hamcrest-core:1.3`(test)；除此外出现任何条目即依赖失控。**判定口径**：无任何日志绑定（`slf4j-simple` / `logback` / `log4j` / `commons-logging` 等 0 项），无任何 `java.sql` 相关传递项（JDBC 驱动 / 连接池 0 项，且门禁④保证零 `import java.sql.`）。
-- 该两项 `compile` 依赖须在**仓库根 `AGENTS.md`** 的「已登记的 `compile` 例外」处登记（`docs/design.md` §10.5）。
+- 该两项 `compile` 依赖须在**仓库根 `AGENTS.md`** 的「已登记的 `compile` 例外」处登记（`docs/design.md` §9.5）。
 
 ### 日志纪律
 
 - 模块自身的记录（异常与堆栈、停机续排终止、跳过原因、拒绝、超时）统一经 aifei 框架门面 **`cn.aifei.log.Log`**（`Log.get(本类.class)`）。
 - **`cn.aifei.log.*` 是唯一允许出现在任意包的框架类型**（门禁②例外），不得据此例外引入其它 `cn.aifei.*` 类型到非 `aifei` 包。
-- **实测例外清单（只有这 4 个文件 import `cn.aifei.log.*`，全在 `internal` 包）**：`internal/JobRunner.java`、`internal/JobWakeTask.java`、`internal/JobScheduler.java`、`internal/JobEvents.java`（对应 §5.3 第 12 条「日志获取方式」的持有者）。新增第 5 处属行为变更：须先确认该处确实需要记录，并同步 `docs/design.md` §5.1 / §5.3。
+- **实测例外清单（只有这 4 个文件 import `cn.aifei.log.*`，全在 `internal` 包）**：`internal/JobRunner.java`、`internal/JobWakeTask.java`、`internal/JobScheduler.java`、`internal/JobEvents.java`（对应 §4.3 第 12 条「日志获取方式」的持有者）。新增第 5 处属行为变更：须先确认该处确实需要记录，并同步 `docs/design.md` §4.1 / §4.3。
 - **`aifei` 包内引用其它 `cn.aifei.*` 的只有两个文件**：`aifei/JobPlugin.java`（`plugin.Plugin` / `scanner.Scanner` / `util.Prop`）与 `aifei/AifeiJobContainer.java`（`aop.Aop` / `aop.AopKit` / `aop.Singleton`）。其它包（根包 / `internal` / `local`）一律零 `cn.aifei.*`（`cn.aifei.log.*` 除外）。
 - **日志一律惰性获取**：静态工具类在**方法内**取用；实例类在**构造内 / 字段初始化期**取用；**禁止** `static` 字段持有 `Log`（框架默认 `NoLogFactory` 每次调用都抛 `IllegalStateException`，静态初始化期强取会退化为 `ExceptionInInitializerError`）。
 - 禁止 `System.err` / `System.out` 打印、禁止自建记录通道、禁止引入日志绑定。
@@ -61,7 +61,7 @@
 | ⑤ | 根包**顶层**公共 `.java` 文件**精确 7 个**且文件名集合精确相等（`JobEvent.Phase` 为嵌套类型，不单独计数） |
 | ⑥ | 接入包 `cn/hg/aifei/job/aifei/` 存在且含 `JobPlugin.java` |
 
-新增包（例如未来 v1.1 的 `cluster`）若引入新的第三方类型，**先**更新 `docs/design.md` §11 的门禁表并说明理由，再改断言。
+新增包（例如未来 v1.1 的 `cluster`）若引入新的第三方类型，**先**更新 `docs/design.md` §10 的门禁表并说明理由，再改断言。
 
 ## 唯一定义点清单（实现类不得复制）
 
@@ -78,15 +78,16 @@
 | `JobEvent` 构造（不可变装配点） | `JobEvent#of`（跨包公开，非承诺 API） |
 | 监听器解析（按类型取一次、缺失即无监听器、多例即失败） | `internal.JobInstances#optionalSingle` |
 | 监听器分发与回调异常捕获 | `internal.JobEvents#dispatch` |
-| 容器实例获取与多例判定实现 | `internal.JobInstances`；容器语义映射在 `aifei.AifeiJobContainer#isSingleton`（先 `AopKit.get().getAopFactory().getMappingClass(type)` 解析实际类型，再读该类型上的 `@Singleton`，未声明回落 `AopKit.get().isSingleton()`——与 `AopFactory#doGet` 逐条一致，见 `docs/design.md` §5.2）。`AifeiJobContainer` 的 `Aifei` 即「实现前缀」（表示基于 aifei 容器的实现），与所在装配包名重复属命名约定内的有意保留，不改名 |
+| 容器实例获取与多例判定实现 | `internal.JobInstances`；容器语义映射在 `aifei.AifeiJobContainer#isSingleton`（先 `AopKit.get().getAopFactory().getMappingClass(type)` 解析实际类型，再读该类型上的 `@Singleton`，未声明回落 `AopKit.get().isSingleton()`——与 `AopFactory#doGet` 逐条一致，见 `docs/design.md` §4.2）。`AifeiJobContainer` 的 `Aifei` 即「实现前缀」（表示基于 aifei 容器的实现），与所在装配包名重复属命名约定内的有意保留，不改名 |
 | 配置域常量、默认值与解析校验 | `internal.JobConfig` |
 | 任务名判重 | `internal.JobStore` 构造期 |
 | 续排投递（含「无下次触发」放弃） | `internal.JobScheduler#reschedule` |
+| 观测面安装与清除 | 安装：`internal.JobStore#install`（由 `JobPlugin#start` 调用）；清除：`internal.JobScheduler#stop` 在停机完成时（`JobPlugin` 的 `stop()` 与失败回滚不重复清除） |
 | 日志获取方式 | 各持有日志的类（方法内 / 构造内 `Log.get(本类.class)`） |
 
 ## 行为契约要点速查
 
-> 完整契约见 `docs/design.md` §6；本清单只列易被写错的口径。
+> 完整契约见 `docs/design.md` §5；本清单只列易被写错的口径。
 
 - **调度模型**：唤醒层 `ScheduledThreadPoolExecutor` **固定 1 线程**（只做提交，微秒级返回）+ 执行层 `ThreadPoolExecutor`（`job.pool.size` 线程 + `job.pool.queue` 有界队列）。**禁止**把唤醒线程池改成 >1、禁止 `CallerRunsPolicy`、禁止静默丢弃的拒绝 handler、禁止 `put` 等阻塞提交。
 - **同任务恒串行**：同一任务恒至多一个待触发实例；不提供「允许重叠」开关。
@@ -98,9 +99,9 @@
 - **停机丢弃口径**：执行层队列中已到点未执行的 `JobRunner` 记 `SKIPPED`；唤醒层队列中**未到点**的 `JobWakeTask` 直接丢弃、**不记账**（属「停机期间错过」）。
 - **异常隔离**：任务体异常（含 `Error`）就地捕获记录、本轮不重试、`finally` 续排不断链；`InvocationTargetException` 须解包为 `error`。
 - **监听器**：可选单例、`start()` 只取一次、缺失即无监听器（不启动失败）、多例即启动失败；**同步回调在产生事件的线程上**；回调异常被隔离；终态**先记账再回调**；`STARTED` 在 `lastStart` 采样**之前**发出。
-- **`JobKit` 未启动 / 已停机**：`state()` / `names()` 返回**空集合且不抛**（有意偏离根 `AGENTS.md`「未装配即失败」，理由见 `docs/design.md` §4.4；该让步只覆盖这两个只读方法）。
-- **启动期只用 `JobException`**：不复用 `IllegalArgumentException` / `IllegalStateException`；消息必含定位信息（方法全名 / 键名与原值 / 表达式原文 / 任务名），底层异常保留为 `cause`。**运行期不抛它**。**唯一例外**是 `JobPlugin` 构造期 `prop == null` 抛 `IllegalArgumentException`（调用方编程错误，早于 `start()`，与 `MqPlugin` / `WebSocketServerPlugin` 一致，见 `docs/design.md` §4.3）。
-- **配置解析时机**：全部在 `JobPlugin.start()`；构造函数只持 `Prop` 引用，不解析、不校验、不建线程池；失败即回滚（`scheduler.stop()` + `JobStore.clear()`），不留半装配。
+- **`JobKit` 未启动 / 已停机**：`state()` / `names()` 返回**空集合且不抛**（有意偏离根 `AGENTS.md`「未装配即失败」，理由见 `docs/design.md` §3.4；该让步只覆盖这两个只读方法）。
+- **启动期只用 `JobException`**：不复用 `IllegalArgumentException` / `IllegalStateException`；消息必含定位信息（方法全名 / 键名与原值 / 表达式原文 / 任务名），底层异常保留为 `cause`。**运行期不抛它**。**唯一例外**是 `JobPlugin` 构造期 `prop == null` 抛 `IllegalArgumentException`（调用方编程错误，早于 `start()`，与 `MqPlugin` / `WebSocketServerPlugin` 一致，见 `docs/design.md` §3.3）。
+- **配置解析时机**：全部在 `JobPlugin.start()`；构造函数只持 `Prop` 引用，不解析、不校验、不建线程池；失败即回滚（已创建的 `scheduler.stop()`，观测面随该停机清除），不留半装配。
 - **配置读取唯一口径**：键名常量只在 `internal.JobConfig`，其它类不得硬编码 `"job.pool.size"` 等字面量。
 - **方法发现**：只扫被扫到类**自身声明**的方法（`getDeclaredMethods()`），跳过 `isSynthetic()` / `isBridge()`；签名须 `public` 实例方法、非 `static`、返回 `void`、参数为 `()` 或 `(JobEvent)`。
 - **候选类发现**：只能用框架 `cn.aifei.scanner.Scanner`（仅 `aifei` 包），规则识别仍在 `internal.JobScanner`。
@@ -119,12 +120,12 @@
 ```bash
 mvn clean verify                              # 必须 0 failure / 0 error
 mvn test -Dtest=CronExpressionCasesTest       # 单用例：类名或 类名#方法名
-mvn dependency:tree -Dverbose                 # 依赖核对：与 docs/design.md §10.3 允许清单逐行比对（实测 8 节点 / 6 构件、零日志绑定）
+mvn dependency:tree -Dverbose                 # 依赖核对：与 docs/design.md §9.3 允许清单逐行比对（实测 7 行 / 5 构件、零日志绑定）
 ```
 
 - 测试**不依赖真实时钟等待**、**禁秒级 `Thread.sleep`**；语义用例一律 `CountDownLatch` + 宽松超时（≤ 5s）。
-- 测试须先装配日志工厂：`@BeforeClass` 调 `LogKit.get().setLogFactory(new NoopLogFactory())`（`support/` 下的替身，**不得**改其版权头）。
-- **实测计数待回填**：实现完成后把 `Tests run / Failures / Errors` 写回 `docs/testing.md` §7 与本文件。
+- 测试须先装配日志工厂：`@BeforeClass` 调 `TestLogs.install()`（`support/` 下的替身，**不得**改其版权头）。
+- **实测计数（2026-12-24 复核）**：`Tests run 190 / Failures 0 / Errors 0 / Skipped 0`（22 个测试类），已回填 `docs/testing.md` §7 / §9.1 与本文件。
 
 ## 文档同步要求
 

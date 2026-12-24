@@ -13,9 +13,11 @@ package cn.hg.aifei.job;
  * {@code long}（epoch 毫秒），不使用 {@link java.util.Date} / {@link java.util.Calendar}（可变类型，
  * {@code final} 字段挡不住）。除异常引用外不可变；异常仅作故障记录、不参与调度判据，故不做防御性拷贝。</p>
  *
- * <p>同一任务的事件按「{@link Phase#STARTED} → 终态」顺序串行到达监听器。快照实例由模块内部装配，
- * 业务方只读取、不构造。不实现 {@code equals} / {@code hashCode}：无值比较语义需求，
- * 且 {@link JobKit#state()} 每次返回新实例，值相等语义会误导调用方。</p>
+ * <p>同一任务的事件按「{@link Phase#STARTED} → 终态」的<b>时间顺序</b>到达监听器，但<b>不保证同线程</b>：
+ * {@code STARTED} / {@code SUCCESS} / {@code FAILED} / fixedRate 超时 {@code SKIPPED} 在执行层线程，
+ * 提交被拒 {@code SKIPPED} 在唤醒线程，停机 {@code SKIPPED} 在 {@code stop()} 调用线程；跨线程可见性由调用方
+ * 自行保证。快照实例由模块内部装配，业务方只读取、不构造。不实现 {@code equals} / {@code hashCode}：无值比较
+ * 语义需求，且 {@link JobKit#state()} 每次返回新实例，值相等语义会误导调用方。</p>
  */
 public final class JobEvent {
 
@@ -85,7 +87,6 @@ public final class JobEvent {
      *
      * <p>非承诺 API：仅为模块内部跨包装配而公开，消费方不得自行构造事件，请只读取监听器送达或
      * {@code JobKit.state()} 返回的实例。</p>
-     *
      *
      * @param taskName 任务名，格式为「类全名#方法名」
      * @param triggerTime 触发时间，epoch 毫秒

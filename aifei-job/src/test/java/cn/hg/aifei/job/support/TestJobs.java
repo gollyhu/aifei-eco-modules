@@ -6,7 +6,6 @@
 
 package cn.hg.aifei.job.support;
 
-import cn.hg.aifei.job.Cron;
 import cn.hg.aifei.job.FixedDelay;
 import cn.hg.aifei.job.FixedRate;
 import cn.hg.aifei.job.internal.JobConfig;
@@ -15,10 +14,7 @@ import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -28,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 语义用例的任务类集合与装配辅助：一个{@link Task}类提供<b>计数、可阻塞、可定时阻塞、可抛异常、可响应中断</b>
- * 五类行为注入，并以 {@code @FixedRate} / {@code @FixedDelay} / {@code @Cron} 三种注解各暴露无参 {@code public void} 方法。
+ * 五类行为注入，并以 {@code @FixedRate} / {@code @FixedDelay} 两种注解各暴露无参 {@code public void} 方法。
  *
  * <p><b>为什么一个类多个方法</b>：任务名 = {@code 类全名#方法名}（{@link JobNames#of(Method)}），同一类的不同方法天然
  * 得到不同任务名，且<b>注册表按任务名排序</b>——于是「谁先占住执行层唯一工作线程、谁占满队列、谁被拒」可以由方法名
@@ -40,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@link #slow(long)} 的定时阻塞用于「任务耗时超过 period」。两者都是<b>任务体自身的耗时</b>，不是用例的等待，
  * 因此用例侧无需任何 {@code Thread.sleep}，也不需要断言「第 N 次触发在 X 毫秒内」。</p>
  *
- * <p>装配辅助（{@link #config(int, int, long)} / {@link #store(JobTask...)} / 三个任务工厂）放在本类，是为了让 7 个
+ * <p>装配辅助（{@link #config(int, int, long)} / {@link #store(JobTask...)} / 两个任务工厂）放在本类，是为了让多个
  * 语义用例共用同一份配置解析与任务名口径，避免各写一遍 {@code Properties} 拼装与反射取方法。</p>
  */
 public final class TestJobs {
@@ -139,29 +135,6 @@ public final class TestJobs {
     }
 
     /**
-     * 构造 cron 任务定义。
-     *
-     * @param instance {@link Task} 实例
-     * @param methodName 方法名（{@code zeta}）
-     * @param expression cron 表达式
-     * @return 任务定义
-     */
-    public static JobTask cron(Object instance, String methodName, String expression) {
-        Method method = method(instance, methodName);
-        String taskName = JobNames.of(method);
-        return new JobTask(taskName, instance, method, JobTrigger.cron(expression, taskName));
-    }
-
-    /**
-     * @param instance {@link Task} 实例
-     * @param methodName 方法名
-     * @return 该方法的任务名（与生产口径同为 {@code 类全名#方法名}）
-     */
-    public static String nameOf(Object instance, String methodName) {
-        return JobNames.of(method(instance, methodName));
-    }
-
-    /**
      * 取 {@code public} 无参方法。
      *
      * @param instance 实例
@@ -182,8 +155,8 @@ public final class TestJobs {
     /**
      * 可注入行为的任务体：计数、并发峰值、开始时刻序列、可选阻塞 / 定时阻塞、可选抛异常、中断响应。
      *
-     * <p>六个无参 {@code public void} 方法分别挂三种触发注解：{@code alpha} / {@code beta} / {@code gamma} /
-     * {@code delta} 为固定频率，{@code epsilon} 为固定延迟，{@code zeta} 为 cron。注解属性只是「可扫描的默认形态」，
+     * <p>五个无参 {@code public void} 方法分别挂两种触发注解：{@code alpha} / {@code beta} / {@code gamma} /
+     * {@code delta} 为固定频率，{@code epsilon} 为固定延迟。注解属性只是「可扫描的默认形态」，
      * 用例真正生效的 {@code period} / {@code initialDelay} 由 {@link JobTrigger} 显式给出——这样同一任务体可以按用例
      * 取 20ms 级数值，而不必为每个时长新建一个类。</p>
      */
@@ -251,11 +224,6 @@ public final class TestJobs {
         private volatile boolean failEveryRun;
 
         /**
-         * 是否收到过中断。
-         */
-        private volatile boolean interrupted;
-
-        /**
          * 中断到达信号：{@code stop()} 触发中断与任务体记录标志之间存在线程竞态，
          * 用例须等待该信号，不能假设 {@code stop()} 返回时标志已可见。
          */
@@ -307,14 +275,6 @@ public final class TestJobs {
         }
 
         /**
-         * cron 任务体。
-         */
-        @Cron("0 0 0 1 1 ? 2099")
-        public void zeta() {
-            body();
-        }
-
-        /**
          * 任务体共用实现：计数与采样 → 可选阻塞 → 可选抛异常。
          */
         private void body() {
@@ -338,7 +298,6 @@ public final class TestJobs {
                 }
             } catch (InterruptedException e) {
                 // 停机中断：记录后恢复中断位并正常返回，让终态记账与续排（被拒）都照常走一遍。
-                interrupted = true;
                 interruptedLatch.countDown();
                 Thread.currentThread().interrupt();
             } finally {
@@ -456,13 +415,6 @@ public final class TestJobs {
         }
 
         /**
-         * @return 每次进入任务体的时刻，按到达顺序
-         */
-        public List<Long> starts() {
-            return Collections.unmodifiableList(new ArrayList<>(starts));
-        }
-
-        /**
          * @param index 下标，从 {@code 0} 开始
          * @return 第 {@code index} 次进入任务体的时刻，epoch 毫秒
          */
@@ -475,13 +427,6 @@ public final class TestJobs {
          */
         public int peakInFlight() {
             return peakInFlight.get();
-        }
-
-        /**
-         * @return 是否收到过中断
-         */
-        public boolean interrupted() {
-            return interrupted;
         }
 
         /**

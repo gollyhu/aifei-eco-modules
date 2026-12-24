@@ -162,7 +162,7 @@ public class ListenerContractTest {
     // ------------------------------------------------------------------ 先记账再回调
 
     /**
-     * 终态事件<b>先记账再回调</b>：终态回调内调用 {@code JobKit.state()} 已是本次终态（A18）。
+     * 终态事件<b>先记账再回调</b>：终态回调内调用 {@code JobKit.state()} 已是本次终态。
      */
     @Test
     public void terminalEventIsRecordedBeforeCallback() {

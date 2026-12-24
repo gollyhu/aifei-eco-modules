@@ -7,7 +7,6 @@
 package cn.hg.aifei.job;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -223,11 +222,6 @@ public class JobTriggerTest {
      * @param value 期望出现在消息中的原值
      */
     private static void assertLocates(JobException e, String parameter, String value) {
-        // 经 Throwable 视图断言：JobException 是 final 类，直接 instanceof 兄弟异常类型不可转换
-        Throwable asThrowable = e;
-        assertFalse("启动期异常不得是 IllegalArgumentException",
-                asThrowable instanceof IllegalArgumentException);
-        assertFalse("启动期异常不得是 IllegalStateException", asThrowable instanceof IllegalStateException);
         assertTrue("消息应含任务名 " + TASK + "，实际：" + e.getMessage(), e.getMessage().contains(TASK));
         assertTrue("消息应含属性名 " + parameter + "，实际：" + e.getMessage(),
                 e.getMessage().contains(parameter));

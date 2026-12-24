@@ -12,72 +12,40 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * 配置域与默认值的唯一定义点：键名常量、默认值常量、{@link #parse(Properties)} 的解析与校验都在本类，
- * 其它类不得硬编码 {@code "job.pool.size"} 之类的字面量。
- *
- * <p>本类是 final 值对象：解析成功即固定，解析全部失败路径都以 {@link cn.hg.aifei.job.JobException}
- * 抛出并携带键名与原值。</p>
+ * 配置域与默认值的唯一定义点：键名常量、默认值、{@link #parse(Properties)} 的解析与校验都在本类，其它类不得
+ * 硬编码 {@code "job.pool.size"} 之类的字面量；解析的全部失败路径都以 {@link cn.hg.aifei.job.JobException} 抛出
+ * 并携带键名与原值。
  */
 public final class JobConfig {
 
-    /**
-     * 声明扫描包的配置键，必填，逗号分隔。
-     */
+    /** 声明扫描包的配置键，必填，逗号分隔。 */
     public static final String SCAN_PACKAGES_KEY = "job.scan.packages";
 
-    /**
-     * 执行层线程数配置键，可选，{@code >= 1}。
-     */
+    /** 执行层线程数配置键，可选，{@code >= 1}。 */
     public static final String POOL_SIZE_KEY = "job.pool.size";
 
-    /**
-     * 执行层有界队列容量配置键，可选，{@code >= 1}。
-     */
+    /** 执行层有界队列容量配置键，可选，{@code >= 1}。 */
     public static final String POOL_QUEUE_KEY = "job.pool.queue";
 
-    /**
-     * 停机等待上限配置键，可选，{@code >= 0}（{@code 0} 表示不等待，直接中断）。
-     */
+    /** 停机等待上限配置键，可选，{@code >= 0}（{@code 0} 表示不等待，直接中断）。 */
     public static final String SHUTDOWN_TIMEOUT_MILLIS_KEY = "job.shutdown.timeoutMillis";
 
-    /**
-     * 队列容量默认值；只适合开发 / 低负载环境，正式环境须按「任务数 × 单批堆积量」评估后取更大值。
-     */
-    public static final int DEFAULT_POOL_QUEUE = 256;
+    /** 队列容量默认值；只适合开发 / 低负载环境，正式环境须按「任务数 × 单批堆积量」评估后取更大值。 */
+    private static final int DEFAULT_POOL_QUEUE = 256;
 
-    /**
-     * 停机等待上限默认值，单位毫秒。
-     */
-    public static final long DEFAULT_SHUTDOWN_TIMEOUT_MILLIS = 10000L;
+    /** 停机等待上限默认值，单位毫秒。 */
+    private static final long DEFAULT_SHUTDOWN_TIMEOUT_MILLIS = 10000L;
 
-    /**
-     * 扫描包，保持声明顺序且每项已去空白。
-     */
+    /** 扫描包，保持声明顺序且每项已去空白。 */
     private final List<String> scanPackages;
 
-    /**
-     * 执行层线程数。
-     */
     private final int poolSize;
 
-    /**
-     * 执行层有界队列容量。
-     */
     private final int poolQueueSize;
 
-    /**
-     * 停机等待上限，单位毫秒。
-     */
     private final long shutdownTimeoutMillis;
 
-    /**
-     * 禁止外部构造，只能经 {@link #parse(Properties)} 创建。
-     *
-     * @param scanPackages 扫描包
-     * @param poolSize 执行层线程数
-     * @param poolQueueSize 执行层有界队列容量
-     * @param shutdownTimeoutMillis 停机等待上限，单位毫秒
-     */
+    /** 禁止外部构造，只能经 {@link #parse(Properties)} 创建。 */
     private JobConfig(List<String> scanPackages, int poolSize, int poolQueueSize, long shutdownTimeoutMillis) {
         this.scanPackages = Collections.unmodifiableList(new ArrayList<>(scanPackages));
         this.poolSize = poolSize;
@@ -86,9 +54,8 @@ public final class JobConfig {
     }
 
     /**
-     * 解析并校验全部配置项。
+     * 解析并校验全部配置项；{@code properties} 为 {@code null} 视为空配置集合（随后因缺必填键而失败）。
      *
-     * @param properties 全部配置项；传 {@code null} 视为空配置集合（随后因缺少必填键而失败）
      * @return 校验通过的配置值对象
      * @throws cn.hg.aifei.job.JobException 必填键缺失、扫描包含空项、取值越界或数值无法解析
      */
@@ -111,40 +78,27 @@ public final class JobConfig {
         return new JobConfig(scanPackages, poolSize, poolQueue, shutdownTimeoutMillis);
     }
 
-    /**
-     * @return 不可变的扫描包列表（按声明顺序，每项已去空白）
-     */
+    /** @return 不可变的扫描包列表（按声明顺序，每项已去空白） */
     public List<String> scanPackages() {
         return scanPackages;
     }
 
-    /**
-     * @return 执行层线程数
-     */
+    /** @return 执行层线程数 */
     public int poolSize() {
         return poolSize;
     }
 
-    /**
-     * @return 执行层有界队列容量
-     */
+    /** @return 执行层有界队列容量 */
     public int poolQueueSize() {
         return poolQueueSize;
     }
 
-    /**
-     * @return 停机等待上限，单位毫秒
-     */
+    /** @return 停机等待上限，单位毫秒 */
     public long shutdownTimeoutMillis() {
         return shutdownTimeoutMillis;
     }
 
-    /**
-     * 解析扫描包：逗号分隔、逐项去空白，缺键、空值或含空项即失败。
-     *
-     * @param props 全部配置项
-     * @return 扫描包列表
-     */
+    /** 解析扫描包：逗号分隔、逐项去空白，缺键、空值或含空项即失败。 */
     private static List<String> parseScanPackages(Properties props) {
         String raw = props.getProperty(SCAN_PACKAGES_KEY);
         if (raw == null || raw.trim().isEmpty()) {
@@ -161,14 +115,7 @@ public final class JobConfig {
         return scanPackages;
     }
 
-    /**
-     * 解析整型配置项；缺键或空白取默认值。
-     *
-     * @param props 全部配置项
-     * @param key 配置键名
-     * @param defaultValue 默认值
-     * @return 解析结果
-     */
+    /** 解析整型配置项：缺键或空白取默认值，非整数失败并保留解析异常。 */
     private static int parseInt(Properties props, String key, int defaultValue) {
         String raw = props.getProperty(key);
         if (raw == null || raw.trim().isEmpty()) {
@@ -182,14 +129,7 @@ public final class JobConfig {
         }
     }
 
-    /**
-     * 解析长整型配置项；缺键或空白取默认值。
-     *
-     * @param props 全部配置项
-     * @param key 配置键名
-     * @param defaultValue 默认值
-     * @return 解析结果
-     */
+    /** 解析长整型配置项：缺键或空白取默认值，非整数失败并保留解析异常。 */
     private static long parseLong(Properties props, String key, long defaultValue) {
         String raw = props.getProperty(key);
         if (raw == null || raw.trim().isEmpty()) {
@@ -203,11 +143,7 @@ public final class JobConfig {
         }
     }
 
-    /**
-     * 执行层线程数的默认值：处理器核数。
-     *
-     * @return 处理器核数，恒 {@code >= 1}
-     */
+    /** 执行层线程数的默认值：处理器核数（恒 {@code >= 1}）。 */
     private static int defaultPoolSize() {
         return Runtime.getRuntime().availableProcessors();
     }

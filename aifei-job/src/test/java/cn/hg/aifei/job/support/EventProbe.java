@@ -83,16 +83,6 @@ public final class EventProbe implements JobListener {
     }
 
     /**
-     * @param phase 阶段
-     * @return 该阶段的全部任务的事件数
-     */
-    public int count(JobEvent.Phase phase) {
-        synchronized (monitor) {
-            return countOf(null, phase);
-        }
-    }
-
-    /**
      * @param taskName 任务名
      * @param phase 阶段
      * @return 该任务该阶段的事件数
@@ -132,35 +122,6 @@ public final class EventProbe implements JobListener {
                 }
             }
             return Collections.unmodifiableList(phases);
-        }
-    }
-
-    /**
-     * 清空全部记录。
-     */
-    public void reset() {
-        synchronized (monitor) {
-            events.clear();
-            callbackThreads.clear();
-        }
-    }
-
-    /**
-     * 等待事件总数达到期望值。
-     *
-     * @param expected 期望的事件总数
-     * @param timeoutMillis 超时上限，单位毫秒
-     * @return 到达期望值返回 {@code true}；超时返回 {@code false}
-     */
-    public boolean awaitTotal(int expected, long timeoutMillis) {
-        long deadline = System.currentTimeMillis() + timeoutMillis;
-        synchronized (monitor) {
-            while (events.size() < expected) {
-                if (!awaitMore(deadline)) {
-                    return false;
-                }
-            }
-            return true;
         }
     }
 
@@ -208,14 +169,14 @@ public final class EventProbe implements JobListener {
     /**
      * 统计事件数；调用方必须持有 {@link #monitor}。
      *
-     * @param taskName 任务名；{@code null} 表示不限任务
+     * @param taskName 任务名
      * @param phase 阶段
      * @return 匹配的事件数
      */
     private int countOf(String taskName, JobEvent.Phase phase) {
         int count = 0;
         for (JobEvent event : events) {
-            if (taskName != null && !event.taskName().equals(taskName)) {
+            if (!event.taskName().equals(taskName)) {
                 continue;
             }
             if (event.phase() == phase) {

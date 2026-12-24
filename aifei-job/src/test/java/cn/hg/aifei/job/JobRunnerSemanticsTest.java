@@ -126,7 +126,7 @@ public class JobRunnerSemanticsTest {
 
     /**
      * 闭环：已注册任务按 {@code initialDelay} 到点触发并跑完任务体，{@code STARTED → SUCCESS} 成对到达，
-     * 且 {@code names()} 可见该任务（A04）。
+     * 且 {@code names()} 可见该任务。
      */
     @Test
     public void registeredTaskIsTriggeredAndExecuted() {

@@ -196,7 +196,7 @@ public class ShutdownTest {
     }
 
     /**
-     * 停机后观测面返回空集合：{@code JobKit.names()} / {@code state()} 皆空且不抛（A13）。
+     * 停机后观测面返回空集合：{@code JobKit.names()} / {@code state()} 皆空且不抛。
      */
     @Test
     public void observationIsEmptyAfterStop() {

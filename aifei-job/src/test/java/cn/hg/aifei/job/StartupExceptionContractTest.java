@@ -290,13 +290,6 @@ public class StartupExceptionContractTest {
             assertTrue("消息应含定位信息 " + fragment + "，实际：" + e.getMessage(),
                     e.getMessage().contains(fragment));
         }
-        // 经 Throwable 视图断言：JobException 是 final 类，直接 instanceof 兄弟异常类型不可转换
-        Throwable asThrowable = e;
-        assertTrue("启动期异常应是 JobException", asThrowable instanceof JobException);
-        assertTrue("启动期异常不得是 IllegalArgumentException",
-                !(asThrowable instanceof IllegalArgumentException));
-        assertTrue("启动期异常不得是 IllegalStateException",
-                !(asThrowable instanceof IllegalStateException));
     }
 
     /**

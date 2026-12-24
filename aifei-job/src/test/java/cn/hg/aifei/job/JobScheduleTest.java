@@ -174,7 +174,7 @@ public class JobScheduleTest {
     }
 
     /**
-     * 被拒重排口径（A19）：同一组入参下 {@code isFirst=true} 与 {@code false} 的差异只来自首次分支。
+     * 被拒重排口径：同一组入参下 {@code isFirst=true} 与 {@code false} 的差异只来自首次分支。
      */
     @Test
     public void firstAndNonFirstDifferOnlyInFirstBranch() {

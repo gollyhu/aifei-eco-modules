@@ -100,11 +100,6 @@ public class JobInstancesTest {
             JobInstances.requireSingle(container, TaskBean.class, TASK);
             fail("多例 Bean 应抛 JobException");
         } catch (JobException e) {
-            Throwable asThrowable = e;
-            assertFalse("启动期异常不得是 IllegalArgumentException",
-                    asThrowable instanceof IllegalArgumentException);
-            assertFalse("启动期异常不得是 IllegalStateException",
-                    asThrowable instanceof IllegalStateException);
             assertTrue("消息应含任务名 " + TASK + "，实际：" + e.getMessage(), e.getMessage().contains(TASK));
             assertTrue("消息应含类全名，实际：" + e.getMessage(),
                     e.getMessage().contains(TaskBean.class.getName()));

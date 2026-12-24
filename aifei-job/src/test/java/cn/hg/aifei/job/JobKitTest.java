@@ -84,8 +84,6 @@ public class JobKitTest {
         Map<String, JobEvent> state = JobKit.state();
         assertTrue("未启动时 names() 应为空", names.isEmpty());
         assertTrue("未启动时 state() 应为空", state.isEmpty());
-        assertEquals("未启动时 names() 大小应为 0", 0, names.size());
-        assertEquals("未启动时 state() 大小应为 0", 0, state.size());
     }
 
     /**
