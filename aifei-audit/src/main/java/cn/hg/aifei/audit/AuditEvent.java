@@ -29,6 +29,11 @@ public final class AuditEvent {
 
         private final String label;
 
+        /**
+         * 保存可读名。
+         *
+         * @param label 可读名
+         */
         Result(String label) {
             this.label = label;
         }
@@ -73,6 +78,11 @@ public final class AuditEvent {
 
         private final String label;
 
+        /**
+         * 保存可读名。
+         *
+         * @param label 可读名
+         */
         ActionType(String label) {
             this.label = label;
         }
@@ -107,6 +117,11 @@ public final class AuditEvent {
 
         private final String label;
 
+        /**
+         * 保存可读名。
+         *
+         * @param label 可读名
+         */
         Channel(String label) {
             this.label = label;
         }
@@ -214,6 +229,11 @@ public final class AuditEvent {
             return userAgent;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Terminal{ip=" + ip + ",browser=" + browser + ",browserVersion=" + browserVersion
@@ -258,6 +278,11 @@ public final class AuditEvent {
             return entry;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Access{channel=" + channel.code() + ",entry=" + entry + "}";
@@ -322,6 +347,11 @@ public final class AuditEvent {
             return tenantId;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Identity{eventId=" + eventId + ",occurredAt=" + occurredAt
@@ -361,6 +391,11 @@ public final class AuditEvent {
             return actorName;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Actor{actorId=" + actorId + ",actorName=" + actorName + "}";
@@ -440,6 +475,11 @@ public final class AuditEvent {
             return target;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "ActionInfo{action=" + action + ",actionType=" + actionType.code()
@@ -490,6 +530,11 @@ public final class AuditEvent {
             return serverInstance;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Source{terminal=" + terminal + ",access=" + access
@@ -555,6 +600,11 @@ public final class AuditEvent {
             return elapsedMillis;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Outcome{result=" + result.code() + ",errorCode=" + errorCode
@@ -594,6 +644,11 @@ public final class AuditEvent {
             return outSummary;
         }
 
+        /**
+         * 输出各子项，供诊断与日志使用。
+         *
+         * @return 文本
+         */
         @Override
         public String toString() {
             return "Params{inSummary=" + inSummary + ",outSummary=" + outSummary + "}";
@@ -897,6 +952,12 @@ public final class AuditEvent {
         return Collections.unmodifiableMap(copy);
     }
 
+    /**
+     * 渲染扩展表为 {@code {k=v; ...}} 文本，空表为 {@code {}}。
+     *
+     * @param source 扩展表
+     * @return 渲染文本
+     */
     private static String renderExtensions(Map<String, String> source) {
         if (source.isEmpty()) {
             return "{}";

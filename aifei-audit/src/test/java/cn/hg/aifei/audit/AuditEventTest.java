@@ -34,11 +34,17 @@ public class AuditEventTest {
 
     private static cn.aifei.log.LogFactory previous;
 
+    /**
+     * 换入记录型日志工厂。
+     */
     @BeforeClass
     public static void setUpClass() {
         previous = RecordingLogFactory.install();
     }
 
+    /**
+     * 还原日志工厂。
+     */
     @AfterClass
     public static void tearDownClass() {
         RecordingLogFactory.restore(previous);
@@ -49,12 +55,21 @@ public class AuditEventTest {
      */
     public static class Service {
 
+        /**
+         * 被采集的取消订单方法。
+         *
+         * @param orderId 订单号
+         * @return 取消结果
+         */
         @Audit(action = "order.cancel", desc = "取消订单")
         public String cancel(String orderId) {
             return "cancelled-" + orderId;
         }
     }
 
+    /**
+     * 21 个字段都能经扁平 getter 读取，取值与构造入参一致。
+     */
     @Test
     public void eventExposesAllFieldsThroughFlatGetters() {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
@@ -155,6 +170,11 @@ public class AuditEventTest {
         Assert.assertFalse("toString 不得渲染分组段: " + text, text.contains("Identity{"));
     }
 
+    /**
+     * 字段全 final 且无 setter，反射写入被拒。
+     *
+     * @throws Exception 反射失败
+     */
     @Test
     public void eventIsImmutable() throws Exception {
         AuditEvent event = event("id-2", "a", AuditEvent.ActionType.OTHER,
@@ -225,6 +245,11 @@ public class AuditEventTest {
         }
     }
 
+    /**
+     * 多线程并发采集时事件号互不重复。
+     *
+     * @throws Exception 并发调用失败
+     */
     @Test
     public void eventIdsAreUniqueUnderConcurrentCollection() throws Exception {
         final CountingSink sink = new CountingSink();
@@ -239,6 +264,9 @@ public class AuditEventTest {
         try {
             for (int i = 0; i < threads; i++) {
                 pool.execute(new Runnable() {
+                    /**
+                     * 并发执行采集。
+                     */
                     @Override
                     public void run() {
                         ready.countDown();
@@ -274,6 +302,11 @@ public class AuditEventTest {
         Assert.assertEquals("100 次采集事件号去重后应恰为 100", threads * perThread, ids.size());
     }
 
+    /**
+     * toString 含标识信息且不泄露入参原文。
+     *
+     * @throws Exception 调用失败
+     */
     @Test
     public void toStringCarriesIdentifiersAndNoArgumentText() throws Exception {
         CountingSink sink = new CountingSink();

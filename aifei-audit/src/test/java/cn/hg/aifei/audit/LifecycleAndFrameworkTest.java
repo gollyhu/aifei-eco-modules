@@ -140,6 +140,24 @@ public class LifecycleAndFrameworkTest {
     }
 
     /**
+     * 停旧插件不得清除当前生效插件：后启动者仍可采集。
+     *
+     * @throws Exception 调用失败
+     */
+    @Test
+    public void stoppingStalePluginKeepsCurrentPluginActive() throws Exception {
+        CountingSink sink = new CountingSink();
+        AuditPlugin first = AuditTestUtil.start(new AuditPlugin(), sink);
+        AuditPlugin second = new AuditPlugin();
+        second.start();
+        first.stop();
+
+        AuditTestUtil.invocation(Service.class, "ok", new Object[0], new AuditInterceptor()).invoke();
+        Assert.assertEquals("停旧插件不得清除当前生效插件", 1, sink.count());
+        second.stop();
+    }
+
+    /**
      * {@code start()} 时容器内无 {@code AuditSink}：启动恰记一条 WARN，运行期不重复记日志、两路径不产事件。
      *
      * @throws Exception 调用失败

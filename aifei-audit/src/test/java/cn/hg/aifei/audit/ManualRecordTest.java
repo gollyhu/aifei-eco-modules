@@ -124,18 +124,27 @@ public class ManualRecordTest {
     public void invalidArgumentsAreRejectedInAnyState() {
         CountingSink sink = new CountingSink();
         assertEqualsMessage(new Assertion() {
+            /**
+             * 执行待测调用。
+             */
             @Override
             public void run() {
                 AuditKit.record(" ", "desc");
             }
         }, "action 不能为空白");
         assertEqualsMessage(new Assertion() {
+            /**
+             * 执行待测调用。
+             */
             @Override
             public void run() {
                 AuditKit.record(null, "desc");
             }
         }, "action 不能为空白");
         assertEqualsMessage(new Assertion() {
+            /**
+             * 执行待测调用。
+             */
             @Override
             public void run() {
                 AuditKit.recordFailure("order.batch", null, null);
@@ -144,6 +153,9 @@ public class ManualRecordTest {
 
         AuditTestUtil.start(new AuditPlugin(), sink);
         assertEqualsMessage(new Assertion() {
+            /**
+             * 执行待测调用。
+             */
             @Override
             public void run() {
                 AuditKit.recordFailure("order.batch", "order-1", null);

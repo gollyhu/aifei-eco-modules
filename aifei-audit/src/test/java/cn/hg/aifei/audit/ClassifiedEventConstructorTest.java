@@ -102,36 +102,54 @@ public class ClassifiedEventConstructorTest {
     @Test
     public void categoryRequiredValidationMessagesMatchLegacy() {
         assertCategoryRejected(new CategoryFactory() {
+            /**
+             * 触发对应分类构造器的必填校验。
+             */
             @Override
             public void create() {
                 new AuditEvent.Identity(null, 1L, null, null);
             }
         }, "eventId 不能为空白");
         assertCategoryRejected(new CategoryFactory() {
+            /**
+             * 触发对应分类构造器的必填校验。
+             */
             @Override
             public void create() {
                 new AuditEvent.Identity("   ", 1L, null, null);
             }
         }, "eventId 不能为空白");
         assertCategoryRejected(new CategoryFactory() {
+            /**
+             * 触发对应分类构造器的必填校验。
+             */
             @Override
             public void create() {
                 new AuditEvent.ActionInfo(null, AuditEvent.ActionType.OTHER, null, null, null);
             }
         }, "action 不能为空白");
         assertCategoryRejected(new CategoryFactory() {
+            /**
+             * 触发对应分类构造器的必填校验。
+             */
             @Override
             public void create() {
                 new AuditEvent.ActionInfo("  ", AuditEvent.ActionType.OTHER, null, null, null);
             }
         }, "action 不能为空白");
         assertCategoryRejected(new CategoryFactory() {
+            /**
+             * 触发对应分类构造器的必填校验。
+             */
             @Override
             public void create() {
                 new AuditEvent.ActionInfo("a", null, null, null, null);
             }
         }, "actionType 不能为 null");
         assertCategoryRejected(new CategoryFactory() {
+            /**
+             * 触发对应分类构造器的必填校验。
+             */
             @Override
             public void create() {
                 new AuditEvent.Outcome(null, null, null, 0L);

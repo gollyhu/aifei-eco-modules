@@ -52,6 +52,11 @@ public class MinimalBoundaryTest {
     private static final List<String> PUBLIC_TYPES = Arrays.asList(
             "Audit", "AuditEvent", "AuditInterceptor", "AuditKit", "AuditPlugin", "AuditSink");
 
+    /**
+     * 根包顶层文件与 public 类型精确匹配，且不得存在子包。
+     *
+     * @throws Exception 检查失败
+     */
     @Test
     public void g01PublicSurfaceIsExactSetInSinglePackage() throws Exception {
         Set<String> names = new TreeSet<String>();
@@ -78,6 +83,11 @@ public class MinimalBoundaryTest {
                 publics);
     }
 
+    /**
+     * 时钟与事件号只能定义在 AuditKit。
+     *
+     * @throws Exception 检查失败
+     */
     @Test
     public void g02ClockAndEventIdHaveSingleDefinitionPoint() throws Exception {
         assertOnlyInMain("System.currentTimeMillis", "AuditKit.java");
@@ -85,6 +95,11 @@ public class MinimalBoundaryTest {
         assertOnlyInMain("UUID", "AuditKit.java");
     }
 
+    /**
+     * 框架与日志引用限定在三个文件，且禁标准输出与日志绑定。
+     *
+     * @throws Exception 检查失败
+     */
     @Test
     public void g03LogAndFrameworkReferencesStayInThreeFiles() throws Exception {
         assertOnlyInMain("cn.aifei.log.", "AuditKit.java");
@@ -113,6 +128,11 @@ public class MinimalBoundaryTest {
         assertAbsentInMains("logback", "禁止日志绑定");
     }
 
+    /**
+     * 主源码不得出现存储、线程、生态模块或已删子包引用。
+     *
+     * @throws Exception 检查失败
+     */
     @Test
     public void g04NoSideEffectsAndNoEcosystemReferences() throws Exception {
         assertAbsentInMains("java.sql.", "禁止任何存储访问");
@@ -132,6 +152,11 @@ public class MinimalBoundaryTest {
         }
     }
 
+    /**
+     * 源码与 pom 满足 Java 8 语法与依赖边界。
+     *
+     * @throws Exception 检查失败
+     */
     @Test
     public void g05Java8SyntaxAndDependencyBoundary() throws Exception {
         Pattern[] patterns = {
@@ -163,6 +188,11 @@ public class MinimalBoundaryTest {
         Assert.assertFalse("不得引入第三方编译依赖", pom.contains("compile</scope>"));
     }
 
+    /**
+     * 事件构造单点在 AuditKit，拦截器仅无参公开构造，分类值对象只读。
+     *
+     * @throws Exception 检查失败
+     */
     @Test
     public void g06EventConstructionHasSinglePointAndCategoryTypesStayReadOnly() throws Exception {
         String owner = "AuditKit.java";
@@ -206,6 +236,13 @@ public class MinimalBoundaryTest {
         }
     }
 
+    /**
+     * 统计片段出现次数。
+     *
+     * @param text  文本
+     * @param token 片段
+     * @return 次数
+     */
     private static int count(String text, String token) {
         int count = 0;
         int from = 0;
@@ -217,10 +254,23 @@ public class MinimalBoundaryTest {
         return count;
     }
 
+    /**
+     * 取相对包根的源码路径（统一 {@code /} 分隔）。
+     *
+     * @param file 源码文件
+     * @return 相对路径
+     */
     private static String relativePath(Path file) {
         return MAIN_PKG.relativize(file).toString().replace('\\', '/');
     }
 
+    /**
+     * 按 UTF-8 读取文件全文。
+     *
+     * @param file 文件
+     * @return 全文
+     * @throws IOException 读取失败
+     */
     private static String read(Path file) throws IOException {
         return new String(Files.readAllBytes(file), UTF8);
     }
@@ -245,6 +295,13 @@ public class MinimalBoundaryTest {
         return files;
     }
 
+    /**
+     * 断言主源码（剥离注释后）不含指定片段。
+     *
+     * @param token  片段
+     * @param reason 断言说明
+     * @throws IOException 读取失败
+     */
     private static void assertAbsentInMains(String token, String reason) throws IOException {
         for (Path file : javaFiles(MAIN)) {
             Assert.assertFalse(reason + "（" + token + "）: " + file,
@@ -252,6 +309,13 @@ public class MinimalBoundaryTest {
         }
     }
 
+    /**
+     * 断言片段只在指定文件出现，且该文件确实含此片段。
+     *
+     * @param token            片段
+     * @param expectedRelative 期望所在文件
+     * @throws IOException 读取失败
+     */
     private static void assertOnlyInMain(String token, String expectedRelative) throws IOException {
         for (Path file : javaFiles(MAIN)) {
             String relative = relativePath(file);

@@ -58,11 +58,17 @@ public class AuditEventModelTest {
 
     private static LogFactory previous;
 
+    /**
+     * 换入记录型日志工厂。
+     */
     @BeforeClass
     public static void setUpClass() {
         previous = RecordingLogFactory.install();
     }
 
+    /**
+     * 还原日志工厂。
+     */
     @AfterClass
     public static void tearDownClass() {
         RecordingLogFactory.restore(previous);

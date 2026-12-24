@@ -97,7 +97,9 @@ public final class AuditPlugin implements Plugin {
         }
         started = false;
         sink = null;
-        active = null;
+        if (active == this) {
+            active = null;
+        }
     }
 
     /**

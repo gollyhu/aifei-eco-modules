@@ -6,7 +6,7 @@
 
 1. **Java 8**：`source/target 1.8`；禁 `var` / `record` / `switch` 表达式 / text block / `List.of` / `Map.of`。
 2. **依赖纪律**：模块 pom 只有 `cn.aifei:aifei:1.1.2`（`provided`）+ junit（test）。零第三方 compile / runtime；test scope 也不得出现任何日志绑定。
-3. **单包与公共面**：全部主源码在 `cn.hg.aifei.audit` 一个包内，恰 6 个文件、恰 6 个 public 顶层类型（`Audit` / `AuditEvent` / `AuditInterceptor` / `AuditKit` / `AuditPlugin` / `AuditSink`），无包内实现类、无子包（`spi` / `aifei` / `internal` 已删除）；门面必须是 Kit，不得改名；`AuditSink` 是唯一落点 SPI，不得新增扩展点或 SPI。
+3. **单包与公共面**：全部主源码在 `cn.hg.aifei.audit` 一个包内，恰 6 个文件、恰 6 个 public 顶层类型（`Audit` / `AuditEvent` / `AuditInterceptor` / `AuditKit` / `AuditPlugin` / `AuditSink`），无包内实现类、无子包；门面必须是 Kit，不得改名；`AuditSink` 是唯一落点 SPI，不得新增扩展点或 SPI。
 4. **事件模型**：`AuditEvent` 恰 **21 个实例字段**（全 `final`），顺序 `eventId, occurredAt, action, actionType, module, desc, actorId, actorName, target, inSummary, outSummary, result, errorCode, errorMessage, elapsedMillis, traceId, tenantId, terminal, access, serverInstance, extensions`；**唯一 7 参 public 构造器** `(Identity, Actor, ActionInfo, Source, Outcome, Params, Map<String, String>)`；21 个只读扁平 getter 与字段一一对应（`action` 的 getter 为 `getActionCode()`），**不设分组访问器**、无 `getAction()`。
     - **嵌套类型恰 11 个**：3 枚举（`Result` / `ActionType` / `Channel`）+ 2 既有值对象（`Terminal` / `Access`）+ 6 构造分类值对象（`Identity` / `Actor` / `ActionInfo` / `Source` / `Outcome` / `Params`），不得另建根包文件；值对象为叶子：不嵌类型、无 Builder、无 setter、不覆写 `equals` / `hashCode`。
     - **分组校验**：6 个分类值对象不得为 `null`（分别抛 `<name> 不能为 null`）；必填校验集中在 `Identity`（`eventId 不能为空白`）、`ActionInfo`（`action 不能为空白` / `actionType 不能为 null`）、`Outcome`（`result 不能为 null`）；`extensions` 为 `null` 视同空 map。

@@ -23,7 +23,7 @@ import org.junit.Test;
  * 路径等价用例：无参 AuditInterceptor 与手动埋点共用同一事件组装，字段口径一致，
  * 租户 supplier 对两条路径同时生效。
  */
-public class DefaultBuilderEquivalenceTest {
+public class PathEquivalenceTest {
 
     private static LogFactory previous;
 
@@ -168,7 +168,7 @@ public class DefaultBuilderEquivalenceTest {
      */
     @Test
     public void sinkFailureIsIsolatedWithOneWarning() throws Exception {
-        CountingSink sink = CountingSink.recordingThenFailing(new IllegalStateException("sink-fail"));
+        CountingSink sink = new CountingSink(new IllegalStateException("sink-fail"));
         AuditTestUtil.start(new AuditPlugin(), sink);
 
         Invocation inv = AuditTestUtil.invocation(Service.class, "cancel",
@@ -231,6 +231,11 @@ public class DefaultBuilderEquivalenceTest {
      */
     private static <T> Supplier<T> supply(final T value) {
         return new Supplier<T>() {
+            /**
+             * 返回固定值。
+             *
+             * @return 固定值
+             */
             @Override
             public T get() {
                 return value;

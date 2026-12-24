@@ -1,13 +1,13 @@
 # aifei-audit 测试说明
 
-> 运行：在模块根目录执行 `mvn -o clean verify`（离线可跑；测试不联网、不连数据库、不启 HTTP）。13 个测试类 + 3 个支撑（`AuditTestUtil` / `CountingSink` / `RecordingLogFactory`），83 个用例。
+> 运行：在模块根目录执行 `mvn -o clean verify`（离线可跑；测试不联网、不连数据库、不启 HTTP）。13 个测试类 + 3 个支撑（`AuditTestUtil` / `CountingSink` / `RecordingLogFactory`），84 个用例。
 
 ## 1. 测试支撑
 
 | 类 | 作用 |
 | --- | --- |
 | `support/AuditTestUtil` | `start(plugin, sink)` 重置容器 → 注册落点 → 启动插件；`startWithoutSink(plugin)` 不注册落点启动；`reset()` 停插件 + `AopKit.get().setAopFactory(new AopFactory())`；`invocation(...)` 按 `Action + Invocation` 真实形态构造调用现场 |
-| `support/CountingSink` | 落点替身：记录事件、线程名与计数；`recordingThenFailing` 先记录再抛异常 |
+| `support/CountingSink` | 落点替身：记录事件、线程名与计数；构造时传入异常则先记录再抛出 |
 | `support/RecordingLogFactory` | 日志门面替身：捕获 `warn` 并可按次数断言（框架默认 `NoLogFactory` 取日志即抛异常） |
 
 约定：需要告警计数的测试类在 `@BeforeClass` 安装 `RecordingLogFactory`、`@AfterClass` 还原、每个用例前 `clear()`；每个用例后 `AuditTestUtil.reset()`；不得再引入静态 Holder。
@@ -22,13 +22,13 @@
 | `ManualRecordTest` | 4 | AC-07/13/14/10：成功 / 失败事件形状、参数校验、未装配静默 |
 | `EventModelAndDeliveryTest` | 8 | AC-04/08/13/19：耗时与开始时刻、空白描述归一、注解与手动同形、并发事件号、落点同线程同步单次、落点失败只调用一次、委托落点切换、`toString` |
 | `ContextAndIsolationTest` | 6 | AC-09/10/12/13：注入值落地、未注入为空、supplier 抛异常隔离、落点异常隔离（成功 / 失败路径）、空白动作码告警 |
-| `LifecycleAndFrameworkTest` | 6 | AC-10/11/21：启动 / 停止 / 重启幂等、无落点启动告警一次、未启动行为、容器二次注册被拒、框架接口真实实现、拦截器顺序对失败观测的影响 |
+| `LifecycleAndFrameworkTest` | 7 | AC-10/11/21：启动 / 停止 / 重启幂等、无落点启动告警一次、停旧插件不影响当前生效插件、未启动行为、容器二次注册被拒、框架接口真实实现、拦截器顺序对失败观测的影响 |
 | `AuditEventModelTest` | 8 | AC-05/06：21 字段顺序与 getter 锁定、字段全 final、无 setter、反射写入被拒、嵌套类型恰 11 个、无 `client` 残留、`toString` 含租户段 |
 | `AuditEventTest` | 6 | AC-05/06：平坦 getter 逐个取值、字段独立性、必填校验消息、并发事件号、`toString` 不含入参原文 |
 | `ClassifiedEventConstructorTest` | 6 | AC-05/06：唯一 7 参构造器参数类型、分组 `null` 校验消息、分类对象必填校验、租户只落 getter、`toString` 格式、值对象只读 |
 | `ActionTypeContractTest` | 7 | AC-12/18：枚举闭集与 `code()`/`label()` 唯一性、码值快照、注解缺省恒 `OTHER` 不推导、注解 `type` 显式声明 |
 | `ExtensionsImmutabilityTest` | 5 | AC-05：`extensions` 防御性拷贝、不可修改视图、`null`/空 map、空白键值丢弃、插入序 |
-| `DefaultBuilderEquivalenceTest` | 4 | AC-12/07/08/06：注解路径与手动路径字段口径一致、失败事件、落点失败单条告警、租户 supplier 对两条路径同时生效且不入 `extensions` |
+| `PathEquivalenceTest` | 4 | AC-12/07/08/06：注解路径与手动路径字段口径一致、失败事件、落点失败单条告警、租户 supplier 对两条路径同时生效且不入 `extensions` |
 
 ## 3. 门禁（`MinimalBoundaryTest`）
 
@@ -37,7 +37,7 @@
 | G-01 公共面精确集合 | 根包 `src/main/java/cn/hg/aifei/audit` 下恰 6 个文件（`Audit` / `AuditEvent` / `AuditInterceptor` / `AuditKit` / `AuditPlugin` / `AuditSink`）、无子目录；顶层 public 类型恰 6 个且精确匹配 |
 | G-02 时钟与事件号单点 | `System.currentTimeMillis` / `System.nanoTime` / `UUID` 只出现在 `AuditKit.java` |
 | G-03 日志与框架引用落点 | `cn.aifei.log.` 只在 `AuditKit.java`；`cn.aifei.` 只允许在 `AuditPlugin.java` / `AuditInterceptor.java` / `AuditKit.java`；断言 `Aop` / `Plugin` / `Interceptor` / `Invocation` 真实出现；禁 `System.out` / `System.err` / `printStackTrace` / `org.slf4j` / log4j / logback |
-| G-04 无副作用与生态引用 | 禁 `java.sql.`、线程相关 token（`new Thread` / `Executor` / `Timer` / `ForkJoin`）、`cn.aifei.vip.`、13 个生态模块前缀，以及已删除的 `spi` / `internal` / `aifei` 子包前缀 |
+| G-04 无副作用与生态引用 | 禁 `java.sql.`、线程相关 token（`new Thread` / `Executor` / `Timer` / `ForkJoin`）、`cn.aifei.vip.`、13 个生态模块前缀，以及 `spi` / `internal` / `aifei` 子包前缀（防回流） |
 | G-05 Java 8 与依赖边界 | 主源码与测试源码无 Java 9+ 语法与 `List.of(` / `Map.of(` / `Set.of(`；pom `source/target 1.8`、`provided` 与 `test` 依赖各就位、`<dependency>` 恰 3 条（BOM import + aifei + junit）、无 compile scope、无日志绑定 |
 | G-06 事件构造单点与分类值对象只读 | `new AuditEvent(` 只在 `AuditKit.java`；`AuditInterceptor` 恰 1 个 public 构造器且无参；6 个分类值对象为 `public static final`、无嵌套类型、字段 `private final`、无单参 setter、无 `builder` 方法 |
 

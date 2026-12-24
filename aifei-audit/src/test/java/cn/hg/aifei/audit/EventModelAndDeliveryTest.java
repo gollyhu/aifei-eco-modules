@@ -221,6 +221,9 @@ public class EventModelAndDeliveryTest {
         try {
             for (int i = 0; i < threads; i++) {
                 pool.execute(new Runnable() {
+                    /**
+                     * 并发执行采集。
+                     */
                     @Override
                     public void run() {
                         ready.countDown();
@@ -280,7 +283,7 @@ public class EventModelAndDeliveryTest {
      */
     @Test
     public void failingSinkIsCalledExactlyOnceWithoutRetry() throws Exception {
-        CountingSink sink = CountingSink.recordingThenFailing(new IllegalStateException("sink-down"));
+        CountingSink sink = new CountingSink(new IllegalStateException("sink-down"));
         AuditTestUtil.start(new AuditPlugin(), sink);
 
         Invocation inv = AuditTestUtil.invocation(Service.class, "done", new Object[]{"o-1"},
@@ -303,6 +306,11 @@ public class EventModelAndDeliveryTest {
         final CountingSink sinkB = new CountingSink();
         final AuditSink[] delegate = {sinkA};
         AuditSink delegating = new AuditSink() {
+            /**
+             * 转交给当前委托落点。
+             *
+             * @param event 事件
+             */
             @Override
             public void accept(AuditEvent event) {
                 delegate[0].accept(event);
@@ -369,6 +377,11 @@ public class EventModelAndDeliveryTest {
             this.value = value;
         }
 
+        /**
+         * 返回固定值。
+         *
+         * @return 固定值
+         */
         @Override
         public String get() {
             return value;

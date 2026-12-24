@@ -38,13 +38,10 @@ public final class CountingSink implements AuditSink {
     }
 
     /**
-     * @param failure 交付时抛出的异常
-     * @return 先记录再抛出该异常的落点
+     * 记录事件与交付线程名；构造时配置了异常则再抛出。
+     *
+     * @param event 事件
      */
-    public static CountingSink recordingThenFailing(RuntimeException failure) {
-        return new CountingSink(failure);
-    }
-
     @Override
     public void accept(AuditEvent event) {
         received.add(event);

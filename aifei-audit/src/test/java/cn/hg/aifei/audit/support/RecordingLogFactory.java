@@ -34,6 +34,9 @@ public final class RecordingLogFactory implements LogFactory {
 
     private static final Log RECORDING_LOG = newRecordingLog();
 
+    /**
+     * 工厂实例由 {@link #install()} 创建。
+     */
     private RecordingLogFactory() {
     }
 
@@ -110,16 +113,27 @@ public final class RecordingLogFactory implements LogFactory {
         return false;
     }
 
+    /**
+     * @return 记录型日志
+     */
     @Override
     public Log getLog() {
         return RECORDING_LOG;
     }
 
+    /**
+     * @param clazz 类别
+     * @return 记录型日志
+     */
     @Override
     public Log getLog(Class<?> clazz) {
         return RECORDING_LOG;
     }
 
+    /**
+     * @param name 名称
+     * @return 记录型日志
+     */
     @Override
     public Log getLog(String name) {
         return RECORDING_LOG;
@@ -132,6 +146,14 @@ public final class RecordingLogFactory implements LogFactory {
      */
     private static Log newRecordingLog() {
         InvocationHandler handler = new InvocationHandler() {
+            /**
+             * 拦截日志方法：级别询问返回 {@code false}，文本询问返回占位串，写日志则把「级别 + 消息」入队。
+             *
+             * @param proxy  代理
+             * @param method 被调方法
+             * @param args   参数
+             * @return 返回值
+             */
             @Override
             public Object invoke(Object proxy, Method method, Object[] args) {
                 String name = method.getName();
@@ -151,6 +173,12 @@ public final class RecordingLogFactory implements LogFactory {
         return (Log) Proxy.newProxyInstance(Log.class.getClassLoader(), new Class<?>[]{Log.class}, handler);
     }
 
+    /**
+     * 判断方法名是否为日志级别写入方法。
+     *
+     * @param name 方法名
+     * @return 是则为 {@code true}
+     */
     private static boolean isLogLevel(String name) {
         return "trace".equals(name) || "debug".equals(name) || "info".equals(name)
                 || "warn".equals(name) || "error".equals(name) || "fatal".equals(name);

@@ -101,6 +101,13 @@ public final class AuditTestUtil {
      */
     private static Argument<Input, Output, Object> fixed(final Object value) {
         return new Argument<Input, Output, Object>() {
+            /**
+             * 返回固定值。
+             *
+             * @param input  框架输入
+             * @param output 框架输出
+             * @return 固定值
+             */
             @Override
             public Object getValue(Input input, Output output) {
                 return value;

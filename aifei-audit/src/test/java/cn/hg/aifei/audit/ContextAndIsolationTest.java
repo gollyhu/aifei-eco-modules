@@ -173,7 +173,7 @@ public class ContextAndIsolationTest {
      */
     @Test
     public void sinkFailureWithSuccessfulBusinessKeepsResultAndOneWarning() throws Exception {
-        CountingSink sink = CountingSink.recordingThenFailing(new IllegalStateException("sink-down"));
+        CountingSink sink = new CountingSink(new IllegalStateException("sink-down"));
         AuditTestUtil.start(new AuditPlugin(), sink);
 
         Invocation inv = AuditTestUtil.invocation(Service.class, "ok", new Object[0],
@@ -192,7 +192,7 @@ public class ContextAndIsolationTest {
      */
     @Test
     public void sinkFailureWithBusinessExceptionKeepsOriginalExceptionAndOneWarning() throws Exception {
-        CountingSink sink = CountingSink.recordingThenFailing(new IllegalStateException("sink-down"));
+        CountingSink sink = new CountingSink(new IllegalStateException("sink-down"));
         AuditTestUtil.start(new AuditPlugin(), sink);
 
         Invocation inv = AuditTestUtil.invocation(Service.class, "boom", new Object[0],
@@ -242,6 +242,11 @@ public class ContextAndIsolationTest {
             this.value = value;
         }
 
+        /**
+         * 返回固定值。
+         *
+         * @return 固定值
+         */
         @Override
         public String get() {
             return value;
@@ -253,6 +258,11 @@ public class ContextAndIsolationTest {
      */
     private static final class ThrowingSupplier implements Supplier<String> {
 
+        /**
+         * 抛出运行时异常。
+         *
+         * @return 不会返回
+         */
         @Override
         public String get() {
             throw new IllegalStateException("supplier-down");

@@ -325,6 +325,11 @@ public class AnnotationCollectTest {
             this.value = value;
         }
 
+        /**
+         * 返回固定值。
+         *
+         * @return 固定值
+         */
         @Override
         public String get() {
             return value;
