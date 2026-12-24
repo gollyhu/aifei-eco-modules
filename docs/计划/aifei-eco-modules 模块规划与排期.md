@@ -45,7 +45,7 @@
 ### 2.2 需求输入与文档规范
 
 - `需求` 下任务输入：`../需求/aifei-cache-1.1.0.md`、`aifei-http.md`、`aifei-job.md`、`aifei-lock.md`、`aifei-audit.md`、`aifei-i18n.md`、`aifei-tools.md`、`aifei-sms.md`、`aifei-pay.md`、`aifei-email.md`、`archive/aifei-mq.md`、`archive/aifei-excel.md`，以及本文件（`aifei-i18n-directive.md` 已废弃归档，唯一现行版本为 `aifei-i18n.md` §11）。
-- 文档四件套：19 个已交付库模块中，除 `aifei-lock` 外均具备 `../../README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`；`aifei-lock` 按其设计决策不单设 `docs/testing.md`，测试策略与用例清单位于其 `docs/design.md` §7 与 `AGENTS.md`；14 个 demo 均有 `README.md`。
+- 文档四件套：19 个已交付库模块中，除 `aifei-lock` 外均具备 `../../README.md` / `docs/design.md` / `AGENTS.md` / `docs/testing.md`；`aifei-lock` 按其设计决策不单设 `docs/testing.md`，测试策略与用例清单位于其 `docs/design.md` §6 与 `AGENTS.md`；14 个 demo 均有 `README.md`。
 - 已登记例外见根 `../../AGENTS.md`：4 项 `compile`（`aifei-oss` 的 x-file-storage-core、`aifei-sa-token` 的 sa-token-core、`aifei-job` 的 quartz 与 slf4j-api）、1 项公共面框架类型（`aifei-trace`）。`aifei-sentinel` 的 sentinel-core / parameter-flow-control / datasource-extension 三项为 `compile`，**已作为例外登记于根 `AGENTS.md`**（随 SDK 传递，与根 `README.md`「依赖说明」口径一致），理由见 `aifei-sentinel/docs/design.md` §3.3。
 
 ### 2.3 能力缺口盘点
