@@ -125,7 +125,7 @@
 | ⑬ | `configKeysOnlyInIdConfig` | `"id.` 只在 `IdConfig` |
 | ⑭ | `testSourcesOfflineOnly` | 测试源码 URL host 只能是 `127.0.0.1` / `localhost` |
 
-> **⑩ 的片段清单与 design.md 的差异（已裁定，非缺陷）**：design.md §10.1 ⑩ 列出 4 个片段（含 `"id.worker."`），实现与 `AGENTS.md` 为 3 个。裁定见 design.md §10.1 备注：`IdNames` 用 `IdConfig.KEY_PREFIX + "worker."` 拼装锁名，源码中不存在 `"id.worker."` 整体字面量，该片段恒真故视为不可达项清理，**两条门禁均未放宽**（⑬ 仍锁 `"id.` 前缀唯一定义点，⑩ 仍锁三个片段）。
+> **⑩ 的片段清单（已与 design.md 对齐）**：`docs/design.md` §10.1 ⑩、`AGENTS.md` 与本模块实现均为 3 个片段（`"__ID__"` / `"segment."` / `"worker"`）；原 `"id.worker."` 片段因 `IdNames` 用 `IdConfig.KEY_PREFIX + "worker."` 拼装锁名、源码不存在整体字面量，已按 design.md §10.1 备注说明清理（不可达项）。**两条门禁均未放宽**（⑬ 仍锁 `"id.` 前缀唯一定义点，⑩ 仍锁三个片段）。
 
 ## 5. 验证命令与运行方式
 
