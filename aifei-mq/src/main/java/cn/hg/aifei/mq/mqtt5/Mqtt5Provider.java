@@ -11,11 +11,12 @@ import cn.hg.aifei.mq.internal.MqConfig;
 import cn.hg.aifei.mq.internal.MqProvider;
 
 /**
- * MQTT v5.0 后端 provider：无状态，创建总线；与 {@code mqtt} 各有独立命名空间、无 {@code version} 选择键，
- * {@link #TYPE} 是后端标识字面量的唯一定义点，专有键见 {@code Mqtt5MessageBus}。
+ * MQTT v5.0 后端 provider：无状态，按配置创建 {@link Mqtt5MessageBus}；与 {@code mqtt} 各有独立命名空间、
+ * 无 {@code version} 选择键。
  */
 public class Mqtt5Provider implements MqProvider {
 
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
     public static final String TYPE = "mqtt5";
 
     /** {@inheritDoc} */

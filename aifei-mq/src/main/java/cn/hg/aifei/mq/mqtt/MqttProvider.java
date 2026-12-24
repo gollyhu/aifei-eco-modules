@@ -11,7 +11,7 @@ import cn.hg.aifei.mq.internal.MqConfig;
 import cn.hg.aifei.mq.internal.MqProvider;
 
 /**
- * MQTT 后端 provider：无状态，按配置创建 MQTT 总线。
+ * MQTT 后端 provider：无状态，按配置创建 {@link MqttMessageBus}。
  */
 public class MqttProvider implements MqProvider {
 

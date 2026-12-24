@@ -11,7 +11,7 @@ import cn.hg.aifei.mq.internal.MqConfig;
 import cn.hg.aifei.mq.internal.MqProvider;
 
 /**
- * 内存后端 provider：无状态、无配置键，创建进程内发布-订阅总线。
+ * 内存后端 provider：无状态、无配置键，创建进程内发布-订阅的 {@link MemoryMessageBus}。
  */
 public class MemoryProvider implements MqProvider {
 

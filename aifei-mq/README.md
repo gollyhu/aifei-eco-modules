@@ -101,6 +101,7 @@ public class OrderService {
 | --- | --- | --- |
 | **实例** | 一套独立的后端连接 + 独立的订阅表 | 主实例恒存在；命名实例由 `mq.names` 声明 |
 | **topic** | 业务分区标识 | 发送侧与订阅侧用同一个字符串对齐 |
+| **配置键前缀** | 前面两层的配置落点 | 主实例 `mq.*`；命名实例 `mq.<name>.*`；后端专有键 `mq.<name>.<type>.*` |
 
 - **主实例**走根级 `mq.*`（`mq.type` / `mq.<type>.*`），登记名恒为 `__MAIN__`，是**唯一可以 `@Inject`** 的实例。
 - **命名实例**走 `mq.<name>.*`（类型键 `mq.<name>.type`、专有键 `mq.<name>.<type>.*`），只能经 `ProducerKit.use(name)` / `ConsumerKit.use(name)` 取用。
@@ -135,9 +136,10 @@ public class OrderService {
 
 | 场景 | 异常 |
 | --- | --- |
-| 参数非法（topic 空、payload / text / listener / message 为 null、`mq.type` 未注册、`use(name)` 实例名非法） | `IllegalArgumentException` |
+| 参数非法（topic 空、payload / text / listener / message 为 null、`use(name)` 实例名非法） | `IllegalArgumentException` |
 | 状态非法（停止后 `send` / `subscribe` / `unsubscribe`；未启动时取实例） | `IllegalStateException` |
-| 运行时故障（真实后端连接失败、发送未成功、装配失败） | `MqException` |
+| 运行时故障（`mq.type` 未注册、真实后端连接失败、发送未成功、装配失败） | `MqException` |
+| 配了 `mq.type` 但未引入对应客户端 | `NoClassDefFoundError`（不是 `MqException`，见 [6.2](#62-客户端必须自行引入)） |
 
 监听器自身抛出的运行时异常由消息层**就地隔离**：不中断同主题其他订阅者、不上抛给生产者。
 
@@ -481,14 +483,14 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 | 键 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `host` | **是** | — | broker 主机名 / IP |
-| `port` | 否 | 客户端默认 | TLS 端口通常 5671，须显式配置 |
+| `port` | 否 | `5672` | TLS 端口通常 5671，须显式配置 |
 | `virtual-host` | 否 | `/` | vhost |
 | `username` / `password` | 否 | — | 凭据（只进配置域） |
 | `exchange` / `exchange-type` | 否 | 空 / `topic` | 为空走默认交换机（`topic` 即队列名） |
 | `durable` / `prefetch` | 否 | `true` / `0` | 队列持久化 / 消费预取上限 |
 | `publisher-confirms` | 否 | `false` | 开启后 `messageId` 取确认序号 |
 | `auto-reconnect` / `topology-recovery` | 否 | `true` / `true` | 客户端原生恢复 |
-| `connection-timeout-millis` / `network-recovery-interval-millis` | 否 | 客户端默认 | 建连超时 / 恢复间隔 |
+| `connection-timeout-millis` / `network-recovery-interval-millis` | 否 | `60000` / `5000` | 建连超时 / 恢复间隔 |
 | `ssl.enabled` | 否 | `false` | TLS 开关；关闭时其余 `ssl.*` 一律不读 |
 | `ssl.algorithm` | 否 | `TLSv1.2` | SSL 上下文算法 |
 | `ssl.trust-store` / `ssl.trust-store-type` / `ssl.trust-store-password` | 否 | — / `PKCS12` / — | 信任库（按文件系统路径解析） |
@@ -506,7 +508,7 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 | `qos` / `retain` | 否 | `0` / `false` | 订阅与发布的默认值（配置域，不进 `send` 签名） |
 | `username` / `password` | 否 | — | 认证凭据 |
 | `auto-reconnect` | 否 | `true` | 客户端原生自动重连 |
-| `keep-alive-seconds` / `connection-timeout-seconds` / `reconnect-delay-max-millis` | 否 | 客户端默认 | 保活 / 建连超时 / 重连退避上限 |
+| `keep-alive-seconds` / `connection-timeout-seconds` / `reconnect-delay-max-millis` | 否 | `60` / `30` / `30000` | 保活 / 建连超时 / 重连退避上限 |
 
 ### 5.5 mqtt5
 
@@ -520,7 +522,7 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 | `qos` / `retain` | 否 | `0` / `false` | 订阅与发布默认值 |
 | `username` / `password` | 否 | — | 认证凭据 |
 | `auto-reconnect` | 否 | `true` | 客户端原生自动重连 |
-| `keep-alive-seconds` / `connection-timeout-seconds` / `reconnect-delay-millis` / `reconnect-delay-max-millis` | 否 | 客户端默认 | 保活 / 超时 / 重连退避 |
+| `keep-alive-seconds` / `connection-timeout-seconds` / `reconnect-delay-millis` / `reconnect-delay-max-millis` | 否 | `60` / `30` / `1000` / `30000` | 保活 / 超时 / 重连退避 |
 
 ### 5.6 kafka
 
@@ -532,10 +534,10 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 | `group-id` | 否 | `aifei-mq` | 消费组（同组多实例分摊） |
 | `auto-offset-reset` | 否 | `earliest` | 无位点 / 越界时起点（`earliest` / `latest` / `none`） |
 | `acks` | 否 | `1` | 生产者应答级别（`0` / `1` / `all`） |
-| `client-id` | 否 | 客户端默认 | 客户端标识 |
+| `client-id` | 否 | 适配器生成 `kafka-<UUID>` | 客户端标识 |
 | `security-protocol` / `sasl-mechanism` | 否 | 明文 / — | 安全协议与 SASL 机制 |
 | `username` / `password` / `sasl-jaas-config` | 否 | — | 凭据；仅 `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` 由适配器拼 JAAS |
-| `request-timeout-ms` / `reconnect-backoff-ms` / `retry-backoff-ms` / `poll-timeout-ms` | 否 | 客户端默认 | 超时与退避 |
+| `request-timeout-ms` / `reconnect-backoff-ms` / `retry-backoff-ms` / `poll-timeout-ms` | 否 | `30000` / `50` / `100` / `1000` | 超时与退避 |
 
 ### 5.7 redisstream
 
@@ -544,13 +546,13 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 | 键 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `host` | **是** | — | Redis 主机 |
-| `port` / `database` | 否 | 客户端默认 | 端口 / 库号 |
+| `port` / `database` | 否 | `6379` / `0` | 端口 / 库号 |
 | `username` / `password` | 否 | — | 凭据（Redis 6+ ACL） |
 | `group` / `consumer-name` | 否 | `aifei-mq` / 实现生成 | 消费组（流不存在时创建）/ 同组内唯一消费者名 |
 | `start-mode` | 否 | `new` | `new` 只读新消息；`pending` 先重读未确认消息 |
 | `claim-enabled` / `claim-idle-millis` | 否 | `true` / `60000` | 接管同组内空闲超时的 pending |
 | `maxlen` | 否 | 空（不裁剪） | 流长度上限（近似裁剪） |
-| `count` / `block-ms` / `timeout-millis` / `auto-reconnect` | 否 | 客户端默认 | 读取批量 / 阻塞 / 超时 / 重连 |
+| `count` / `block-ms` / `timeout-millis` / `auto-reconnect` | 否 | `100` / `2000` / `2000` / `true` | 读取批量 / 阻塞 / 超时 / 重连 |
 
 > 凭据类键（`username` / `password` / `sasl-jaas-config` 等）只从配置读取、不进公共 API；异常消息只出现键名，不出现取值。
 
@@ -599,7 +601,7 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 
 ### 6.7 实验性后端不承诺语义
 
-`mqtt` / `mqtt5` / `kafka` / `redisstream` 随包提供，但**运行期语义未经真机验证、不在 1.0.0 稳定支持矩阵**。生产环境请优先使用 `memory` / `rocketmq` / `rabbitmq`。
+`mqtt` / `mqtt5` / `kafka` / `redisstream` 随包提供，但**运行期语义未做真机验证、不在 1.0.0 稳定支持矩阵**；支持矩阵内的 `rocketmq` 同样**未做真机验证**（懒连接，见 [6.1](#61-启动成功不等于后端可达)）。当前**仅 `rabbitmq` 已真机验证**（2026-11-06，CloudAMQP，RabbitMQ 4.3.6）。生产环境请优先使用 `memory` / `rocketmq` / `rabbitmq`，并在上线前按 [8.1](#81-集成测试) 对所用后端跑一遍集成用例。
 
 ### 6.8 易错点速查
 
@@ -609,6 +611,7 @@ mq.rocketmq.consumer-group = ORDER_CONSUMER
 | 同一条消息回调两次 | 同一 listener 对同一 topic 重复 `subscribe` |
 | `unsubscribe` 没反应 | 传的是新写的 lambda，不是当初登记的那个对象 |
 | 启动报 `MqException` | 真实后端订阅失败 / 配置非法（队列声明、消费者启动、必填键缺失） |
+| 启动报 `MqException`（提示未发现对应后端） | `mq.type` 未注册：取值拼错，或不是本 JAR 提供的 7 个后端之一 |
 | 启动报 `NoClassDefFoundError` | 配了真实后端但没引入对应客户端（见 [6.2](#62-客户端必须自行引入)） |
 | 启动成功但一发消息就报错 | 懒连接后端不可达（`rocketmq` / `kafka` / `redisstream`，见 [6.1](#61-启动成功不等于后端可达)） |
 | 跨机器收不到 | 用的是内存后端，它只在当前进程内投递 |

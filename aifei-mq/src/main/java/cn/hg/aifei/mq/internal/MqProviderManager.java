@@ -40,7 +40,7 @@ public final class MqProviderManager {
     /**
      * 未发现后端实现时追加的提示：说明如何排查配置。编译期内联到调用方，不触发本类初始化。
      */
-    static final String BACKEND_HINT = "，请检查 mq.type 取值并引入对应客户端依赖";
+    static final String BACKEND_HINT = "; check mq.type and add the matching client dependency";
 
     /**
      * 类型标识到无状态 provider 的映射；保持发现顺序以便异常消息稳定。
@@ -81,7 +81,8 @@ public final class MqProviderManager {
             List<MqProvider> sameType = entry.getValue();
             if (sameType.size() > 1) {
                 throw new MqException("mq.type=" + entry.getKey()
-                        + " 存在多个后端实现，无法确定使用哪一个：" + classNames(sameType));
+                        + " is declared by multiple providers, cannot decide which one to use: "
+                        + classNames(sameType));
             }
             indexed.put(entry.getKey(), sameType.get(0));
         }
@@ -122,7 +123,7 @@ public final class MqProviderManager {
      */
     static MqException unsupportedType(String type, Set<String> knownTypes) {
         return new MqException("unsupported mq.type=" + type + BACKEND_HINT
-                + "；已发现类型: " + knownTypes);
+                + "; known types: " + knownTypes);
     }
 
     /**

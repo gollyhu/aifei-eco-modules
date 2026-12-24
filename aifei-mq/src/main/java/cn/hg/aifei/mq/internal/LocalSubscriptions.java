@@ -103,10 +103,12 @@ public final class LocalSubscriptions {
     /**
      * 从原始字节构造消息后顺序派发：无登记时不构造 {@link Message}；登记键与消息主题分离，以支持
      * 「订阅键是过滤器 / 队列，消息主题是实际主题」的后端。{@code payload} 为 {@code null} 时静默返回。
+     * {@code messageTopic} 非法时抛 {@link IllegalArgumentException}，由调用方决定是否终止拉取循环。
      *
      * @param key 登记键（该后端 {@code subscribe} 时使用的主题标识）
      * @param messageTopic 消息携带的主题
      * @param payload 字节载荷，可为 {@code null}
+     * @throws IllegalArgumentException {@code messageTopic} 为空或空白（仅在有登记且载荷非空时触发）
      */
     public void dispatch(String key, String messageTopic, byte[] payload) {
         if (payload == null) {

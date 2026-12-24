@@ -84,7 +84,7 @@ public class MqProviderManagerTest {
         assertTrue("消息应含 mq.type=nosuch，实际：" + fromRegistry.getMessage(),
                 fromRegistry.getMessage().contains("mq.type=nosuch"));
         assertTrue("消息应提示排查取值与客户端依赖，实际：" + fromRegistry.getMessage(),
-                fromRegistry.getMessage().contains("客户端依赖"));
+                fromRegistry.getMessage().contains("client dependency"));
 
         Properties properties = new Properties();
         properties.setProperty(MqConfig.TYPE_KEY, "nosuch");
@@ -96,7 +96,7 @@ public class MqProviderManagerTest {
 
         String message = fromConfig.getMessage();
         assertTrue("消息应含 mq.type=nosuch，实际：" + message, message.contains("mq.type=nosuch"));
-        assertTrue("消息应提示排查取值与客户端依赖，实际：" + message, message.contains("客户端依赖"));
+        assertTrue("消息应提示排查取值与客户端依赖，实际：" + message, message.contains("client dependency"));
         assertFalse("消息不得泄露配置取值，实际：" + message, message.contains(SECRET));
     }
 

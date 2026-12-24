@@ -8,7 +8,6 @@ package cn.hg.aifei.mq;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.internal.MqProvider;
@@ -341,8 +340,6 @@ public class ArchitectureBoundaryTest {
      * @throws IOException 读取失败
      */
     private static String read(Path path) throws IOException {
-        String content = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
-        assertNotNull(content);
-        return content;
+        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
 }

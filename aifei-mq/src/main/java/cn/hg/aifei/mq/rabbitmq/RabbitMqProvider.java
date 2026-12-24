@@ -11,11 +11,11 @@ import cn.hg.aifei.mq.internal.MqConfig;
 import cn.hg.aifei.mq.internal.MqProvider;
 
 /**
- * RabbitMQ 后端 provider：无状态，按配置创建总线；{@link #TYPE} 是后端标识字面量的唯一定义点，专有键见
- * {@code RabbitMqMessageBus}。
+ * RabbitMQ 后端 provider：无状态，按配置创建 {@link RabbitMqMessageBus}。
  */
 public class RabbitMqProvider implements MqProvider {
 
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
     public static final String TYPE = "rabbitmq";
 
     /** {@inheritDoc} */

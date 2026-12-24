@@ -28,6 +28,8 @@ import org.junit.Test;
  *
  * <p>专有用例中的 4 项（单主题 FIFO、多订阅者按登记顺序、{@code messageId} 十进制递增、投递同一消息对象）
  * 属「允许后端差异」而非共同底线，故由基类移入此处；其余为内存实现的细节用例。</p>
+ *
+ * <p>本类的 {@code …ExactlyOnce} 用例是对基类「至少收到」断言的加严，用于锁定内存后端 B4（恰好一次派发）。</p>
  */
 public class MemoryMessageBusContractTest extends MessageBusContractTest {
 

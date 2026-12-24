@@ -20,7 +20,7 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 | 测试类 | 类型 | 覆盖 |
 | --- | --- | --- |
 | `ArchitectureBoundaryTest` | 架构门禁（6 例） | 包边界、公共面 8 类型、services 声明与 provider 类型一致 |
-| `MessageBusContractTest` | 契约基类（abstract） | `MessageBus` 的**共同底线**；提供异步轮询等待钩子；本身不含独立用例 |
+| `MessageBusContractTest` | 契约基类（abstract） | `MessageBus` 的**共同底线**；提供异步轮询等待钩子；含 10 个共同底线用例（不单独执行，由各后端子类继承） |
 | `MqConfigTest` | 单元 | 配置默认值、类型白名单、实例前缀与后端键读取、命名实例解析与校验 |
 | `MessageTest` / `SendResultTest` | 单元 | 值对象校验、防御性拷贝、值语义 |
 | `MqValidatorTest` | 单元 | 参数校验规则与异常类型 |
@@ -30,11 +30,11 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 | `MemoryMessageBusContractTest` | 契约实现 | 内存后端继承共同底线 + 内存专有用例（单主题 FIFO、多订阅者顺序、`messageId` 递增、同一消息对象、取消末个监听器后保留空列表等） |
 | `MqPluginTest` | 单元（装配） | 装配生命周期、多实例隔离、幂等、未注册后端 / 非法实例名 / 命名实例失败 / 框架桥失败均不留半装配 |
 | `XxxMessageBusContractTest`（6 个） | 契约实现（集成） | 各后端继承共同底线；**默认关闭**；差异断言不入基类 |
-| `XxxConfigValidationTest`（5 个） | 单元（默认可执行） | 缺必填键时构造期在建连之前以 `MqException` 失败；rabbitmq 另覆盖 `ssl.*`（5 例） |
+| `XxxConfigValidationTest`（6 个） | 单元（默认可执行） | 缺必填键时构造期在建连之前以 `MqException` 失败；rabbitmq 另覆盖 `ssl.*`（5 例），`memory` 无后端键故无此类 |
 
 ### 实测计数
 
-`mvn clean verify` → **`Tests run: 150 / Failures: 0 / Errors: 0 / Skipped: 60`**：执行 **90**（门禁 6 + 单元 75 + 配置校验 9）+ 跳过 **60**（6 个集成契约类各 10）。
+`mvn clean verify` → **`Tests run: 152 / Failures: 0 / Errors: 0 / Skipped: 60`**：执行 **92**（门禁 6 + 单元 76 + 配置校验 10）+ 跳过 **60**（6 个集成契约类各 10）；6 个后端子类继承的 10 例与基类 `MessageBusContractTest` 的 10 个方法为同一批代码（`MemoryMessageBusContractTest` 另继承一次，故该批在默认构建中只执行 1 份）。
 
 ## 架构门禁
 
@@ -65,7 +65,7 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 - **开关名与连接参数须与 `pom.xml` 的 `systemPropertyVariables` 逐字一致**；PowerShell 下 `-D` 必须整体加引号。
 - **自清理**：每个用例用随机 topic / 消费组 / 客户端标识隔离，`@After` 关闭总线；broker 侧自动创建的 topic 无法经客户端删除，命名带随机前缀便于运维清理。
 - **失败位置随后端而异**：`mqtt` / `mqtt5` / `rabbitmq` 启动期 fail-fast（`newBus()` 即建连）；`rocketmq` / `kafka` / `redisstream` 懒连接（故障延迟到首个收发）——**不得**把「建总线未报错」当作「后端可达」。
-- **验证状态**：`rocketmq` / `rabbitmq` / `redisstream` 已真机验证；`mqtt` / `mqtt5` / `kafka` 未做真机 broker 验证，默认 `mvn clean verify` 的 `Skipped: 60` 即这 6 类各 10 条。
+- **验证状态**：**仅 `rabbitmq` 已真机验证**（2026-11-06，CloudAMQP，RabbitMQ 4.3.6）；`rocketmq` / `mqtt` / `mqtt5` / `kafka` / `redisstream` **未做真机 broker 验证**，其集成用例须在具备环境后自行开启并回填结果。默认 `mvn clean verify` 的 `Skipped: 60` 即这 6 类各 10 条。
 
 ## 新增约定
 

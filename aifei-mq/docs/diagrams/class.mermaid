@@ -1,10 +1,10 @@
 classDiagram
     direction LR
 
-    %% ═══ aifei-mq 1.0.0 目标态：父 pom（packaging=pom，本图不画类）聚合 8 个子模块 ═══
-    %% 稳定/发布：core、memory、rocketmq ｜ 实验性/不发布：mqtt、mqtt5、rabbitmq、kafka、redisstream
-    %% 发现：各后端模块在 META-INF/services/cn.hg.aifei.mq.internal.MqProvider 各声明一行 XxxProvider，由 MqProviderManager 经 ServiceLoader.load(MqProvider.class) 读取并按 type() 建索引（core 无该文件）
-    %% ─── aifei-mq-core ｜ 根包 cn.hg.aifei.mq：精确 8 个公共类型 ───
+    %% ═══ aifei-mq 1.0.0 目标态：单模块 aifei-mq（单 jar，内含 7 个后端实现包）═══
+    %% 支持级别：稳定 = memory、rocketmq、rabbitmq ｜ 实验性 · 随包提供 = mqtt、mqtt5、kafka、redisstream
+    %% 发现：单一 META-INF/services/cn.hg.aifei.mq.internal.MqProvider 声明 7 行 XxxProvider，由 MqProviderManager 经 ServiceLoader.load(MqProvider.class) 读取并按 type() 建索引
+    %% ─── 根包 cn.hg.aifei.mq：精确 8 个公共类型 ───
     class Message {
         -String topic / byte[] payload
         +static of(String topic, byte[] payload) Message
@@ -36,7 +36,7 @@ classDiagram
     class MqException {
         +MqException(String message) / MqException(String message, Throwable cause)
     }
-    %% ─── aifei-mq-core ｜ internal：非承诺 API，框架无关 ───
+    %% ─── internal：非承诺 API，框架无关 ───
     class MqValidator {
         +static requireTopic / requirePayload / requireText / requireMessage / requireMessageId / requireListener / requireProducer / requireConsumer
     }
@@ -85,14 +85,14 @@ classDiagram
         +getProvider(String type) MqProvider
     }
 
-    %% ─── aifei-mq-core ｜ aifei：装配接入，框架类型唯一落点 ───
+    %% ─── aifei：装配接入，框架类型唯一落点 ───
     class MqPlugin {
         -Prop prop
         -List~MessageBus~ buses
         +start() void
         +stop() void
     }
-    %% ─── aifei-mq-memory（稳定后端；type = "memory"，缺省）同步投递 ───
+    %% ─── memory（稳定后端；type = "memory"，缺省）同步投递 ───
     class MemoryProvider {
         +static final TYPE = MqConfig.DEFAULT_TYPE
         +createBus(MqConfig config) MessageBus
@@ -101,12 +101,57 @@ classDiagram
         -LocalSubscriptions subscriptions
         +publish / subscribe / unsubscribe / close
     }
-    %% ─── aifei-mq-rocketmq（稳定后端；type = "rocketmq"）异步生产 + 拉取消费 ───
+    %% ─── rocketmq（稳定后端；type = "rocketmq"）异步生产 + 拉取消费 ───
     class RocketMqProvider {
         +static final TYPE = "rocketmq"
         +createBus(MqConfig config) MessageBus
     }
     class RocketMqMessageBus {
+        -LocalSubscriptions subscriptions
+        +publish / subscribe / unsubscribe / close
+    }
+    %% ─── mqtt（实验性 · 随包提供；type = "mqtt"）构造内建连 + 回调消费 ───
+    class MqttProvider {
+        +static final TYPE = "mqtt"
+        +createBus(MqConfig config) MessageBus
+    }
+    class MqttMessageBus {
+        -LocalSubscriptions subscriptions
+        +publish / subscribe / unsubscribe / close
+    }
+    %% ─── mqtt5（实验性 · 随包提供；type = "mqtt5"）构造内建连 + 回调消费 ───
+    class Mqtt5Provider {
+        +static final TYPE = "mqtt5"
+        +createBus(MqConfig config) MessageBus
+    }
+    class Mqtt5MessageBus {
+        -LocalSubscriptions subscriptions
+        +publish / subscribe / unsubscribe / close
+    }
+    %% ─── rabbitmq（稳定后端；type = "rabbitmq"）构造内建连 + 投递线程消费 ───
+    class RabbitMqProvider {
+        +static final TYPE = "rabbitmq"
+        +createBus(MqConfig config) MessageBus
+    }
+    class RabbitMqMessageBus {
+        -LocalSubscriptions subscriptions
+        +publish / subscribe / unsubscribe / close
+    }
+    %% ─── kafka（实验性 · 随包提供；type = "kafka"）异步生产 + 拉取循环消费 ───
+    class KafkaProvider {
+        +static final TYPE = "kafka"
+        +createBus(MqConfig config) MessageBus
+    }
+    class KafkaMessageBus {
+        -LocalSubscriptions subscriptions
+        +publish / subscribe / unsubscribe / close
+    }
+    %% ─── redisstream（实验性 · 随包提供；type = "redisstream"）连接池 + 拉取循环消费 ───
+    class RedisStreamProvider {
+        +static final TYPE = "redisstream"
+        +createBus(MqConfig config) MessageBus
+    }
+    class RedisStreamMessageBus {
         -LocalSubscriptions subscriptions
         +publish / subscribe / unsubscribe / close
     }
@@ -135,7 +180,7 @@ classDiagram
     BusProducer ..> MessageBus : publish
     BusConsumer ..> MessageBus : subscribe / unsubscribe
 
-    %% ─── 关系：后端实现。逐模块同构，类框由本段关系行给出：XxxProvider（type() + createBus）与 XxxMessageBus（4 方法总线）───
+    %% ─── 关系：7 个后端逐包同构，均为 XxxProvider（type() + createBus）与 XxxMessageBus（4 方法总线）───
     MemoryProvider ..|> MqProvider
     MemoryMessageBus ..|> MessageBus
     MemoryProvider ..> MemoryMessageBus : createBus
@@ -157,6 +202,11 @@ classDiagram
     RedisStreamProvider ..|> MqProvider
     RedisStreamMessageBus ..|> MessageBus
     RedisStreamProvider ..> RedisStreamMessageBus : createBus
-    %% ─── 关系：各总线（7 个后端）的本地订阅登记 / 派发 / 关闭校验均委托 LocalSubscriptions ───
+    %% ─── 关系：7 个后端的本地订阅登记 / 派发 / 关闭校验均委托 LocalSubscriptions ───
     MemoryMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
     RocketMqMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
+    MqttMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
+    Mqtt5MessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
+    RabbitMqMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
+    KafkaMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭
+    RedisStreamMessageBus ..> LocalSubscriptions : 登记 / 派发 / 关闭

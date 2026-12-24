@@ -7,6 +7,7 @@
 package cn.hg.aifei.mq;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -45,7 +46,6 @@ public class MqConfigTest {
 
         assertEquals(MqConfig.DEFAULT_TYPE, config.type());
         assertEquals(MqConfig.ROOT_PREFIX, config.prefix());
-        assertEquals(MAIN, config.instanceName());
     }
 
     /**
@@ -75,7 +75,6 @@ public class MqConfigTest {
     @Test
     public void shouldParseNamedInstance() {
         MqConfig defaulted = MqConfig.parse(new Properties(), REGISTERED, "orders");
-        assertEquals("orders", defaulted.instanceName());
         assertEquals(MqConfig.DEFAULT_TYPE, defaulted.type());
         assertEquals("mq.orders", defaulted.prefix());
 
@@ -100,7 +99,7 @@ public class MqConfigTest {
         assertTrue("消息应含 mq.type=nosuch，实际：" + main.getMessage(),
                 main.getMessage().contains("mq.type=nosuch"));
         assertTrue("消息应提示排查取值与客户端依赖，实际：" + main.getMessage(),
-                main.getMessage().contains("客户端依赖"));
+                main.getMessage().contains("client dependency"));
 
         assertThrows(MqException.class,
                 () -> MqConfig.parse(properties, Collections.singleton("memory"), MAIN));
@@ -193,6 +192,51 @@ public class MqConfigTest {
                 () -> MqConfig.parseInstanceNames(new Properties(), null));
         assertThrows(IllegalArgumentException.class,
                 () -> MqConfig.parseInstanceNames(new Properties(), "  "));
+    }
+
+    /**
+     * 类型化读取与取值校验：合法取值按字面量解析、缺省回落默认值或 {@code null}、非法取值一律失败。
+     */
+    @Test
+    public void shouldReadTypedValuesAndRejectIllegalOnes() {
+        MqConfig config = MqConfig.parse(props(
+                "mq.memory.text", "  hello  ",
+                "mq.memory.blank", "   ",
+                "mq.memory.on", "TRUE",
+                "mq.memory.off", "false",
+                "mq.memory.bad-flag", "yes",
+                "mq.memory.count", "42",
+                "mq.memory.bad-count", "4x",
+                "mq.memory.big", "9000000000",
+                "mq.memory.bad-big", "1.5"), REGISTERED, MAIN);
+
+        assertEquals("hello", config.textValue("text"));
+        assertNull(config.textValue("missing"));
+        assertNull(config.textValue("blank"));
+        assertEquals("fallback", config.stringValue("missing", "fallback"));
+        assertEquals("hello", config.stringValue("text", "fallback"));
+        assertTrue(config.booleanValue("on", false));
+        assertFalse(config.booleanValue("off", true));
+        assertTrue(config.booleanValue("missing", true));
+        assertEquals(42, config.intValue("count", 0));
+        assertEquals(7, config.intValue("missing", 7));
+        assertEquals(9000000000L, config.longValue("big", 0L));
+        assertEquals(7L, config.longValue("missing", 7L));
+        assertEquals(9000000000L, config.parseLong("big", "9000000000"));
+
+        assertThrows(IllegalArgumentException.class, () -> config.booleanValue("bad-flag", false));
+        assertThrows(IllegalArgumentException.class, () -> config.intValue("bad-count", 0));
+        assertThrows(IllegalArgumentException.class, () -> config.longValue("bad-big", 0L));
+        assertThrows(IllegalArgumentException.class, () -> config.parseLong("big", "not-a-number"));
+
+        config.requireNonNegative("count", 0);
+        config.requireNonNegative("count", 0L);
+        config.requirePositive("count", 42);
+        config.requirePositive("count", 42L);
+        assertThrows(IllegalArgumentException.class, () -> config.requireNonNegative("count", -1));
+        assertThrows(IllegalArgumentException.class, () -> config.requireNonNegative("count", -1L));
+        assertThrows(IllegalArgumentException.class, () -> config.requirePositive("count", 0));
+        assertThrows(IllegalArgumentException.class, () -> config.requirePositive("count", 0L));
     }
 
     /**

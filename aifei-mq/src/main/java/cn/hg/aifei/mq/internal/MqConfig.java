@@ -15,7 +15,7 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * 配置域与键常量的唯一定义点：值对象持有实例名、后端类型与实例前缀，静态入口完成 {@code mq.names} 与
+ * 配置域与键常量的唯一定义点：值对象持有后端类型与实例前缀，静态入口完成 {@code mq.names} 与
  * {@code <实例前缀>.type} 的解析与校验。
  *
  * <p>配置对象与全部键常量、键拼装同在一处，实现类不得手写 {@code "mq.memory."} 之类的字面量。主实例的
@@ -63,11 +63,6 @@ public final class MqConfig {
     );
 
     /**
-     * 实例名；主实例为 {@link #MAIN_INSTANCE_NAME}。
-     */
-    private final String instanceName;
-
-    /**
      * 后端类型。
      */
     private final String type;
@@ -85,8 +80,7 @@ public final class MqConfig {
     /**
      * 禁止外部构造，只能经 {@link #parse(Properties, Set, String)} 创建。
      */
-    private MqConfig(String instanceName, String type, String prefix, Properties properties) {
-        this.instanceName = instanceName;
+    private MqConfig(String type, String prefix, Properties properties) {
         this.type = type;
         this.prefix = prefix;
         this.properties = properties;
@@ -186,7 +180,7 @@ public final class MqConfig {
         if (!registeredTypes.contains(type)) {
             throw MqProviderManager.unsupportedType(type, registeredTypes);
         }
-        return new MqConfig(instanceName, type, prefix, properties);
+        return new MqConfig(type, prefix, properties);
     }
 
     /**
@@ -194,15 +188,6 @@ public final class MqConfig {
      */
     private static String prefixOf(String instanceName) {
         return MAIN_INSTANCE_NAME.equals(instanceName) ? ROOT_PREFIX : ROOT_PREFIX + "." + instanceName;
-    }
-
-    /**
-     * 返回实例名。
-     *
-     * @return 实例名；主实例为 {@link #MAIN_INSTANCE_NAME}
-     */
-    public String instanceName() {
-        return instanceName;
     }
 
     /**
@@ -344,10 +329,7 @@ public final class MqConfig {
      * @throws IllegalArgumentException 取值为负
      */
     public void requireNonNegative(String relativeKey, int value) {
-        if (value < 0) {
-            throw new IllegalArgumentException(
-                    type + " config value must not be negative: " + relativeKey + "=" + value);
-        }
+        requireNonNegative(relativeKey, (long) value);
     }
 
     /**
@@ -372,10 +354,7 @@ public final class MqConfig {
      * @throws IllegalArgumentException 取值非正
      */
     public void requirePositive(String relativeKey, int value) {
-        if (value <= 0) {
-            throw new IllegalArgumentException(
-                    type + " config value must be positive: " + relativeKey + "=" + value);
-        }
+        requirePositive(relativeKey, (long) value);
     }
 
     /**

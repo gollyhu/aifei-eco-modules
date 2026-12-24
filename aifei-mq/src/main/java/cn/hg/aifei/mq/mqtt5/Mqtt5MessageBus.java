@@ -182,12 +182,20 @@ public class Mqtt5MessageBus implements MessageBus {
             options.setPassword(password.getBytes(StandardCharsets.UTF_8));
         }
 
-        MqttClient createdClient;
+        MqttClient createdClient = null;
         try {
             String effectiveClientId = (clientId == null) ? generateClientId() : clientId;
             createdClient = new MqttClient(brokerUrl, effectiveClientId);
             createdClient.connect(options);
         } catch (MqttException e) {
+            // 构造失败即对外不可达，已创建的客户端须在此关闭，否则无人能再释放它
+            try {
+                if (createdClient != null) {
+                    createdClient.close();
+                }
+            } catch (MqttException closeFailure) {
+                // 关闭失败不覆盖建连失败的原始异常
+            }
             throw new MqException("failed to connect mqtt5 broker: " + e.getMessage(), e);
         }
         this.client = createdClient;

@@ -42,7 +42,7 @@
 
 门禁**不得为兼容错误用法而放宽或绕过**；扫描依赖相对路径 `src/main/java`，必须在 `aifei-mq/` 根目录执行。
 
-## 唯一定义点清单（实现类不得复制）
+## 唯一定义点清单（实现类不得复制；权威版见 `docs/design.md` §11.1，本表为速查摘要）
 
 | 规则 | 唯一定义点 |
 | --- | --- |
@@ -105,7 +105,7 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 
 > **集成测试纪律**：6 个集成开关**默认关闭**（未开启时整类经 `Assume` 跳过）；**一旦开启，连不上必须使测试失败**，不得用 `Assume` 掩盖。PowerShell 下 `-D` 参数必须整体加引号。
 >
-> **实测计数**：`mvn clean verify` → **`Tests run: 150 / Failures: 0 / Errors: 0 / Skipped: 60`**（执行 90 + 跳过 60）；主源码 32 个 / 测试文件 23 个；门禁 6 例。
+> **实测计数**：`mvn clean verify` → **`Tests run: 152 / Failures: 0 / Errors: 0 / Skipped: 60`**（执行 92 + 跳过 60）；主源码 32 个 / 测试文件 24 个；门禁 6 例。
 
 ## 文档同步要求
 

@@ -11,11 +11,11 @@ import cn.hg.aifei.mq.internal.MqConfig;
 import cn.hg.aifei.mq.internal.MqProvider;
 
 /**
- * Kafka 后端 provider：无状态，按配置创建总线；{@link #TYPE} 是后端标识字面量的唯一定义点，专有键见
- * {@code KafkaMessageBus}。
+ * Kafka 后端 provider：无状态，按配置创建 {@link KafkaMessageBus}。
  */
 public class KafkaProvider implements MqProvider {
 
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
     public static final String TYPE = "kafka";
 
     /** {@inheritDoc} */

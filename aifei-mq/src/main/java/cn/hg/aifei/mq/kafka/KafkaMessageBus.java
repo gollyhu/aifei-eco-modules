@@ -133,9 +133,10 @@ public class KafkaMessageBus implements MessageBus {
     /** 首次订阅时创建。 */
     private volatile org.apache.kafka.clients.consumer.KafkaConsumer<byte[], byte[]> consumerClient;
 
-    private Thread pollThread;
+    // 两者由 consumerLock 保护写入，但 close() 在锁外读取，故声明为 volatile
+    private volatile Thread pollThread;
 
-    private boolean consumerStarted;
+    private volatile boolean consumerStarted;
 
     /** 新增主题时置位并唤醒拉取循环：KafkaConsumer 非线程安全，重新订阅只能在循环线程内执行。 */
     private volatile boolean reSubscribe;
@@ -295,11 +296,19 @@ public class KafkaMessageBus implements MessageBus {
                 topicSnapshot = new ArrayList<>(subscribedTopics);
             }
             if (!consumerStarted) {
-                org.apache.kafka.clients.consumer.KafkaConsumer<byte[], byte[]> created;
+                org.apache.kafka.clients.consumer.KafkaConsumer<byte[], byte[]> created = null;
                 try {
                     created = new org.apache.kafka.clients.consumer.KafkaConsumer<>(consumerProps);
                     created.subscribe(topicSnapshot);
                 } catch (RuntimeException e) {
+                    // 订阅失败时该消费者尚未交给任何字段，须在此关闭，否则无人能再释放它
+                    if (created != null) {
+                        try {
+                            created.close(Duration.ofMillis(CLOSE_TIMEOUT_MILLIS));
+                        } catch (RuntimeException closeFailure) {
+                            // 关闭失败不覆盖订阅失败的原始异常
+                        }
+                    }
                     throw new MqException("failed to start kafka consumer", e);
                 }
                 this.consumerClient = created;

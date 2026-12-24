@@ -181,10 +181,12 @@ public class RedisStreamMessageBus implements MessageBus {
     /** 保护消费组创建、订阅登记与拉取循环启动。 */
     private final Object consumerLock = new Object();
 
-    /** 首次订阅时启动。 */
-    private Thread pollThread;
+    /**
+     * 首次订阅时启动；由 {@link #consumerLock} 保护写入，{@link #close()} 在锁外读取，故声明为 {@code volatile}。
+     */
+    private volatile Thread pollThread;
 
-    private boolean consumerStarted;
+    private volatile boolean consumerStarted;
 
     /** 本消费者 pending 是否已读完（{@code start-mode=pending} 时用于切换到新消息）。 */
     private volatile boolean pendingDrained;

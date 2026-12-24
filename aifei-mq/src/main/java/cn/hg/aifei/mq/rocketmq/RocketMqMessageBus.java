@@ -113,9 +113,18 @@ public class RocketMqMessageBus implements MessageBus {
         if (!subscriptions.close()) {
             return;
         }
-        producerClient.shutdown();
+        // 两段各自兜住关闭期故障：生产者关闭失败不能牵连消费者，两段资源都要尝试释放
+        try {
+            producerClient.shutdown();
+        } catch (RuntimeException e) {
+            // 关闭阶段不因故障上抛
+        }
         synchronized (consumerLock) {
-            consumerClient.shutdown();
+            try {
+                consumerClient.shutdown();
+            } catch (RuntimeException e) {
+                // 同上
+            }
             consumerStarted = false;
             subscribedTopics.clear();
         }
