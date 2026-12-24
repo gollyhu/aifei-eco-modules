@@ -10,13 +10,19 @@ import cn.hg.aifei.oss.OssException;
 import org.dromara.x.file.storage.core.FileInfo;
 
 /**
- * 对象路径与底层 {@link FileInfo} 之间的换算；非承诺 API。
+ * 对象路径与底层 {@link FileInfo} 之间的换算。
  *
  * <p>本模块以「完整对象路径」为对外语义（如 {@code upload/2026/a.png}），
  * 底层以「基路径 {@code basePath} + 目录 {@code path} + 文件名 {@code filename}」表达，
  * 换算规则集中在本类。
  */
 final class OssPaths {
+
+    /**
+     * 禁止创建工具类实例。
+     */
+    private OssPaths() {
+    }
 
     /**
      * @param path 完整对象路径
@@ -49,8 +55,9 @@ final class OssPaths {
      * @throws OssException 路径缺少文件名时抛出
      */
     static String filename(String path) {
-        String name = directory(path).isEmpty() ? path : path.substring(path.lastIndexOf('/') + 1);
-        if (name == null || name.isEmpty()) {
+        String dir = directory(path);
+        String name = dir.isEmpty() ? path : path.substring(dir.length());
+        if (name.isEmpty()) {
             throw new OssException("object path lacks filename: " + path);
         }
         return name;
@@ -84,8 +91,5 @@ final class OssPaths {
         info.setPath(directory(path));
         info.setFilename(filename(path));
         return info;
-    }
-
-    private OssPaths() {
     }
 }

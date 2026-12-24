@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.oss.internal;
 
+import cn.hg.aifei.oss.OssException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,8 +18,6 @@ import java.util.Map;
  * {@code platform} 与 {@code type} 非空白；其它实现类不得复制该校验。{@code options} 以不可修改副本保存。</p>
  *
  * <p>{@link #toString()} 有意<b>不</b>输出 {@code options}——其中可能含 {@code secret-key} 等敏感项。</p>
- *
- * <p>本类属非承诺 API：因装配需要声明为 {@code public}，但不是公共 API，消费方不得引用。</p>
  */
 public final class OssConfig {
 
@@ -43,7 +42,7 @@ public final class OssConfig {
      * @param platform 平台标识
      * @param type 平台类型
      * @param options 平台配置项，可为 {@code null}（视为空）
-     * @throws cn.hg.aifei.oss.OssException {@code platform} 或 {@code type} 为空白
+     * @throws OssException {@code platform} 或 {@code type} 为空白
      */
     public OssConfig(String platform, String type, Map<String, String> options) {
         this.platform = requirePlatform(platform);
@@ -58,11 +57,11 @@ public final class OssConfig {
      *
      * @param platform 平台标识
      * @return 原平台标识
-     * @throws cn.hg.aifei.oss.OssException 平台标识为 {@code null} 或全为空白
+     * @throws OssException 平台标识为 {@code null} 或全为空白
      */
     public static String requirePlatform(String platform) {
         if (platform == null || platform.trim().isEmpty()) {
-            throw new cn.hg.aifei.oss.OssException("oss platform can not be blank");
+            throw new OssException("oss platform can not be blank");
         }
         return platform;
     }
@@ -73,11 +72,11 @@ public final class OssConfig {
      * @param value 待校验文本
      * @param field 字段名，用于异常消息
      * @return 原文本
-     * @throws cn.hg.aifei.oss.OssException 文本为 {@code null} 或全为空白
+     * @throws OssException 文本为 {@code null} 或全为空白
      */
     private static String requireText(String value, String field) {
         if (value == null || value.trim().isEmpty()) {
-            throw new cn.hg.aifei.oss.OssException("oss platform config " + field + " can not be blank");
+            throw new OssException("oss platform config " + field + " can not be blank");
         }
         return value;
     }

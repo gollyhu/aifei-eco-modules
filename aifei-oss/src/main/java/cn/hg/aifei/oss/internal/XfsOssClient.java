@@ -7,6 +7,7 @@
 package cn.hg.aifei.oss.internal;
 
 import cn.hg.aifei.oss.OssClient;
+import cn.hg.aifei.oss.OssException;
 import cn.hg.aifei.oss.OssFileInfo;
 import cn.hg.aifei.oss.OssObject;
 import cn.hg.aifei.oss.OssPage;
@@ -20,7 +21,7 @@ import org.dromara.x.file.storage.core.get.ListFilesPretreatment;
 import org.dromara.x.file.storage.core.get.ListFilesResult;
 
 /**
- * {@link OssClient} 的底层实现：把门面调用翻译为 FileStorageService 调用；非承诺 API。
+ * {@link OssClient} 的底层实现：把门面调用翻译为 FileStorageService 调用。
  *
  * <p>上传固定 {@code saveFilename} 为对象路径中的文件名，使「按路径再次定位」成立
  * （否则底层会生成随机保存名）。{@code basePath} 是平台基路径，按路径定位对象时写入
@@ -157,6 +158,9 @@ public class XfsOssClient implements OssClient {
 
     @Override
     public String generatePresignedUrl(String path, long ttlSeconds) {
+        if (ttlSeconds <= 0) {
+            throw new OssException("ttl seconds must be positive: " + ttlSeconds);
+        }
         try {
             FileInfo info = OssPaths.toFileInfo(platform, basePath, path);
             Date expiration = new Date(System.currentTimeMillis() + ttlSeconds * 1000L);

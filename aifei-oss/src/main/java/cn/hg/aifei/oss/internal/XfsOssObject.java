@@ -17,8 +17,6 @@ import org.dromara.x.file.storage.core.FileInfo;
  *
  * <p>持有一个底层下载器而非流对象：每次 {@link #bytes()} / {@link #writeTo(OutputStream)} 都会经下载器重新
  * 向存储平台发起一次读取，流在底层回调内开启并在读取结束后关闭，因此本对象无需关闭、可重复读取。</p>
- *
- * <p>本类属非承诺 API：因装配需要声明为 {@code public}，但不是公共 API，消费方不得引用。</p>
  */
 public final class XfsOssObject implements OssObject {
 

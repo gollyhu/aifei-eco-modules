@@ -121,9 +121,9 @@ public interface OssClient {
      * 生成限时访问地址。
      *
      * @param path       对象路径
-     * @param ttlSeconds 有效期（秒）
+     * @param ttlSeconds 有效期（秒），必须大于 0
      * @return 限时访问地址
-     * @throws OssException 平台不支持或生成失败时抛出
+     * @throws OssException 有效期非正、平台不支持或生成失败时抛出
      */
     String generatePresignedUrl(String path, long ttlSeconds);
 
@@ -138,7 +138,7 @@ public interface OssClient {
     boolean copy(String sourcePath, String destPath);
 
     /**
-     * 跨平台复制（{@code CopyMode.CROSS}：下载源对象再上传到目标平台）；参数序与 {@link #copy(String, String)} 一致，源在前、目标在后。
+     * 跨平台复制（下载源对象再上传到目标平台）；参数序与 {@link #copy(String, String)} 一致，源在前、目标在后。
      *
      * @param sourcePath   源对象路径（本客户端所属平台）
      * @param destPlatform 目标平台标识（须已装配）

@@ -21,6 +21,8 @@ public final class OssPage {
     private final boolean truncated;
 
     /**
+     * 创建分页结果；列表入参会被复制为不可修改副本。
+     *
      * @param files       当前页对象列表，可为 {@code null}
      * @param directories 当前页子目录路径列表，可为 {@code null}
      * @param nextMarker  下一页游标，无更多数据时为 {@code null}
@@ -36,6 +38,8 @@ public final class OssPage {
     }
 
     /**
+     * 返回当前页对象列表。
+     *
      * @return 当前页对象列表（不可变）
      */
     public List<OssFileInfo> getFiles() {
@@ -43,6 +47,8 @@ public final class OssPage {
     }
 
     /**
+     * 返回当前页子目录路径列表。
+     *
      * @return 当前页子目录路径列表（不可变）
      */
     public List<String> getDirectories() {
@@ -50,6 +56,8 @@ public final class OssPage {
     }
 
     /**
+     * 返回下一页游标。
+     *
      * @return 下一页游标；无更多数据时为 {@code null}
      */
     public String getNextMarker() {
@@ -57,6 +65,8 @@ public final class OssPage {
     }
 
     /**
+     * 返回是否还有下一页。
+     *
      * @return 是否还有下一页
      */
     public boolean isTruncated() {

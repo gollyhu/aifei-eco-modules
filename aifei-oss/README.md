@@ -2,7 +2,7 @@
 
 为 [aifei](https://aifei.cn) 应用补齐**多平台对象 / 文件存储**能力的接入 SDK，基于成熟的 [X File Storage](https://x-file-storage.dromara.org) 二次封装。
 
-一行配置即可把文件存到本地磁盘、FTP / SFTP，或阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等 30+ 存储平台；业务代码只依赖统一接口，换存储平台不改代码。
+一行配置即可把文件存到本地磁盘、FTP / SFTP，或阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等存储平台（本模块白名单 20 项，X File Storage 生态覆盖 30+ 平台）；业务代码只依赖统一接口，换存储平台不改代码。
 
 ## 特性
 
@@ -36,7 +36,7 @@
 # 默认平台（多平台时必填）
 oss.default-platform = local-1
 
-# 本地存储（无需任何云 SDK，适合开发与测试；local-plus 支持列举）
+# 本地存储（无需任何云 SDK，适合开发与测试；local-plus 支持分页列举）
 oss.local-1.type = local-plus
 oss.local-1.base-path = ./data/files
 
@@ -119,9 +119,10 @@ public class FileService {
 
 ## 常见问题
 
-- **启动报错「未装配 / 未知平台」**：确认已 `plugins.add(new OssPlugin(prop))` 且 `oss.default-platform` 指向已声明的平台。
+- **启动报错 `oss has not been initialized` / `unknown oss platform`**：确认已 `plugins.add(new OssPlugin(prop))`，且 `oss.default-platform` 指向已声明的平台。
+- **启动报错 `no oss platform configured`**：至少声明一个 `oss.<name>.type`。
 - **启动报 `oss build storage service failed`**：该平台的云厂商 SDK 未引入（例如用 MinIO 需自带 `io.minio:minio`），请按需自带。
-- **`generatePresignedUrl` 抛异常**：当前平台不支持签名 URL。
+- **`generatePresignedUrl` 抛异常**：当前平台不支持签名 URL，或 `ttlSeconds` 不大于 0。
 - **`uploadIfAbsent` 并发下仍可能被覆盖**：该能力非原子（先 `exists` 再上传），强一致场景请依赖平台条件写。
 
 ## 文档
@@ -134,8 +135,8 @@ public class FileService {
 
 - **六个公共类型**：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssPage` / `OssException`；不暴露 X File Storage 与任何云厂商 SDK 类型。
 - **一行配置切平台**：`oss.<name>.type` 选择本地、FTP / SFTP、阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等 20 个白名单平台；换平台不改业务代码。
-- **两种取用**：`@Inject OssClient` 使用默认平台，`OssKit.use(name)` 取命名平台；多平台共存不引入额外 Manager。
-- **定位与复制语义明确**：文件位置一律用 `OssFileInfo`（path + filename）自行构造，不依赖底层 String url；同平台 `copy` 优先服务端复制、不支持时自动降级下载 + 上传，跨平台用 `copyTo`。
+- **两种取用**：`@Inject OssClient` 使用默认平台，`OssKit.use(name)` 取命名平台；多平台共存不新增公共注册表类型。
+- **定位与复制语义明确**：对象一律用对象路径字符串定位（如 `upload/2026/a.png`），不依赖底层 URL；同平台 `copy` 优先服务端复制、不支持时自动降级下载 + 上传，跨平台用 `copyTo`。
 - **依赖按需**：各云厂商 SDK 由消费方自带，仅本地存储时零云 SDK；内核 `x-file-storage-core` 是唯一登记的 `compile` 例外。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

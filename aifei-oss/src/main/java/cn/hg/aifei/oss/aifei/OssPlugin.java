@@ -30,9 +30,8 @@ import java.util.Map;
  * <p>云厂商 SDK 缺失同样在装配期暴露：底层构建文件存储服务时会立即实例化各已配置平台的客户端，缺失即在此失败，
  * 并经适配层统一翻译为 {@link OssException}（<b>不</b>泄漏 {@code NoClassDefFoundError}）。</p>
  *
- * <p><b>停止语义说明</b>：框架未提供注销 {@code @Inject} 单例的公开 API（对齐既有 {@code MqPlugin}
- * 范式），故 {@link #stop()} 清空的是本模块的客户端登记表与默认客户端，已注册的单例对象在应用生命周期内
- * 保持有效。</p>
+ * <p><b>停止语义说明</b>：框架未提供注销 {@code @Inject} 单例的公开 API，故 {@link #stop()} 清空的是本模块的
+ * 客户端登记表与默认客户端，已注册的单例对象在应用生命周期内保持有效。</p>
  */
 public class OssPlugin implements Plugin {
 

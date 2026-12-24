@@ -16,10 +16,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.dromara.x.file.storage.core.FileStorageProperties;
 import org.dromara.x.file.storage.core.FileStorageService;
 import org.dromara.x.file.storage.core.FileStorageServiceBuilder;
@@ -35,8 +33,6 @@ import org.dromara.x.file.storage.core.FileStorageServiceBuilder;
  *
  * <p>平台族只在对应列表非空时构建（由底层构建器保证），未配置的平台族不受影响。云厂商 SDK 缺失会在构建期暴露
  * （底层会立即实例化各已配置平台的客户端），并由本类统一翻译为 {@link cn.hg.aifei.oss.OssException}。</p>
- *
- * <p>本类属非承诺 API：因装配需要声明为 {@code public}，但不是公共 API，消费方不得引用。</p>
  */
 public final class OssStorageFactory {
 
@@ -44,12 +40,6 @@ public final class OssStorageFactory {
      * 平台类型到平台族的映射表；有序，便于异常消息与测试断言稳定。
      */
     private static final Map<String, Family> FAMILIES = createFamilies();
-
-    /**
-     * 全部受支持的平台类型（只读）。
-     */
-    private static final Set<String> SUPPORTED_TYPES =
-            Collections.unmodifiableSet(new LinkedHashSet<>(FAMILIES.keySet()));
 
     /**
      * 禁止创建工具类实例。
@@ -119,22 +109,11 @@ public final class OssStorageFactory {
         FileStorageService service = build(defaultPlatform, configs);
         Map<String, OssClient> clients = new LinkedHashMap<>();
         for (OssConfig config : configs) {
-            clients.put(config.platform(), new XfsOssClient(config.platform(), basePathOf(config), service));
+            // 平台基路径（kebab-case 键）写入客户端，供按路径定位对象时与平台配置保持一致
+            String basePath = config.options().get("base-path");
+            clients.put(config.platform(), new XfsOssClient(config.platform(), basePath, service));
         }
         return clients;
-    }
-
-    /**
-     * 读取平台配置项 {@code base-path}（kebab-case），作为该平台下对象定位所需的上下文。
-     *
-     * <p>配置项键名到平台配置字段的映射口径由本类统一承担（见 {@link #applyOption}），故此处直接读取
-     * kebab 键，不复制到其它类。</p>
-     *
-     * @param config 平台配置
-     * @return {@code base-path} 取值；未配置时为 {@code null}
-     */
-    private static String basePathOf(OssConfig config) {
-        return config.options().get("base-path");
     }
 
     /**
@@ -148,7 +127,7 @@ public final class OssStorageFactory {
         Family family = FAMILIES.get(type);
         if (family == null) {
             throw new OssException(
-                    "unknown oss platform type: " + type + ", supported types: " + SUPPORTED_TYPES);
+                    "unknown oss platform type: " + type + ", supported types: " + FAMILIES.keySet());
         }
         return family;
     }
@@ -192,10 +171,9 @@ public final class OssStorageFactory {
         Object converted;
         try {
             converted = convert(key, value, field.getType());
+        } catch (OssException e) {
+            throw e;
         } catch (RuntimeException e) {
-            if (e instanceof OssException) {
-                throw (OssException) e;
-            }
             throw new OssException("invalid oss platform config option value: " + key, e);
         }
         try {
@@ -288,9 +266,6 @@ public final class OssStorageFactory {
      * @return 字段，或 {@code null}
      */
     private static Field findField(Class<?> type, String name) {
-        if (name == null || name.isEmpty()) {
-            return null;
-        }
         for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
             try {
                 return current.getDeclaredField(name);

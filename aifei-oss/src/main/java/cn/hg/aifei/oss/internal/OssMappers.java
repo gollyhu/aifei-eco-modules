@@ -20,8 +20,6 @@ import org.dromara.x.file.storage.core.get.RemoteFileInfo;
 
 /**
  * {@link FileInfo} 到公共类型 {@link OssFileInfo} / {@link OssObject} / {@link OssPage} 的映射<b>唯一定义点</b>。
- *
- * <p>本类属非承诺 API：因装配需要声明为 {@code public}，但不是公共 API，消费方不得引用。</p>
  */
 public final class OssMappers {
 

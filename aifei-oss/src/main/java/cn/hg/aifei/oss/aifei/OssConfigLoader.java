@@ -33,8 +33,6 @@ import java.util.TreeSet;
  * <p><b>默认平台规则</b>：只声明一个平台时，缺省即为该平台；声明两个及以上平台时
  * {@code oss.default-platform} 必填，缺失或指向未声明的平台都视为配置错误，抛 {@link OssException}
  * 使应用启动失败。</p>
- *
- * <p>本类属非承诺 API：位于接入层，供装配入口使用，消费方不得引用。</p>
  */
 final class OssConfigLoader {
 
@@ -52,6 +50,12 @@ final class OssConfigLoader {
      * 默认平台键。
      */
     private static final String DEFAULT_PLATFORM_KEY = "oss.default-platform";
+
+    /**
+     * 未声明任何平台时的错误消息。
+     */
+    private static final String NO_PLATFORM_MESSAGE =
+            "no oss platform configured, declare at least one '" + PREFIX + "<name>" + TYPE_SUFFIX + "'";
 
     /**
      * 平台类型键去掉前后缀后的键名，用于收集平台配置项时排除自身。
@@ -86,8 +90,7 @@ final class OssConfigLoader {
                     optionsOf(properties, platform)));
         }
         if (configs.isEmpty()) {
-            throw new OssException("no oss platform configured, declare at least one '" + PREFIX + "<name>"
-                    + TYPE_SUFFIX + "'");
+            throw new OssException(NO_PLATFORM_MESSAGE);
         }
         return Collections.unmodifiableList(configs);
     }
@@ -107,8 +110,7 @@ final class OssConfigLoader {
     static String defaultPlatform(Prop prop, List<OssConfig> configs) {
         requireProp(prop);
         if (configs == null || configs.isEmpty()) {
-            throw new OssException("no oss platform configured, declare at least one '" + PREFIX + "<name>"
-                    + TYPE_SUFFIX + "'");
+            throw new OssException(NO_PLATFORM_MESSAGE);
         }
 
         String declared = prop.get(DEFAULT_PLATFORM_KEY);

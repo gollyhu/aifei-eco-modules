@@ -18,10 +18,7 @@ import java.util.Set;
  * 平台标识到 {@link OssClient} 的运行期注册表，供静态门面与装配入口共用。
  *
  * <p>登记与清除发生在应用装配的启动 / 停止阶段，{@code clear()} 亦用于测试隔离。取用期一律<b>先生命周期、
- * 后参数</b>，且「尚未装配」与「平台标识未知」统一抛 {@link OssException}（有意差异，见模块公共门面
- * javadoc），不抛 {@link IllegalStateException} / {@link IllegalArgumentException}。</p>
- *
- * <p>本类属非承诺 API：因装配需要声明为 {@code public}，但不是公共 API，消费方不得引用。</p>
+ * 后参数</b>，失败统一抛 {@link OssException}。</p>
  */
 public final class OssClientManager {
 

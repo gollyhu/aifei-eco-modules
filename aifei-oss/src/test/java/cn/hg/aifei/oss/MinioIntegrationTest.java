@@ -12,7 +12,6 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
-import cn.hg.aifei.oss.internal.OssClientManager;
 import cn.hg.aifei.oss.internal.OssConfig;
 import cn.hg.aifei.oss.internal.OssStorageFactory;
 import java.nio.charset.StandardCharsets;
@@ -56,26 +55,22 @@ public class MinioIntegrationTest {
         Map<String, OssClient> clients =
                 OssStorageFactory.buildClients("minio-1", Collections.singletonList(config));
         OssClient client = clients.get("minio-1");
-        try {
-            String path = "upload/it/" + System.currentTimeMillis() + ".txt";
-            String copyPath = path + ".copy";
-            byte[] content = "minio integration".getBytes(StandardCharsets.UTF_8);
+        String path = "upload/it/" + System.currentTimeMillis() + ".txt";
+        String copyPath = path + ".copy";
+        byte[] content = "minio integration".getBytes(StandardCharsets.UTF_8);
 
-            client.upload(content, path, "text/plain");
-            assertTrue("对象应存在", client.exists(path));
-            assertArrayEquals(content, client.download(path).bytes());
+        client.upload(content, path, "text/plain");
+        assertTrue("对象应存在", client.exists(path));
+        assertArrayEquals(content, client.download(path).bytes());
 
-            List<OssFileInfo> files = client.listFiles("upload/it");
-            assertNotNull(files);
-            assertFalse("MinIO 平台应支持列举", files.isEmpty());
+        List<OssFileInfo> files = client.listFiles("upload/it");
+        assertNotNull(files);
+        assertFalse("MinIO 平台应支持列举", files.isEmpty());
 
-            assertTrue("复制应成功", client.copy(path, copyPath));
-            assertArrayEquals(content, client.download(copyPath).bytes());
+        assertTrue("复制应成功", client.copy(path, copyPath));
+        assertArrayEquals(content, client.download(copyPath).bytes());
 
-            assertTrue(client.delete(path));
-            assertTrue(client.delete(copyPath));
-        } finally {
-            OssClientManager.clear();
-        }
+        assertTrue(client.delete(path));
+        assertTrue(client.delete(copyPath));
     }
 }

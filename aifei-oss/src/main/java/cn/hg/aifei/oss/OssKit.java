@@ -16,9 +16,7 @@ import java.util.Set;
  * OssClient} 注入的对象：无参 {@link #use()} 取默认平台，{@link #use(String)} 按平台标识取命名平台。取到的是
  * 应用启动时装配好的同一个对象，可以放心存下来反复使用。</p>
  *
- * <p><b>异常口径（有意差异）</b>：本门面在「尚未装配」与「平台标识未知」两种情形下<b>统一</b>抛
- * {@link OssException}，以便调用方用同一类型兜住全部失败场景；这与部分既有模块分别抛
- * {@code IllegalStateException} / {@code IllegalArgumentException} 的写法不同，属有意为之，不应「对齐」改回。</p>
+ * <p>全部失败场景（尚未装配、平台标识未知或为空白）统一抛 {@link OssException}，调用方捕获同一类型即可兜住。</p>
  */
 public final class OssKit {
 

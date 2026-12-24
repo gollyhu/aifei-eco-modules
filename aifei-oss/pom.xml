@@ -66,17 +66,15 @@
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
+        <!-- Central Portal 凭据的 server id（在 settings.xml 中配置）；
+             若已有 ossrh 凭据，可用 -Dcentral.publishing.server.id=ossrh 复用 -->
         <central.publishing.server.id>aifei</central.publishing.server.id>
         <aifei.eco.bom.version>1.0.0-SNAPSHOT</aifei.eco.bom.version>
         <!-- 与 X File Storage 传递的 slf4j-api 版本保持一致 -->
         <slf4j.version>1.7.36</slf4j.version>
 
-
         <!-- MinIO 集成测试开关，可用 -Doss.integration=true 覆盖（默认关闭） -->
         <oss.integration>false</oss.integration>
-
-        <!-- Central Portal 凭据的 server id（在 settings.xml 中配置）；
-             若已有 ossrh 凭据，可用 -Dcentral.publishing.server.id=ossrh 复用 -->
     </properties>
 
     <!-- 根 pom 兼作 BOM：子模块不设 parent，通过 import 统一版本 -->

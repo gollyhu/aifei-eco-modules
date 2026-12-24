@@ -6,7 +6,7 @@
 
 ### 1.1 定位
 
-`aifei-oss`（坐标 `io.github.gollyhu:aifei-oss:1.0.0-SNAPSHOT`）为 aifei 应用补齐**多平台对象 / 文件存储**能力：以统一接口把文件存到本地磁盘、FTP / SFTP、以及阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等 30+ 存储平台。
+`aifei-oss`（坐标 `io.github.gollyhu:aifei-oss:1.0.0-SNAPSHOT`）为 aifei 应用补齐**多平台对象 / 文件存储**能力：以统一接口把文件存到本地磁盘、FTP / SFTP、以及阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等存储平台（本模块白名单 20 项，见 §6；X File Storage 生态覆盖 30+ 平台）。
 
 ### 1.2 基于 X File Storage 二次封装（非自实现）
 
@@ -71,6 +71,8 @@
 | `cn.hg.aifei.oss.internal` | **非承诺 API** | `OssConfig` / `OssStorageFactory` / `OssMappers` / `OssPaths` / `OssErrors` / `OssClientManager` / `XfsOssClient` / `XfsOssObject` |
 | `cn.hg.aifei.oss.aifei` | **接入层** | `OssPlugin` / `OssConfigLoader`（包内可见，仅 `OssPlugin` 调用） |
 
+`internal` 与 `aifei` 两个包均以 `package-info.java` 声明为非承诺 API。
+
 ### 4.2 架构门禁（`ArchitectureBoundaryTest`）
 
 | 类型族 | 允许出现的包 | 门禁断言 |
@@ -124,7 +126,7 @@ public final class OssKit {
 - `OssFileInfo`：`path`、`size`、`contentType`、`url`、`platform`、`metadata`（不可变）。
 - `OssObject`：`getPath()`、`getSize()`、`getContentType()`、`byte[] bytes()`、`void writeTo(OutputStream)`；惰性，无需关闭；`getSize()` 与 `OssFileInfo.getSize()` 同名同义（未知为 `-1`）。
 - `OssPage`：`getFiles()`（对象列表）、`getDirectories()`（子目录路径）、`getNextMarker()`、`isTruncated()`；不可变。
-- **访问器风格（有意差异）**：本模块公共值对象（`OssFileInfo` / `OssPage` / `OssObject`）沿用 JavaBean 风格 `getXxx()` / `isXxx()` 与公有构造，不改为其它模块的字段式访问器 / 静态工厂；新模块不必参照本模块。
+- **访问器风格**：本模块公共值对象（`OssFileInfo` / `OssPage` / `OssObject`）沿用 JavaBean 风格 `getXxx()` / `isXxx()` 与公有构造。
 
 ### 5.4 `OssException`
 
@@ -147,15 +149,15 @@ public final class OssKit {
 - **下载**：返回惰性 `OssObject`；读取内容（`bytes()` / `writeTo()`）时若不存在抛 `OssException`；无需关闭。
 - **删除**：**幂等**（不存在也返回 `true`，不抛异常）。
 - **存在性**：不存在返回 `false`。
-- **列举**：`listFiles(path)` 一次性返回；`listFiles(path, maxFiles, marker)` 分页返回 `OssPage`（含对象、子目录、下一页游标、是否截断）；平台不支持列举时返回空结果。
+- **列举**：`listFiles(path)` 一次性返回；`listFiles(path, maxFiles, marker)` 分页返回 `OssPage`（含对象、子目录、下一页游标、是否截断）；平台不支持列举时抛 `OssException`。
 - **复制**：`copy(sourcePath, destPath)` 同平台（`CopyMode.AUTO`：服务端复制优先、不支持时降级下载+上传）；`copyTo(sourcePath, destPlatform, destPath)` 跨平台（`CopyMode.CROSS`：下载源再上传到目标平台），参数序同为「源在前、目标在后」。
-- **签名 URL**：可用性取决于平台能力，不支持时抛 `OssException`。
+- **签名 URL**：可用性取决于平台能力；`ttlSeconds` 必须大于 0，非正或平台不支持时抛 `OssException`。
 - **装配失败即启动失败**：未配置平台、类型未知、必填项缺失或云 SDK 缺失，均使应用启动失败并回滚。
 
 ## 8. 测试与验收
 
 - **判据**：`mvn clean verify` 必须 0 failure / 0 error。
-- **单元 / 契约**：本地存储（`local-plus`）覆盖上传 / if-absent / 下载 / 存在性 / 元数据 / 删除 / 同平台 `copy` 与跨平台 `copyTo` / 列举（一次性 + 分页）/ 缺失对象语义（`LocalStorageTest`）。
+- **单元 / 契约**：本地存储（`local-plus`）覆盖上传 / if-absent / 下载 / 存在性 / 元数据 / 删除 / 同平台 `copy` 与跨平台 `copyTo` / 列举（一次性 + 分页）/ 缺失对象语义 / 签名 URL 参数校验（`LocalStorageTest`）。
 - **配置契约**：字段校验、平台推导、默认平台规则（`OssConfigTest`）。
 - **门禁**：`ArchitectureBoundaryTest` 四组断言。
 - **字节码**：主 JAR 全部 class major = 52（`ClassFileVersionTest`）。
@@ -163,7 +165,7 @@ public final class OssKit {
 
 详细分层与用例清单见 `docs/testing.md`。
 
-## 10. 后续演进
+## 9. 后续演进
 
 1. `uploadIfAbsent` 的原子化（依赖平台条件写能力）。
 2. 递归列举（当前不递归；可用 `OssPage.getDirectories()` 逐层下探）。
@@ -171,10 +173,10 @@ public final class OssKit {
 
 ## 极简设计取舍
 
-- 薄门面：公共面固定 6 类型，把 30+ 平台差异收敛为同一组文件操作；不自实现存储协议，核心能力交给 X File Storage。
-- 文件定位统一为 `OssFileInfo`（path + filename），不暴露底层「文件记录器 + URL 字符串」模型；复制策略分为同平台 `copy` 与跨平台 `copyTo`，降级路径固定在内部。
+- 薄门面：公共面固定 6 类型，把 20 个白名单平台差异收敛为同一组文件操作；不自实现存储协议，核心能力交给 X File Storage。
+- 对象定位统一为对象路径字符串（内部换算为底层 `FileInfo`），不暴露底层「文件记录器 + URL 字符串」模型；复制策略分为同平台 `copy` 与跨平台 `copyTo`，降级路径固定在内部。
 - 不新增 SPI / provider / 平台抽象，不暴露 x-file-storage 与云厂商类型；平台 SDK 由消费方自带，仅本地时零云 SDK。
-- 多平台沿用「主实例 + 扩展实例」模型，不另造平台注册表公共 API。
+- 多平台共用一份底层服务、每平台一个 `OssClient`：默认平台经 `@Inject`、命名平台经 `OssKit.use(name)` 取用，不新增公共注册表类型。
 - 配置与校验规则、平台类型白名单、错误收敛集中在唯一定义点；`x-file-storage-core` 是唯一 `compile` 例外，不扩大传递范围。
 
 完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。
