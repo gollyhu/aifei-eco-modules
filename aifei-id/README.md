@@ -36,6 +36,7 @@ id.workerId=1
 public class OrderAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void config(Plugins plugins) {
+        Prop prop = PropKit.use("app-config.txt");
         // 只引 aifei-id 一个 jar 就能跑：默认雪花 + 静态 workerId
         plugins.add(new IdPlugin(prop));
     }
@@ -104,6 +105,8 @@ id.strategy=segment
 
 ### 3.4 常见配置总览
 
+> 唯一来源：`docs/design.md` §8；本表随其同步。
+
 | 配置键 | 必填 | 默认值 | 规则 | 生效范围 |
 | --- | --- | --- | --- | --- |
 | `id.strategy` | 否 | `snowflake` | `snowflake` / `segment` | 全局 |
@@ -123,14 +126,16 @@ id.strategy=segment
 
 业务问题：服务横向扩到 8 个实例，每个实例都要发号，且订单号在全局唯一。
 
-做法：给每个实例分配**互不相同**的 `id.workerId`，从启动参数或环境变量注入：
+做法：给每个实例分配**互不相同**的 `id.workerId`，写在配置里或由启动代码注入：
 
 ```properties
-# app-config.txt（每台机器不同）
+# app-config.txt（每台机器填不同数字）
 id.strategy=snowflake
 id.worker.source=config
-id.workerId=${INSTANCE_INDEX}
+id.workerId=1
 ```
+
+值也可由启动代码注入，见下一段 Java 片段。
 
 ```java
 public class DemoAppConfig implements AifeiConfig<In, Out> {
@@ -308,6 +313,8 @@ id.segment.key=payment-flow
 ## 7. 参考
 
 ### 7.1 异常对照（消息逐字，便于按日志定位）
+
+> 唯一来源：`docs/design.md` §7.6；本表随其同步。
 
 | 场景 | 异常类型 | 消息 |
 | --- | --- | --- |

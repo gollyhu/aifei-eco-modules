@@ -13,7 +13,9 @@ import static org.junit.Assert.fail;
 
 import cn.aifei.aop.AopFactory;
 import cn.aifei.aop.AopKit;
+import cn.aifei.log.LogFactory;
 import cn.aifei.log.LogKit;
+import cn.aifei.log.NoLogFactory;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.CounterKit;
 import cn.hg.aifei.cache.internal.CacheManager;
@@ -331,6 +333,36 @@ public class IdPluginTest {
             assertEquals("抢占必须按 workerId 升序进行", IdNames.workerLockName(i), attempts.get(i));
         }
         assertTrue("一个都没抢到，因此不应有释放", store.released().isEmpty());
+        assertNotInstalled();
+    }
+
+    /**
+     * 场景 20：停机时释放租约抛异常、且日志门面未装配，{@code stop()} 不得向外抛异常。
+     *
+     * <p>临时把日志工厂换回取用即抛异常的 {@link NoLogFactory#INSTANCE}，验证释放失败的记录路径在
+     * 日志门面未装配时被跳过；用例结束前恢复原工厂，避免污染其它用例。</p>
+     */
+    @Test
+    public void stopSwallowsReleaseFailureWithoutLogFactory() {
+        FakeLockStore store = FakeLockStore.freeFrom(4).releaseThrows();
+        LockHolder.register(store);
+
+        plugin = new IdPlugin(prop("id.worker.source", "lock"));
+        plugin.start();
+
+        LogFactory previousLogFactory = LogKit.get().getLogFactory();
+        LogKit.get().setLogFactory(NoLogFactory.INSTANCE);
+        try {
+            plugin.stop();
+        } catch (RuntimeException e) {
+            fail("停机路径不得因释放失败或日志门面未装配而抛异常：" + e);
+        } finally {
+            LogKit.get().setLogFactory(previousLogFactory);
+        }
+        plugin = null;
+
+        assertEquals("释放失败前已尝试释放本次租约",
+                Arrays.asList(IdNames.workerLockName(4)), store.released());
         assertNotInstalled();
     }
 

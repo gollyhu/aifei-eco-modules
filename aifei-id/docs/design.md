@@ -3,8 +3,6 @@
 本文是 `aifei-id` 的**设计事实来源（契约）**：公共 API 逐字签名、包结构与门禁、行为契约、异常语义、配置键与验收标准以本文为准。面向使用者的用法见 `README.md`；面向开发代理的约束见模块 `AGENTS.md`；测试策略与用例清单见 `docs/testing.md`。
 
 > **坐标**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.id`；**Java 8**（语法与 API 双约束，主 JAR class major = 52）；**零第三方依赖**（`aifei-cache` / `aifei-lock` 均 `optional`，`aifei` 为 `provided`）。
->
->
 
 ---
 
@@ -32,7 +30,7 @@ aifei 生态缺少**分布式 ID 生成能力**，雪花算法散落在各业务
 | # | 纪律 |
 | --- | --- |
 | 1 | **根包 `cn.hg.aifei.id` 精确 3 个公共类型**：`IdGenerator` / `IdKit` / `IdException`；**装配包 `cn.hg.aifei.id.aifei` 精确 1 个**：`IdPlugin`。**不得增删、不得改名**；变更须先改本文 §5 并过设计决策 |
-| 2 | **根包零框架类型、零第三方类型**：`IdGenerator` / `IdKit` / `IdException` 的签名不出现任何 `cn.aifei.*`；`IdPlugin` 位于装配包（非承诺 API），暴露 `cn.aifei.plugin.Plugin` / `cn.aifei.util.Prop` |
+| 2 | **根包零框架类型、零第三方类型**：`IdGenerator` / `IdKit` / `IdException` 的签名不出现任何 `cn.aifei.*`；`IdPlugin` 位于装配包（非承诺 API），暴露 `cn.aifei.plugin.Plugin` / `cn.aifei.util.Prop` / `cn.aifei.aop.AopKit` |
 | 3 | **零第三方依赖**：pom 只有 `cn.aifei:aifei`（`provided`）+ `io.github.gollyhu:aifei-cache` / `aifei-lock`（`optional`）+ `junit`（`test`） |
 | 4 | `internal` 包为非承诺实现层：可引用 `aifei-cache` / `aifei-lock` / `cn.aifei.log.*`，**不得**被公共面签名暴露 |
 | 5 | 每类规则只有一个定义点（§6.3），实现类不得复制 |
@@ -160,6 +158,7 @@ public class IdPlugin implements Plugin {
 | `stop()` | 幂等：`IdHolder.clear()` → 关闭 workerId 来源（中断续期线程、`Lock#release()`）→ `started = false`。**不**从 AOP 容器注销（框架无注销 API，与 `CachePlugin` 一致，README 声明「停机后注入引用仍在容器中」） |
 | 装配顺序 | `id.worker.source=cache` 必须晚于 `CachePlugin`；`=lock` 必须晚于 `CachePlugin` 与 `LockPlugin`（否则 `CacheKit#use` / `LockKit#tryLock` 抛 `IllegalStateException`，本插件包装为 `IdException`） |
 | 命名实例 | **不支持**（无 `id.names`） |
+| 单插件实例 | **仅支持单插件实例**：同进程已装配插件时，第二个插件装配失败会清空持有器（`rollback` 无条件 `IdHolder.clear()`） |
 
 ### 5.5 公共面计数口径（供门禁复用）
 
@@ -279,7 +278,7 @@ now < lastTimestamp ?
 ├─ back = lastTimestamp - now
 ├─ back > 5ms  → 抛 IdException（场景 2，含 lastTimestamp / now / back）
 └─ back <= 5ms → waitNextMillis(lastTimestamp)
-                 ├─ 追上（now >= lastTimestamp）→ 按「now == lastTimestamp」分支继续（序列 +1，不重置）
+                 ├─ 追上：now == lastTimestamp 时序列 +1（不重置）；若时钟已越过则按新毫秒从 0 开始
                  └─ 等待被中断 → 恢复中断位并抛 IdException（场景 6）
 ```
 
@@ -292,7 +291,7 @@ now < lastTimestamp ?
 | --- | --- | --- | --- | --- |
 | `config`（**默认**） | 读 `id.workerId`（0..1023，必填） | 恒 `true` | 空操作 | **跨实例重号风险由使用方承担**：两个实例配同一 workerId 必然重号，模块无法检测（启动期无共享状态）。README 必须显著警告 |
 | `cache` | `IdDeps.requireSharedCounter()` 后 `Counter#increaseAndRefreshTtl("__ID__", "worker", 1, ttl)` → `workerId = (int) ((v - 1) % 1024)` | 恒 `true` | 空操作 | 无续期、无后台线程；**回绕风险**：累计冷启动超过 1024 次会与存活实例撞号（TTL 365 天内），需运维关注 |
-| `lock` | 按 `n = 0..1023` 升序 `LockKit#tryLock(IdNames.workerLockName(n), lease)`（立即尝试、不等待），首个成功即持有；同时启动续期线程 | 续期成功 → `true`；`renew()` 返回 `false` 或抛 `LockException` → 置 `false` 并 `log.error` | 中断线程 + `Lock#release()` | 依赖 `aifei-lock`+`aifei-cache`；**全部占用即启动失败**（不等待：租约按进程生命周期持有，等待通常无意义，快速失败更利于运维）；续期丢失后**不可自愈**（重号不可逆，宁可停机） |
+| `lock` | 按 `n = 0..1023` 升序 `LockKit#tryLock(IdNames.workerLockName(n), lease)`（立即尝试、不等待），首个成功即持有；同时启动续期线程 | 续期成功 → `true`；`renew()` 返回 `false` 或抛 `LockException` → 置 `false` 并 `log.error`（日志门面未装配时跳过记录） | 中断线程 + `Lock#release()` | 依赖 `aifei-lock`+`aifei-cache`；**全部占用即启动失败**（不等待：租约按进程生命周期持有，等待通常无意义，快速失败更利于运维）；续期丢失后**不可自愈**（重号不可逆，宁可停机） |
 
 - 三来源都实现 `WorkerIdSource`，雪花生成器只依赖 `acquire()` / `healthy()`；`nextId()` 每次先读 `healthy()`（`volatile` 读，未持有锁时也安全），`false` 即抛 `IdException`（场景 5）。
 - **零依赖（不引 cache / lock）**：`id.strategy=snowflake` + `id.worker.source=config`（默认组合）即可工作，只依赖 `aifei`。
@@ -447,10 +446,11 @@ classDiagram
 
     class IdErrors {
         <<internal, 全 static>>
-        +configInvalid(String, Object, String)$ IdException
-        +clockBackwards(long, long, long)$ IdException
+        +configInvalidNotInEnum(String, String, String)$ IdException
+        +clockBackwards(long, long, long, long)$ IdException
         +segmentRolledBack(long, long, long)$ IdException
-        +dependencyMissing(String)$ IdException
+        +cacheMissing()$ IdException
+        +lockMissing()$ IdException
     }
 
     class IdNames {
@@ -598,7 +598,7 @@ sequenceDiagram
         D-->>P: 缺失 → IdException（消息 J/K）
         P->>W: 取得 workerId 来源（config / cache / lock）
         W-->>P: workerId（lock 全占用 → IdException 消息 L）
-        P->>G: new SnowflakeIdGenerator(source, System::currentTimeMillis)
+        P->>G: new SnowflakeIdGenerator(source)（内部默认 System::currentTimeMillis）
     else id.strategy=segment
         P->>D: requireCache()（store=cache 时）
         P->>G: new SegmentIdGenerator(store, key, step, ttl)
@@ -623,7 +623,7 @@ sequenceDiagram
     participant CLK as 时钟（默认 System.currentTimeMillis）
 
     Biz->>K: nextId()
-    K->>H: get()
+    K->>H: snapshot()
     H-->>K: generator（未装配 → IllegalStateException 消息 O）
     K->>S: nextId()（synchronized）
     S->>W: healthy()
@@ -739,12 +739,13 @@ private static final Set<String> EXPECTED_BRIDGE_TYPES_SET = new LinkedHashSet<>
 | ⑦ | `java8Compatibility` | 不得出现 `List.of(` / `Map.of(` / `Set.of(` / `record ` 声明 / `var ` 局部声明 / `"""` / `sealed ` / `instanceof` 模式匹配 | Java 8 兼容底线（class major 52） |
 | ⑧ | `noServiceProvider` | 不得出现 `ServiceLoader` / `META-INF/services` 字面量；`src/main/resources` 下不得存在 `META-INF/services/` 目录 | 无 provider / 无 SPI 决策被暗装绕过 |
 | ⑨ | `clockOnlyInSnowflake` | `System.currentTimeMillis`（调用形式）与 `System::currentTimeMillis`（方法引用形式）及纪元字面量 `1704067200000` 只允许出现在 `internal/SnowflakeIdGenerator.java` | 第二处时刻采样 / 纪元常量被复制（位布局随之分裂） |
-| ⑩ | `cacheNamesOnlyInIdNames` | 字面量 `"__ID__"` / `"segment."` / `"worker"` / `"id.worker."` 只允许出现在 `internal/IdNames.java` | 键拼装散落（冻结的物理 key 格式） |
+| ⑩ | `cacheNamesOnlyInIdNames` | 字面量 `"__ID__"` / `"segment."` / `"worker"` 只允许出现在 `internal/IdNames.java` | 键拼装散落（冻结的物理 key 格式） |
 | ⑪ | `classForNameOnlyInIdDeps` | `Class.forName` 只允许出现在 `internal/IdDeps.java` | 反射 / 依赖探测散落（防暗装 provider） |
 | ⑫ | `threadCreationOnlyInWorkerLease` | `new Thread(` / `Executors.` / `ThreadPoolExecutor` 只允许出现在 `internal/LockWorkerIdSource.java` | 后台线程被悄悄引入（本模块仅租约续期需要线程） |
 | ⑬ | `configKeysOnlyInIdConfig` | 字面量 `"id.` 只允许出现在 `internal/IdConfig.java` | 配置键硬编码散落 |
 | ⑭ | `testSourcesOfflineOnly` | 扫描 `src/test/java`：`http://` / `https://` 字面量的 host 只能是 `127.0.0.1` 或 `localhost`（注释先剥离） | 测试联网 |
 
+- **⑩ 片段清单备注**：锁名前缀由 `IdNames.LOCK_NAME_PREFIX = IdConfig.KEY_PREFIX + "worker."` 拼装，源码中不存在 `"id.worker."` 整体字面量，故 ⑩ 只锁 `"__ID__"` / `"segment."` / `"worker"` 3 个片段；`"id.` 前缀仍由 ⑬ 锁在 `IdConfig`。
 - 门禁**不得为兼容错误用法而放宽或绕过**；新增例外必须先改本文公共面契约再改断言。
 - 门禁外的构建期断言：主 JAR 全部 class major = 52（`javap -verbose` 抽查）、`mvn dependency:tree` 只出现 §11.2 允许清单。
 
@@ -762,10 +763,10 @@ private static final Set<String> EXPECTED_BRIDGE_TYPES_SET = new LinkedHashSet<>
 | `junit:junit:4.13.2` | `test` | 单元测试与架构门禁 |
 
 - **零第三方**：不引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止）、不引入 jedis / fury（`aifei-cache` 侧已 `optional`，本模块不直接使用）。
-- **传递项**：`io.github.gollyhu:aifei-cache` 会把框架内核 `cn.aifei:aifei` 传递进本模块的依赖树（标记 `optional`）；它属框架而非第三方，不构成对「零第三方」的破坏，清单见 §11.2。
+- **传递项**：`io.github.gollyhu:aifei-cache` 自身以 `optional` 声明了 `cn.aifei:aifei`；本模块已直接以 `provided` 声明内核，按最近优先解析后依赖树中只出现顶层 `provided` 一条（属框架而非第三方，不构成对「零第三方」的破坏，清单见 §11.2）。
 - **零 DB**：全模块禁 `import java.sql.`。
 - `aifei-cache` / `aifei-lock` 的 `optional` 语义必须写入 README：**不引则对应配置不可用**（不是「功能降级」而是「启动失败」）。
-- pom 对齐 `aifei-lock/pom.xml` 模板：`maven-compiler-plugin`（`source`/`target` 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`，门禁依赖相对路径；可选 `redis.integration` 开关默认 `false`）。
+- pom 对齐 `aifei-lock/pom.xml` 模板：`maven-compiler-plugin`（`source`/`target` 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`，门禁依赖相对路径）。
 
 ### 11.2 `dependency:tree` 允许清单
 
@@ -773,15 +774,13 @@ private static final Set<String> EXPECTED_BRIDGE_TYPES_SET = new LinkedHashSet<>
 | --- | --- | --- |
 | `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` | 根 | 本模块 |
 | `cn.aifei:aifei:1.1.2` | `provided` | 框架内核，消费方自带 |
-| `com.alibaba.fastjson2:fastjson2:2.0.65` | `provided` | `aifei` 的传递项，本模块零引用 |
-| `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | `optional` | 不向下游传递；其传递项 `cn.aifei:aifei` 在本模块树中随 `optional` 一并标记（见下一行） |
-| `cn.aifei:aifei:1.1.2` | `optional` | **`aifei-cache` 的传递项**（非本模块直接声明）；属框架内核而非「第三方」，本模块零直接引用，不改变 §1.3 第 3 条的「零第三方」口径 |
+| `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT` | `optional` | 不向下游传递；无传递项（`aifei-cache` 声明的 `cn.aifei:aifei` 最近优先解析到顶层 `provided`，不重复列出） |
 | `io.github.gollyhu:aifei-lock:1.0.0-SNAPSHOT` | `optional` | 不传递、无传递项 |
 | `junit:junit:4.13.2` / `org.hamcrest:hamcrest-core:1.3` | `test` | 测试与门禁，不随发布 |
 
 **断言口径**：① 零日志绑定；② 无 JDBC 驱动 / 连接池；③ 除上表外出现任何条目即视为依赖失控。
 
-`optional` 在 `dependency:tree` 中渲染为 `compile (optional)`。`cn.aifei:aifei:1.1.2` 一条为 `aifei-cache` 的传递项（`aifei-cache` 自身在本模块为 `optional`，其传递项随之标记为 `optional`）；`aifei-lock` 无传递项。
+本插件版本的 `dependency:tree` 对 `optional` 依赖显示为 `:compile`，不带 `(optional)` 后缀；判断是否可选以 `pom.xml` 的 `<optional>true</optional>` 为准。
 
 ### 11.3 验证命令（模块根目录）
 
@@ -836,7 +835,7 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 | AC-05 | 回拨 ≤5ms 等待后继续（无重号）；>5ms 抛消息 B；时钟早于 EPOCH 抛消息 C；时间戳溢出抛消息 D | `SnowflakeIdGeneratorTest`（假时钟） |
 | AC-06 | 雪花多线程并发生成无重复、单实例严格递增 | `SnowflakeIdGeneratorTest`（线程池 + `Set` 去重 + 递增断言） |
 | AC-07 | 号段：step 内连续、耗尽取新段；取段失败消息 G（含 cause）；回退消息 I；`local` store 按 key 独立 | `SegmentIdGeneratorTest` / `LocalSegmentStore` 用例 |
-| AC-08 | 三 workerId 来源：`config` 校验 0..1023；`cache` 取模 1024；`lock` 升序抢占 + 全占用消息 L + 续期失败置不可用（消息 E） | `IdPluginTest` + `support/FakeWorkerIdSource#breakLease()`（`FakeLock` 不可行，`Lock` 为 `final` 且构造器包私有，改由桩在 `LockStore` 层覆盖）；`lock` 升序抢占 / 全占用（消息 L）/ 停机释放由 `IdPluginTest` + `support/FakeLockStore` **离线**覆盖，真 Redis 的 `-Dredis.integration=true` 集成用例默认关闭 |
+| AC-08 | 三 workerId 来源：`config` 校验 0..1023；`cache` 取模 1024；`lock` 升序抢占 + 全占用消息 L + 续期失败置不可用（消息 E） | `IdPluginTest` + `support/FakeWorkerIdSource#breakLease()`（`FakeLock` 不可行，`Lock` 为 `final` 且构造器包私有，改由桩在 `LockStore` 层覆盖）；`lock` 升序抢占 / 全占用（消息 L）/ 停机释放由 `IdPluginTest` + `support/FakeLockStore` **离线**覆盖，真 Redis 集成用例未落地（pom 无开关） |
 | AC-09 | `IdKit` 未装配 → `IllegalStateException` 消息 O；装配后 `nextId > 0`；`nextIdStr` 等于 `Long.toString(nextId)` | `IdKitTest` |
 | AC-10 | `IdPlugin`：`prop == null` → `IllegalArgumentException` 消息 A；`start()` 幂等；失败回滚（`IdHolder` 无残留 + 租约释放）；`stop()` 幂等 | `IdPluginTest` |
 | AC-11 | 配置：§8 全部键的缺失/越界/非整数 → 消息 M/N；无关键被忽略（场景 21/22） | `IdConfigTest` |

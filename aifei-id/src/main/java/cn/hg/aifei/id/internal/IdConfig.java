@@ -472,14 +472,7 @@ public final class IdConfig {
                 return raw;
             }
         }
-        StringBuilder display = new StringBuilder();
-        for (int i = 0; i < candidates.length; i++) {
-            if (i > 0) {
-                display.append(", ");
-            }
-            display.append(candidates[i]);
-        }
-        throw IdErrors.configInvalidNotInEnum(key, raw, display.toString());
+        throw IdErrors.configInvalidNotInEnum(key, raw, String.join(", ", candidates));
     }
 
     /**

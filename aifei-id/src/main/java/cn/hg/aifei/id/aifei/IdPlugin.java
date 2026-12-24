@@ -10,6 +10,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.log.Log;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.id.IdException;
 import cn.hg.aifei.id.IdGenerator;
 import cn.hg.aifei.id.internal.CacheSegmentStore;
 import cn.hg.aifei.id.internal.CacheWorkerIdSource;
@@ -78,7 +79,7 @@ public class IdPlugin implements Plugin {
     /**
      * 解析配置、按策略装配生成器并注册单例；重复启动不会重复装配，失败不留半装配状态。
      *
-     * @throws cn.hg.aifei.id.IdException 配置非法、可选依赖缺失、缓存后端非共享、workerId 全被占用
+     * @throws IdException 配置非法、可选依赖缺失、缓存后端非共享、workerId 全被占用
      */
     @Override
     public synchronized void start() {
@@ -100,10 +101,7 @@ public class IdPlugin implements Plugin {
             logStarted(config, source);
             workerSource = source;
             started = true;
-        } catch (RuntimeException e) {
-            rollback(source);
-            throw e;
-        } catch (Error e) {
+        } catch (RuntimeException | Error e) {
             rollback(source);
             throw e;
         }

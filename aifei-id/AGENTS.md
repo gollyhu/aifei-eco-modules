@@ -100,7 +100,7 @@ cn.hg.aifei.id.internal     实现层（非承诺 API）：配置 / 错误 / 命
 - 测试全部**零联网、零外部服务**，可重复执行；不得用秒级 `Thread.sleep` 堆叠。
 - **雪花用例必须注入假时钟**（包级双参构造 `SnowflakeIdGenerator(WorkerIdSource, LongSupplier)`），因此 `SnowflakeIdGeneratorTest` 位于 `cn.hg.aifei.id.internal` 包；等待路径与序列耗尽靠脚本化时钟覆盖，不真实等待。
 - 桩一律放 `src/test/java/cn/hg/aifei/id/support/`：`FakeClock`（脚本化时钟）、`FakeCounter`（只用 `increaseAndRefreshTtl`，其余抛 `UnsupportedOperationException`）、`FakeSegmentStore`（段末端脚本 + 故障注入）、`FakeWorkerIdSource`、`FakeIdGenerator`、`NoopLogFactory` / `NoopLog`（不引入日志绑定）。
-- `Lock` 是 `final` 且构造器包私有，**无法伪造**：`id.worker.source=lock` 改由 `FakeLockStore`（桩在 `LockStore` 层）在 `IdPluginTest` 内**离线**覆盖「`0..1023` 升序抢占 / 全占用消息 L / 停机释放」三条路径；租约丢失（消息 E）用 `FakeWorkerIdSource#breakLease()` 覆盖。真 Redis 的 `-Dredis.integration=true` 集成用例**默认关闭**（本批未落地），上述路径的离线桩已达成同等覆盖。
+- `Lock` 是 `final` 且构造器包私有，**无法伪造**：`id.worker.source=lock` 改由 `FakeLockStore`（桩在 `LockStore` 层）在 `IdPluginTest` 内**离线**覆盖「`0..1023` 升序抢占 / 全占用消息 L / 停机释放」三条路径；租约丢失（消息 E）用 `FakeWorkerIdSource#breakLease()` 覆盖。真 Redis 集成用例未落地（pom 无开关），上述路径的离线桩已达成同等覆盖。
 - 涉及 `IdPlugin` 的用例需注意：框架无单例注销 API，同一 JVM 内第二个装配入口注册 `IdGenerator` 单例会因「已存在」失败；`IdKitTest` 在每个用例前用 `AopKit.get().setAopFactory(new AopFactory())` 换容器隔离，不修改被测代码。
 - 已修复的缺陷必须固化为**回归测试**；消息断言照抄 `docs/design.md` §7.6 的措辞，**不得用常量拼期望值**（否则措辞漂移无法被发现）。
 

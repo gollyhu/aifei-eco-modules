@@ -7,7 +7,6 @@
 package cn.hg.aifei.id;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -368,8 +367,7 @@ public class IdConfigTest {
      */
     private static String messageOf(Properties properties) {
         try {
-            IdConfig config = IdConfig.parse(properties);
-            assertNotNull(config);
+            IdConfig.parse(properties);
             fail("该配置应被拒绝，实际解析成功：" + properties);
             return null;
         } catch (IdException e) {

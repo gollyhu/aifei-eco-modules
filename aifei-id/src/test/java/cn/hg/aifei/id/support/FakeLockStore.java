@@ -47,6 +47,11 @@ public final class FakeLockStore implements LockStore {
     private final List<String> released = new ArrayList<>();
 
     /**
+     * 是否让 {@link #release} 抛异常，用于验证停机路径对释放失败的容错。
+     */
+    private boolean releaseFailure = false;
+
+    /**
      * 以「首个可用 workerId」构造存储。
      *
      * @param firstFreeWorkerId 首个可用的 workerId，{@code >= 0}
@@ -93,15 +98,28 @@ public final class FakeLockStore implements LockStore {
     }
 
     /**
-     * 记录一次释放；恒成功（释放失败路径不在覆盖范围）。
+     * 让后续 {@link #release} 抛出运行时异常，用于验证释放失败被停机路径吞掉。
+     *
+     * @return 本对象，便于链式构造
+     */
+    public FakeLockStore releaseThrows() {
+        this.releaseFailure = true;
+        return this;
+    }
+
+    /**
+     * 记录一次释放；默认成功，{@link #releaseThrows()} 后抛出运行时异常。
      *
      * @param name 锁名
      * @param token 本次持有的标识
-     * @return 恒为 {@code true}
+     * @return 默认恒为 {@code true}
      */
     @Override
     public synchronized boolean release(String name, String token) {
         released.add(name);
+        if (releaseFailure) {
+            throw new IllegalStateException("fake lock release failed");
+        }
         return true;
     }
 

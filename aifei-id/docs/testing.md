@@ -18,15 +18,15 @@
 | **单测（雪花）** | `internal.SnowflakeIdGeneratorTest` | 13 | §7.1 位布局 / 序列 / 序列耗尽、§7.2 回拨三分支、场景 3/4 时钟边界、场景 5 租约丢失、构造期 workerId 越界、并发唯一性 |
 | **单测（号段）** | `SegmentIdGeneratorTest` | 8 | §7.4 段内连续 / 耗尽取段 / 取段参数下传、场景 9 取段失败包装、场景 11 回退拦截、`local` 按 key 独立与「重启重号」、并发唯一性 |
 | **单测（号段存储）** | `CacheSegmentStoreTest` | 4 | 保留分区 `__ID__` / 段键 `segment.<key>` / 段长 / TTL 如实下传、返回值即段末端、按 key 隔离、异常不重复包装 |
-| **单测（门面）** | `IdKitTest` | 6 | 场景 17 未装配（消息 O）、转发语义与十进制字符串精度、场景 1/18/19 的装配入口生命周期 |
-| **单测（装配）** | `IdPluginTest` | 15 | 场景 1/5/12/13/14/15/16/18/19/22/23：生命周期幂等与失败回滚、workerId 三来源、可选依赖缺失（J/K）、协同模块未装配（P）、号段后端非共享 → 消息 H |
-| **测试桩** | `support/*`（9 个） | — | `FakeClock`（脚本化时钟）、`FakeCounter`、`FakeSegmentStore`（段末端脚本 + 故障注入）、`FakeWorkerIdSource`（`breakLease()`）、`FakeIdGenerator`、`FakeCache`（动态代理，`supportsCas=true`）、`FakeLockStore`（`LockStore` 的离线实现）、`HidingClassLoader`（伪装类缺失）、`NoopLog` / `NoopLogFactory`（不引入日志绑定） |
+| **单测（门面）** | `IdKitTest` | 5 | 场景 17 未装配（消息 O）、转发语义与十进制字符串精度、场景 18/19 的装配入口生命周期 |
+| **单测（装配）** | `IdPluginTest` | 16 | 场景 1/5/10/12/13/14/15/16/18/19/20/22/23：生命周期幂等与失败回滚、workerId 三来源、可选依赖缺失（J/K）、协同模块未装配（P）、号段后端非共享 → 消息 H、停机释放失败且日志门面未装配时不抛异常 |
+| **测试桩** | `support/*`（10 个） | — | `FakeClock`（脚本化时钟）、`FakeCounter`、`FakeSegmentStore`（段末端脚本 + 故障注入）、`FakeWorkerIdSource`（`breakLease()`）、`FakeIdGenerator`、`FakeCache`（动态代理，`supportsCas=true`）、`FakeLockStore`（`LockStore` 的离线实现，`releaseThrows()` 注入释放失败）、`HidingClassLoader`（伪装类缺失）、`NoopLog` / `NoopLogFactory`（不引入日志绑定） |
 
-合计 **89 例**（14 + 29 + 13 + 8 + 4 + 6 + 15），全部 JUnit 4 + Java 8。
+合计 **89 例**（14 + 29 + 13 + 8 + 4 + 5 + 16），全部 JUnit 4 + Java 8。
 
 ### 1.2 测试隔离与纪律
 
-- 每个涉及装配态的用例在 `@Before` / `@After` 清 `IdHolder`、`CacheManager`、`LockHolder` 并换 AOP 容器，用例间无状态残留。
+- 每个涉及装配态的用例在 `@Before` / `@After` 清 `IdHolder` 并换 AOP 容器；涉及 cache / lock 替身的用例（`IdPluginTest`）另清 `CacheManager` / `LockHolder`（`IdKitTest` 不碰这两个注册表）。
 - 全部用例**零联网、零外部服务、零秒级 `Thread.sleep`**：等待路径由 `FakeClock` 脚本化驱动；并发用例用 `CountDownLatch` 起跑 + `join(30000)` 收口，不靠 sleep 对齐。
 - 消息断言一律**逐字字面量**（照抄 design.md §7.6），**不得**用 `IdErrors` 的构造方法生成期望值，否则措辞漂移无法被发现。
 - 门禁测试读自身源码属固定输入，不构成外部 I/O。
@@ -37,7 +37,7 @@
 
 | 场景 | 行为 | 覆盖用例 |
 | --- | --- | --- |
-| 1 | `new IdPlugin(null)` → 消息 A | `IdPluginTest.nullPropRejected`、`IdKitTest.nullPropRejected` |
+| 1 | `new IdPlugin(null)` → 消息 A | `IdPluginTest.nullPropRejected` |
 | 2 | 雪花回拨 > 5ms → 消息 B | `SnowflakeIdGeneratorTest.clockBackwardsBeyondToleranceRejected`（逐字断言含 lastTimestamp / now / backwards / tolerance） |
 | 3 | 时钟早于 EPOCH → 消息 C | `SnowflakeIdGeneratorTest.clockBeforeEpochRejected` |
 | 4 | 41 位时间戳溢出 → 消息 D | `SnowflakeIdGeneratorTest.timestampOverflowRejected` |
@@ -56,7 +56,7 @@
 | 17 | 未装配 / 已停机调用 → 消息 O | `IdKitTest.notInstalledFailsExplicitly`、`IdKitTest.pluginStopIsIdempotent`、`IdPluginTest` 各失败用例末尾的 `assertNotInstalled()` |
 | 18 | `start()` 幂等 | `IdKitTest.pluginStartIsIdempotent`、`IdPluginTest.startIsIdempotentWithoutReacquiringWorkerId`（断言生成器实例不变 + 计数器只取一次） |
 | 19 | `stop()` 幂等 / 未启动即 stop | `IdKitTest.pluginStopIsIdempotent`、`IdPluginTest.stopIsIdempotentAndClearsHolder` |
-| 20 | `close()` 时 `release()` 抛异常被吞 | **未覆盖**（见 §7 第 2 条；`FakeLockStore.release` 恒成功） |
+| 20 | `close()` 时 `release()` 抛异常被吞 | `IdPluginTest.stopSwallowsReleaseFailureWithoutLogFactory`（`FakeLockStore.releaseThrows()` + 临时换回抛异常的 `LogKit` 工厂，断言 `stop()` 不抛） |
 | 21 | `id.worker.*` 在 `segment` 下被忽略 | `IdConfigTest.workerKeysIgnoredUnderSegment` |
 | 22 | `id.segment.*` 在 `snowflake` 下被忽略 | `IdConfigTest.segmentKeysIgnoredUnderSnowflake`、`IdPluginTest.segmentKeysIgnoredUnderSnowflake`（装配侧证据） |
 | 23 | 协同模块在 classpath 上但未装配 → 消息 P | `IdPluginTest.unassembledCacheDependencyFailsWithMessageP`、`unassembledLockDependencyFailsWithMessageP`（`detail` 动态取自框架，模块措辞部分为字面量） |
@@ -94,7 +94,7 @@
 | AC-06 并发唯一 + 严格递增 | `SnowflakeIdGeneratorTest.concurrentGenerationIsUniqueAndIncreasing` |
 | AC-07 号段连续性 / 消息 G / 消息 I / local 按 key | `SegmentIdGeneratorTest` + `CacheSegmentStoreTest` |
 | AC-08 三来源（config 校验 / cache 取模 / lock 抢占 + 消息 L + 消息 E） | `IdPluginTest` 五个来源用例；`lock` 抢占经 `FakeLockStore` **离线**覆盖（真 Redis 路径见 §7 第 4 条） |
-| AC-09 `IdKit` 未装配 + 装配后可用 + 字符串形态 | `IdKitTest` 全 6 例 |
+| AC-09 `IdKit` 未装配 + 装配后可用 + 字符串形态 | `IdKitTest` 全 5 例 |
 | AC-10 消息 A / `start` 幂等 / 失败回滚 / `stop` 幂等 | `IdPluginTest` + `IdKitTest` 生命周期用例 |
 | AC-11 §8 全部键的缺失 / 越界 / 非整数 + 场景 21/22 | `IdConfigTest` 29 例 |
 | AC-12 依赖缺失 → 消息 J/K（不得 `NoClassDefFoundError`） | `IdPluginTest` 两个 `HidingClassLoader` 用例 |
@@ -125,7 +125,7 @@
 | ⑬ | `configKeysOnlyInIdConfig` | `"id.` 只在 `IdConfig` |
 | ⑭ | `testSourcesOfflineOnly` | 测试源码 URL host 只能是 `127.0.0.1` / `localhost` |
 
-> **⑩ 的片段清单与 design.md 的差异（已裁定，非缺陷）**：design.md §10.1 ⑩ 列出 4 个片段（含 `"id.worker."`），实现与 `AGENTS.md` 为 3 个。裁定见 design.md §10 备注：`IdNames` 用 `IdConfig.KEY_PREFIX + "worker."` 拼装锁名，源码中不存在 `"id.worker."` 整体字面量，该片段恒真故视为不可达项清理，**两条门禁均未放宽**（⑬ 仍锁 `"id.` 前缀唯一定义点，⑩ 仍锁三个片段）。
+> **⑩ 的片段清单与 design.md 的差异（已裁定，非缺陷）**：design.md §10.1 ⑩ 列出 4 个片段（含 `"id.worker."`），实现与 `AGENTS.md` 为 3 个。裁定见 design.md §10.1 备注：`IdNames` 用 `IdConfig.KEY_PREFIX + "worker."` 拼装锁名，源码中不存在 `"id.worker."` 整体字面量，该片段恒真故视为不可达项清理，**两条门禁均未放宽**（⑬ 仍锁 `"id.` 前缀唯一定义点，⑩ 仍锁三个片段）。
 
 ## 5. 验证命令与运行方式
 
@@ -142,25 +142,17 @@ javap -verbose target/classes/cn/hg/aifei/id/IdKit.class | findstr "major versio
 预期依赖树（design.md §11.2 允许清单，实测一致）：
 
 ```text
-io.github.gollyhu:aifei-id:jar:1.0.0
+io.github.gollyhu:aifei-id:jar:1.0.0-SNAPSHOT
 +- cn.aifei:aifei:jar:1.1.2:provided
-|  \- com.alibaba.fastjson2:fastjson2:jar:2.0.65:provided
-+- io.github.gollyhu:aifei-cache:jar:1.1.0:compile (optional)
-|  \- cn.aifei:aifei:jar:1.1.2:compile (optional)
-+- io.github.gollyhu:aifei-lock:jar:1.0.0:compile (optional)
++- io.github.gollyhu:aifei-cache:jar:1.2.0-SNAPSHOT:compile
++- io.github.gollyhu:aifei-lock:jar:1.0.0-SNAPSHOT:compile
 \- junit:junit:jar:4.13.2:test
    \- org.hamcrest:hamcrest-core:jar:1.3:test
 ```
 
-### 5.1 Redis 集成测试口径（默认关闭，当前未落地）
+### 5.1 Redis 集成测试口径（未落地）
 
-- **默认关闭**：`mvn clean verify` 不含任何外部服务依赖，89 例全部离线通过。
-- **开启方式**：需真实 Redis + `aifei-cache` + `aifei-lock` 后端，用 `-Dredis.integration=true` 门控；连不上必须失败，不得静默跳过。
-- 集成用例默认关闭；开启命令：
-
-```bash
-mvn -B test -Dredis.integration=true      # 需要本机或容器内 Redis；失败即视为回归
-```
+- 当前无 `redis.integration` 开关、无集成用例（v1 未落地）；`mvn clean verify` 全部离线通过。
 
 ### 5.2 手工冒烟（AC-15，`aifei-id-demo/`，不进 surefire）
 
@@ -204,9 +196,9 @@ stop-demo.bat
 | # | 未覆盖项 | 理由 | 影响 / 建议 |
 | --- | --- | --- | --- |
 | 1 | `LockWorkerIdSource` 内部「续期失败 → `healthy=false`」与线程名 / 周期 / `close()` join 逻辑 | 真实续期周期下限 1000ms，离线纪律不允许秒级等待；`FakeLockStore.renew` 恒成功 | 「拒发号」语义已由 `FakeWorkerIdSource#breakLease()`（消息 E）覆盖，但**置位逻辑本身**未被断言。建议给 `FakeLockStore` 增加 `renewFails()` 并把租约配置到 1000ms 上界内可控验证（或用可注入时钟的线程替代），否则该分支靠评审保证 |
-| 2 | **§7.5 场景 20**（`close()` 时 `Lock#release()` 抛异常被 `log.error` 后吞掉） | `FakeLockStore.release` 恒返回 `true`，无法注入释放失败 | 停机路径容错，风险低；建议补充 `FakeLockStore.releaseThrows()` 验证 |
+| 2 | **§7.5 场景 20 的日志内容**（`close()` 时 `Lock#release()` 抛异常后写入的 `log.error` 文本） | 容错行为已由 `IdPluginTest.stopSwallowsReleaseFailureWithoutLogFactory` 覆盖（含日志门面未装配路径）；日志文本不属 §7.6 契约 | 无需补充 |
 | 3 | `internal.IdDeps#requireSharedCounter`（`CounterKit.use()` + `supportsCas()` 校验）无独立用例 | 仅经 `IdPluginTest` 的 `cache` 来源 / 号段 `cache` 分支间接执行；`CacheKit` / `CounterKit` 的真实装配错误路径（消息 P）已由装配用例覆盖 | `supportsCas()` 校验路径已由 `IdPluginTest#notSharedBackendFailsWithMessageH` 固化，本条仅保留说明，不单列用例 |
-| 4 | **真 Redis 的端到端路径**（`CacheSegmentStore` 真实 `INCRBY`、`LockWorkerIdSource` 真实抢占 + 续期、TTL 过期触发的号段回退） | 无集成用例、pom 无 `redis.integration` 开关（见 §5.1）；离线单测用 `FakeCounter` / `FakeLockStore` / `FakeSegmentStore` | 单元层已覆盖「参数下传 + 返回值语义 + 失败包装 + 回退检测」；真后端语义（原子性、TTL 续期、跨实例空洞）**未验证**，属 v1 已知缺口 |
+| 4 | **真 Redis 的端到端路径**（`CacheSegmentStore` 真实 `INCRBY`、`LockWorkerIdSource` 真实抢占 + 续期、TTL 过期触发的号段回退） | 无集成用例、pom 无 `redis.integration` 开关；离线单测用 `FakeCounter` / `FakeLockStore` / `FakeSegmentStore` | 单元层已覆盖「参数下传 + 返回值语义 + 失败包装 + 回退检测」；真后端语义（原子性、TTL 续期、跨实例空洞）**未验证**，属 v1 已知缺口 |
 | 5 | `IdDeps` 的 `LinkageError` 分支 | `HidingClassLoader` 只伪装 `ClassNotFoundException` | 防「类存在但依赖缺失」的场景，风险极低 |
 | 6 | 断网 `mvn clean verify`（AC-14 的断网口径） | 复验环境未切网；旁证为门禁 ⑭（测试源码无外网 URL）+ 测试桩零外部服务 + 依赖树无网络客户端 | 建议在发布前于断网 / `-o` 离线模式再跑一次全量确认 |
 
@@ -219,7 +211,7 @@ stop-demo.bat
 | 常规测试面 | 结论 | 依据 |
 | --- | --- | --- |
 | 表结构 / `Db+Row` / `Generator` 产物 / SQL 安全 / 事务回滚 | 不适用 | 零 DB；门禁 ⑤ 反向断言全模块无 `import java.sql.` |
-| `@Path` Service / HIO / 路由 / 拦截器 | 不适用 | 模块本体无入站 HTTP 面（design.md §1.2）；HTTP 只在 demo，见 §6 |
+| `@Path` Service / HIO / 路由 / 拦截器 | 不适用 | 模块本体无入站 HTTP 面（design.md §1.1）；HTTP 只在 demo，见 §6 |
 | 前端页面与原型基线门禁 | 不适用 | demo 单页由前端直接实装，不经原型与 QA 基线门禁（design.md） |
 | 多实现契约测试基类（`XxxContractTest` 继承式） | 部分适用 | 两个生成器共享 `IdGenerator` 契约，但二者语义不同（雪花按毫秒、号段按存储），共同底线已在 design.md §7.1/§7.4 分列并由各自测试类核验；两个 `SegmentStore` 实现的共同底线由 `SegmentIdGeneratorTest`（真实 `LocalSegmentStore`）+ `CacheSegmentStoreTest`（`FakeCounter`）交叉覆盖，未单列契约基类 |
 

@@ -96,13 +96,4 @@ public final class FakeWorkerIdSource implements WorkerIdSource {
     public int acquireCount() {
         return acquireCount.get();
     }
-
-    /**
-     * 返回是否已关闭。
-     *
-     * @return 已关闭时 {@code true}
-     */
-    public boolean isClosed() {
-        return closed;
-    }
 }

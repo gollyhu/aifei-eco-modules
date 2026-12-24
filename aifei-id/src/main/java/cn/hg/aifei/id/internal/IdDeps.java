@@ -54,7 +54,7 @@ public final class IdDeps {
     /**
      * 探测 {@code aifei-cache} 是否在 classpath 上。
      *
-     * @throws cn.hg.aifei.id.IdException {@code aifei-cache} 缺失
+     * @throws IdException {@code aifei-cache} 缺失
      */
     public static void requireCache() {
         if (!isPresent(COUNTER_KIT_CLASS_NAME)) {
@@ -65,7 +65,7 @@ public final class IdDeps {
     /**
      * 探测 {@code aifei-lock} 是否在 classpath 上。
      *
-     * @throws cn.hg.aifei.id.IdException {@code aifei-lock} 缺失
+     * @throws IdException {@code aifei-lock} 缺失
      */
     public static void requireLock() {
         if (!isPresent(LOCK_KIT_CLASS_NAME)) {

@@ -104,7 +104,7 @@ public final class LockWorkerIdSource implements WorkerIdSource {
     /**
      * 抢占一个可用 workerId 并启动续期线程。
      *
-     * @param lease 租约时长，须至少 1ms
+     * @param lease 租约时长（由 {@code IdConfig} 保证 ≥ 1000ms）
      * @return 已持有租约的来源
      * @throws IdException workerId 全部被占用，或锁模块未装配 / 存储不可用
      */
@@ -161,7 +161,7 @@ public final class LockWorkerIdSource implements WorkerIdSource {
         try {
             lock.release();
         } catch (RuntimeException e) {
-            log().error("aifei-id worker id lease release failed, workerId: " + workerId, e);
+            logError("aifei-id worker id lease release failed, workerId: " + workerId, e);
         }
     }
 
@@ -183,13 +183,13 @@ public final class LockWorkerIdSource implements WorkerIdSource {
             try {
                 if (!lock.renew()) {
                     healthy = false;
-                    log().error("aifei-id worker id lease lost, workerId: " + workerId
+                    logError("aifei-id worker id lease lost, workerId: " + workerId
                             + ", stop generating ids to avoid duplicates");
                     return;
                 }
             } catch (RuntimeException e) {
                 healthy = false;
-                log().error("aifei-id worker id lease renew failed, workerId: " + workerId, e);
+                logError("aifei-id worker id lease renew failed, workerId: " + workerId, e);
                 return;
             }
         }
@@ -220,5 +220,32 @@ public final class LockWorkerIdSource implements WorkerIdSource {
      */
     private static Log log() {
         return Log.get(LockWorkerIdSource.class);
+    }
+
+    /**
+     * 记录不含 cause 的错误日志；日志门面未装配时跳过记录，不让停机 / 续期路径因记录失败而抛异常。
+     *
+     * @param message 日志内容
+     */
+    private static void logError(String message) {
+        try {
+            log().error(message);
+        } catch (RuntimeException ignored) {
+            // 日志门面未装配，跳过记录
+        }
+    }
+
+    /**
+     * 记录带 cause 的错误日志；日志门面未装配时跳过记录，不让停机 / 续期路径因记录失败而抛异常。
+     *
+     * @param message 日志内容
+     * @param cause 导致失败的异常
+     */
+    private static void logError(String message, Throwable cause) {
+        try {
+            log().error(message, cause);
+        } catch (RuntimeException ignored) {
+            // 日志门面未装配，跳过记录
+        }
     }
 }

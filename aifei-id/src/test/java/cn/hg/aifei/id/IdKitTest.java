@@ -27,9 +27,8 @@ import org.junit.Test;
 /**
  * 取用门面单元测试：未装配显式失败、转发语义、十进制字符串精度，以及装配入口对门面的生命周期驱动。
  *
- * <p>覆盖装配入口入参校验、未装配 / 已停机调用、重复启动幂等、
- * 19（重复或未启动停机幂等）的门面部分。装配层更完整的用例（依赖缺失、租约释放等）
- * 由装配测试承担。</p>
+ * <p>覆盖未装配 / 已停机调用、重复启动幂等、重复或未启动停机幂等，以及门面转发与字符串形态；
+ * 装配入口入参校验（{@code new IdPlugin(null)}）与依赖缺失、租约释放等装配层用例由装配测试承担。</p>
  *
  * <p>「已停机」这一状态只能由真实装配入口产生，因此本类用 {@link IdPlugin} 装配一个 {@code config} 来源的
  * 雪花生成器——这也是模块默认、零外部依赖的路径。</p>
@@ -172,19 +171,6 @@ public class IdKitTest {
             fail("未启动的插件停机后 IdKit 仍应抛出 IllegalStateException");
         } catch (IllegalStateException e) {
             assertEquals(NOT_INSTALLED_MESSAGE, e.getMessage());
-        }
-    }
-
-    /**
-     * 场景 1：装配入口拒绝空配置，消息 A 逐字。
-     */
-    @Test
-    public void nullPropRejected() {
-        try {
-            new IdPlugin(null);
-            fail("new IdPlugin(null) 应抛出 IllegalArgumentException");
-        } catch (IllegalArgumentException e) {
-            assertEquals("prop can not be null", e.getMessage());
         }
     }
 
