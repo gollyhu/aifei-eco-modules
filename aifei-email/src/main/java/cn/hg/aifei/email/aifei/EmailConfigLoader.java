@@ -7,174 +7,283 @@
 package cn.hg.aifei.email.aifei;
 
 import cn.aifei.util.Prop;
-import cn.hg.aifei.email.MailException;
-import cn.hg.aifei.email.internal.MailChannelConfig;
-import cn.hg.aifei.email.internal.MailErrors;
-import cn.hg.aifei.email.internal.smtp.SmtpClientFactory;
+import cn.hg.aifei.email.EmailException;
+import cn.hg.aifei.email.internal.EmailErrors;
+import cn.hg.aifei.email.internal.smtp.SmtpAccount;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
- * 邮件配置键名解析与校验的唯一定义点（门禁锁定配置前缀只出现在本类）。
+ * 配置键名解析、校验与默认通道的唯一定义点：键名、选项白名单、默认值与校验规则只在本类声明。
  *
- * <p>主实例恒存在，配置在根级 {@code email.*}；扩展实例由 {@code email.channelNames} 声明，
- * 配置在 {@code email.<name>.*}。必填项、整数项与实例名规则均在装配期校验，错误消息含完整键名与原值。
- * kebab-case 配置键名与默认值取自 {@link SmtpClientFactory}（唯一定义点），本类不重写第二份。
- * 本类属接入层非承诺构件，方法与返回值按包内可见收敛，仅由装配入口调用，不作为公共 API 暴露。</p>
+ * <p>通道由 {@code email.<name>.<option>} 键发现（任选项键即声明该通道），选项限 {@code host} /
+ * {@code port} / {@code tls} / {@code username} / {@code password} / {@code from} / {@code nick-name}；
+ * 键名与通道名排序后逐一校验，同一份非法配置的报错稳定可复现；未知键与非法键形状一律启动失败。
+ * 默认通道取 {@code email.default-channel}，单通道可缺省、多通道必填。本类属接入层非承诺构件，
+ * 仅由装配入口调用。</p>
  */
 public final class EmailConfigLoader {
 
     private static final String PREFIX = "email.";
-    static final String MAIN_INSTANCE_NAME = "__MAIN__";
-    private static final String CHANNEL_NAMES_KEY = "email.channelNames";
-    private static final String CHANNEL_NAMES_OPTION = "channelNames";
+    private static final String DEFAULT_CHANNEL_KEY = "email.default-channel";
+    private static final String CHANNEL_HOST_PLACEHOLDER = "email.<name>.host";
 
-    private static final String[] REQUIRED_KEYS = {
-        SmtpClientFactory.KEY_SMTP_SERVER, SmtpClientFactory.KEY_PORT, SmtpClientFactory.KEY_FROM_ADDRESS,
-        SmtpClientFactory.KEY_USERNAME, SmtpClientFactory.KEY_PASSWORD
-    };
-    private static final String[] INTEGER_KEYS = {
-        SmtpClientFactory.KEY_RETRY_INTERVAL, SmtpClientFactory.KEY_MAX_RETRIES
-    };
-    private static final Set<String> RESERVED_CHANNEL_NAMES = reservedChannelNames();
+    private static final String OPTION_HOST = "host";
+    private static final String OPTION_PORT = "port";
+    private static final String OPTION_TLS = "tls";
+    private static final String OPTION_USERNAME = "username";
+    private static final String OPTION_PASSWORD = "password";
+    private static final String OPTION_FROM = "from";
+    private static final String OPTION_NICK_NAME = "nick-name";
+
+    private static final Set<String> OPTION_KEYS = optionKeys();
+
+    private static final Pattern CHANNEL_NAME = Pattern.compile("[A-Za-z0-9_-]+");
+    private static final int DEFAULT_PORT = 465;
+    private static final String DEFAULT_TLS = "ssl";
+    private static final String PORT_REASON = "must be an integer between 1 and 65535";
+    private static final String TLS_REASON = "must be one of ssl, starttls, none";
 
     private EmailConfigLoader() {
     }
 
-    /** 保留实例名 = 名单键 `channelNames` + 全部 kebab-case 配置键，避免实例名与配置键相互遮蔽。 */
-    private static Set<String> reservedChannelNames() {
-        Set<String> names = new LinkedHashSet<String>(Arrays.asList(CHANNEL_NAMES_OPTION));
-        names.addAll(SmtpClientFactory.optionKeys());
-        return names;
+    /**
+     * 选项白名单（7 项）的唯一来源。
+     *
+     * @return 不可变选项名集合
+     */
+    private static Set<String> optionKeys() {
+        Set<String> keys = new TreeSet<String>();
+        keys.add(OPTION_HOST);
+        keys.add(OPTION_PORT);
+        keys.add(OPTION_TLS);
+        keys.add(OPTION_USERNAME);
+        keys.add(OPTION_PASSWORD);
+        keys.add(OPTION_FROM);
+        keys.add(OPTION_NICK_NAME);
+        return Collections.unmodifiableSet(keys);
     }
 
     /**
-     * 全量解析并校验全部实例配置：主实例在首，其后按 {@code email.channelNames} 声明顺序排列扩展实例。
+     * 全量发现并校验全部通道配置。
      *
      * @param prop 配置源
-     * @return 全部实例配置（不可变；选项已填充默认值）
-     * @throws MailException 配置源为空、主实例必填项缺失、实例名非法、扩展实例必填项缺失、
-     *                                          整数项格式非法
+     * @return 全部通道配置（不可变，按通道名排序）
+     * @throws EmailException 配置源为空、无任何通道、键形状 / 通道名 / 选项非法、必填项缺失、
+     *                       端口或 TLS 取值非法
      */
-    static List<MailChannelConfig> load(Prop prop) {
+    static List<SmtpAccount> load(Prop prop) {
         requireProp(prop);
-        Properties properties = prop.getProperties();
-        List<MailChannelConfig> configs = new ArrayList<MailChannelConfig>();
-        configs.add(channelConfig(properties, MAIN_INSTANCE_NAME, PREFIX));
-        for (String name : channelNames(properties)) {
-            configs.add(channelConfig(properties, name, PREFIX + name + "."));
+        Map<String, Map<String, String>> channels = discover(prop.getProperties());
+        if (channels.isEmpty()) {
+            throw EmailErrors.requiredConfig(CHANNEL_HOST_PLACEHOLDER, null);
         }
-        return Collections.unmodifiableList(configs);
+        List<String> names = new ArrayList<String>(channels.keySet());
+        Collections.sort(names);
+        List<SmtpAccount> accounts = new ArrayList<SmtpAccount>();
+        for (String name : names) {
+            accounts.add(toAccount(name, channels.get(name)));
+        }
+        return Collections.unmodifiableList(accounts);
     }
 
-    private static MailChannelConfig channelConfig(Properties properties, String name, String prefix) {
-        validateRequired(properties, prefix);
-        validateIntegers(properties, prefix);
-        return new MailChannelConfig(name, optionsOf(properties, prefix));
+    /**
+     * 解析默认通道名：显式声明必须是已发现通道名；未声明时单通道取唯一通道、多通道失败。
+     *
+     * @param prop     配置源
+     * @param accounts 已校验的通道配置
+     * @return 默认通道名
+     * @throws EmailException 配置源为空、多通道未声明默认通道、默认通道名未知
+     */
+    static String defaultChannel(Prop prop, List<SmtpAccount> accounts) {
+        requireProp(prop);
+        String raw = prop.getProperties().getProperty(DEFAULT_CHANNEL_KEY);
+        if (blank(raw)) {
+            if (accounts.size() == 1) {
+                return accounts.get(0).name();
+            }
+            throw EmailErrors.invalidConfig(DEFAULT_CHANNEL_KEY, raw,
+                    "required when multiple channels are declared");
+        }
+        String name = raw.trim();
+        for (SmtpAccount account : accounts) {
+            if (account.name().equals(name)) {
+                return name;
+            }
+        }
+        throw EmailErrors.invalidConfig(DEFAULT_CHANNEL_KEY, raw, "unknown channel");
     }
 
-    // load 入口保留判空：除装配入口外，示例工程的同包桥接类（DemoConfigBridge.validate）也直接调用 load
-    // （避免后续被当作死代码删除）。
+    /**
+     * 扫描全部配置前缀下的键：按键名排序校验键形状、通道名与选项白名单，按通道归集原值。
+     *
+     * @param properties 配置源
+     * @return 通道名 → 选项名到原值的映射
+     * @throws EmailException 键形状非法、通道名非法或选项未知
+     */
+    private static Map<String, Map<String, String>> discover(Properties properties) {
+        List<String> keys = new ArrayList<String>();
+        for (String key : properties.stringPropertyNames()) {
+            if (key.startsWith(PREFIX)) {
+                keys.add(key);
+            }
+        }
+        Collections.sort(keys);
+        Map<String, Map<String, String>> channels = new LinkedHashMap<String, Map<String, String>>();
+        for (String key : keys) {
+            if (DEFAULT_CHANNEL_KEY.equals(key)) {
+                continue;
+            }
+            String value = properties.getProperty(key);
+            String remainder = key.substring(PREFIX.length());
+            int dot = remainder.indexOf('.');
+            if (dot <= 0 || dot == remainder.length() - 1 || remainder.indexOf('.', dot + 1) >= 0) {
+                throw EmailErrors.invalidConfig(key, value, "expected email.<name>.<option>");
+            }
+            String name = remainder.substring(0, dot);
+            String option = remainder.substring(dot + 1);
+            if (!CHANNEL_NAME.matcher(name).matches()) {
+                throw EmailErrors.invalidConfig(key, value, "invalid channel name");
+            }
+            if (!OPTION_KEYS.contains(option)) {
+                throw EmailErrors.invalidConfig(key, value, "unknown option");
+            }
+            Map<String, String> options = channels.get(name);
+            if (options == null) {
+                options = new LinkedHashMap<String, String>();
+                channels.put(name, options);
+            }
+            options.put(option, value);
+        }
+        return channels;
+    }
+
+    /**
+     * 校验单个通道并构造强类型配置：必填项 → 端口 → TLS → 条件密码。
+     *
+     * @param name    通道名
+     * @param options 选项名到原值的映射
+     * @return 通道配置
+     * @throws EmailException 必填项缺失、端口或 TLS 非法、填了用户名未填密码
+     */
+    private static SmtpAccount toAccount(String name, Map<String, String> options) {
+        String host = options.get(OPTION_HOST);
+        if (blank(host)) {
+            throw EmailErrors.requiredConfig(key(name, OPTION_HOST), host);
+        }
+        String from = options.get(OPTION_FROM);
+        if (blank(from)) {
+            throw EmailErrors.requiredConfig(key(name, OPTION_FROM), from);
+        }
+        int port = port(name, options);
+        SmtpAccount.Tls tls = tls(name, options);
+        String username = options.get(OPTION_USERNAME);
+        String password = options.get(OPTION_PASSWORD);
+        if (!blank(username) && blank(password)) {
+            throw EmailErrors.requiredConfig(key(name, OPTION_PASSWORD), password);
+        }
+        return new SmtpAccount(name, host, port, tls, username, password, from, options.get(OPTION_NICK_NAME));
+    }
+
+    /**
+     * 解析端口：缺省 465，非整数或超出 1–65535 报非法。
+     *
+     * @param name    通道名
+     * @param options 选项名到原值的映射
+     * @return 端口号
+     * @throws EmailException 端口非法
+     */
+    private static int port(String name, Map<String, String> options) {
+        String raw = options.get(OPTION_PORT);
+        if (blank(raw)) {
+            return DEFAULT_PORT;
+        }
+        String fullKey = key(name, OPTION_PORT);
+        Integer value = null;
+        try {
+            value = Integer.valueOf(raw.trim());
+        } catch (NumberFormatException e) {
+            value = null;
+        }
+        if (value == null || value.intValue() < 1 || value.intValue() > 65535) {
+            throw EmailErrors.invalidConfig(fullKey, raw, PORT_REASON);
+        }
+        return value.intValue();
+    }
+
+    /**
+     * 解析 TLS 模式：缺省 ssl，非法取值报非法。
+     *
+     * @param name    通道名
+     * @param options 选项名到原值的映射
+     * @return TLS 模式
+     * @throws EmailException TLS 取值非法
+     */
+    private static SmtpAccount.Tls tls(String name, Map<String, String> options) {
+        String raw = options.get(OPTION_TLS);
+        SmtpAccount.Tls tls = tlsOf(blank(raw) ? DEFAULT_TLS : raw.trim());
+        if (tls == null) {
+            throw EmailErrors.invalidConfig(key(name, OPTION_TLS), raw, TLS_REASON);
+        }
+        return tls;
+    }
+
+    /**
+     * TLS 字面量到枚举的映射，未知取值返回 {@code null}。
+     *
+     * @param value TLS 字面量
+     * @return TLS 模式，未知时 {@code null}
+     */
+    private static SmtpAccount.Tls tlsOf(String value) {
+        if ("ssl".equals(value)) {
+            return SmtpAccount.Tls.SSL;
+        }
+        if ("starttls".equals(value)) {
+            return SmtpAccount.Tls.STARTTLS;
+        }
+        if ("none".equals(value)) {
+            return SmtpAccount.Tls.NONE;
+        }
+        return null;
+    }
+
+    /**
+     * 拼接完整配置键名。
+     *
+     * @param name   通道名
+     * @param option 选项名
+     * @return 完整键名
+     */
+    private static String key(String name, String option) {
+        return PREFIX + name + "." + option;
+    }
+
+    /**
+     * 配置源为空即报错（装配入口与同包桥接调用共用入口校验）。
+     *
+     * @param prop 配置源
+     * @throws EmailException 配置源为 {@code null}
+     */
     private static void requireProp(Prop prop) {
         if (prop == null) {
-            throw MailErrors.propNull();
+            throw EmailErrors.propNull();
         }
     }
 
-    private static List<String> channelNames(Properties properties) {
-        String raw = properties.getProperty(CHANNEL_NAMES_KEY);
-        List<String> names = new ArrayList<String>();
-        if (raw == null || raw.trim().isEmpty()) {
-            return names;
-        }
-        for (String item : raw.split(",", -1)) {
-            String name = item.trim();
-            if (name.isEmpty()) {
-                throw MailErrors.invalidConfig(CHANNEL_NAMES_KEY, raw, "channel name must not be blank");
-            }
-            validateChannelName(raw, name);
-            if (names.contains(name)) {
-                throw MailErrors.invalidConfig(CHANNEL_NAMES_KEY, raw, "duplicate channel name: " + name);
-            }
-            names.add(name);
-        }
-        return names;
-    }
-
-    private static void validateChannelName(String raw, String name) {
-        for (int i = 0; i < name.length(); i++) {
-            char c = name.charAt(i);
-            if (c == '.' || c == '=' || c == ':' || Character.isWhitespace(c)) {
-                throw MailErrors.invalidConfig(CHANNEL_NAMES_KEY, raw,
-                        "channel name must not contain '.', '=', ':' or whitespace: " + name);
-            }
-        }
-        if (MAIN_INSTANCE_NAME.equals(name)) {
-            throw MailErrors.invalidConfig(CHANNEL_NAMES_KEY, raw,
-                    "channel name must not be " + MAIN_INSTANCE_NAME + ": " + name);
-        }
-        if (RESERVED_CHANNEL_NAMES.contains(name)) {
-            throw MailErrors.invalidConfig(CHANNEL_NAMES_KEY, raw, "channel name is reserved: " + name);
-        }
-    }
-
-    private static void validateRequired(Properties properties, String prefix) {
-        for (String required : REQUIRED_KEYS) {
-            String fullKey = prefix + required;
-            String value = properties.getProperty(fullKey);
-            if (value == null || value.trim().isEmpty()) {
-                throw MailErrors.requiredConfig(fullKey, value);
-            }
-        }
-    }
-
-    private static void validateIntegers(Properties properties, String prefix) {
-        for (String key : INTEGER_KEYS) {
-            String fullKey = prefix + key;
-            String value = properties.getProperty(fullKey);
-            if (value == null || value.trim().isEmpty()) {
-                continue;
-            }
-            try {
-                Integer.parseInt(value.trim());
-            } catch (NumberFormatException e) {
-                throw MailErrors.invalidInteger(fullKey, value);
-            }
-        }
-    }
-
-    private static Map<String, String> optionsOf(Properties properties, String prefix) {
-        Map<String, String> options = new LinkedHashMap<String, String>();
-        for (String key : properties.stringPropertyNames()) {
-            if (!key.startsWith(prefix)) {
-                continue;
-            }
-            String option = key.substring(prefix.length());
-            if (option.isEmpty() || option.indexOf('.') >= 0 || CHANNEL_NAMES_OPTION.equals(option)) {
-                continue;
-            }
-            options.put(option, properties.getProperty(key));
-        }
-        putDefault(options, SmtpClientFactory.KEY_IS_SSL, SmtpClientFactory.DEFAULT_TRUE);
-        putDefault(options, SmtpClientFactory.KEY_IS_AUTH, SmtpClientFactory.DEFAULT_TRUE);
-        putDefault(options, SmtpClientFactory.KEY_RETRY_INTERVAL,
-                String.valueOf(SmtpClientFactory.DEFAULT_RETRY_INTERVAL));
-        putDefault(options, SmtpClientFactory.KEY_MAX_RETRIES,
-                String.valueOf(SmtpClientFactory.DEFAULT_MAX_RETRIES));
-        return options;
-    }
-
-    private static void putDefault(Map<String, String> options, String key, String value) {
-        String current = options.get(key);
-        if (current == null || current.trim().isEmpty()) {
-            options.put(key, value);
-        }
+    /**
+     * 判断字符串为 {@code null} 或空白。
+     *
+     * @param value 待判定值
+     * @return 为 {@code null} 或去空白后为空时 {@code true}
+     */
+    private static boolean blank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 }

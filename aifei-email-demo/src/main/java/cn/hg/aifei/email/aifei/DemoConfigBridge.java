@@ -23,7 +23,7 @@ public final class DemoConfigBridge {
      * 对给定配置源执行全量解析与校验（不装配、不改全局状态）。
      *
      * @param prop 配置源
-     * @throws cn.hg.aifei.email.MailException 配置非法（消息含键名与原值）
+     * @throws cn.hg.aifei.email.EmailException 配置非法（消息含键名与原值）
      */
     public static void validate(Prop prop) {
         EmailConfigLoader.load(prop);

@@ -1,18 +1,18 @@
 # aifei-email
 
-出站邮件统一门面：一套接口发送纯文本 / HTML / 模板邮件（多收件人、抄送密送、附件字节），底层基于 **sms4j-Email-core 3.3.6** 二次封装，**换 SMTP 服务器只改 `email.*` 配置、业务代码零改动**。
+出站邮件统一门面：一套接口发送纯文本 / HTML / 多收件人 / 抄送密送 / 附件字节邮件，底层直接使用 **JavaMail（`com.sun.mail:javax.mail` 1.6.2）**，多 SMTP 通道按名切换，**换 SMTP 服务器只改 `email.*` 配置、业务代码零改动**。
 
 坐标：`io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT`（`packaging=jar`，Java 8，class major 52）。库模块（可被应用依赖），不是业务应用工程。
 
 ## 一、定位与场景
 
-**解决什么问题**：业务各自裸用 JavaMail / Spring Mail / 厂商 SDK 发邮件，SMTP 配置、附件拼装、HTML 模板、多账号切换各写各的，换一次 SMTP 就要重写发送代码。本模块把这层收口为极简门面，并支持多 SMTP 配置池（多账号 / 多租户）。
+**解决什么问题**：业务各自裸用 JavaMail / Spring Mail / 厂商 SDK 发邮件，SMTP 配置、附件拼装、多账号切换各写各的，换一次 SMTP 就要改发送代码。本模块把这层收口为极简门面，支持多 SMTP 通道按名取用。
 
 **适合**：订单 / 告警 / 验证码等**同步出站发送**；一个应用内有多个发件账号（如通知邮箱 + 营销邮箱）需要按通道切换；希望在无文件系统的环境（容器 / 云函数）里以字节数组发附件。
 
-**不适合**：IMAP / POP3 收信、退信与打开点击追踪（本模块只做出站）；异步发送与批量群发性能优化（公共面只同步，异步请自行包装）；模板 CRUD 与内容审核（属业务系统）；模板引擎渲染（只承诺 `#{变量名}` 替换，复杂模板请先在业务侧渲染成 HTML 再传入）。
+**不适合**：IMAP / POP3 收信、退信与打开点击追踪（只做出站）；异步发送与批量群发优化（只同步，异步请自行包装）；HTML 模板机制与模板引擎（HTML 由业务渲染成字符串后传入）；多 SMTP 负载均衡 / 故障切换。
 
-## 二、5 分钟快速开始
+## 二、快速开始
 
 ### 1. 加依赖
 
@@ -31,39 +31,41 @@
     <version>1.1.2</version>
 </dependency>
 
-<!-- 实现内核：optional，消费方必须显式引入，否则没有发送能力 -->
+<!-- 邮件内核：optional，消费方必须显式引入，否则启动即失败 -->
 <dependency>
-    <groupId>org.dromara.sms4j</groupId>
-    <artifactId>sms4j-Email-core</artifactId>
-    <version>3.3.6</version>
+    <groupId>com.sun.mail</groupId>
+    <artifactId>javax.mail</artifactId>
+    <version>1.6.2</version>
 </dependency>
 ```
 
-> 本模块不引任何 starter（也不引 solon 插件），不声明任何日志绑定实现（sms4j 只传递 `slf4j-api` 门面）。
+> 本模块不引任何 starter（也不引 solon 插件），不声明任何日志绑定实现。
 
 ### 2. 最少配置（`app-config.txt`）
 
 ```properties
-# 主实例（恒存在，根级 email.*；对外标识 __MAIN__，也是默认通道）
-email.smtp-server=smtp.qq.com
-email.port=465
-email.from-address=notice@example.com
-email.username=notice@example.com
-email.password=你的授权码
-email.nick-name=订单中心
+# 通道 notice：任一项 email.<name>.<option> 键即声明该通道（name 支持字母 / 数字 / _ / -）
+email.notice.host=smtp.qq.com
+email.notice.from=notice@example.com
+email.notice.username=notice@example.com
+email.notice.password=你的授权码
+email.notice.nick-name=订单中心
 ```
 
-其余键（`is-ssl` / `is-auth` / `nick-name` / `retry-interval` / `max-retries`）可缺省，默认值见[参考](#七参考)。凭据一律走配置，不要硬编码。
+`port`（默认 `465`）、`tls`（默认 `ssl`）可缺省；单通道无需 `email.default-channel`。凭据一律走配置中心 / 环境变量，不要硬编码。
 
-需要多个发件账号时，用 `email.channelNames` 声明扩展实例名（逗号分隔），再按 `email.<name>.*` 配各自参数；不声明则只有主实例：
+需要多个发件账号时再配一段 `email.<name>.*`，并用 `email.default-channel` 指定默认通道：
 
 ```properties
-email.channelNames=corp,ali
-email.corp.smtp-server=smtp.corp.example.com
-email.corp.port=587
-email.corp.from-address=market@example.com
-email.corp.username=market@example.com
-email.corp.password=你的授权码
+email.marketing.host=smtp.exmail.qq.com
+email.marketing.port=587
+email.marketing.tls=starttls
+email.marketing.from=market@example.com
+email.marketing.username=market@example.com
+email.marketing.password=你的授权码
+email.marketing.nick-name=品牌活动
+
+email.default-channel=notice
 ```
 
 ### 3. 装配
@@ -99,30 +101,26 @@ public class AppConfig implements AifeiConfig<In, Out> {
 ### 4. 发一封邮件
 
 ```java
-import cn.hg.aifei.email.MailKit;
-import cn.hg.aifei.email.MailMessage;
-import cn.hg.aifei.email.MailResult;
+import cn.hg.aifei.email.EmailKit;
+import cn.hg.aifei.email.EmailMessage;
 
-MailMessage message = MailMessage.builder()
+EmailMessage message = EmailMessage.builder()
         .to("buyer@example.com")
         .subject("您的订单已发货")
         .body("包裹已交付承运商，预计 2 日内送达。")
         .build();
 
-MailResult result = MailKit.send(message);
-System.out.println(result.getChannelName());
-// 期望输出：__MAIN__（主实例的通道标识）
+EmailKit.send(message);   // 默认通道；等价于 EmailKit.use().send(message)
 ```
 
-发送成功返回 `MailResult`（仅承载通道标识 `getChannelName()`）；**任何失败都抛 `MailException`**（不返回失败结果对象），消息可读且不含第三方类名。
+发送成功无返回值（`send` 为 `void`）；**任何失败都抛 `EmailException`**，消息可读且不含第三方类名。
 
 ```mermaid
 flowchart LR
-    A["业务代码<br/>MailKit.send / @Inject MailClient"] --> B["MailClient<br/>（通道客户端）"]
-    B --> C["消息映射<br/>附件字节→临时文件 / 模板→流"]
-    C --> D["sms4j-Email-core<br/>MailBuild.build(config) → MailClient.send()"]
+    A["业务代码<br/>EmailKit.send / @Inject EmailClient"] --> B["EmailClient<br/>（通道客户端）"]
+    B --> C["MimeMessage 组装<br/>正文（纯文本 / HTML）+ 附件字节内存直传"]
+    C --> D["com.sun.mail:javax.mail<br/>Session / Transport.send()"]
     D --> E["SMTP 服务器"]
-    C --> F["finally 清理临时文件"]
 ```
 
 ## 三、常用用法
@@ -131,341 +129,176 @@ flowchart LR
 
 | 方式 | 取到的实例 | 说明 |
 | --- | --- | --- |
-| `@Inject MailClient` | 主实例（默认通道） | 恒指向根级 `email.*` 配置的主实例；字段注入后长期可用 |
-| `MailKit.defaultClient()` | 主实例（默认通道） | 与上者等价 |
-| `MailKit.use("corp")` | 扩展实例 | 实例名须在 `email.channelNames` 中声明，配置为 `email.corp.*` |
-| `MailKit.channels()` | 已装配通道名集合 | 不可变 `Set`（顺序不保证） |
+| `@Inject EmailClient` | 默认通道 | 注入的是动态委托代理，每次调用现取当前默认通道；字段注入后长期可用 |
+| `EmailKit.use()` | 默认通道 | 单通道即唯一通道，多通道由 `email.default-channel` 指定 |
+| `EmailKit.use("marketing")` | 命名通道 | 通道名即 `email.<name>.*` 的 `<name>` |
+| `EmailKit.channels()` | 已装配通道名集合 | 不可变 `Set`（顺序不保证） |
 
-`MailKit` 是**有状态门面**：须先 `EmailPlugin.start()`；未装配或 `stop()` 后调用一律抛 `MailException`。
+`EmailKit` 是**有状态门面**：须先 `EmailPlugin.start()`；未装配或 `stop()` 后调用一律抛 `EmailException`（插件未启动或已停止）。
 
 ### 纯文本 / 多收件人 / 抄送密送
 
 ```java
-MailMessage message = MailMessage.builder()
-        .to("ops@example.com", "leader@example.com")   // 至少一个
+EmailMessage message = EmailMessage.builder()
+        .to("ops@example.com", "leader@example.com")   // 至少一个，可变参数
         .cc("qa@example.com")
         .bcc("archive@example.com")
         .subject("每日巡检报告")
         .body("全部服务正常。")
         .build();
 
-MailKit.send(message);
+EmailKit.use().send(message);
 ```
 
-### HTML 内容（HTML 邮件）
+### HTML 内容
 
 ```java
-MailMessage message = MailMessage.builder()
+EmailMessage message = EmailMessage.builder()
         .to("buyer@example.com")
         .subject("账单")
-        .htmlContent("<h3>本期账单</h3><p>应付 199.00 元</p>")   // 直接给完整 HTML
+        .html("<h3>本期账单</h3><p>应付 199.00 元</p>")   // 已渲染好的完整 HTML
         .build();
 ```
 
-`htmlContent` 与 `htmlTemplateName` **互斥**，同时设置会在 `build()` 构建期被拒绝。
+- 只给 `html`：邮件正文为 `text/html`。
+- `body` 与 `html` 同时给：组装为 `multipart/alternative`，**`text/plain` 在前、`text/html` 在后**，由收件端选显示。
+- 两者都不给：按空纯文本正文发送（主题与收件人仍必填）。
 
 ### 附件（字节数组）
 
 ```java
-MailMessage message = MailMessage.builder()
+EmailMessage message = EmailMessage.builder()
         .to("buyer@example.com")
         .subject("发票")
         .body("发票见附件。")
-        .attachment("invoice.pdf", pdfBytes)      // 显示名 + 字节；空数组 / null 会被忽略
+        .attachment("invoice.pdf", pdfBytes)      // 显示名 + 字节；空白名 / null / 空数组会被忽略
         .build();
 ```
 
-附件字节由适配层写入系统临时文件供 SMTP 内核读取，发送结束（成功或失败）后清理，业务侧无需关心文件。
+附件字节经内存数据源直接写入 MIME，**不落盘、无需清理**；显示名按 RFC 2047 编码，非 ASCII 名可被客户端还原。
 
-### 装配状态与多实例
-
-`start()` / `stop()` 均**幂等**且线程安全；配置非法或依赖缺失时 `start()` 立即失败，先回滚注册表再抛异常，不留半装配。
-
-```java
-EmailPlugin plugin = new EmailPlugin(prop);
-plugin.start();      // 失败即抛 MailException，注册表已清空
-plugin.stop();       // 之后所有门面调用抛「插件未启动或已停止」
-plugin.start();      // 可再次装配（配置变更即时生效）
-```
-
-## 四、深入使用
-
-### 场景一：订单状态变更后通知买家（HTML 内容）
-
-**业务问题**：发货、退款等状态变更要第一时间通知买家，邮件带样式且内容随订单变化。订单内容由业务自己拼装（可用任意模板能力），本模块只负责「把这段 HTML 发出去」。
-
-配置（通知邮箱作为主实例）：
-
-```properties
-email.smtp-server=smtp.exmail.qq.com
-email.port=465
-email.from-address=notice@example.com
-email.username=notice@example.com
-email.password=${MAIL_NOTICE_PASSWORD}
-email.nick-name=订单中心
-```
-
-发送端（业务代码）：
-
-```java
-public class OrderNotifier {
-
-    @Inject
-    private MailClient mailClient;          // 默认通道：通知邮箱
-
-    public void onShipped(Order order) {
-        String html = renderShippedHtml(order);   // 业务侧渲染（本模块不引模板引擎）
-        mailClient.send(MailMessage.builder()
-                .to(order.getBuyerEmail())
-                .subject("订单 " + order.getNo() + " 已发货")
-                .htmlContent(html)
-                .build());
-    }
-
-    private String renderShippedHtml(Order order) {
-        return "<h3>您的订单已发货</h3><p>订单号：" + order.getNo()
-                + "</p><p>承运商：" + order.getCarrier() + "</p>";
-    }
-}
-```
-
-**这段业务只受一条语义约束**：发送是同步的——`send` 返回即 SMTP 已受理入队，若卖家要求「下单接口不被邮件拖慢」，请在业务侧自行异步化（见[注意事项](#六注意事项与技术难点)）。
-
-### 场景二：注册验证码邮件（HTML 模板 + `#{变量名}`）
-
-**业务问题**：验证码邮件文案由运营维护成模板，代码只填变量。本模块支持把模板放在**消费方 classpath 的 `template/`** 下，用 `#{变量名}` 占位，由内核替换。
-
-模板文件 `src/main/resources/template/verify-code.html`：
-
-```html
-<div>
-  <p>您好，您的验证码是 <b>#{code}</b>，#{minutes} 分钟内有效。</p>
-</div>
-```
-
-发送端：
-
-```java
-public class SignupMailer {
-
-    @Inject
-    private MailClient mailClient;
-
-    public void sendVerifyCode(String email, String code) {
-        mailClient.send(MailMessage.builder()
-                .to(email)
-                .subject("注册验证码")
-                .htmlTemplateName("verify-code.html")        // 相对 classpath 的 template/ 目录
-                .templateVariable("code", code)
-                .templateVariable("minutes", "10")
-                .build());
-    }
-}
-```
-
-**语义差异（只列影响这段业务的）**：
-
-- 模板由**上下文类加载器**从 `template/` 读取——打成 JAR 也能读到消费方的模板；
-- `templateVariables` **只对 `htmlTemplateName` 生效**，对 `htmlContent` 不做事后替换；
-- 模板不存在时发送前即抛 `MailException`（`html template not found: <name> on classpath template/`），不会发出空邮件。
-
-### 场景三：通知邮箱与营销邮箱双账号切换（主实例 + 扩展实例）
-
-**业务问题**：通知类邮件走企业邮箱（要进收件箱），营销类走另一个账号（独立信誉、独立限流）。两条业务线共用同一套发送代码，按实例取客户端。
-
-配置（通知邮箱放主实例根级配置，营销邮箱声明为扩展实例）：
-
-```properties
-email.smtp-server=smtp.exmail.qq.com
-email.port=465
-email.from-address=notice@example.com
-email.username=notice@example.com
-email.password=${MAIL_NOTICE_PASSWORD}
-email.nick-name=订单中心
-
-email.channelNames=marketing
-email.marketing.smtp-server=smtpdm.aliyun.com
-email.marketing.port=465
-email.marketing.from-address=market@mail.example.com
-email.marketing.username=market@mail.example.com
-email.marketing.password=${MAIL_MARKET_PASSWORD}
-email.marketing.nick-name=品牌活动
-email.marketing.max-retries=0
-```
-
-发送端（两条业务线，同一套 API）：
+### 多通道切换
 
 ```java
 public class MailDispatcher {
 
+    @Inject
+    private EmailClient defaultClient;        // 默认通道（notice）
+
     public void notifyOps(String to, String text) {
-        MailKit.send(MailMessage.builder()                    // 默认通道 = 主实例
+        defaultClient.send(EmailMessage.builder()
                 .to(to).subject("系统告警").body(text).build());
     }
 
     public void sendCampaign(String to, String html) {
-        MailKit.use("marketing").send(MailMessage.builder()   // 扩展实例
-                .to(to).subject("本周上新").htmlContent(html).build());
-    }
-
-    public void replyToBuyer(String to, String html) {
-        MailKit.defaultClient().send(MailMessage.builder()    // 主实例
-                .to(to).subject("订单回复").htmlContent(html).build());
+        EmailKit.use("marketing").send(EmailMessage.builder()
+                .to(to).subject("本周上新").html(html).build());
     }
 }
 ```
 
-**切换成本**：改主实例的 SMTP 参数只改根级 `email.*`，改营销邮箱只改 `email.marketing.*`，**上面三处业务代码一行不改**（`start()` → `stop()` → `start()` 后注入的客户端会自动指向新装配的实例，无需重启应用）。
+改通知邮箱只改 `email.notice.*`，改营销邮箱只改 `email.marketing.*`，上面两处业务代码一行不改。
 
-### 场景四：容器 / 云函数里发送带附件的邮件（字节数组 + 临时目录）
+### 装配状态与重装配
 
-**业务问题**：云函数没有可写业务目录，附件是内存里的字节（报表、发票、导出文件）；同时希望失败不留下垃圾文件。
+`start()` / `stop()` 均**幂等**；配置非法或内核缺失时 `start()` 立即失败，先清空注册表再抛异常，不留半装配。
 
 ```java
-public class ReportMailer {
-
-    @Inject
-    private MailClient mailClient;
-
-    public void sendDailyReport(String to, byte[] xlsx) {
-        MailMessage message = MailMessage.builder()
-                .to(to)
-                .subject("昨日经营日报")
-                .body("报表见附件。")
-                .attachment("daily-report.xlsx", xlsx)   // 直接给字节，业务侧不落盘
-                .build();
-        mailClient.send(message);                        // 发送结束（无论成败）临时文件已清理
-    }
-}
+EmailPlugin plugin = new EmailPlugin(prop);
+plugin.start();      // 失败即抛 EmailException，注册表已清空
+plugin.stop();       // 之后所有门面调用与已注入客户端都抛「插件未启动或已停止」
+plugin.start();      // 可再次装配；改过的配置即时生效，注入的 EmailClient 自动跟随新默认通道
 ```
 
-**语义差异**：附件临时文件落在 JVM 的 `java.io.tmpdir`（云函数 / 容器默认可写）；文件名用显示名映射，临时文件名为随机名；`byte[]` 为空或 `null` 的附件被忽略，不会让整封邮件失败。
-
-## 五、高级使用
-
-### 扩展通道类型（当前版本仅 SMTP，无公共 SPI）
-
-当前版本唯一通道类型是 `smtp`：`EmailPlugin.start()` 直接经 `internal.smtp.SmtpClientFactory.create` 逐实例构建 SMTP 客户端并登记到 `internal.MailChannelManager`，不设 `MailProvider` 等公共 SPI，也不使用 `META-INF/services` 发现。若未来接入厂商 HTTP API（SendGrid / SES / Mailgun / 阿里云邮件推送等），须另过设计决策新增扩展点，不在本版承诺范围。
-
-### 与框架注入配合
-
-`EmailPlugin.start()` 会把一个**动态委托代理**注册为 `MailClient` 单例：
-
-- 代理不持有具体客户端，每次 `send` / `channelName()` 都现取当前默认通道的实例；
-- 因此 `stop()` 之后调用会立刻失败（而不是「继续用旧连接发出去」）；
-- `stop()` → `start()`（改了 SMTP 账号等配置）后，注入的字段自动指向新装配的主实例，**不需要重启应用**。
-
-### 依赖探测时机
-
-依赖探测在 `EmailPlugin.start()` 执行（启动即失败），不会把 `NoClassDefFoundError` 延迟到首次发送：
-
-```text
-email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your dependencies
-```
-
-## 六、注意事项与技术难点
-
-**1. 只有同步发送，没有异步 API、没有内置线程池。**
-`send` 阻塞至 SMTP 返回。需要「不拖慢接口」请在业务侧用自有线程池 / 消息队列包装；本模块不自建线程模型（库模块纪律）。
-
-**2. 失败一律抛异常，不隐藏、不重试。**
-`max-retries` 默认 **0**（不重试）：重试会掩盖 SMTP 配置错误与网络故障，排障更难。要重试请在业务侧显式决策（配置层可调主实例 `email.max-retries` / 扩展实例 `email.<name>.max-retries` 与 `retry-interval`，但公共 API 不提供重试参数）。
-
-**3. 附件走系统临时目录，发送后清理。**
-`byte[]` 先写入 `java.io.tmpdir` 下的随机临时文件供内核读取，`send` 的 `finally` 中按本次清单删除（成功与失败都删）；并发发送时各次调用只清理自己的临时文件。
-
-**4. `htmlContent` 与 `htmlTemplateName` 互斥；`templateVariables` 只对模板生效。**
-同时设置会在 `MailMessage.Builder.build()` 构建期抛 `MailException`；给 `htmlContent` 配的变量**不会**被替换（避免二义性）。想用模板变量就传模板名（`htmlTemplateName`），想用现成 HTML 就传 `htmlContent`。
-
-**5. 模板必须放在消费方 classpath 的 `template/` 下。**
-模板经**上下文类加载器**读取并在发送前一次性载入，打进 JAR 也可用；模板缺失在发送前即失败（不会发出空白邮件）。模板只做 `#{变量名}` 字面替换，**不引模板引擎**（FreeMarker / Thymeleaf / Enjoy 都不在依赖里）；复杂逻辑请在业务侧渲染好再走 `htmlContent`。
-
-**6. 依赖缺失是「启动即失败」，不是运行期裸错。**
-`sms4j-Email-core` 为 `optional`：不显式引入时门面类仍可加载（可用 `MailMessage` / `MailResult` 等值对象），但 `EmailPlugin.start()` 会抛上面的可读异常。这是「能力按需引入」。
-
-**7. 许可证提醒（javax.mail）。**
-sms4j-Email-core 传递依赖 `com.sun.mail:javax.mail:1.6.2`（JavaMail），许可证为 **CDDL 1.1 + GPL 2.0 with Classpath Exception**，另有 `javax.activation` / `com.sun.activation:javax.activation`（CDDL）。**法务已确认 CPE（Classpath Exception）豁免可接受**，不构成 Apache-2.0 分发阻塞。声明见本模块 [LICENSE](LICENSE) / [NOTICE](NOTICE)。
-
-**8. 凭据与 TLS。**
-账号密码走配置中心 / 环境变量，禁止硬编码；`is-ssl` 默认 `true`（465 常见），`is-auth` 默认 `true`。证书校验由 JDK 与 SMTP 内核负责，本模块不做例外放行。
-
-**9. 扩展实例命名限制。**
-`email.channelNames` 中的实例名不得为空白、不得含 `.` / `=` / `:` 或空白字符、不得重名、不得为保留字（根级配置键名与 `channelNames`）、不得为 `__MAIN__`；非法名单在装配期直接失败，消息含完整键名与原值（参考异常表场景 7）。未写入 `email.channelNames` 的 `email.<name>.*` 配置不会装配。
-
-**10. 不支持的能力（当前版本明确不做）。**
-IMAP / POP3 收信、退信与打开点击追踪、发送记录持久化、内容审核 / 敏感词、附件病毒扫描、多 SMTP 负载均衡 / 故障切换、批量群发优化、黑名单与附件压缩包（内核有，但未在公共面暴露）、异步 API。
-
-## 七、参考
+## 四、配置参考
 
 ### 配置键总表（`email.*`）
 
-主实例恒存在，配置在根级 `email.*`（即下表 `<prefix>` 为 `email.`，对外标识 `__MAIN__`）；扩展实例由 `email.channelNames` 声明，配置在 `email.<name>.*`（`<prefix>` 为 `email.<name>.`）。
-
-| 键 | 必填 | 默认值 | 说明 |
+| 键 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `email.channelNames` | 否 | 空（无扩展实例） | 扩展实例名单，逗号分隔（如 `corp,ali`）；只声明扩展实例，主实例不在名单内 |
-| `{prefix}smtp-server` | 是 | — | SMTP 服务器地址 |
-| `{prefix}port` | 是 | — | SMTP 端口（值按字符串传递） |
-| `{prefix}from-address` | 是 | — | 发件人地址 |
-| `{prefix}username` | 是 | — | 认证用户名 |
-| `{prefix}password` | 是 | — | 认证密码 / 授权码 |
-| `{prefix}is-ssl` | 否 | `true` | 是否启用 SSL（`true` / `false`） |
-| `{prefix}is-auth` | 否 | `true` | 是否启用认证（`true` / `false`） |
-| `{prefix}nick-name` | 否 | 无 | 发件人显示名称 |
-| `{prefix}retry-interval` | 否 | `5` | 重试间隔（秒，配置层可调；公共 API 不暴露重试） |
-| `{prefix}max-retries` | 否 | `0` | 最大重试次数，**默认 0 = 不重试** |
+| `email.<name>.host` | 是 | — | SMTP 服务器主机 |
+| `email.<name>.from` | 是 | — | 发件地址（裸地址，显示名走 `nick-name`） |
+| `email.<name>.port` | 否 | `465` | SMTP 端口，整数 1–65535 |
+| `email.<name>.tls` | 否 | `ssl` | `ssl` 隐式 TLS / `starttls` 明文连接后强制升级 / `none` 不加密 |
+| `email.<name>.username` | 否 | — | 认证用户名；空白视为不启用认证 |
+| `email.<name>.password` | 条件 | — | 认证密码 / 授权码；填了 `username` 就必填 |
+| `email.<name>.nick-name` | 否 | — | 发件人显示名（UTF-8） |
+| `email.default-channel` | 多通道必填 | — | 默认通道标识；单通道可缺省 |
 
-### 异常对照表（15 条，消息逐字稳定）
+### 规则要点
 
-| # | 类别 | 场景 | 消息 |
-| --- | --- | --- | --- |
-| 1 | 参数 | 消息为 `null` | `email: message must not be null` |
-| 2 | 参数 | 收件人为空 | `email: recipient list must not be empty` |
-| 3 | 参数 | 主题空白 | `email: subject must not be blank` |
-| 4 | 装配 | 主实例或已声明扩展实例的必填项缺失 | `email: config {fullKey} is required but was: {rawValue}`（空值显示 `<empty>`） |
-| 5 | 状态 | 插件未启动 / 已停止 | `email: plugin not started or stopped, call EmailPlugin.start() first` |
-| 6 | 状态 | 通道不存在 | `email: channel not found: {name}` |
-| 7 | 装配 | `email.channelNames` 非法（空项 / 非法字符 / 保留字 / 重名 / `__MAIN__`） | `email: config email.channelNames is invalid but was: {rawValue}, reason: {reason}` |
-| 8 | 依赖 | 内核依赖缺失 | `email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your dependencies` |
-| 9 | 装配 | 整数项格式非法 | `email: config {fullKey} must be an integer but was: {rawValue}` |
-| 10 | SMTP | SMTP 返回错误（认证失败 / 收件人拒绝） | `email: smtp error on channel {name}, cause: {causeMsg}` |
-| 11 | 网络 | 网络异常（连接 / 超时 / IO） | `email: network error on channel {name}, cause: {causeMsg}` |
-| 12 | 参数 | `htmlContent` 与 `htmlTemplateName` 同时非空（构建期校验） | `email: htmlContent and htmlTemplateName are mutually exclusive` |
-| 13 | IO | 附件临时文件写入失败 | `email: failed to write attachment {name} to temp file, cause: {causeMsg}` |
-| 14 | IO | 模板在 classpath 上不存在 | `email: html template not found: {name} on classpath template/` |
-| 15 | 装配 | 装配期构建 SMTP 客户端失败 | `email: failed to build smtp client for channel {name}, cause: {causeMsg}` |
+- **通道声明**：任一 `email.<name>.<option>` 键即声明一个通道，`<name>` 须匹配 `[A-Za-z0-9_-]+`。
+- **未知即失败**：选项只允许上表 7 项，拼错键名（如 `smtp-server`）或键形状非法在 `start()` 即抛异常，消息含完整键名与原值。
+- **默认通道**：单通道自动成为默认；多通道必须写 `email.default-channel`，且取值必须是已声明通道名。
+- **TLS 与校验**：`ssl` 开 `mail.smtp.ssl.enable`；`starttls` 开 `mail.smtp.starttls.enable` + `required`；两者都显式开 `mail.smtp.ssl.checkserveridentity`（`none` 用于本地 / 内网明文中继）。证书校验由 JDK 与 JavaMail 负责，本模块不做例外放行。
+- **认证**：填了 `username` 即开 `mail.smtp.auth`，凭据经 `Authenticator` 提供，**不写入会话属性**；`username` 为空时整封邮件按不认证发送。
+- **凭据安全**：`password` 等敏感值走配置中心 / 环境变量，禁止硬编码。
 
-场景 10 / 11 按**原因链类型**分类：链上任一层为网络类（套接字 / 连接 / 超时 / `IOException`）判网络错误，否则判 SMTP 错误；两类都保留 `cause`，且消息正文不含第三方类名。另有装配入口配置源为空时的一条表外消息：`email: prop can not be null`。
+## 五、异常与排障
 
-### 公共面与依赖
+### 异常对照表（12 条，消息逐字稳定）
 
-- 根包 `cn.hg.aifei.email` 精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`（无 `spi` 包）。公共签名零第三方 / 零框架类型。
-- `cn.aifei:aifei:1.1.2` 为 `provided`（消费方自带）；`org.dromara.sms4j:sms4j-Email-core:3.3.6` 为 `optional`（**不向下游传递**，见第 6 条注意事项）；零 DB、零 Web 容器、零日志绑定、零 starter。
+| # | 场景 | 消息 |
+| --- | --- | --- |
+| 1 | 装配入口配置源为 `null` | `email: prop can not be null` |
+| 2 | 发送的消息为 `null` | `email: message must not be null` |
+| 3 | 构建期收件人为空 | `email: recipient list must not be empty` |
+| 4 | 构建期主题为空白 | `email: subject must not be blank` |
+| 5 | 配置必填项缺失（含条件必填 `password`） | `email: config {fullKey} is required but was: {rawValue}` |
+| 6 | 配置项非法（键形状 / 通道名 / 未知选项 / 端口 / TLS / 默认通道） | `email: config {fullKey} is invalid but was: {rawValue}, reason: {reason}` |
+| 7 | 插件未启动或已停止 | `email: plugin not started or stopped, call EmailPlugin.start() first` |
+| 8 | 通道不存在 | `email: channel not found: {name}` |
+| 9 | 邮件内核或激活框架缺失 | `email: com.sun.mail:javax.mail:1.6.2 is required, add it to your dependencies` |
+| 10 | 发件 / 收件 / 抄送 / 密送地址非法 | `email: invalid address: {raw}` |
+| 11 | SMTP 返回错误（认证失败 / 收件人被拒等），保留 cause | `email: smtp error on channel {name}, cause: {causeMsg}` |
+| 12 | 网络异常（连接 / 超时 / IO），保留 cause | `email: network error on channel {name}, cause: {causeMsg}` |
 
-### 文档索引
+- `{rawValue}` / `{name}` / `{raw}` 为空白或 `null` 时显示 `<empty>`。
+- 场景 6 的 `reason` 取值：`expected email.<name>.<option>` / `invalid channel name` / `unknown option` / `must be an integer between 1 and 65535` / `must be one of ssl, starttls, none` / `required when multiple channels are declared` / `unknown channel`。
+- **11 与 12 的区分**：异常链（`getCause()` 与 `MessagingException.getNextException()`）任一层是 `IOException`（连接 / 超时 / 重置）判网络错误，否则判 SMTP 错误；两者都保留原异常为 `cause`，消息只取最深一层的原因描述，不含第三方类名。
 
-- 需求与验收诉求：[docs/prd.md](docs/prd.md)
-- 公共面签名与架构约束：[docs/design.md](docs/design.md)
+### 常见问题
+
+**只有同步发送、不重试。** `send` 阻塞至 SMTP 返回；失败不重试（避免掩盖配置错误与网络故障）。要异步或重试请在业务侧显式包装。
+
+**依赖缺失是启动即失败。** `com.sun.mail:javax.mail` 为 `optional`：不显式引入时门面与消息类仍可加载，但 `EmailPlugin.start()` 抛场景 9 的可读异常，不会延迟到首次发送，也不会裸抛 `NoClassDefFoundError`。
+
+**未声明通道的 `email.*` 键不会被静默忽略。** 只要以 `email.` 开头且不是 `email.default-channel`，就按通道键校验；不想被管理请换个前缀。
+
+**改配置要重装配。** 配置在 `start()` 读取；`stop()` → 改 `Prop` → `start()` 后新配置生效，无需重启应用。
+
+## 六、依赖、许可证与注意事项
+
+| 依赖 | 范围 | 说明 |
+| --- | --- | --- |
+| `cn.aifei:aifei:1.1.2` | `provided` | 消费方自带；仅 `aifei` 接入包引用（`Plugin` / `Prop` / `AopKit`） |
+| `com.sun.mail:javax.mail:1.6.2` | **`optional`** | 唯一邮件内核，不向下游传递；缺失时 `start()` 抛可读 `EmailException`；传递依赖 `javax.activation:activation:1.1` |
+| `junit:junit:4.13.2` | `test` | 单元测试 + 架构门禁（传递 `hamcrest-core:1.3`，仅测试期） |
+
+- **许可证**：`com.sun.mail:javax.mail:1.6.2` 为 **CDDL 1.1 + GPL 2.0 with Classpath Exception**，其传递依赖 `javax.activation:activation:1.1` 为 **CDDL 1.0 + GPL 2.0 with Classpath Exception**；法务已确认 **CPE（Classpath Exception）豁免可接受**。声明见 [LICENSE](LICENSE) / [NOTICE](NOTICE)，登记依据见 [docs/design.md](docs/design.md) §10。
+- **零存储 / 零日志绑定 / 零 Web 容器**：不引 JDBC、连接池、Undertow，不声明任何日志绑定实现。
+
+## 七、文档与验证
+
+- 需求与验收：[docs/prd.md](docs/prd.md)
+- 设计事实来源（公共签名 / 配置 / 行为契约 / 门禁 / 许可证依据）：[docs/design.md](docs/design.md)
 - 测试策略与用例清单：[docs/testing.md](docs/testing.md)
 - 开发约束：[AGENTS.md](AGENTS.md)
-- 第三方许可证声明：[LICENSE](LICENSE) / [NOTICE](NOTICE)
-- 零外网演示工程：[aifei-email-demo](../aifei-email-demo/README.md)（端口 18190，mock 发送）
-
-### 验证命令
+- 零外网演示工程：[aifei-email-demo](../aifei-email-demo/README.md)（端口 18190，捕获型 Transport，不真实投递）
 
 ```bash
 cd aifei-email
-mvn clean verify                                  # 编译 + 83 个测试（含 14 例架构门禁），0/0
-mvn test -Dtest=ArchitectureBoundaryTest          # 仅跑架构门禁
-mvn dependency:tree                               # 仅 aifei(provided) / sms4j-Email-core(optional) / junit(test)
+mvn -o clean verify                               # 87 例，0 failure / 0 error
+mvn -o test -Dtest=ArchitectureBoundaryTest       # 仅架构门禁 14 例
+mvn -o dependency:tree                            # 仅 aifei(provided) / javax.mail(optional) / activation(传递) / junit+hamcrest(test)
 ```
 
 ## 极简设计
 
-- **五个公共类型**：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`，底层 sms4j 与 JavaMail 类型不出现在公共签名。
-- **一个发送动作**：`MailKit.use([name]).send(message)` 完成纯文本、HTML、模板与附件发送；附件以字节传入，模板只承诺 `#{变量名}` 替换，不内置模板引擎。
-- **配置即通道**：主实例由根级 `email.*` 配置，扩展实例由 `email.channelNames` 显式声明；换 SMTP 只改配置，`stop() → start()` 后注入的客户端自动指向新实例。
-- **只做同步发送**：不提供异步 API、线程池、队列、重试包装；不做收信、退信追踪、模板管理。
-- **失败口径统一**：发送失败收敛为 `MailException`；内核 `sms4j-Email-core` 为 `optional`，缺失时启动即抛出可读异常，不给假成功。
+- **四个公共类型**：`EmailClient` / `EmailKit` / `EmailMessage` / `EmailException`，公共签名零第三方 / 零框架类型；JavaMail 类型只在 `internal.smtp`。
+- **一个发送动作**：`EmailKit.use([name]).send(message)` 完成纯文本、HTML、双正文与附件字节发送；成功无返回值，失败一律 `EmailException`。
+- **配置即通道**：通道由 `email.<name>.*` 自动发现，`email.default-channel` 只在多通道时必填；没有保留名、没有实例名单键，未知键启动即失败。
+- **附件不落盘、不重试、不同步外扩展**：字节经内存数据源直传；不做异步 API、线程池、重试包装、模板机制、收信与存储。
+- **内核可选、错误可读**：`javax.mail` 为 `optional`，缺失时启动即抛含坐标的异常；停止后注入的客户端同样被拒，重装配即时生效。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

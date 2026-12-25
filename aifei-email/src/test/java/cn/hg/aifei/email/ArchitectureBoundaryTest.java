@@ -6,6 +6,8 @@
 
 package cn.hg.aifei.email;
 
+import cn.hg.aifei.email.internal.EmailChannelManager;
+import cn.hg.aifei.email.internal.smtp.TestHooks;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,6 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.After;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -43,39 +46,64 @@ public class ArchitectureBoundaryTest {
     private static final String ADAPTER_PACKAGE = "cn/hg/aifei/email/internal/";
     private static final String SMTP_PACKAGE = "cn/hg/aifei/email/internal/smtp/";
 
-    private static final int EXPECTED_ROOT_TYPES = 5;
+    private static final int EXPECTED_ROOT_TYPES = 4;
     private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
-            "MailClient.java", "MailKit.java", "MailMessage.java", "MailResult.java", "MailException.java"));
+            "EmailClient.java", "EmailKit.java", "EmailMessage.java", "EmailException.java"));
 
-    private static final String ERRORS_FILE = ADAPTER_PACKAGE + "MailErrors.java";
+    private static final String ERRORS_FILE = ADAPTER_PACKAGE + "EmailErrors.java";
     private static final String LOADER_FILE = BRIDGE_PACKAGE + "EmailConfigLoader.java";
-    private static final String DEPS_FILE = SMTP_PACKAGE + "MailDeps.java";
+    private static final String DEPS_FILE = SMTP_PACKAGE + "EmailDeps.java";
 
-    private static final String CHANNEL_NAMES_KEY = "email.channelNames";
     private static final String CONFIG_PREFIX_LITERAL = "\"email.";
+    private static final String DEFAULT_CHANNEL_KEY = "email.default-channel";
 
-    /** ① 内核类型只能出现在适配子包。 */
+    /**
+     * 清理共享装配状态与发送函数注入点，避免与其他用例互相影响。
+     */
+    @After
+    public void tearDown() {
+        EmailChannelManager.clear();
+        TestHooks.resetTransport();
+    }
+
+    /** ① 邮件协议类型（含激活框架）只能出现在适配子包。 */
     @Test
-    public void sms4jEmailOnlyInAdapter() throws IOException {
+    public void javaxMailOnlyInAdapter() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
             for (String line : imports(stripComments(read(file)))) {
-                if (line.startsWith("org.dromara.email.")) {
-                    assertTrue("内核类型只能出现在适配子包: " + normalize(file) + " -> " + line,
+                String target = staticImportTarget(line);
+                if (target.startsWith("javax.mail.") || target.startsWith("javax.activation.")
+                        || target.startsWith("com.sun.mail.")) {
+                    assertTrue("邮件协议类型只能出现在适配子包: " + normalize(file) + " -> " + line,
                             normalize(file).startsWith(SMTP_PACKAGE));
                 }
             }
         }
     }
 
-    /** ② 邮件协议类型只能出现在适配子包。 */
+    /** ② 四层依赖方向：每层只能引用本层允许的包，跨层引用按白名单判定。 */
     @Test
-    public void javaxMailOnlyInAdapter() throws IOException {
+    public void packageDependencyDirection() throws IOException {
+        List<String> rootAllowed = Arrays.asList("java.", "cn.hg.aifei.email.");
+        List<String> internalAllowed = Arrays.asList("java.", "cn.hg.aifei.email.");
+        List<String> smtpAllowed = Arrays.asList("java.", "cn.hg.aifei.email.", "javax.mail.",
+                "javax.activation.");
+        List<String> bridgeAllowed = Arrays.asList("java.", "cn.hg.aifei.email.", "cn.aifei.");
         for (Path file : javaFiles(SOURCE_ROOT)) {
+            String path = normalize(file);
+            List<String> allowed;
+            if (path.startsWith(SMTP_PACKAGE)) {
+                allowed = smtpAllowed;
+            } else if (path.startsWith(ADAPTER_PACKAGE)) {
+                allowed = internalAllowed;
+            } else if (path.startsWith(BRIDGE_PACKAGE)) {
+                allowed = bridgeAllowed;
+            } else {
+                allowed = rootAllowed;
+            }
             for (String line : imports(stripComments(read(file)))) {
-                if (line.startsWith("javax.mail.") || line.startsWith("com.sun.mail.")) {
-                    assertTrue("邮件协议类型只能出现在适配子包: " + normalize(file) + " -> " + line,
-                            normalize(file).startsWith(SMTP_PACKAGE));
-                }
+                String target = staticImportTarget(line);
+                assertTrue("跨层引用不在允许范围: " + path + " -> " + line, allowed(target, allowed));
             }
         }
     }
@@ -85,7 +113,7 @@ public class ArchitectureBoundaryTest {
     public void frameworkOnlyInBridgePackage() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
             for (String line : imports(stripComments(read(file)))) {
-                if (line.startsWith("cn.aifei.")) {
+                if (staticImportTarget(line).startsWith("cn.aifei.")) {
                     assertTrue("框架类型只能出现在接入包: " + normalize(file) + " -> " + line,
                             normalize(file).startsWith(BRIDGE_PACKAGE));
                 }
@@ -98,8 +126,9 @@ public class ArchitectureBoundaryTest {
     public void noSqlOrUndertowInLibrary() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
             for (String line : imports(stripComments(read(file)))) {
+                String target = staticImportTarget(line);
                 assertFalse("禁止 Web/SQL import: " + normalize(file) + " -> " + line,
-                        line.startsWith("java.sql.") || line.startsWith("io.undertow."));
+                        target.startsWith("java.sql.") || target.startsWith("io.undertow."));
             }
         }
         String pom = stripComments(read(POM)).toLowerCase();
@@ -116,7 +145,7 @@ public class ArchitectureBoundaryTest {
             for (Path file : javaFiles(root)) {
                 for (String line : imports(stripComments(read(file)))) {
                     assertFalse("禁止引用日志门面: " + normalize(file) + " -> " + line,
-                            line.startsWith("org.slf4j."));
+                            staticImportTarget(line).startsWith("org.slf4j."));
                 }
             }
         }
@@ -126,7 +155,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑥ 根包精确 5，文件名集合精确相等。 */
+    /** ⑥ 根包精确 4 个公共类型，文件名集合精确相等，且模块自有类型不得残留旧协议前缀。 */
     @Test
     public void publicSurfaceExact() throws IOException {
         Set<String> rootNames = new LinkedHashSet<String>();
@@ -136,8 +165,15 @@ public class ArchitectureBoundaryTest {
                 rootNames.add(file.getFileName().toString());
             }
         }
-        assertEquals("根包公共类型数量必须为 5", EXPECTED_ROOT_TYPES, rootNames.size());
+        assertEquals("根包公共类型数量必须为 4", EXPECTED_ROOT_TYPES, rootNames.size());
         assertEquals("根包公共类型集合必须精确相等", EXPECTED_ROOT_TYPES_SET, rootNames);
+        for (Path root : Arrays.asList(SOURCE_ROOT, TEST_ROOT)) {
+            for (Path file : javaFiles(root)) {
+                String name = file.getFileName().toString();
+                assertFalse("模块自有类型统一模块名前缀，不得残留旧协议类型: " + normalize(file),
+                        name.startsWith("Mail") || name.startsWith("DefaultMail"));
+            }
+        }
     }
 
     /** ⑦ 根包公共签名零第三方 / 零框架类型字面量。 */
@@ -151,7 +187,7 @@ public class ArchitectureBoundaryTest {
     public void classForNameOnlyInDeps() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
             if (stripComments(read(file)).contains("Class.forName")) {
-                assertTrue("依赖探测只允许出现在 MailDeps.java: " + normalize(file),
+                assertTrue("依赖探测只允许出现在 EmailDeps.java: " + normalize(file),
                         normalize(file).equals(DEPS_FILE));
             }
         }
@@ -165,10 +201,10 @@ public class ArchitectureBoundaryTest {
             if (path.equals(ERRORS_FILE)) {
                 continue;
             }
-            assertFalse("异常消息前缀只允许在 MailErrors.java: " + path,
+            assertFalse("异常消息前缀只允许在 EmailErrors.java: " + path,
                     stripComments(read(file)).contains("email: "));
         }
-        assertTrue("MailErrors.java 必须承载消息前缀", stripComments(read(SOURCE_ROOT.resolve(ERRORS_FILE)))
+        assertTrue("EmailErrors.java 必须承载消息前缀", stripComments(read(SOURCE_ROOT.resolve(ERRORS_FILE)))
                 .contains("email: "));
     }
 
@@ -188,13 +224,13 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑪ pom 禁 starter / solon / Spring。 */
+    /** ⑪ pom 禁旧内核 / starter / solon / Spring 坐标。 */
     @Test
     public void noStarterDependency() throws IOException {
         String pom = stripComments(read(POM));
-        for (String forbidden : Arrays.asList("sms4j-spring-boot-starter", "sms4j-solon-plugin",
-                "org.springframework", "org.noear")) {
-            assertFalse("pom 禁止 starter/solon 依赖: " + forbidden, pom.contains(forbidden));
+        for (String forbidden : Arrays.asList("sms4j-Email", "sms4j-spring-boot-starter",
+                "sms4j-solon-plugin", "org.springframework", "org.noear")) {
+            assertFalse("pom 禁止旧内核 / starter / solon 依赖: " + forbidden, pom.contains(forbidden));
         }
     }
 
@@ -221,12 +257,12 @@ public class ArchitectureBoundaryTest {
             String text = stripComments(read(file));
             assertFalse("配置前缀解析只能在 EmailConfigLoader.java: " + path,
                     text.contains(CONFIG_PREFIX_LITERAL));
-            assertFalse("扩展实例名单键只能在 EmailConfigLoader.java: " + path,
-                    text.contains(CHANNEL_NAMES_KEY));
+            assertFalse("默认通道键只能在 EmailConfigLoader.java: " + path,
+                    text.contains(DEFAULT_CHANNEL_KEY));
         }
         String loader = stripComments(read(SOURCE_ROOT.resolve(LOADER_FILE)));
         assertTrue("EmailConfigLoader 必须定义配置前缀", loader.contains(CONFIG_PREFIX_LITERAL));
-        assertTrue("EmailConfigLoader 必须定义扩展实例名单键", loader.contains(CHANNEL_NAMES_KEY));
+        assertTrue("EmailConfigLoader 必须定义默认通道键", loader.contains(DEFAULT_CHANNEL_KEY));
     }
 
     /** ⑭ 测试源码零外网 host。 */
@@ -245,12 +281,18 @@ public class ArchitectureBoundaryTest {
 
     // ---------------------------------------------------------------- 工具方法
 
+    /**
+     * 断言根包公共面文件的源码文本不含第三方 / 框架类型字面量。
+     *
+     * @param packagePath 根包路径
+     * @param names       公共面文件名集合
+     */
     private static void assertSurfaceClean(String packagePath, Set<String> names) throws IOException {
         for (String name : names) {
             Path file = SOURCE_ROOT.resolve(packagePath).resolve(name);
             assertTrue("公共面文件缺失: " + name, Files.exists(file));
             String text = stripComments(read(file));
-            for (String forbidden : Arrays.asList("org.dromara.email.", "javax.mail.", "com.sun.mail.",
+            for (String forbidden : Arrays.asList("javax.mail.", "javax.activation.", "com.sun.mail.",
                     "cn.aifei.")) {
                 assertFalse("公共签名不得含第三方/框架类型: " + name + " -> " + forbidden,
                         text.contains(forbidden));
@@ -258,10 +300,49 @@ public class ArchitectureBoundaryTest {
         }
     }
 
+    /**
+     * 判定引用目标是否落在允许的包白名单内。
+     *
+     * @param target  引用目标
+     * @param allowed 允许的包前缀列表
+     * @return 命中任一前缀时为 {@code true}
+     */
+    private static boolean allowed(String target, List<String> allowed) {
+        for (String prefix : allowed) {
+            if (target.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 去掉导入语句的静态导入修饰，返回被引用的类型全名。
+     *
+     * @param importTarget 导入语句的引用部分
+     * @return 类型全名
+     */
+    private static String staticImportTarget(String importTarget) {
+        return importTarget.startsWith("static ") ? importTarget.substring("static ".length()).trim()
+                : importTarget;
+    }
+
+    /**
+     * 读入文件全文（按 UTF-8 解码）。
+     *
+     * @param file 目标文件
+     * @return 文件内容
+     */
     private static String read(Path file) throws IOException {
         return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     }
 
+    /**
+     * 把绝对路径归一化为相对源码根的路径（分隔符统一为 {@code /}）。
+     *
+     * @param file 目标文件
+     * @return 归一化路径
+     */
     private static String normalize(Path file) {
         String path = file.toString().replace('\\', '/');
         for (Path root : Arrays.asList(SOURCE_ROOT, TEST_ROOT)) {
@@ -273,6 +354,12 @@ public class ArchitectureBoundaryTest {
         return path;
     }
 
+    /**
+     * 列出目录下全部 Java 源文件。
+     *
+     * @param root 起始目录
+     * @return 源文件列表，目录不存在时为空列表
+     */
     private static List<Path> javaFiles(Path root) throws IOException {
         if (!Files.exists(root)) {
             return new ArrayList<Path>();
@@ -284,6 +371,13 @@ public class ArchitectureBoundaryTest {
         }
     }
 
+    /**
+     * 判定路径是否为指定包的直接子文件（不含子包）。
+     *
+     * @param path        归一化路径
+     * @param packagePath 包路径
+     * @return 是直接子文件时为 {@code true}
+     */
     private static boolean isDirectChild(String path, String packagePath) {
         if (!path.startsWith(packagePath)) {
             return false;
@@ -291,6 +385,12 @@ public class ArchitectureBoundaryTest {
         return !path.substring(packagePath.length()).contains("/");
     }
 
+    /**
+     * 提取源码中全部 import 语句的引用部分。
+     *
+     * @param javaSource 源码文本
+     * @return 引用部分列表（含 {@code static } 修饰）
+     */
     private static List<String> imports(String javaSource) {
         List<String> result = new ArrayList<String>();
         for (String line : javaSource.split("\\r?\\n")) {
@@ -302,7 +402,12 @@ public class ArchitectureBoundaryTest {
         return result;
     }
 
-    /** 剥离行注释与块注释，保留字符串 / 字符字面量内容不被误判。 */
+    /**
+     * 剥离行注释与块注释，保留字符串 / 字符字面量内容不被误判。
+     *
+     * @param source 源码文本
+     * @return 剥离注释后的文本
+     */
     private static String stripComments(String source) {
         StringBuilder out = new StringBuilder(source.length());
         int i = 0;

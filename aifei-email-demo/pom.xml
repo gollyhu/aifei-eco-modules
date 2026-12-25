@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>aifei-email-demo</name>
-    <description>示例工程（不发布）：验证 aifei-email 的发送、多通道切换、配置/依赖错误态、HTML 模板渲染与空态，端口 18190，全程离线 mock</description>
+    <description>示例工程（不发布）：验证 aifei-email 的发送、多通道切换、捕获 MIME 摘要、配置/依赖错误态与空态，端口 18190，全程离线 mock</description>
 
     <properties>
         <maven.compiler.source>1.8</maven.compiler.source>
@@ -67,8 +67,8 @@
 
         <!-- 库模块以 optional 声明唯一内核；demo 以 compile 自带，验证 optional 口径 -->
         <dependency>
-            <groupId>org.dromara.sms4j</groupId>
-            <artifactId>sms4j-Email-core</artifactId>
+            <groupId>com.sun.mail</groupId>
+            <artifactId>javax.mail</artifactId>
         </dependency>
 
         <dependency>

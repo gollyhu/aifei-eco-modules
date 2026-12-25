@@ -7,29 +7,31 @@
 package cn.hg.aifei.email.demo.mock;
 
 import cn.hg.aifei.email.internal.smtp.DemoMailMockBridge;
-import java.util.function.Function;
 
 /**
- * 安装 mock 内核客户端：经同包桥接调用适配层注入点，使 demo 全程零外网。
+ * 安装 mock MIME 发送函数：经同包桥接调用适配层注入点，使 demo 全程零外网。
  *
- * <p>必须在 {@code EmailPlugin.start()} 之前调用（装配期按通道构建客户端时生效）。</p>
+ * <p>必须在 {@code EmailPlugin.start()} 之前调用（发送期按注入函数分发 MIME 消息时生效）。</p>
  */
 public final class MockMailInstaller {
+
+    private static final MockMailTransport TRANSPORT = new MockMailTransport();
 
     private MockMailInstaller() {
     }
 
     /**
-     * 安装「每个通道一个 mock 客户端」的构建函数。
+     * 安装「捕获 MIME 摘要」发送函数，替代真实 SMTP 投递。
      */
     public static void install() {
-        DemoMailMockBridge.installClientFactory(new Function<org.dromara.email.comm.config.MailSmtpConfig,
-                org.dromara.email.api.MailClient>() {
-            @Override
-            public org.dromara.email.api.MailClient apply(org.dromara.email.comm.config.MailSmtpConfig config) {
-                return new MockSms4jMailClient(config.getSmtpServer());
-            }
-        });
-        System.out.println("[aifei-email-demo] 已安装 mock 内核客户端：零外网、零真实邮件");
+        DemoMailMockBridge.installTransport(TRANSPORT);
+        System.out.println("[aifei-email-demo] 已安装捕获型 Transport：零外网、零真实邮件");
+    }
+
+    /**
+     * @return 捕获型发送函数实例（供服务读取最近一次 MIME 摘要与捕获数量）
+     */
+    public static MockMailTransport transport() {
+        return TRANSPORT;
     }
 }

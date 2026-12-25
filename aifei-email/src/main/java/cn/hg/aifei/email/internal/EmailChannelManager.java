@@ -6,8 +6,8 @@
 
 package cn.hg.aifei.email.internal;
 
-import cn.hg.aifei.email.MailClient;
-import cn.hg.aifei.email.MailException;
+import cn.hg.aifei.email.EmailClient;
+import cn.hg.aifei.email.EmailException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -23,15 +23,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * 模块不自建线程池、不持久化；{@code started} 为共享状态标志，停止后所有门面调用经此标志失败
  * （即使注入的单例对象仍被持有）。</p>
  */
-public final class MailChannelManager {
+public final class EmailChannelManager {
 
-    private static final ConcurrentHashMap<String, MailClient> CLIENTS =
-            new ConcurrentHashMap<String, MailClient>();
+    private static final ConcurrentHashMap<String, EmailClient> CLIENTS =
+            new ConcurrentHashMap<String, EmailClient>();
 
     private static volatile String defaultChannelName;
     private static volatile boolean started;
 
-    private MailChannelManager() {
+    private EmailChannelManager() {
     }
 
     /**
@@ -40,7 +40,7 @@ public final class MailChannelManager {
      * @param name   通道标识
      * @param client 客户端实例
      */
-    public static void register(String name, MailClient client) {
+    public static void register(String name, EmailClient client) {
         CLIENTS.put(name, client);
     }
 
@@ -57,14 +57,14 @@ public final class MailChannelManager {
      * 取默认通道客户端（每次现取，不缓存）。
      *
      * @return 默认通道客户端
-     * @throws MailException 插件未启动或已停止、默认通道未登记
+     * @throws EmailException 插件未启动或已停止、默认通道未登记
      */
-    public static MailClient defaultClient() {
+    public static EmailClient defaultClient() {
         requireStarted();
         String name = defaultChannelName;
-        MailClient client = name == null ? null : CLIENTS.get(name);
+        EmailClient client = name == null ? null : CLIENTS.get(name);
         if (client == null) {
-            throw MailErrors.channelNotFound(name);
+            throw EmailErrors.channelNotFound(name);
         }
         return client;
     }
@@ -74,20 +74,20 @@ public final class MailChannelManager {
      *
      * @param name 通道标识
      * @return 命名通道客户端
-     * @throws MailException 插件未启动或已停止、通道不存在
+     * @throws EmailException 插件未启动或已停止、通道不存在
      */
-    public static MailClient use(String name) {
+    public static EmailClient use(String name) {
         requireStarted();
-        MailClient client = name == null ? null : CLIENTS.get(name);
+        EmailClient client = name == null ? null : CLIENTS.get(name);
         if (client == null) {
-            throw MailErrors.channelNotFound(name);
+            throw EmailErrors.channelNotFound(name);
         }
         return client;
     }
 
     /**
      * @return 已登记通道标识的不可变快照（无序：底层为 ConcurrentHashMap）
-     * @throws MailException 插件未启动或已停止
+     * @throws EmailException 插件未启动或已停止
      */
     public static Set<String> channels() {
         requireStarted();
@@ -131,13 +131,18 @@ public final class MailChannelManager {
      *
      * @return 通道标识到客户端实例的不可变副本
      */
-    public static Map<String, MailClient> snapshot() {
-        return Collections.unmodifiableMap(new LinkedHashMap<String, MailClient>(CLIENTS));
+    public static Map<String, EmailClient> snapshot() {
+        return Collections.unmodifiableMap(new LinkedHashMap<String, EmailClient>(CLIENTS));
     }
 
+    /**
+     * 校验装配状态：未装配或已停止时抛统一异常。
+     *
+     * @throws EmailException 插件未启动或已停止
+     */
     private static void requireStarted() {
         if (!started) {
-            throw MailErrors.notStarted();
+            throw EmailErrors.notStarted();
         }
     }
 }

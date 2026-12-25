@@ -1,27 +1,29 @@
 # ===== aifei-email-demo 配置 =====
 # HTTP 端口不在本文件：start-demo.bat 用 -Dundertow.port=18190 传入。
-# 以下凭据均为演示占位值；真实发送能力由 mock 内核客户端提供，全程零外网、零真实邮件。
+# 以下凭据均为演示占位值；真实发送由 demo 注入的捕获型 Transport 接管，全程零外网、零真实邮件。
+#
+# 每个账号一块 email.<name>.*（7 键，host 与 from 必填）；写任一选项键即声明该通道。
 
-# 主实例（恒存在，对外通道标识 __MAIN__，也是 @Inject / MailKit.defaultClient() 的默认通道）
-email.smtp-server = smtp.qq.test
-email.port = 465
-email.from-address = notice@example.com
-email.username = notice@example.com
-email.password = demo-notice-password
-email.nick-name = 订单中心
+# 通道 notice：订单 / 告警通知邮箱（隐式 TLS，465）
+email.notice.host = smtp.qq.test
+email.notice.port = 465
+email.notice.tls = ssl
+email.notice.from = notice@example.com
+email.notice.username = notice@example.com
+email.notice.password = demo-notice-password
+email.notice.nick-name = 订单中心
 
-# 扩展实例名单（逗号分隔；不写则只有主实例）
-email.channelNames = corp
+# 通道 marketing：营销邮箱（明文连接后强制 STARTTLS 升级，587）
+email.marketing.host = smtp.exmail.test
+email.marketing.port = 587
+email.marketing.tls = starttls
+email.marketing.from = market@example.com
+email.marketing.username = market@example.com
+email.marketing.password = demo-market-password
+email.marketing.nick-name = 品牌活动
 
-# 扩展实例 corp：营销邮箱
-email.corp.smtp-server = smtp.corp.test
-email.corp.port = 587
-email.corp.from-address = market@example.com
-email.corp.username = market@example.com
-email.corp.password = demo-market-password
-email.corp.nick-name = 品牌活动
-email.corp.is-ssl = false
-email.corp.max-retries = 3
+# 多通道必须声明默认通道（@Inject EmailClient / EmailKit.use() 指向它；单通道可缺省）
+email.default-channel = notice
 
 # Enjoy 视图热加载（非库模块配置键）
 enjoyDevMode = true

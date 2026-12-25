@@ -1,14 +1,10 @@
 # aifei-email 设计文档
 
-> 本文是 `aifei-email` 的设计事实来源：公共 API 签名、包边界与门禁断言、配置键全集、行为契约与验收映射以本文为准。面向使用者的用法见 `README.md`；面向开发代理的约束见模块 `AGENTS.md`；测试策略与用例清单见 `docs/testing.md`。
+> **坐标与基线**：`io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT`（`packaging=jar`）；根包 `cn.hg.aifei.email`；接入层 `cn.hg.aifei.email.aifei`；适配层 `cn.hg.aifei.email.internal`（含 `internal.smtp` 子包，无 `spi` 包）；**Java 8**（语法与 API 双约束，主 JAR class major = 52）；`cn.aifei:aifei:1.1.2` 为 `provided`，邮件内核 `com.sun.mail:javax.mail:1.6.2` 为 `optional`。
 >
-> `aifei-email` 是 aifei 生态的库模块（SDK，可被应用依赖），模块只有「根包公共 API + `internal` 适配层 + `aifei` 接入层」三层，无 `AppConfig` / `Launcher` / `@Path` / 业务库表 / `Db+Row` / `Generator`，零存储（禁 `java.sql.*`）。
+> **技术路线**：基于 **JavaMail（`com.sun.mail:javax.mail:1.6.2`）** 直接实现 SMTP 发送：`Session` + `MimeMessage` 组装 + `javax.mail.Transport.send`，全部 JavaMail / 激活框架类型只出现在 `internal.smtp` 适配子包；不引任何 starter / solon 插件，不引模板引擎、不引日志绑定。
 >
-> **坐标**：`io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT`（`packaging=jar`）；根包 `cn.hg.aifei.email`；接入层 `cn.hg.aifei.email.aifei`；适配层 `cn.hg.aifei.email.internal`（含 `internal.smtp` 子包，无 `spi` 包）；**Java 8**（语法与 API 双约束，主 JAR class major = 52）；sms4j 邮件插件内核 `org.dromara.sms4j:sms4j-Email-core:3.3.6` 为 `optional`，`aifei:1.1.2` 为 `provided`。
->
-> **技术路线**：基于 **sms4j-Email-core v3.3.6**（dromara 社区，Apache-2.0，JDK 8+）二次封装，以「引入核心 + `internal.smtp` 适配层隔离」落地，不自行实现 SMTP 协议；禁 `sms4j-spring-boot-starter` / `sms4j-solon-plugin` 及任何形式的 starter。发送内核走 sms4j 的 `MailBuild` / `MailClient`；本模块 `internal.smtp` 只做配置解析、类型映射、依赖探测、异常翻译、附件转换与 HTML 模板渲染映射。
->
-> **许可证**：sms4j-Email-core 传递依赖 `com.sun.mail:javax.mail:1.6.2`（JavaMail，**CDDL 1.1 + GPL 2.0 with Classpath Exception**，CPE 豁免），第三方声明落在 `LICENSE` / `NOTICE` / `README.md`。
+> **许可证**：直接依赖 `com.sun.mail:javax.mail:1.6.2` 与其传递依赖 `javax.activation:activation:1.1` 为 CDDL + GPL with Classpath Exception，法务结论与登记依据见 §10。
 
 ---
 
@@ -16,60 +12,54 @@
 
 ### 1.1 定位
 
-aifei 生态有 `aifei-sms` 覆盖短信通道，但**出站邮件通道缺位**：业务普遍各自裸用 JavaMail / Spring Mail / 厂商 SDK 发邮件，SMTP 配置、附件拼装、HTML 模板渲染、多账号切换各写各的，换 SMTP 服务器即重写发送代码。本模块基于 sms4j 邮件插件补齐**统一出站邮件通道**：以一套接口封装 SMTP 邮件发送，换 SMTP 服务器只改 `email.*` 配置不改业务代码。
+aifei 生态有 `aifei-sms` 覆盖短信通道，但**出站邮件通道缺位**：业务各自裸用 JavaMail / Spring Mail / 厂商 SDK 发邮件，SMTP 配置、附件拼装、多账号切换各写各的，换 SMTP 服务器即重写发送代码。本模块补齐**统一出站邮件通道**：一套接口封装 SMTP 邮件发送（纯文本 / HTML / 多收件人 / 抄送密送 / 附件字节），多 SMTP 通道按名切换，换服务器只改 `email.*` 配置。
 
-| # | 目标 | 落点 |
+| # | 能力 | 落地方式 |
 | --- | --- | --- |
-| 1 | **统一发送门面** | `MailClient`（接口）/ `MailKit`（静态门面）发送邮件（纯文本 / HTML、多收件人、抄送密送、附件）；底层经 sms4j `MailBuild` / `MailClient`（§3） |
-| 2 | **多 SMTP 配置池切换** | 基于 sms4j 邮件插件多配置池能力（`MailBuild.build(config)`），支持多账号 / 多租户场景，按标识取用 |
-| 3 | **类型隔离** | `org.dromara.email.*`（sms4j 邮件插件包名）/ `javax.mail.*` 只在 `internal.smtp`；公共面零第三方 / 零框架类型（§2.2） |
-| 4 | **依赖安全网** | sms4j-Email-core 为 `optional`，缺失时首次调用抛可读 `MailException`（含依赖坐标与引入提示），不裸抛 `NoClassDefFoundError` |
+| 1 | **统一发送门面** | `EmailClient.send(EmailMessage)`（`EmailKit` 静态门面同能力）：收件人 / 抄送 / 密送 / 主题 / 纯文本 / HTML / 附件字节，一次同步发送（§5.3） |
+| 2 | **多 SMTP 通道切换** | 通道由 `email.<name>.*` 配置块发现，`email.default-channel` 指定默认通道；默认通道可 `@Inject EmailClient`，命名通道经 `EmailKit.use(name)`（§4） |
+| 3 | **类型隔离** | `javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` 只在 `internal.smtp`；公共面零第三方 / 零框架类型（§2） |
+| 4 | **依赖安全网** | 内核为 `optional`，缺失时 `EmailPlugin.start()` 即抛可读 `EmailException`（含坐标与引入提示），不裸抛 `NoClassDefFoundError`（§5.5） |
 
-> **sms4j 邮件插件定位**：sms4j 邮件插件是 **SMTP 统一封装 + 多配置池**（可做多租户 / 多账号），**不是**多厂商 HTTP API 聚合（没有 SendGrid / SES / Mailgun / 阿里云邮件适配器）。`"qq"` 这类 key 只是**配置池标识**，不是厂商名。当前版本不设通道扩展 SPI；若未来要接厂商 HTTP API，须另过设计决策新增扩展点。
+### 1.2 技术路线：基于 JavaMail 直接实现（非自研协议）
 
-### 1.2 基于 sms4j 邮件插件二次封装（非自实现，铁律）
+本模块**不自行实现 SMTP 协议**，发送链路的连接、认证、TLS 升级与投递由 JavaMail 完成；本模块只做四件事：
 
-本模块**不自行实现任何 SMTP 协议、邮件消息构造与传输逻辑**，而是基于 sms4j-Email-core 3.3.6 二次封装。本模块只做六件事：
+1. **装配**：实现 aifei `Plugin`，`start()` 探测内核 → 校验 `email.*` 配置 → 逐通道经 `SmtpClientFactory.create` 构建 `SmtpEmailClient` 并登记到 `EmailChannelManager`（§5.2）。
+2. **配置收敛**：键名、选项白名单、默认值与校验规则集中在 `aifei.EmailConfigLoader`（§4）。
+3. **MIME 组装**：每次发送新建 `MimeMessage`，按「正文 → 附件」组装 multipart，附件字节经内存 `ByteArrayDataSource` 直传，不落盘（§5.3）。
+4. **统一异常**：JavaMail 的 `MessagingException` 按异常链分类为 SMTP 错误 / 网络错误，统一收敛 `EmailException` 并保留 cause（§5.6）。
 
-1. **装配**：实现 aifei `Plugin`，在 `start()` 读 `email.*` 配置，经 `MailSmtpConfig.builder()...build()` 构建 sms4j 配置对象、经 `MailBuild.build(config)` 取回 sms4j `MailClient` 实例并包装为模块 `MailClient` 注册到 `@Inject` 单例（§3.5 / §5.2）。
-2. **薄门面**：对外暴露 aifei 风格极简 API（`MailClient` / `MailKit`）。
-3. **类型收敛**：sms4j 邮件插件类型（`org.dromara.email.*`）**不得**出现在公共 API 面。
-4. **框架接线**：经 `@Inject` 注入客户端、经 `app-config.txt` 的 `Prop` 承载配置。
-5. **附件转换**：sms4j 原生附件用 `Map<显示名, 文件路径>`，本模块在适配层将消费方传入的 `byte[]` 写入临时文件后转换为 sms4j 格式，以适配无文件系统环境。
-6. **统一异常与依赖探测**：失败收敛 `MailException`；sms4j 缺失时可读失败（§5.4 / §5.5）。
+> **附件不落盘**：与「写临时文件再清理」的做法相比，内存数据源没有文件系统依赖、没有清理路径、没有并发清单，容器 / 云函数同样可用。
 
 ### 1.3 设计原则（硬约束）
 
-| # | 纪律 |
-| --- | --- |
-| 1 | **根包 `cn.hg.aifei.email` 精确 5 个公共类型**：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`。不得增删、不得改名；变更须先改本文 §3 与公共面名单（§3.6） |
-| 2 | **公共签名零第三方类型、零框架类型**：只用 JDK 类型 + 本模块类型；不出现 `org.dromara.email.*` / `javax.mail.*` / `com.sun.mail.*` / `cn.aifei.*` |
-| 3 | **sms4j 邮件插件唯一内核**：`org.dromara.sms4j:sms4j-Email-core` 为 `optional`；仅引入 `sms4j-Email-core`（传递 api/comm）；禁 starter / solon plugin；由 `internal.smtp` 单点引用 |
-| 4 | **唯一定义点**：配置键名解析、通道配置项校验、异常消息措辞、依赖探测各只有一处实现（§5.1 标 ★） |
-| 5 | **零存储 / 零日志绑定**：`src/main/java` 禁 `import java.sql.` / `io.undertow.*`；不声明任何日志绑定实现 |
-| 6 | **同步发送**：公共面只提供同步发送，不暴露异步 API、不自带线程池 |
-| 7 | **Java 8 双约束**：语法与 API 均限 Java 8，主 JAR class major = 52 |
+| # | 原则 | 内容 |
+| --- | --- | --- |
+| 1 | **根包 `cn.hg.aifei.email` 精确 4 个公共类型** | `EmailClient` / `EmailKit` / `EmailMessage` / `EmailException`；不得增删、不得改名；变更须先改本文 §3 与 §3.5 名单 |
+| 2 | **公共签名零第三方、零框架类型** | 只用 JDK 类型 + 本模块类型；不出现 `javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` / `cn.aifei.*` |
+| 3 | **JavaMail 唯一内核** | `com.sun.mail:javax.mail:1.6.2` 为 `optional`；禁 starter / solon 插件；只由 `internal.smtp` 引用；不出现第二套 SMTP 协议实现 |
+| 4 | **唯一定义点** | 配置键名与校验、异常消息措辞、依赖探测、SMTP 会话构建、MIME 组装各只有一处实现（§5.1） |
+| 5 | **零存储 / 零日志绑定** | `src/main/java` 禁 `import java.sql.` / `io.undertow.` / `org.slf4j.`；pom 不声明日志绑定实现 |
+| 6 | **同步发送** | 公共面只提供同步发送（`send` 返回 `void`，阻塞至 SMTP 返回），不暴露异步 API、不自带线程池 |
+| 7 | **Java 8 双约束** | 语法与 API 均限 Java 8，主 JAR class major = 52 |
 
-> 第 1、2、3、4、5、7 条由架构门禁 `ArchitectureBoundaryTest`（§7）强制，**不得放宽或绕过**。
+> 第 1、2、3、4、5、7 条由架构门禁 `ArchitectureBoundaryTest`（§6）强制，**不得放宽或绕过**。
 
 ### 1.4 当前版本不做清单（能力边界）
 
 | 不做项 | 边界说明 |
 | --- | --- |
-| 邮件模板 CRUD / 审核 | 属消费方业务系统；本模块只做 `#{变量名}` 替换，不引模板引擎 |
+| HTML 模板机制 / 模板引擎 | 不做占位符替换、不读模板文件、不引 FreeMarker / Thymeleaf；HTML 由消费方渲染成完整字符串后经 `html(...)` 传入 |
 | IMAP / POP3 收信 | 属入站邮件范畴，本模块只做出站发送 |
-| 退信 / 打开点击追踪 | 需 IMAP 收信或厂商 webhook，当前版本不做；也不设回执监听 SPI |
+| 退信 / 打开点击追踪 | 需收信或厂商 webhook，不做；不设回执 / 退信监听 SPI |
 | 异步发送 API / 内置线程池 | 公共面只同步；异步由消费方包装 |
+| 失败自动重试 | 不重试、不在公共面暴露重试参数；重试由消费方显式决策 |
 | 发送记录持久化 | 零存储；落库由消费方承担 |
-| 内容审核 / 敏感词过滤 | 由消费方在调用前自行处理 |
-| 附件病毒扫描 | 由消费方在调用前自行处理 |
-| 群发性能优化 | 不做批量群发的连接复用 / 流水线发送 |
-| 多 SMTP 负载均衡 / 故障切换 | 只「按配置指定 SMTP 通道发送」，不做 failover / 权重路由 |
-| APP 推送 | 属其它通道范畴，不在本模块范围 |
-| 模板引擎引入 | 只用 `#{变量名}` 替换，不引 FreeMarker / Thymeleaf |
-| sms4j 内置重试在公共面暴露 | 默认 `maxRetries=0` 关闭 |
-| 黑名单过滤公共面暴露 | sms4j 有此能力（`Blacklist` 接口），当前版本不在公共面暴露 |
-| 附件压缩包（zipName）公共面暴露 | sms4j 有此能力，当前版本不在公共面暴露 |
+| 内容审核 / 敏感词 / 附件病毒扫描 | 由消费方调用前自行处理 |
+| 批量群发优化 / 多 SMTP 负载均衡 / 故障切换 | 只做「按配置指定的通道发送」，不做连接复用、权重路由与 failover |
+| 厂商 HTTP API 通道（SendGrid / SES 等） | 唯一通道实现为 SMTP，不设 `spi` 包与通道扩展 SPI |
+| APP 推送 | 属其它通道范畴 |
 
 ---
 
@@ -78,200 +68,135 @@ aifei 生态有 `aifei-sms` 覆盖短信通道，但**出站邮件通道缺位**
 ### 2.1 包结构
 
 ```text
-cn.hg.aifei.email                    根包：5 公共类型（发送门面 / 消息 / 结果 / 异常），零第三方、零框架类型
-cn.hg.aifei.email.aifei              接入层：EmailPlugin / EmailConfigLoader —— 唯一允许 import cn.aifei.* 的包
-cn.hg.aifei.email.internal           适配层：通道注册表 / 异常构造 / 动态委托代理 / 通道配置值对象
-   └─ internal.smtp                  唯一允许 import org.dromara.email.* / javax.mail.* / com.sun.mail.* 的子包
+cn.hg.aifei.email                    根包：4 公共类型（发送门面 / 静态门面 / 消息 / 异常），零第三方、零框架类型
+cn.hg.aifei.email.aifei              接入层：EmailPlugin / EmailConfigLoader —— 唯一允许引用 cn.aifei.*
+cn.hg.aifei.email.internal           适配层：EmailChannelManager / EmailErrors / DefaultEmailClientProxy
+   └─ internal.smtp                  唯一允许引用 javax.mail.* / javax.activation.* / com.sun.mail.*
 ```
 
-**依赖方向（单向，门禁 §7 强制）**：
+主源 13 个文件（约 1730 行）：根包 `EmailClient` 31 / `EmailKit` 63 / `EmailMessage` 279 / `EmailException` 37；接入层 `EmailConfigLoader` 289 / `EmailPlugin` 97；适配层 `EmailChannelManager` 148 / `EmailErrors` 118 / `DefaultEmailClientProxy` 43；`internal.smtp` `EmailDeps` 52 / `SmtpAccount` 127 / `SmtpClientFactory` 139 / `SmtpEmailClient` 309。
+
+### 2.2 依赖方向（单向）
 
 ```text
-根包             ──→ 纯 JDK + 本模块类型
-aifei 接入包     ──→ 根包 + internal（通道配置）+ internal.smtp.SmtpClientFactory + cn.aifei.*（框架 Plugin / Prop / AopKit）
-internal        ──→ 根包 + JDK；不引用 org.dromara.email.* / javax.mail.*（引用经 internal.smtp）
-internal.smtp   ──→ sms4j 邮件插件 API（org.dromara.email.*）+ javax.mail.* + JDK；不得引用 cn.aifei.*
-禁止：根包出现 org.dromara.email.* / javax.mail.* / com.sun.mail.* / cn.aifei.*；
-      任何库模块 .java import io.undertow.* / java.sql.*；
-      internal（除 smtp 子包）import org.dromara.email.* / javax.mail.* / com.sun.mail.*；
-      任何 .java import org.slf4j.*（库模块零日志绑定）
+根包             ──→ 纯 JDK + 本模块类型（根包内 + internal.EmailChannelManager / internal.EmailErrors）
+aifei 接入包     ──→ 根包 + internal（注册表 / 错误）+ internal.smtp.SmtpAccount / SmtpClientFactory / EmailDeps
+                   + cn.aifei.*（Plugin / Prop / AopKit）
+internal         ──→ 根包 + JDK；不引用 javax.mail.* / javax.activation.* / com.sun.mail.*
+internal.smtp    ──→ 根包 + JDK + javax.mail.* + javax.activation.*（+ internal 的 EmailErrors）；不得引用 cn.aifei.*
+禁止：根包出现 javax.mail.* / javax.activation.* / com.sun.mail.* / cn.aifei.*；
+      库模块任何 .java 出现 java.sql.* / io.undertow.* / org.slf4j.*；
+      internal（除 smtp 子包）出现 javax.mail.* / javax.activation.* / com.sun.mail.*
 ```
 
-### 2.2 架构门禁（`ArchitectureBoundaryTest`）
+### 2.3 架构门禁映射
 
-| 类型族 | 允许出现的包 | 门禁断言方法 |
+| 约束 | 允许位置 | 门禁断言（§6） |
 | --- | --- | --- |
-| `org.dromara.email.*` | **仅** `cn/hg/aifei/email/internal/smtp/` | `sms4jEmailOnlyInAdapter` |
-| `javax.mail.*` / `com.sun.mail.*` | **仅** `cn/hg/aifei/email/internal/smtp/` | `javaxMailOnlyInAdapter` |
-| `cn.aifei.*` | **仅** `cn/hg/aifei/email/aifei/` | `frameworkOnlyInBridgePackage` |
-| `java.sql.*` / `io.undertow.*` | **全模块禁止** | `noSqlOrUndertowInLibrary` |
-| `org.slf4j.*`（含 test） | **全模块禁止** | `noSlf4jBinding` |
-| 根包公共类型数量 | **精确 5 个**且文件名集合精确 | `publicSurfaceExact` |
-| 公共签名零第三方 / 零框架类型 | 根包 | `publicSignaturesNoThirdParty` |
-| `Class.forName` 唯一 | 仅 `internal/smtp/MailDeps.java` | `classForNameOnlyInDeps` |
-| 异常消息前缀唯一 | 仅 `internal/MailErrors.java` | `errorMessagesOnlyInErrors` |
-| Java 8 语法 / API | 全模块 | `java8Compatibility` |
+| `javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` | 仅 `cn/hg/aifei/email/internal/smtp/` | `javaxMailOnlyInAdapter` |
+| 四层 import 白名单（根包 / internal / aifei / internal.smtp 各一张表） | 按层 | `packageDependencyDirection` |
+| `cn.aifei.*` | 仅 `cn/hg/aifei/email/aifei/` | `frameworkOnlyInBridgePackage` |
+| `java.sql.*` / `io.undertow.*` + pom 无 DB 坐标 | 全模块禁止 | `noSqlOrUndertowInLibrary` |
+| `org.slf4j.*` + pom 无日志绑定 | 全模块禁止（含测试） | `noSlf4jBinding` |
+| 根包精确 4 类型、文件名集合精确相等、无 `Mail*` 前缀残留 | 根包 | `publicSurfaceExact` |
+| 根包源码无第三方 / 框架类型字面量 | 根包 4 文件 | `publicSignaturesNoThirdParty` |
+| `Class.forName` 唯一 | 仅 `internal/smtp/EmailDeps.java` | `classForNameOnlyInDeps` |
+| 异常消息前缀 `email: ` 唯一 | 仅 `internal/EmailErrors.java` | `errorMessagesOnlyInErrors` |
+| Java 8 语法 / API 底线 | 全模块 | `java8Compatibility` |
+| pom 无 starter / solon / Spring / 旧内核坐标 | `pom.xml` | `noStarterDependency` |
+| 接入构件存在且 `EmailPlugin` 引用 `cn.aifei.*` | `aifei/` | `pluginBridgeContract` |
+| `"email.` 前缀字面量与 `email.default-channel` 唯一 | 仅 `aifei/EmailConfigLoader.java` | `configKeysOnlyInLoader` |
+| 测试源码零外网 host（仅 `127.0.0.1` / `localhost`） | `src/test/java` | `testSourcesOfflineOnly` |
 
-完整断言清单（14 例）见 §7。
+完整断言清单（14 例）见 §6。
 
 ---
 
-## 3. 公共接口契约（根包精确 5 类型）
+## 3. 公共接口契约（根包精确 4 类型）
 
-根包 `cn.hg.aifei.email` **精确 5 个公共类型**，为本节与门禁 `EXPECTED_ROOT_TYPES_SET`（§7）的**唯一事实来源**。逐字签名如下（`static` 与否、返回类型、参数顺序均不得改动）。所有公共方法均**不声明 `throws` 子句**（`MailException` 为 `RuntimeException`），但 javadoc **必须**写全 `@param` / `@return` / `@throws MailException`。
+根包 `cn.hg.aifei.email` **精确 4 个公共类型**，为本节与门禁 `EXPECTED_ROOT_TYPES_SET`（§6）的唯一事实来源。逐字签名如下（`static` 与否、返回类型、参数顺序均不得改动）。所有公共方法**不声明 `throws` 子句**（`EmailException` 为 `RuntimeException`），javadoc 必须写全 `@param` / `@return` / `@throws EmailException`。
 
-### 3.1 `MailClient`（发送门面接口）
+### 3.1 `EmailClient`（发送门面接口）
 
 ```java
-public interface MailClient {
-    MailResult send(MailMessage message);
-    String channelName();
+public interface EmailClient {
+    void send(EmailMessage message);   // 同步发送，阻塞至 SMTP 返回；失败抛 EmailException
+    String channelName();              // 本实例绑定的通道标识，不校验装配状态
 }
 ```
 
-契约要点：
+- `send(null)` 抛 `messageNull`；插件未启动或已停止抛 `notStarted`；地址解析失败抛 `invalidAddress`；SMTP / 网络失败按 §5.6。
+- 实现无可变共享状态（`SmtpEmailClient` 只持有只读的 `channelName` / `Session` / 发件地址；`DefaultEmailClientProxy` 不持字段），可并发调用，模块不额外加锁。
+- 装配入口注册为可 `@Inject` 的单例是 `DefaultEmailClientProxy`（默认通道动态委托，§5.1）；命名通道实例由 `EmailKit.use(name)` 提供。
 
-| 方法 | 契约 | 失败 |
-| --- | --- | --- |
-| `send(message)` | **同步发送**（R-01 主路径）：同步阻塞至 SMTP 返回结果；成功返回 `MailResult`（仅承载通道标识 `getChannelName()`）；`message` 为 `null` → 参数错误 | 参数非法 / 依赖缺失 / 插件未启动 / SMTP 错误 / 网络异常 / 认证失败 → `MailException` |
-| `channelName()` | 返回该实例绑定的通道标识（主实例为 `__MAIN__`，扩展实例为 `email.channelNames` 声明的名字），便于日志与排障 | 无 |
-
-- 由 `EmailPlugin` 注册为单例，经 `@Inject MailClient` 取**主实例（默认通道）**；扩展实例经 `MailKit.use(name)`。
-- **线程安全**：实现无可变共享状态，底层 sms4j `MailClient` 线程安全由 sms4j 保证；模块不额外加锁。
-- **发送失败不返回 `MailResult(isSuccess=false)`，而是抛 `MailException`**（R-01 / AC-01）：底层 sms4j `MailClient.send()` 返回 void（无结果对象），成功无异常即发送成功，失败抛异常。
-
-### 3.2 `MailKit`（静态门面，`final` + 私有构造 + 全 `static`）
+### 3.2 `EmailKit`（静态门面：`final` + 私有构造 + 全 `static`）
 
 ```java
-public final class MailKit {
-    private MailKit() {
-    }
-
-    public static MailClient defaultClient();
-    public static MailClient use(String channelName);
-    public static Set<String> channels();
-    public static MailResult send(MailMessage message);
+public final class EmailKit {
+    public static EmailClient use();                 // 默认通道客户端（EmailChannelManager.defaultClient()）
+    public static EmailClient use(String channelName); // 命名通道客户端（通道不存在抛 channelNotFound）
+    public static Set<String> channels();            // 已装配通道标识不可变集合（无序，顺序不保证）
+    public static void send(EmailMessage message);   // 等价 use().send(message)
 }
 ```
 
-契约要点：
+- **有状态门面**：须先 `EmailPlugin.start()`；未装配或已停止时四个方法均抛 `notStarted`（`send` 经 `use()` 间接校验）。
+- 只做委托，不持有客户端实例、不缓存状态。
 
-| 方法 | 契约 | 失败 |
-| --- | --- | --- |
-| `defaultClient()` | 取主实例客户端（恒为根级 `email.*` 配置的 `__MAIN__`） | 未装配 / 已停止 → `MailException("email: plugin not started or stopped ...")`（§5.5 场景 5）；主实例缺失（默认通道未登记）→ `MailException("email: channel not found: {name}")`（§5.5 场景 6，与 `use(name)` 同一判定与同一消息） |
-| `use(channelName)` | 按实例名取扩展实例客户端（名须在 `email.channelNames` 声明） | 实例名不存在 → `MailException`（场景 6） |
-| `channels()` | 返回已装配通道标识集合（不可变 `Set`；**运行时无序，不承诺顺序**） | 未装配 / 已停止 → `MailException` |
-| `send(message)` | 便捷方法，等价 `defaultClient().send(message)` | 同 `defaultClient()` 与 `MailClient.send` |
-
-- **属 Kit**（有状态门面）：须先 `EmailPlugin.start()` 装配；未装配 / 已停止调用即失败（对齐 `AuditKit` / `SmsKit` javadoc `@throws MailException 插件未启动或已停止`）。
-- 命名依据见 §1.3 / D9，不得改名 `MailUtil`。
-
-### 3.3 `MailMessage`（发送消息值对象，不可变，Builder 模式）
+### 3.3 `EmailMessage`（不可变值对象 + 内部 `Builder`）
 
 ```java
-public final class MailMessage {
-
-    MailMessage();
-
-    public static MailMessage.Builder builder();
-
-    public List<String> getTo();                    // 收件人（多），不可变 List
-    public List<String> getCc();                    // 抄送（多），不可变 List，可为空
-    public List<String> getBcc();                   // 密送（多），不可变 List，可为空
-    public String getSubject();                     // 主题
-    public String getBody();                        // 正文（纯文本），可为空（HTML 邮件时可空）
-    public String getHtmlContent();                 // HTML 内容（可选，非空时邮件为 HTML 格式）
-    public String getHtmlTemplateName();            // HTML 模板名（可选，适配层经 TCCL 从 classpath template/ 加载，§6.2）
-    public Map<String, String> getTemplateVariables();  // 模板变量（#{变量名} 替换），不可变 Map，可为空
-    public Map<String, byte[]> getAttachments();    // 附件（显示名 → 字节），不可变 Map，可为空
+public final class EmailMessage {
+    public static Builder builder();
+    public List<String> to();                    // 收件人（不可变副本，至少一个）
+    public List<String> cc();                    // 抄送（不可变副本，无则空列表）
+    public List<String> bcc();                   // 密送（不可变副本，无则空列表）
+    public String subject();                     // 主题（非空白）
+    public String body();                        // 纯文本正文，未设置时 null
+    public String html();                        // HTML 内容，未设置时 null
+    public Map<String, byte[]> attachments();    // 附件「显示名 → 字节副本」，无则空 Map
 
     public static final class Builder {
-        public Builder to(String... addresses);
-        public Builder cc(String... addresses);
-        public Builder bcc(String... addresses);
-        public Builder subject(String subject);
-        public Builder body(String body);
-        public Builder htmlContent(String htmlContent);
-        public Builder htmlTemplateName(String templateName);
-        public Builder templateVariables(Map<String, String> variables);
-        public Builder templateVariable(String key, String value);
-        public Builder attachment(String name, byte[] data);
-        public MailMessage build();
+        public Builder to(String... addresses);          // 追加收件人，空白项忽略
+        public Builder cc(String... addresses);          // 追加抄送，空白项忽略
+        public Builder bcc(String... addresses);         // 追加密送，空白项忽略
+        public Builder subject(String value);            // 主题
+        public Builder body(String value);               // 纯文本正文，可为 null
+        public Builder html(String value);               // 完整 HTML 内容，可为 null
+        public Builder attachment(String name, byte[] data); // 空白名 / null / 空数组忽略
+        public EmailMessage build();                     // 校验并构建不可变对象
     }
 }
 ```
 
-契约要点：
+- **访问器无 `get` 前缀**（`to()` / `cc()` / `bcc()` / `subject()` / `body()` / `html()` / `attachments()`），与值对象统一口径一致。
+- **构建期校验**（`build()`）：`to` 为空 → `emptyRecipients`；`subject` 为 `null` 或空白 → `blankSubject`。
+- **不可变**：`to` / `cc` / `bcc` 复制为不可变列表；`attachment` 入参字节当场 `clone()`；`attachments()` 每次返回字节副本的不可变 Map（外部改动不影响已构建消息）；`body` 与 `html` 可同时设置（双正文，§5.3），都未设时按空正文发送。
+- `Builder` 为非线程安全、一次性使用；`EmailMessage` 实例可安全跨线程复用。
 
-| 关注点 | 契约 |
-| --- | --- |
-| 收件人 | `to` 至少一个地址（`build()` 校验，§5.5 场景 2）；地址格式校验由 SMTP 层兜底，模块不做正则 |
-| 主题 | `subject` 不得为空白（`build()` 校验，场景 3） |
-| 正文 | `body`（纯文本）、`htmlContent`（HTML）、`htmlTemplateName`（模板名）三者关系：**`htmlContent` 与 `htmlTemplateName` 互斥，同时非空 → 参数异常**（`build()` 构建期校验，§5.5 场景 12）；`templateVariables` **仅对 `htmlTemplateName` 生效**，对 `htmlContent` 不做事后替换（避免二义性）。若 `htmlContent` 非空 → 直接用该 HTML 串（消费方若用 aifei-enjoy 渲染，走此入口）；若 `htmlTemplateName` 非空 → 适配层经 TCCL 从 classpath `template/` 加载 + `#{变量名}` 替换（§6.2）；若仅 `body` → 纯文本邮件 |
-| 附件 | `attachments` 的 `byte[]` 由适配层 `SmtpMappers` 写入临时文件后转为 sms4j `Map<显示名, 路径>`，发送后清理；`byte[]` 为空或 null → 忽略该附件 |
-| 不可变性 | `build()` 后所有 getter 返回不可变副本（`Collections.unmodifiableList` / `Map`）；`getAttachments()` 的 `byte[]` 在 `build()` 时与每次 `get` 时均逐项 `clone()`（`unmodifiableMap` 只保护 Map 结构、不保护 byte[] 内容，故必须 clone 防篡改） |
-| Builder | 内部类 `Builder` 不增加根包类型计数（同一文件）；只提供 `String...` 可变参数（无 `List` 重载）、单个 `attachment(name, data)`（无 Map 批量重载），避免双份入参与零调用重载 |
-
-> **公共面计数口径**：`MailMessage` + 内部 `Builder` 属根包 5 类型之一——`Builder` 是 `MailMessage` 的内部类，不增加顶层 `.java` 文件计数。
-
-### 3.4 `MailResult`（发送结果值对象，不可变）
+### 3.4 `EmailException`（非受检统一异常）
 
 ```java
-public final class MailResult {
-    public MailResult(String channelName);  // ★ public：唯一构造点在异包 internal.smtp.SmtpMailSender，与 MailException 同策略
-    public String getChannelName();         // 通道标识
-}
-
-// 位于 aifei 包，非根包计数；实际源码以 import 引入简名 Plugin / Prop（非全限定名书写）
-public final class EmailPlugin implements Plugin {
-    public EmailPlugin(Prop prop);                 // prop == null → MailErrors.propNull()
-    @Override public synchronized void start();
-    @Override public synchronized void stop();
+public final class EmailException extends RuntimeException {
+    public EmailException(String message);
+    public EmailException(String message, Throwable cause);   // 保留底层 cause（SMTP / 网络异常）
 }
 ```
 
-- `MailResult` 字段语义：仅 `channelName`（通道标识）。底层 sms4j `send()` 返回 void，成功无异常即发送成功；发送失败一律抛 `MailException`，不存在失败结果对象，结果对象只承载通道标识。
-- **构造器可见性**：`public MailResult(String channelName)`——`MailResult` 在根包，唯一构造点 `SmtpMailSender` 在异包 `internal.smtp`，跨包必须 `public`（与 `MailException` 的 `public` 构造器同策略，§3.7）。门禁不因 public 构造器增加顶层类型计数。
-- **发送失败不返回失败结果对象，而是抛 `MailException`**（R-01 / AC-01）。
+- 所有失败路径的唯一异常出口，消息由 `internal.EmailErrors` 统一构造（§5.6）；消息正文不含第三方类型名；`cause` 保留原始异常以便排障。
 
-> 注：上代码块中的 `EmailPlugin` 仅用于对比展示签名形态，**其实际归属包为 `cn.hg.aifei.email.aifei`**（见 §3.5），不计入根包 5 类型。公共面名单见 §3.6。
+### 3.5 公共面精确名单与成员计数
 
-### 3.5 接入构件（非根包计数）
-
-```java
-// cn.hg.aifei.email.aifei —— 接入层，唯一允许 import cn.aifei.*；均经 import 引入简名
-public final class EmailPlugin implements Plugin { /* 签名见 §3.4 */ }
-
-// cn.hg.aifei.email.aifei.EmailConfigLoader —— ★ email.* 配置键名解析唯一定义点
-public final class EmailConfigLoader {
-    // ★ 包私有：返回 internal 类型 MailChannelConfig，不作为公共 API 暴露；同包 EmailPlugin 直接调用，
-    //   测试经 EmailPlugin.start() 间接验证（避免 public 方法泄漏 internal 类型）
-    static final String MAIN_INSTANCE_NAME = "__MAIN__";             // 主实例标识（恒为默认通道）
-    static List<MailChannelConfig> load(Prop prop);                    // 全量解析 + 校验
-}
-```
-
-> **无通道扩展 SPI**：当前版本唯一通道类型为 `smtp`，`EmailPlugin.start()` 直接调用 `internal.smtp.SmtpClientFactory.create` 逐实例构建客户端；不设 `spi` 包与 Provider 发现层；若出现第二通道实现需求，再新增扩展点（须先过设计决策）。
-
-### 3.6 公共面精确名单
-
-| 包 | 精确类型 | 数量 | 门禁常量 |
+| 包 | 类型 | 数量 | 性质 |
 | --- | --- | --- | --- |
-| 根包 `cn.hg.aifei.email` | `MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException` | **5** | `EXPECTED_ROOT_TYPES_SET`（§7） |
-| `cn.hg.aifei.email.aifei` | `EmailPlugin` / `EmailConfigLoader` | 2（接入构件，非承诺 API，不计数） | — |
+| 根包 `cn.hg.aifei.email` | `EmailClient` / `EmailKit` / `EmailMessage`（含内部类 `Builder`）/ `EmailException` | **精确 4** | 公共承诺 API |
+| `cn.hg.aifei.email.aifei` | `EmailPlugin` / `EmailConfigLoader` | 2 | 接入构件，非承诺 API，不计数 |
+| `cn.hg.aifei.email.internal` | `EmailChannelManager` / `EmailErrors` / `DefaultEmailClientProxy` | 3 | 非承诺实现层 |
+| `cn.hg.aifei.email.internal.smtp` | `EmailDeps` / `SmtpAccount`（含枚举 `Tls`）/ `SmtpClientFactory` / `SmtpEmailClient`（含接口 `Transport`） | 4 | 适配层，唯一可引用 JavaMail |
 
-**根包公共类型精确 5 个**（文件名集合精确相等，多一个或少一个即失败）；无 `spi` 包。`MailException` 的 `public` 构造器不增加顶层类型计数（同一文件）。`MailMessage.Builder` 为内部类，不增加顶层 `.java` 文件计数。`EmailPlugin`/`EmailConfigLoader`（aifei）不计入根包 5 个。此表即 AC-09 门禁断言的冻结名单。
+**根包公共成员 24 个**：`EmailClient` 2 + `EmailKit` 4 + `EmailMessage` 7 个访问器 + `EmailMessage.builder()` 1 + `Builder` 8 + `EmailException` 2 个构造器 = 24。
 
-### 3.7 命名依据汇总
-
-| 类型 | 形态 | 命名依据 |
-| --- | --- | --- |
-| `MailClient` | 接口，名词性后缀 | 对齐 `HttpClient` / `OssClient` / `SmsClient`（根 `AGENTS.md` §命名约定） |
-| `MailKit` | `public final` + 私有构造 + 全 `static` | 有状态门面（需先 `EmailPlugin.start()`），对齐 `OssKit` / `AuditKit` / `SmsKit` |
-| `MailMessage` | `public final` 不可变值对象 + Builder | 名词，消息值对象；Builder 为内部类 |
-| `MailResult` | `public final` 不可变值对象 | 名词，发送结果语义分离 |
-| `MailException` | `public final extends RuntimeException` | 模块唯一异常；`public` 构造器因唯一构造点在异包 `internal`（§5.5） |
-| `EmailPlugin` / `EmailConfigLoader` | 接入构件 | 对齐 `OssPlugin` / `OssConfigLoader` / `SmsPlugin` / `SmsConfigLoader` |
+**命名依据**：类型统一 `Email*` 前缀（对齐 `Sms*` / `Oss*` / `Http*` 生态惯例）；`EmailKit` 属 **Kit**（有状态门面，须先装配），不得改名 `EmailUtil`；`EmailClient` 是接口（名词性后缀）；`internal` 注册表按 `XxxChannelManager` 命名（对齐 `SmsChannelManager` / `PayChannelManager`）。
 
 ---
 
@@ -279,417 +204,390 @@ public final class EmailConfigLoader {
 
 ### 4.1 配置键全集
 
-主实例恒存在，配置在根级 `email.*`（即下表 `<prefix>` 为 `email.`，对外标识 `__MAIN__`）；扩展实例由 `email.channelNames` 声明，配置在 `email.<name>.*`（`<prefix>` 为 `email.<name>.`）。
+通道由 `email.<name>.<option>` 键发现（任选项键即声明该通道），选项白名单 **7 项**；另有 1 个默认通道键。
 
-| 键 | 必填 | 说明 |
-| --- | --- | --- |
-| `email.channelNames` | 否 | 扩展实例名单，逗号分隔（如 `corp,ali`）；仅声明扩展实例，主实例不在名单内 |
-| `{prefix}smtp-server` | 是 | SMTP 服务器地址（映射 `MailSmtpConfig.smtpServer`） |
-| `{prefix}port` | 是 | SMTP 端口（映射 `MailSmtpConfig.port`，String 类型） |
-| `{prefix}from-address` | 是 | 发件人地址（映射 `MailSmtpConfig.fromAddress`） |
-| `{prefix}username` | 是 | SMTP 认证用户名（映射 `MailSmtpConfig.username`） |
-| `{prefix}password` | 是 | SMTP 认证密码（映射 `MailSmtpConfig.password`） |
-| `{prefix}is-ssl` | 否（默认 `"true"`） | 是否启用 SSL（映射 `MailSmtpConfig.isSSL`，String `"true"`/`"false"`） |
-| `{prefix}is-auth` | 否（默认 `"true"`） | 是否启用认证（映射 `MailSmtpConfig.isAuth`，String `"true"`/`"false"`） |
-| `{prefix}nick-name` | 否 | 发件人显示名称（映射 `MailSmtpConfig.nickName`） |
-| `{prefix}retry-interval` | 否（默认 `5`） | 重试间隔秒数（映射 `MailSmtpConfig.retryInterval`，int） |
-| `{prefix}max-retries` | 否（默认 `0`） | 最大重试次数（映射 `MailSmtpConfig.maxRetries`，int；**默认 0 = 不重试**） |
+| 键 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `email.<name>.host` | **是** | — | SMTP 服务器主机 |
+| `email.<name>.from` | **是** | — | 发件地址（裸地址；显示名走 `nick-name`） |
+| `email.<name>.port` | 否 | `465` | SMTP 端口，整数 1–65535 |
+| `email.<name>.tls` | 否 | `ssl` | TLS 模式：`ssl`（隐式 TLS）/ `starttls`（明文连接后强制升级）/ `none`（不加密） |
+| `email.<name>.username` | 条件 | — | 认证用户名；空白视为不启用认证 |
+| `email.<name>.password` | 条件 | — | 认证密码 / 授权码；**`username` 非空时必填** |
+| `email.<name>.nick-name` | 否 | — | 发件人显示名（UTF-8） |
+| `email.default-channel` | 多通道必填 | — | 默认通道标识；单通道可缺省（取唯一通道） |
 
-> **凭据安全**：`password` 等敏感值一律走 `app-config.txt`，禁止硬编码。
-> **字段类型映射**：`port` / `isSSL` / `isAuth` 在 sms4j `MailSmtpConfig` 中均为 **String 类型**（非 int / boolean）；`retryInterval` / `maxRetries` 为 int。配置值从 `Prop` 读取为 String，直接映射到 String 字段；int 字段经 `Integer.parseInt` 转换，格式非法 → 启动失败（消息含键名与原值）。
+- 通道名 `<name>` 须匹配 `[A-Za-z0-9_-]+`。
+- 凭据一律走配置中心 / 环境变量，禁止硬编码；`password` 只经 `Authenticator` 提供，不写入会话属性（§5.4）。
+- 非 `email.` 前缀的键与本模块无关，不参与校验。
 
-### 4.2 实例声明与校验规则（唯一定义点 `aifei.EmailConfigLoader` + `internal.smtp.SmtpClientFactory`）
+### 4.2 通道发现与校验规则（唯一定义点 `aifei.EmailConfigLoader`）
 
-> 对齐 `aifei-oss` / `aifei-sms` / `aifei-cache`：`EmailConfigLoader` 在 `aifei` 包（可读 `Prop`），配置规则委托 `internal`。本模块同理：`aifei.EmailConfigLoader` 读 `Prop`，实例配置项 → `MailSmtpConfig` builder 的填充在 `internal.smtp.SmtpClientFactory`。
->
-> **键名与默认值单点**：kebab-case 配置键名（`smtp-server` / `port` / `is-ssl` / `retry-interval` / `max-retries` 等）与默认值（`"true"` / `5` / `0`）只在 `internal.smtp.SmtpClientFactory` 定义一次，`EmailConfigLoader` 复用同一组常量做必填校验、整数校验、保留名集合与默认值填充。
+**发现阶段**（扫描全部 `email.` 前缀键，按键名排序逐个校验，报错顺序稳定可复现）：
 
-1. **实例声明**：主实例恒存在（前缀 `email.`，标识 `__MAIN__`）；扩展实例名由 `email.channelNames` 逗号分隔声明（空项、重名、含 `.` / `=` / `:` / 空白、保留字或 `__MAIN__` → 启动失败，场景 7）。未写入名单的 `email.<name>.*` 配置不参与装配。声明顺序只决定**解析与客户端构建顺序**（主实例在首，随后按声明顺序）；`MailKit.channels()` 返回的集合运行时无序，不承诺顺序。
-2. **主实例必填**：根级 `{smtp-server, port, from-address, username, password}` 非空；缺失 → 启动失败，消息含**完整键名与原值**（原值为空显示 `<empty>`，场景 4）。
-3. **扩展实例必填**：按 `email.channelNames` 顺序逐一校验 `email.<name>.{smtp-server, port, from-address, username, password}` 非空；缺失 → 启动失败（完整键名与原值，场景 4）。
-4. **int 字段校验**：`retry-interval` / `max-retries` 若提供则须为合法整数，否则 → 启动失败（消息含键名与原值，场景 9）。
-5. **默认通道**：主实例恒为默认通道（`@Inject MailClient` / `MailKit.defaultClient()` / `MailKit.send()` 指向它）；扩展实例只经 `MailKit.use(name)` 取用。
-6. **键名 → builder**：`kebab-case` 键名（如 `smtp-server`）转 `camelCase`（`smtpServer`）后按字段映射填 `MailSmtpConfig.builder()...build()`；未知配置项忽略（不报错，便于透传 sms4j 新参数）。**拼写错误的排障口径**：实例下未识别键（如 `smtp-servr`）会被忽略，可能导致「必填项缺失 → 场景 4」而非明确的「未知键」错误；因本模块零日志绑定不运行时告警，改由 `README.md` 配置章节 + `docs/testing.md` 明确列出「合法键全集（§4.1）以便核对拼写」，并将「严格模式（未知键即启动失败）」登记为未来增强（当前版本不做）——当前版本维持透传优先，不引入会破坏零日志纪律的运行时告警。
-7. **默认值填充**：`is-ssl` / `is-auth` 缺失时填 `"true"`；`retry-interval` 缺失时填 `5`；`max-retries` 缺失时填 `0`（关闭重试）。
-8. **失败不留半装配**：`EmailPlugin.start()` 内先全量解析校验成 `List<MailChannelConfig>`（主实例在首，随后扩展实例按声明顺序），全部合法后才构建客户端并注册；任一步失败 → 清空本模块注册表后再上抛（§5.2）。
+1. 跳过 `email.default-channel`。
+2. 去掉 `email.` 前缀后须恰为 `<name>.<option>`（恰含一个点、两段均非空）；形状不符 → `invalidConfig(完整键名, 原值, "expected email.<name>.<option>")`。
+3. 通道名不符 `[A-Za-z0-9_-]+` → `invalidConfig(..., "invalid channel name")`。
+4. 选项不在 7 项白名单 → `invalidConfig(..., "unknown option")`。**未知即失败**（不静默忽略，拼错键名启动即暴露）。
+5. 按通道名归集原值；一个通道都没有 → `requiredConfig("email.<name>.host", null)`（消息原值为 `<empty>`）。
+
+**校验阶段**（通道按名排序，逐通道校验并构造 `SmtpAccount`）：
+
+1. `host` 为空白 → `requiredConfig("email.<name>.host", 原值)`。
+2. `from` 为空白 → `requiredConfig("email.<name>.from", 原值)`。
+3. `port`：空白取 465；否则须为整数且 1–65535，失败 → `invalidConfig(..., "must be an integer between 1 and 65535")`。
+4. `tls`：空白取 `ssl`；否则须为 `ssl` / `starttls` / `none`，失败 → `invalidConfig(..., "must be one of ssl, starttls, none")`。
+5. `username` 非空而 `password` 空白 → `requiredConfig("email.<name>.password", 原值)`。
+6. 归一：`username` 空白存 `null`，`password` 随之 `null`（**不认证不变量**：`username == null` 时 `password` 恒 `null`）；`host` / `from` / `nick-name` 去首尾空白，`nick-name` 空白存 `null`。
+
+**异常消息一律经 `EmailErrors`（`email: config <fullKey> is ... but was: <raw>, reason: <reason>`），原值为空白或 `null` 时显示 `<empty>`。**
+
+### 4.3 默认通道解析（`EmailConfigLoader.defaultChannel`）
+
+| 配置态 | 结果 |
+| --- | --- |
+| 单通道、`email.default-channel` 缺省/空白 | 取唯一通道 |
+| 多通道、`email.default-channel` 缺省/空白 | `invalidConfig("email.default-channel", 原值, "required when multiple channels are declared")` |
+| `email.default-channel` 非空且命中已发现通道 | 该通道（取 `trim()` 后的名字） |
+| `email.default-channel` 非空但未知 | `invalidConfig("email.default-channel", 原值, "unknown channel")` |
 
 ---
 
 ## 5. 内部结构、依赖探测与行为契约
 
-### 5.1 各类型职责（★ 后为该规则的唯一定义点）
+### 5.1 各类型职责与唯一定义点
 
-| 类型 | 包 | 职责 |
+| 类型 | 包 | 职责（★ 为唯一定义点） |
 | --- | --- | --- |
-| `MailClient` / `MailKit` | 根 | 发送门面；委托 `internal.MailChannelManager` 取实例 |
-| `MailMessage` / `MailResult` / `MailException` | 根 | 值对象 / 统一异常；三者 `public` 构造器因唯一构造点在异包 `internal.smtp`：`MailMessage` 经 Builder、`MailResult` 由 `SmtpMailSender`、`MailException` 由 `MailErrors` 构造（§3.3/§3.4/§5.5） |
-| `EmailPlugin` | aifei | ★ 装配生命周期：`implements Plugin`、`start/stop` 幂等、失败回滚、注册 `@Inject` 单例（带 `singletonRegistered` 守卫）、调用 `EmailConfigLoader` + `MailDeps` + `SmtpClientFactory` + `MailChannelManager` |
-| `EmailConfigLoader` | aifei | ★ `email.*` 配置键名解析唯一定义点（读 `Prop`，返回 `List<MailChannelConfig>`）；kebab-case 键名与默认值取自 `SmtpClientFactory` |
-| `MailChannelConfig` | internal | **单通道配置值对象（非承诺实现层，非计数）**：不可变，承载 `name` / 原始 kebab-case `options` Map |
-| `MailChannelManager` | internal | ★ 实例注册表：按实例标识存 `MailClient` 实例（主实例恒为 `__MAIN__`）+ 默认通道 + `started` 状态；`register` / `registerDefault` / `defaultClient` / `use` / `channels` / `isStarted` / `setStarted` / `clear`（进程内 `ConcurrentHashMap`） |
-| `MailErrors` | internal | ★ `MailException` 唯一构造点 + ★ 全部异常消息措辞唯一定义点（§5.5） |
-| `MailDeps` | internal.smtp | ★ 唯一 `Class.forName` 点（`org.dromara.email.core.factory.MailFactory`，不初始化，第二参 `false`）；`requireSms4j()` + 包级 `requireSms4j(ClassLoader)`（测试注入）；缺失抛可读异常 |
-| `SmtpClientFactory` | internal.smtp | ★ SMTP 客户端构建唯一装配点：`create(channelName, options) → MailClient`，内部经 `MailSmtpConfig.builder()...build()` → `MailBuild.build(config)` → `new SmtpMailSender(channelName, sms4jMailClient)`；★ mock 注入点 `setClientFactory(Function)`；★ kebab-case 配置键名与默认值常量的唯一定义点（`optionKeys()` 供解析方枚举合法键，`EmailConfigLoader` 复用不重写） |
-| `SmtpMailSender` | internal.smtp | 发送实现：`implements MailClient`，构造 `SmtpMailSender(String channelName, org.dromara.email.api.MailClient delegate)`，调 `delegate.send(mapped.getMessage())`，**在 `finally` 中按 `mapped.getTempFiles()` 清理临时文件**，结果 / 异常经 `SmtpMappers` / `MailErrors` 翻译 |
-| `SmtpMappers` | internal.smtp | `toMappedMessage(MailMessage) → MappedMessage`：本模块 `MailMessage` → sms4j `MailMessage`（含附件 `byte[]` → 临时文件 → `Map<显示名, 路径>` 转换）；`cleanupTempFiles(List<Path>)`：按传入列表清理，**无静态字段 / ThreadLocal 跟踪** |
-| `MappedMessage` | internal.smtp | ★ 映射结果载体（非承诺构件）：不可变，含 `getMessage() → org.dromara.email.comm.entity.MailMessage` + `getTempFiles() → List<Path>`（本次调用产生的临时文件）。由 `toMappedMessage` 每次新建返回，`SmtpMailSender.send` 持有并在 finally 按 `getTempFiles()` 清理，杜绝并发下静态字段 / ThreadLocal 泄漏与串扰 |
-| `DefaultMailClientProxy` | internal | ★ `@Inject` 单例的动态委托代理（非承诺构件）：`implements MailClient`，**不缓存具体 client**；`send()` / `channelName()` 每次调用都经 `MailChannelManager.defaultClient()` 现取当前注册表的默认通道客户端再委托。注册一次即可，stop→start 后配置变更自动指向新 `SmtpMailSender` |
+| `EmailPlugin` | `aifei` | 装配生命周期（§5.2）：构造期只持 `Prop`，`start()` 解析校验并逐通道构建客户端登记，失败回滚；注册默认通道动态委托代理单例 |
+| `EmailConfigLoader` | `aifei` | ★ 配置键名解析：`email.` 前缀、`email.default-channel` 键、7 项选项白名单、默认值与校验规则（§4） |
+| `EmailChannelManager` | `internal` | 通道注册表：`ConcurrentHashMap<String, EmailClient>` + `volatile` 默认通道名与 `started` 标志；`register` / `registerDefault` / `defaultClient` / `use` / `channels` / `defaultChannelName` / `isStarted` / `setStarted` / `clear` / `snapshot` |
+| `EmailErrors` | `internal` | ★ `EmailException` 唯一构造点与 12 条消息措辞唯一定义点（§5.6）；`causeMessage` 沿 cause 链取最深一层非空消息，保证消息不含第三方类型名 |
+| `DefaultEmailClientProxy` | `internal` | 注入单例的动态委托代理：不缓存客户端，每次经 `EmailChannelManager.defaultClient()` 现取后委托（`send` / `channelName`） |
+| `EmailDeps` | `internal.smtp` | ★ 依赖探测唯一 `Class.forName` 点（§5.5）；`requireMail()` 与包级 `requireMail(ClassLoader)` 钩子 |
+| `SmtpAccount` | `internal.smtp` | 单通道配置不可变值对象（`name` / `host` / `port` / `tls` / `username` / `password` / `from` / `nickName`）+ 枚举 `Tls`（`SSL` / `STARTTLS` / `NONE`）；构造器完成空白归一与「不认证不变量」 |
+| `SmtpClientFactory` | `internal.smtp` | ★ JavaMail 会话构建：`Session` 属性、`Authenticator`、发件地址解析；包级 `setTransport(Transport)` / `transport()` 注入点（§5.7） |
+| `SmtpEmailClient` | `internal.smtp` | ★ `EmailClient` 的 SMTP 实现与 MIME 组装（§5.3）；内嵌 `public interface Transport`（发送函数）；异常分类 `translate` |
 
-> **非承诺构件计数口径**：`MailChannelConfig`（internal）、`MailChannelManager`（internal）、`DefaultMailClientProxy`（internal）、`SmtpClientFactory` / `SmtpMailSender` / `SmtpMappers` / `MappedMessage` / `MailDeps`（internal.smtp）均为非承诺实现层构件，**不计入根包 5 的冻结公共面计数**（门禁 ⑥ 的计数口径不变，仍按 §3.6 冻结名单断言）。
+**运行期状态**：`EmailChannelManager` 的 `CLIENTS`（并发 Map）与两个 `volatile` 字段；`SmtpClientFactory.transport`（注入的发送函数，未注入为 `null`）；`EmailPlugin` 的 `singletonRegistered` 与实例 `started`。模块不建线程池、不使用 `ThreadLocal`、不写临时文件。
 
 ### 5.2 装配生命周期（`EmailPlugin`）
 
-对齐 `OssPlugin` / `SmsPlugin` / `MqPlugin` / `AuditPlugin` 范式：
-
-```text
-EmailPlugin(Prop prop)               // 构造期只持引用，null → MailErrors.propNull()，不解析不校验
-  - if (prop == null) throw MailErrors.propNull()
-  - this.prop = prop
-
-start()  [synchronized, 幂等]
-  if started → return
-  try:
-    MailDeps.requireSms4j()                                   // ① 依赖探测（启动即失败）
-    List<MailChannelConfig> configs = EmailConfigLoader.load(prop)   // ② 全量解析+校验（失败含键名原值）
-    for each config:                                                 // ③ 逐实例构建 SMTP 客户端（无 Provider 发现层）
-        MailClient client = SmtpClientFactory.create(config.getName(), config.getOptions())  // SmtpClientFactory → MailBuild.build → SmtpMailSender
-        MailChannelManager.register(config.getName(), client)
-    MailChannelManager.registerDefault(EmailConfigLoader.MAIN_INSTANCE_NAME)
-    MailChannelManager.setStarted(true)                              // ⑤ 共享装配状态置位
-    if (!singletonRegistered):                                // ⑥ @Inject 单例，addSingletonObject 不幂等，仅注册一次
-        AopKit.get().addSingletonObject(MailClient.class, new DefaultMailClientProxy())  // ★ 注册动态委托代理，非固定 SmtpMailSender
-        singletonRegistered = true
-    started = true
-  catch (RuntimeException | Error e):
-    MailChannelManager.clear()                                       // 失败回滚，不留半装配（含 started 复位）
-    throw e
-
-stop()   [synchronized, 幂等]
-  if !started → return
-  MailChannelManager.clear()                                         // 清空注册表 + 主实例默认通道 + started 复位
-  started = false
-  // singletonRegistered 不复位（框架无注销 @Inject 单例的公开 API，对齐 OssPlugin/MqPlugin/SmsPlugin）
+```java
+public EmailPlugin(Prop prop)      // prop 为 null 抛 propNull（email: prop can not be null）
+public synchronized void start()   // 幂等；失败先 clear() 再上抛
+public synchronized void stop()    // 幂等；clear() 清空注册表与 started 标志
 ```
 
-**stop() 后调用语义（AC-04）**：`stop()` 后 `MailKit.*` 与已注入的 `MailClient` 实例调用 `send(...)` 时，`SmtpMailSender.send` 首先检查 `MailChannelManager.isStarted()`，为 `false` → 抛 `MailException("email: plugin not started or stopped, call EmailPlugin.start() first")`（§5.5 场景 5）。注入的 `DefaultMailClientProxy` 每次 `send()` 经 `MailChannelManager.defaultClient()` 现取——stop 后该调用同样触发场景 5，不会出现「代理持有旧 client 且发送成功」的假象。
+**`start()` 顺序**（`started == true` 直接返回）：
 
-**stop→start 语义**：`singletonRegistered` 保持不复位（框架无注销 `@Inject` 单例的公开 API），但因注册的是 `DefaultMailClientProxy`（动态委托代理），二次 `start()` 重建注册表后，注入单例的 `send()` / `channelName()` 自动委托到新装配的 `SmtpMailSender`，**两次 start 之间配置变更（换 SMTP / 换账号）即时生效，无需重启应用**。这兼容 AC-05 的「重装配」语义，注入单例不会指向旧 delegate。
+1. `EmailDeps.requireMail()` —— 依赖缺失在此抛 `dependencyMissing`。
+2. `EmailConfigLoader.load(prop)` —— 全量发现并校验通道（§4.2）。
+3. `EmailConfigLoader.defaultChannel(prop, accounts)` —— 解析默认通道（§4.3）。
+4. 逐通道 `SmtpClientFactory.create(account)` 构建 `SmtpEmailClient` 并 `EmailChannelManager.register(name, client)`。
+5. `EmailChannelManager.registerDefault(defaultChannel)` → `setStarted(true)`。
+6. 注册注入单例（**类级双检** `synchronized (EmailPlugin.class)`）：`AopKit.get().addSingletonObject(EmailClient.class, new DefaultEmailClientProxy())`，`singletonRegistered` 置 `true`；类级静态标志避免多插件实例并发装配时重复注册（框架 `addSingletonObject` 不幂等），进程内只注册一次。
+7. `started = true`。
 
-**幂等与失败无残留**：`start()` / `stop()` 均 `synchronized` + `started` 守卫；连续两次无副作用、状态不叠加；`start()` 任一步失败先 `MailChannelManager.clear()` 再抛，再次以合法配置 `start()` 可正常工作（AC-05）。
+**失败回滚**：步骤 1–6 任一抛 `RuntimeException` / `Error` → `EmailChannelManager.clear()`（清空注册表、默认通道、复位 `started`）后原样上抛，不留半装配。
 
-### 5.3 发送链路
+**`stop()`**：`started == false` 直接返回；否则 `EmailChannelManager.clear()`、`started = false`。框架无注销单例的公开 API，停止后已注入的单例仍被持有——其 `send` / `channelName` 经 `EmailChannelManager.defaultClient()` 触发 `notStarted` 失败，不会出现「停止后仍发送成功」的假象。
 
-```text
-MailKit.use(name).send(message)
-  或 @Inject MailClient / MailKit.defaultClient()（主实例 __MAIN__）
-  → SmtpMailSender.send(message)
-      → 发送期参数校验（message 非空→场景 1；收件人 / 主题 / HTML 内容与模板名互斥已在 MailMessage.Builder.build() 构建期校验→场景 2 / 3 / 12）
-      → MailChannelManager.isStarted() 校验（场景 5）
-      → MappedMessage mapped = SmtpMappers.toMappedMessage(message)  // 本模块 MailMessage → sms4j MailMessage
-          · 附件 byte[] → 临时文件 → Map<显示名, 路径>（写入失败→场景 13）
-          · htmlTemplateName → TCCL 读 classpath template/<name>（读不到→场景 14）；htmlContent 直接用；templateVariables → htmlValues
-      → try:
-            delegate.send(mapped.getMessage())   // sms4j 内核（同步阻塞）
-              · sms4j 内部：MailService.messageBuild → javax.mail.Message 构造 → Transport.send
-              · 对外只抛 sms4j MailException（RuntimeException），受检异常已在内部包装
-            → 成功：MailResult(channelName)
-         catch sms4j MailException / RuntimeException e:
-            → 按 cause 链分类（§5.5 判据）：网络类→MailErrors.networkError（场景 11）；否则→MailErrors.smtpError（场景 10）
-            → throw MailException（保留 cause，消息不含第三方类型名）
-         finally:
-            SmtpMappers.cleanupTempFiles(mapped.getTempFiles())  // 按本次映射列表清理，成功/失败都执行
-```
+**重新装配**：`stop()` →（改配置）→ `start()` 后，`DefaultEmailClientProxy` 现取新注册表的默认通道客户端，注入引用自动指向新配置，无需重启应用。
 
-- **换 SMTP 只改配置**（AC-03）：业务代码只认 `MailClient.send`；切换根级 `email.*` 或扩展 `email.<name>.*` 配置后，`SmtpClientFactory` 构建对应 SMTP 客户端，发送代码零改动。
-- **主实例与扩展实例独立**（AC-02）：主实例（根级 `email.*`）与每个扩展实例（`email.<name>.*`）各自独立构建 sms4j `MailClient`（独立 `MailSmtpConfig`）；`__MAIN__` 恒为默认通道，扩展实例经 `MailKit.use(name)` 取各自的 `SmtpMailSender`。
-- **并发**：`MailChannelManager` 用 `ConcurrentHashMap`；`SmtpMailSender` 无可变字段；底层 sms4j `MailClient` 线程安全；模块不额外加锁。
+### 5.3 发送链路与 MIME 组装（`SmtpEmailClient`）
 
-### 5.4 依赖缺失探测
+`send(EmailMessage)` 顺序：
 
-- **唯一探测点**：`internal.smtp.MailDeps.requireSms4j()`。
-- **方式**：`Class.forName("org.dromara.email.core.factory.MailFactory", false, loader)`（第二参 `false` = 不初始化类）；捕获 `ClassNotFoundException` / `LinkageError`（含 `NoClassDefFoundError`）。
-- **时机**：`EmailPlugin.start()`（启动即失败）。
-- **缺失行为**：抛 `MailException("email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your dependencies")`（场景 8），**不裸抛** `NoClassDefFoundError`。
-- **门禁**：`classForNameOnlyInDeps` 断言全模块仅此一处 `Class.forName`。
-- **无 ServiceLoader / Provider 发现**：当前版本唯一通道 `smtp`，`EmailPlugin.start()` 直接调 `SmtpClientFactory.create`；`MailDeps.requireSms4j()` 在 `start()` 最前执行，确保 sms4j 缺失时启动即失败，不会延迟到客户端构建触发 `NoClassDefFoundError`。
+1. `message == null` → `messageNull`。
+2. `!EmailChannelManager.isStarted()` → `notStarted`（已持有客户端在停止后同样被拒）。
+3. `parseAddresses` 解析 `to` / `cc` / `bcc`（`new InternetAddress(raw)`，任一失败 → `invalidAddress(raw)`）。
+4. `compose`：新建 `MimeMessage(session)` → `setFrom(发件地址)` → `setRecipients(TO, to)` → `cc` / `bcc` 非空时设置 → `setSubject(subject, "UTF-8")` → `applyContent`。
+5. `dispatch`：未注入 `Transport` 时 `javax.mail.Transport.send(mime)`，否则调用注入的 `Transport.send(mime)`。
+6. 捕获 `MessagingException` → `translate`（§5.6）：异常链含 `IOException` → `networkError`，否则 `smtpError`。
 
-### 5.5 异常语义表（全部失败路径，无遗漏）
+**MIME 结构**（`applyContent` / `applyBody`）：
 
-消息**逐字**由 `MailErrors` 构造；`{...}` 为占位拼接值。分类：**参**=参数错误 / **依赖**=依赖缺失 / **装配**=装配期 / **SMTP**=SMTP 返回错误 / **网络**=网络异常 / **状态**=插件状态错误 / **IO**=附件或模板文件 IO 失败。
+| 输入 | 产出 |
+| --- | --- |
+| 无附件 | 消息体直接为正文（下表） |
+| 有附件 | `multipart/mixed`：第 1 部分为正文部件（下表），其后每个附件一个 `MimeBodyPart` |
 
-| # | 类 | 场景 | 行为 | 消息（逐字，唯一措辞来源） |
-| --- | --- | --- | --- | --- |
-| 1 | 参 | `send` message 为 null | 拒绝（发送期） | `email: message must not be null` |
-| 2 | 参 | `MailMessage.Builder.build()` 收件人为空（`to` 为空列表） | 拒绝（构建期） | `email: recipient list must not be empty` |
-| 3 | 参 | `MailMessage.Builder.build()` 主题为空白 | 拒绝（构建期） | `email: subject must not be blank` |
-| 4 | 装配 | 主实例或已声明扩展实例的必填项缺失 | 启动失败 | `email: config {fullKey} is required but was: {rawValue}`（空值显示 `<empty>`） |
-| 5 | 状态 | 插件未启动 / 已停止时调用门面 | 拒绝 | `email: plugin not started or stopped, call EmailPlugin.start() first` |
-| 6 | 状态 | `MailKit.use(name)` 通道不存在；或 `defaultClient()` 默认通道未登记（`MailKit.defaultClient()` / `MailKit.send(message)` / 注入的 `MailClient` 代理取默认通道时主实例缺失） | 拒绝 | `email: channel not found: {name}` |
-| 7 | 装配 | `email.channelNames` 非法（空项 / 非法字符 / 保留字 / 重名 / `__MAIN__`） | 启动失败 | `email: config email.channelNames is invalid but was: {rawValue}, reason: {reason}` |
-| 8 | 依赖 | sms4j 缺失（探测失败） | 包装可读异常 | `email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required, add it to your dependencies` |
-| 9 | 装配 | int 配置项格式非法（retry-interval / max-retries 非数字） | 启动失败 | `email: config {fullKey} must be an integer but was: {rawValue}` |
-| 10 | SMTP | SMTP 返回错误（认证失败 / 收件人拒绝等） | 包装 | `email: smtp error on channel {name}, cause: {causeMsg}`（cause=原异常） |
-| 11 | 网络 | 发送底层网络异常 | 包装 | `email: network error on channel {name}, cause: {causeMsg}`（cause=原异常） |
-| 12 | 参 | `htmlContent` 与 `htmlTemplateName` 同时非空（互斥校验） | 拒绝（构建期，`MailMessage.Builder.build()`） | `email: htmlContent and htmlTemplateName are mutually exclusive` |
-| 13 | IO | 附件临时文件写入失败（`SmtpMappers` 写 `byte[]` 抛 `IOException`） | 包装（发送期） | `email: failed to write attachment {name} to temp file, cause: {causeMsg}`（cause=原异常） |
-| 14 | IO | `htmlTemplateName` 指定模板经 TCCL 加载不到（classpath `template/<name>` 不存在） | 拒绝（发送期） | `email: html template not found: {name} on classpath template/` |
-| 15 | 装配 | 装配期 `MailBuild.build(config)` 抛 `MessagingException`（SMTP 配置无法构建客户端）——属 **start 期构建失败**，非发送期场景 10/11 | 启动失败（包装 sms4j MailException 的 cause） | `email: failed to build smtp client for channel {name}, cause: {causeMsg}`（cause=原异常） |
+| 正文输入 | 正文部件 |
+| --- | --- |
+| `body` 与 `html` 均非空白 | `multipart/alternative`：**先 `text/plain`（UTF-8），后 `text/html`（UTF-8）** |
+| 仅 `html` 非空白 | `setContent(html, "text/html; charset=UTF-8")` |
+| 仅 `body` 非空白，或两者皆空 | `setText(body 或 "", "UTF-8")`（`text/plain; charset=UTF-8`） |
 
-- **表外消息（不在上表 15 行内）**：装配入口 `EmailPlugin(Prop)` 的配置源为 `null` 是表外失败路径，消息为 `email: prop can not be null`（由 `MailErrors.propNull()` 构造，与 `README.md` 口径一致；不新增表行）。
-- **占位值约定**：表中占位值 `{rawValue}` / `{name}` 统一由 `MailErrors.display` 取值——原值为 `null` 或空白时显示 `<empty>`，故场景 6 的 `email: channel not found: <empty>` 有据可依（仅补说明，消息文本与表行不变）。
-- **不降级**：任何失败都抛 `MailException`，不返回半截数据、不静默吞错、不吞 cause。
-- **cause 保留**：场景 10/11/13/15 用 `new MailException(msg, cause)`，其余 `new MailException(msg)`。cause 均为被包装原因；消息正文只取 `cause.getMessage()`，不含第三方类型名。
-- **消息不含第三方类型名**：sms4j 异常的类名（如 `org.dromara.email.comm.errors.MailException`）不得进入消息，只取错误描述。
-- **场景 10 vs 11 分类判据（逐字可断言）**：`delegate.send` 对外只抛 sms4j `MailException`（RuntimeException），其 cause 链为 `javax.mail.MessagingException` / `java.io.IOException`。适配层沿 cause 链判定：**若 cause 链中任一层为 `java.net.SocketException` / `java.net.ConnectException` / `java.net.SocketTimeoutException` / `java.io.IOException`（含 `javax.mail.MessagingException` 的 `cause` 是上述网络类）→ 网络错误（场景 11）**；**否则（认证失败 / 收件人拒绝，cause 为 `javax.mail.AuthenticationFailedException` / `javax.mail.SendFailedException` 且无网络类根因）→ SMTP 错误（场景 10）**。判据只依赖 cause 类及其嵌套 cause，不依赖消息文本，保证测试逐字可断言；无法归类时默认按 SMTP 错误（场景 10）。
-- **场景 15 vs 10/11 时相区分**：15 发生在 `EmailPlugin.start()` 装配期（`SmtpClientFactory.create` → 默认工厂 `MailBuild.build`），10/11 发生在发送期（`SmtpMailSender.send` → `delegate.send`）；二者消息措辞不同，测试按时相分别断言（§5.2 / §5.6）。
-- **枚举值**：以上措辞为唯一定义点，测试按表逐字断言；门禁 `errorMessagesOnlyInErrors` 锁定 `email: ` 前缀仅出现在 `internal/MailErrors.java`（公共类型与测试断言除外）。门禁 ⑬ 只查 `email.channelNames` 与配置前缀解析。
+- **每次 `send` 新建 `MimeMessage`**：消息对象不在发送之间共享，并发调用互不串扰。
+- **附件**：`DataHandler(new ByteArrayDataSource(data, "application/octet-stream"))` 内存直传（不落盘、不清理）；显示名 `setFileName(MimeUtility.encodeText(name, "UTF-8", "B"))`（RFC 2047 编码，非 ASCII 名可还原）。
+- `channelName()` 直接返回构造时传入的通道标识，**不校验装配状态**。
 
-### 5.6 mock 可注入点
+### 5.4 会话属性与 TLS（`SmtpClientFactory`）
+
+| 条件 | 会话属性 / 行为 |
+| --- | --- |
+| 恒有 | `mail.smtp.host` = `host`；`mail.smtp.port` = `port` |
+| `tls != none` | `mail.smtp.ssl.checkserveridentity = true`（显式开启服务器主机名校验；`none` 不设，留作本地 / 内网明文中继） |
+| `tls == ssl` | `mail.smtp.ssl.enable = true`（隐式 TLS） |
+| `tls == starttls` | `mail.smtp.starttls.enable = true` 且 `mail.smtp.starttls.required = true`（强制升级） |
+| `username != null` | `mail.smtp.auth = true`，凭据经 `Authenticator.getPasswordAuthentication()` 返回 |
+| `username == null` | 不设 `mail.smtp.auth`、不建 `Authenticator` |
+
+- **凭据不入会话属性**：`password` 只出现在 `Authenticator` 返回值里。
+- **发件地址**：`new InternetAddress(from, nickName, "UTF-8")` + `validate()`；`AddressException` / `UnsupportedEncodingException` → `invalidAddress(from)`（装配期失败）。
+
+### 5.5 依赖缺失探测（`EmailDeps`）
+
+- `requireMail()` 以本类类加载器调用包级 `requireMail(ClassLoader loader)`：依次 `Class.forName("javax.mail.Session", false, loader)` 与 `Class.forName("javax.activation.DataHandler", false, loader)`（`false` = 只加载不初始化）。
+- `ClassNotFoundException` / `LinkageError` → `dependencyMissing`（消息含 `com.sun.mail:javax.mail:1.6.2` 与引入提示）。
+- **时机**：`EmailPlugin.start()` 第一步执行，启动即失败优于延迟到首次发送；探测失败同样经 §5.2 回滚。
+- 包级 `requireMail(ClassLoader)` 钩子供测试与示例工程用隔离类加载器复现缺失，不进入公共面。
+
+### 5.6 异常语义表（12 条，消息逐字稳定）
+
+| # | 工厂方法 | 场景 | 消息 |
+| --- | --- | --- | --- |
+| 1 | `propNull` | 装配入口构造时配置源为 `null` | `email: prop can not be null` |
+| 2 | `messageNull` | 发送的消息为 `null` | `email: message must not be null` |
+| 3 | `emptyRecipients` | 构建期收件人为空 | `email: recipient list must not be empty` |
+| 4 | `blankSubject` | 构建期主题为空白 | `email: subject must not be blank` |
+| 5 | `requiredConfig` | 配置必填项缺失或空白（含条件必填 `password`） | `email: config {fullKey} is required but was: {rawValue}` |
+| 6 | `invalidConfig` | 键形状 / 通道名 / 未知选项 / 端口 / TLS / 默认通道非法 | `email: config {fullKey} is invalid but was: {rawValue}, reason: {reason}` |
+| 7 | `notStarted` | 插件未启动或已停止（门面与已持有客户端） | `email: plugin not started or stopped, call EmailPlugin.start() first` |
+| 8 | `channelNotFound` | 通道不存在（含默认通道未登记） | `email: channel not found: {name}` |
+| 9 | `dependencyMissing` | JavaMail 内核或激活框架缺失 | `email: com.sun.mail:javax.mail:1.6.2 is required, add it to your dependencies` |
+| 10 | `invalidAddress` | 发件地址（装配期）或收件 / 抄送 / 密送地址解析失败 | `email: invalid address: {raw}` |
+| 11 | `smtpError` | SMTP 返回错误（认证失败 / 收件人被拒等），保留 cause | `email: smtp error on channel {name}, cause: {causeMsg}` |
+| 12 | `networkError` | 网络异常（连接 / 超时 / IO），保留 cause | `email: network error on channel {name}, cause: {causeMsg}` |
+
+- **占位符显示**：`{rawValue}` / `{name}` 为 `null` 或空白时显示 `<empty>`；`{causeMsg}` 取不到非空消息时显示 `<empty>`。
+- **`invalidConfig` 的 reason 取值**（逐字）：`expected email.<name>.<option>` / `invalid channel name` / `unknown option` / `must be an integer between 1 and 65535` / `must be one of ssl, starttls, none` / `required when multiple channels are declared` / `unknown channel`。
+- **场景 11 / 12 分类判据**：`hasNetworkCause` 同时遍历 `getCause()` 链与 `MessagingException.getNextException()` 链（深度上限 16 防环），任一层为 `IOException` 即 `networkError`，否则 `smtpError`。
+- **消息不含第三方类型名**：`causeMessage` 沿 cause 链下沉到最深层非空消息，不取外层异常的 `toString()`；`cause` 本身保留原异常。
+- `EmailErrors` 是 `EmailException` 唯一构造点，其它类只调用其工厂方法，不自拼消息（门禁 ⑨）。
+
+### 5.7 传输注入点（`SmtpEmailClient.Transport` / `SmtpClientFactory.setTransport`）
 
 ```java
-// internal.smtp.SmtpClientFactory —— 默认装配函数：MailBuild.build 抛 MessagingException，需包装
-private static final Function<org.dromara.email.comm.config.MailSmtpConfig,
-                               org.dromara.email.api.MailClient> DEFAULT_FACTORY =
-        new Function<org.dromara.email.comm.config.MailSmtpConfig,
-                     org.dromara.email.api.MailClient>() {
-            public org.dromara.email.api.MailClient apply(
-                    org.dromara.email.comm.config.MailSmtpConfig config) {
-                try {
-                    return org.dromara.email.core.service.MailBuild.build(config);
-                } catch (javax.mail.MessagingException e) {
-                    throw new org.dromara.email.comm.errors.MailException(e);
-                }
-            }
-        };
+public interface Transport {                       // SmtpEmailClient 内嵌（非承诺 API）
+    void send(MimeMessage message) throws MessagingException;
+}
 
-private static Function<org.dromara.email.comm.config.MailSmtpConfig,
-                        org.dromara.email.api.MailClient> clientFactory = DEFAULT_FACTORY;
-
-// 包级可见（同包测试 / demo 经反射或同包辅助类调用）；factory == null 时恢复 DEFAULT_FACTORY：
-static void setClientFactory(Function<org.dromara.email.comm.config.MailSmtpConfig,
-                             org.dromara.email.api.MailClient> factory) { ... }
+static void setTransport(SmtpEmailClient.Transport value);   // 包级；null 恢复默认 javax.mail.Transport.send
+static SmtpEmailClient.Transport transport();               // 包级读取当前注入值
 ```
 
-- **注入对象**是 sms4j 的 `MailClient` 接口（测试自行实现 mock，void send 不抛异常即模拟成功），**不涉及真实邮件发送**。
-- 注入点位于 `internal.smtp`，**不进入公共面**（门禁不计数）；注入时机在 `EmailPlugin.start()` 之前。
-- demo 通过「同包桥接辅助类」或反射设置该注入点，实现零外网 mock 发送（§10）。
+- 注入后 `SmtpEmailClient.dispatch` 改为调用注入实现，`MimeMessage` 仍由本模块真实组装。
+- 仅同包测试与示例工程的同包桥接类可调用；**不进入公共面**（`javax.mail.internet.MimeMessage` 为第三方类型）。
+- 测试侧同包桥接类 `internal/smtp/TestHooks`（`installTransport` / `resetTransport` / `requireMail`）复用该注入点；每个测试类 `@After` 必须复位。
 
 ---
 
-## 6. 附件转换与 HTML 模板渲染（内部契约）
+## 6. 架构门禁设计（`ArchitectureBoundaryTest`）
 
-### 6.1 附件转换
-
-sms4j 邮件插件原生附件格式为 `Map<显示名, 文件路径>`（`MailMessage.getFiles() → Map<String,String>`）。本模块消费方以 `byte[]` 传入附件（`MailMessage.getAttachments() → Map<String, byte[]>`），适配层 `SmtpMappers.toMappedMessage()` 负责：
-
-1. `toMappedMessage(MailMessage)` **每次调用新建 `MappedMessage`**（含 sms4j `MailMessage` + 本次产生的 `List<Path>`），全程**不使用静态字段 / ThreadLocal 跟踪临时文件**（并发正确性原则）。
-2. 遍历 `MailMessage.getAttachments()`，每个 `byte[]` 写入 `java.nio.file.Files.createTempFile()` 创建的临时文件，路径加入 `MappedMessage.tempFiles`；写入抛 `IOException` → 场景 13（保留 cause，且在 finally 清理已写入的部分）。
-3. 构建 `Map<String, String>`（显示名 → 临时文件路径），设置到 sms4j `MailMessage.Builder().files(map)`。
-4. `SmtpMailSender.send` 持有该 `MappedMessage`，在 **`finally` 中调 `SmtpMappers.cleanupTempFiles(mapped.getTempFiles())`** 按列表删除——成功 / 失败都执行，且只清理本次调用的临时文件，杜绝并发串扰与泄漏。
-5. 临时文件目录使用 `java.io.tmpdir`（系统临时目录），适配云函数 / 容器环境。
-
-### 6.2 HTML 模板渲染映射
-
-sms4j 邮件插件支持 HTML 模板邮件（`#{变量名}` 替换）。本模块 `MailMessage` 的 HTML 相关字段映射：
-
-| 本模块 `MailMessage` 字段 | sms4j `MailMessage` 映射 | 说明 |
-| --- | --- | --- |
-| `htmlContent`（非空） | `htmlContent(String)` | 直接设置 HTML 内容字符串，邮件为 HTML 格式；与 `htmlTemplateName` 互斥（同时非空 → 场景 12） |
-| `htmlTemplateName`（非空） | **`html(InputStream)`** | **不使用 `html(String)`**：由适配层用 TCCL 读取 classpath 资源后以流传入，`templateVariables` 由 sms4j 对该流内容做 `#{变量名}` 替换 |
-| `templateVariables` | `htmlValues(Map<String,String>)` | 模板变量 `#{变量名}` → 值，由 sms4j 内部替换；**仅对 `htmlTemplateName` 生效**，`htmlContent` 不做事后替换 |
-| `body`（仅 body 非空，HTML 字段为空） | `body(String)` | 纯文本邮件 |
-
-- **模板加载 classloader 策略**：适配层对 `htmlTemplateName=<name>` 执行
-  `InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream("template/" + name)`，
-  再将 `in` 传入 sms4j `MailsBuilder.html(InputStream)`；`in == null` → 场景 14（`email: html template not found: {name} on classpath template/`）。
-  **理由**：sms4j `html(String)` 内部走 `MailService.class.getResourceAsStream("/template/"+path)`，用的是 **sms4j 自身 classloader**，库模块无法可靠读到消费方 classpath 的 `template/`；而 `html(InputStream)` 在 `MailService.send` 中被优先处理（javap：先读 `getHtmlInputStream()`），且 TCCL 是消费方应用上下文加载器，能正确解析消费方资源。故**契约锁定 `html(InputStream)` + TCCL**，禁止实现改用 `html(String)`。
-- **模板文件位置**：消费方 classpath 的 `template/<name>`（如 `src/main/resources/template/notice.html`），由消费方 / demo 提供（demo 亦经 TCCL 可读）。
-- **库模块不引模板引擎**：库模块只用 sms4j 内置 `#{变量名}` 替换；复杂模板由消费方在调用前自行渲染 HTML 字符串后以 `htmlContent` 传入——消费方可在业务侧自行渲染（如引入模板引擎）后传入，但这属消费方职责，不进入本模块公共面或依赖。
-
----
-
-## 7. 架构门禁设计（`ArchitectureBoundaryTest`）
-
-- **位置 / 机制**：`src/test/java/cn/hg/aifei/email/ArchitectureBoundaryTest.java`；`Files.walk(Paths.get("src/main/java"))` 收集全部 `.java`，按**源码文本**断言（路径分隔符归一化为 `/`，注释剥离后匹配字面量）。
-- **执行位置**：必须在 `aifei-email/` 根目录（依赖相对路径 `src/main/java`），不得放宽断言。
+- **位置 / 机制**：`src/test/java/cn/hg/aifei/email/ArchitectureBoundaryTest.java`；`Files.walk(src/main/java)` 收集全部 `.java`，按**源码文本**断言（字符串 / 字符字面量保护下的注释剥离，路径分隔符归一化为 `/`）。
+- **执行位置**：必须在 `aifei-email/` 根目录（surefire `workingDirectory` 固定为模块根）；不得放宽断言。
 - **关键常量**：
 
 ```java
 private static final Path   SOURCE_ROOT = Paths.get("src/main/java");
-private static final String ROOT_PACKAGE     = "cn/hg/aifei/email/";
-private static final String BRIDGE_PACKAGE   = "cn/hg/aifei/email/aifei/";
-private static final String ADAPTER_PACKAGE  = "cn/hg/aifei/email/internal/";
-private static final String SMTP_PACKAGE     = "cn/hg/aifei/email/internal/smtp/";
-private static final int    EXPECTED_ROOT_TYPES = 5;
-private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<>(Arrays.asList(
-        "MailClient.java", "MailKit.java", "MailMessage.java", "MailResult.java", "MailException.java"));
+private static final Path   TEST_ROOT   = Paths.get("src/test/java");
+private static final int    EXPECTED_ROOT_TYPES = 4;
+private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
+        "EmailClient.java", "EmailKit.java", "EmailMessage.java", "EmailException.java"));
 ```
 
-### 7.1 断言清单（14 例，方法名可直接照写为测试方法）
+### 6.1 断言清单（14 例）
 
-| # | 测试方法 | 判定口径 | 风险针对 |
+| # | 测试方法 | 判定口径 | 针对风险 |
 | --- | --- | --- | --- |
-| ① | `sms4jEmailOnlyInAdapter` | 每条 `import org.dromara.email.` 只允许出现在 `SMTP_PACKAGE` 下文件；出现在根包 / aifei / internal 其它子包即失败 | 第三方实现类型泄漏 |
-| ② | `javaxMailOnlyInAdapter` | 每条 `import javax.mail.` / `import com.sun.mail.` 只允许出现在 `SMTP_PACKAGE` 下文件 | JavaMail 类型泄漏进公共面 |
-| ③ | `frameworkOnlyInBridgePackage` | `import cn.aifei.` 只允许出现在 `BRIDGE_PACKAGE` 下文件 | D12「零框架引用」被绕过 |
-| ④ | `noSqlOrUndertowInLibrary` | 全模块 `.java` 不得 `import io.undertow.` / `import java.sql.`；pom 不得有 JDBC / `aifei-db` | 库模块零 Web / 零 DB |
-| ⑤ | `noSlf4jBinding` | 全模块 `.java` 不得 `import org.slf4j.`；pom 不声明 `slf4j-simple` / `logback` / `log4j`（人工核对） | 日志绑定被悄悄引入 |
-| ⑥ | `publicSurfaceExact` | 根包直接子 `.java` 数量精确 = 5 且集合等于 `EXPECTED_ROOT_TYPES_SET` | 同名替换 / 增删公共类型 |
-| ⑦ | `publicSignaturesNoThirdParty` | 根包源码中不得出现 `org.dromara.email.` / `javax.mail.` / `com.sun.mail.` / `cn.aifei.` 字面量（import 与全限定名均查） | 公共签名零第三方 / 框架类型 |
-| ⑧ | `classForNameOnlyInDeps` | `Class.forName` 只允许出现在 `internal/smtp/MailDeps.java` | 依赖探测散落（§5.4） |
-| ⑨ | `errorMessagesOnlyInErrors` | 消息前缀 `email: ` 只允许出现在 `internal/MailErrors.java`（公共类型与测试断言除外） | 异常消息措辞唯一定义点（§5.5） |
-| ⑩ | `java8Compatibility` | 不得出现 `List.of(` / `Map.of(` / `Set.of(` / `\brecord\s` / **`\bvar\s`** 局部声明（正则需词边界 `\bvar\s`，避免误伤 `variable` / `varName` / `invariant`）/ `"""` / `\bsealed\s` / `instanceof` 模式匹配 | Java 8 兼容底线 |
-| ⑪ | `noStarterDependency` | pom 不得出现 `sms4j-spring-boot-starter` / `sms4j-solon-plugin` / `org.springframework` / `org.noear` | 禁 starter / solon |
-| ⑫ | `pluginBridgeContract` | `aifei` 包必须存在 `EmailPlugin.java` 与 `EmailConfigLoader.java`（防门禁假通过）；`EmailPlugin` 须 `import cn.aifei.` | 接入构件存在性 + 边界 |
-| ⑬ | `configKeysOnlyInLoader` | 字面量 `email.channelNames` 与 `email.` 配置前缀解析只允许出现在 `aifei/EmailConfigLoader.java`。**按源码「字符串字面量」判定，不按运行时字符串**：`MailErrors` 中场景 4/9 的 `email: config {fullKey} ...` 是消息模板、`{fullKey}` 运行时值可能含 `email.` 前缀但非字面量，不误伤 | 配置键名唯一定义点（§4.2） |
-| ⑭ | `testSourcesOfflineOnly` | 扫描 `src/test/java`：`http://` / `https://` 字面量 host 只能是 `127.0.0.1` / `localhost`（注释先剥离） | 测试联网 |
+| ① | `javaxMailOnlyInAdapter` | `javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` import 只允许出现在 `internal/smtp/` 下文件 | JavaMail 类型泄漏出适配层 |
+| ② | `packageDependencyDirection` | 四层 import 白名单：根包 `java.` + `cn.hg.aifei.email.`；`internal` 同根包（不引 `javax.mail.`）；`aifei` 另加 `cn.aifei.`；`internal.smtp` 另加 `javax.mail.` + `javax.activation.`；任一条越界即失败 | 跨层反向依赖 |
+| ③ | `frameworkOnlyInBridgePackage` | `cn.aifei.*` import 只允许出现在 `aifei/` 下文件 | 框架类型泄漏 |
+| ④ | `noSqlOrUndertowInLibrary` | 主源码无 `java.sql.` / `io.undertow.` import；pom 无 JDBC / 连接池坐标（`aifei-db` / `mysql-connector` / `postgresql` / `ojdbc` / `hikari` / `druid` / `c3p0` / `tomcat-jdbc`） | 库模块零 Web / 零 DB |
+| ⑤ | `noSlf4jBinding` | 主源码与测试源码均无 `org.slf4j.` import；pom 不含 `slf4j-simple` / `logback` / `log4j` | 日志绑定被引入 |
+| ⑥ | `publicSurfaceExact` | 根包直接子 `.java` 数量 = 4 且集合等于 `EXPECTED_ROOT_TYPES_SET`；主源码与测试源码不得有 `Mail` / `DefaultMail` 前缀文件名 | 增删公共类型 / 旧类型残留 |
+| ⑦ | `publicSignaturesNoThirdParty` | 根包 4 个文件源码不含 `javax.mail.` / `javax.activation.` / `com.sun.mail.` / `cn.aifei.` 字面量 | 公共签名泄漏 |
+| ⑧ | `classForNameOnlyInDeps` | `Class.forName` 只允许出现在 `internal/smtp/EmailDeps.java` | 依赖探测散落 |
+| ⑨ | `errorMessagesOnlyInErrors` | `email: ` 字面量只允许出现在 `internal/EmailErrors.java`（且该文件必须有） | 异常消息错落多处 |
+| ⑩ | `java8Compatibility` | 主源码无 `List.of(` / `Map.of(` / `Set.of(` / `record ` / `"""` / `sealed `；无 `var x =` 局部声明（正则带词边界）；无 `instanceof` 模式匹配 | Java 8 兼容底线 |
+| ⑪ | `noStarterDependency` | pom 不含旧内核依赖、任何 starter / solon 插件、Spring / Solon 坐标 | 禁 starter / solon / 旧内核 |
+| ⑫ | `pluginBridgeContract` | `aifei/` 下 `EmailPlugin.java` 与 `EmailConfigLoader.java` 均存在；`EmailPlugin` 源码含 `import cn.aifei.` | 接入构件缺失 / 假通过 |
+| ⑬ | `configKeysOnlyInLoader` | `"email.` 字面量与 `email.default-channel` 只允许出现在 `aifei/EmailConfigLoader.java`（且该文件必须两者都有） | 配置键名多处硬编码 |
+| ⑭ | `testSourcesOfflineOnly` | 测试源码 `http(s)://` 字面量的 host 只能是 `127.0.0.1` / `localhost` | 测试联网 |
 
-> **实现要点**：私有工具 `javaFiles(Path)` / `imports(String)` / `stripComments(String)` / `normalize(Path)` / `isDirectChild(String, String)`；异常消息须列出**违规文件 + 违规内容**。
-> 门禁**不得为兼容错误用法而放宽或绕过**；新增例外必须先改本文契约章节再改断言，并提请主会话登记（根 `AGENTS.md`）。
-> 门禁外的构建期断言：主 JAR 全部 class major = 52（`javap -verbose` 抽查 `MailClient.class` / `MailKit.class` / `EmailPlugin.class` / `MailDeps.class`）；`mvn dependency:tree` 只出现依赖允许清单。
+> 门禁**不得为兼容错误用法而放宽或绕过**；新增例外必须先改本文对应章节再改断言。门禁外的构建期断言：主 JAR 全部 class major = 52（`javap` 抽查 `EmailClient` / `EmailKit` / `EmailPlugin` / `EmailDeps`）；`mvn dependency:tree` 只出现 §7.2 允许清单。
 
 ---
 
-## 8. 依赖与构建
+## 7. 依赖与构建
 
-### 8.1 依赖表
+### 7.1 依赖表
 
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
-| `cn.aifei:aifei:1.1.2` | **`provided`** | 生态底座（`Plugin` / `Prop` / `AopKit`）；本模块源码仅 `aifei` 包引用；消费方自带、不传递 |
-| `org.dromara.sms4j:sms4j-Email-core:3.3.6` | **`optional`** | 唯一实现内核，经 `internal.smtp` 引用；不传递，缺失时启动期可读失败（场景 8） |
+| `cn.aifei:aifei:1.1.2` | **`provided`** | 生态底座（`Plugin` / `Prop` / `AopKit`）；仅 `aifei` 包引用；消费方自带、不传递 |
+| `com.sun.mail:javax.mail:1.6.2` | **`optional`** | 唯一邮件内核（JavaMail）；仅 `internal.smtp` 引用；不向下游传递，缺失时启动期可读失败（§5.5） |
+| `javax.activation:activation:1.1` | `compile`（传递） | `javax.mail` 的传递依赖（`DataHandler`）；随 `javax.mail` 引入，非本模块直接声明 |
 | `junit:junit:4.13.2` | `test` | 单元测试 + 架构门禁 |
-| （测试辅助）mock sms4j `MailClient` | test 源码 | 测试自行实现 sms4j `MailClient` 接口（`send` 不抛异常即模拟成功），不真实发邮件、不提交二进制 |
+| `org.hamcrest:hamcrest-core:1.3` | `test`（传递） | `junit` 的传递依赖，仅测试期 |
 
-- **零日志绑定**：不声明 `slf4j-simple` / `logback` / `log4j`（sms4j 传递的 `slf4j-api` 仅 API，无绑定；消费方自选）。
-- **零 DB / 零 Web 容器**：无 JDBC / 连接池；不引入 `io.undertow.*`（库模块本体）。
-- pom 对齐 `aifei-http/pom.xml` / `aifei-excel/pom.xml` / `aifei-sms/pom.xml` 模板：`maven-compiler-plugin`（`source`/`target` 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`，门禁依赖相对路径）+ forceCreation source plugin + javadoc plugin（`excludePackageNames` 排除 `internal`）。**不引入** Central 发布元数据与 profile。
+- **零日志绑定**：不声明 `slf4j-simple` / `logback` / `log4j`；`javax.mail` 无日志绑定传递。
+- **零 DB / 零 Web 容器**：无 JDBC、无连接池、不引 `io.undertow.*`。
+- **禁 starter**：不引入任何 starter、solon 插件或 Spring / Solon 构件。
+- pom 对齐 `aifei-http` / `aifei-excel` / `aifei-sms` 模板：`maven-compiler-plugin`（`source` / `target` 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`，门禁依赖相对路径）+ source / javadoc 插件（`excludePackageNames` 排除 `internal`）。
 
-### 8.2 `dependency:tree` 允许清单
+### 7.2 `dependency:tree` 允许清单
 
-以依赖树为准。断言口径重申：① 除 `aifei:provided` / `sms4j-Email-core:optional` 及其传递项 / `junit:test` 外，出现任何条目即依赖失控；② sms4j 全传递项均 `optional`；③ 无日志绑定实现；④ 无 Spring / JDBC / 连接池；⑤ 无 starter / solon；⑥ 允许清单额外登记一项**受限传递依赖**——`hamcrest-core`（scope `test`，由 `junit` 传递），非本模块 pom 直接声明、不进消费方运行 classpath，**不违背**「零强制第三方运行依赖 / 无日志绑定 / sms4j optional」纪律：`hamcrest-core` 仅测试期、不属 sms4j 传递链且非任何日志绑定实现；精确坐标与版本以 `mvn dependency:tree` 为准。
+实测（模块根目录 `mvn -o dependency:tree`）：
 
-### 8.3 验证命令（模块根目录）
+```text
+io.github.gollyhu:aifei-email:jar:1.0.0-SNAPSHOT
++- cn.aifei:aifei:jar:1.1.2:provided
++- com.sun.mail:javax.mail:jar:1.6.2:compile (optional)
+|  \- javax.activation:activation:jar:1.1:compile
+\- junit:junit:jar:4.13.2:test
+   \- org.hamcrest:hamcrest-core:jar:1.3:test
+```
+
+断言口径：① 除上表 5 项外出现任何条目即依赖失控；② `javax.mail` 为 `optional`，其传递项 `javax.activation` 随之不传递到消费方运行时；③ 无日志绑定实现；④ 无 Spring / JDBC / 连接池；⑤ 无 starter / solon / 旧内核坐标。
+
+### 7.3 验证命令（模块根目录）
 
 ```bash
 cd aifei-email
-mvn clean verify                                                        # 必须 0 failure / 0 error
-mvn test -Dtest=ArchitectureBoundaryTest                                # 仅跑架构门禁（14 例）
-mvn dependency:tree                                                     # 断言：仅依赖允许清单
-javap -verbose target/classes/cn/hg/aifei/email/MailClient.class | findstr "major version"   # 期望 52
+mvn -o clean verify                                                     # 必须 0 failure / 0 error（87 例）
+mvn -o test -Dtest=ArchitectureBoundaryTest                             # 仅架构门禁（14 例）
+mvn -o dependency:tree                                                  # 依赖口径核对（§7.2）
+javap -verbose -classpath target/classes cn.hg.aifei.email.EmailClient | findstr /C:"major version"   # 期望 52
 ```
 
 ---
 
-## 9. 跨文件约定
-
-### 9.1 跨文件约定
+## 8. 跨文件约定
 
 | 约定 | 内容 |
 | --- | --- |
-| **命名** | 根包公共类型逐字按 §3；`internal` / `aifei` 类型按 §5.1 表名；测试用 mock 用业务视角命名，禁 `foo`/`bar`/`test` 无义名；文件头版权块按根 `AGENTS.md` 统一声明 |
-| **公共方法 javadoc** | 简体中文；根包 5 类型每个公共方法写全 `@param` / `@return` / `@throws MailException`；`MailKit` 明确「须先 `EmailPlugin.start()`」 |
-| **值对象访问器风格** | 存量访问器（`getXxx` / `isXxx`）冻结不改；新增值对象默认向无前缀访问器看齐（与根 `AGENTS.md` 记录的跨模块统一口径一致），不回溯改写存量 |
-| **异常消息** | 唯一定义点 `MailErrors`，逐字对齐 §5.5；`email: ` 前缀；禁止在其它实现类自拼（门禁 ⑨） |
-| **依赖探测** | 唯一 `Class.forName` 点 `MailDeps`（门禁 ⑧）；不反射实例化、不 `ServiceLoader` |
-| **配置键解析** | 唯一 `aifei/EmailConfigLoader`（门禁 ⑬）；kebab-case 键名与默认值常量唯一 `internal/smtp/SmtpClientFactory`（本类复用，不重写第二份）；kebab→camel 转换只此一处 |
-| **附件转换** | 唯一 `SmtpMappers.toMappedMessage(MailMessage) → MappedMessage`（含临时文件列表）；`SmtpMailSender.send` 在 finally 调 `SmtpMappers.cleanupTempFiles(mapped.getTempFiles())` 按列表清理；**禁用静态字段 / ThreadLocal 跟踪临时文件** |
-| **线程安全** | `MailChannelManager` 用 `ConcurrentHashMap`；`SmtpMailSender` / `DefaultMailClientProxy` 无可变字段；`EmailPlugin.start/stop` synchronized；模块不自建线程池 |
-| **测试注册表隔离** | `MailChannelManager` 为进程内静态全局；每个测试类 `@After` 必须调 `MailChannelManager.clear()`（含 started 复位），避免测试类间状态串扰；`PluginLifecycleTest` 额外覆盖 stop→start 注入单例刷新 |
-| **行尾与编码** | `.md` / `.java` 一律 CRLF、UTF-8（根 `AGENTS.md`，`core.autocrlf=true`）；批量改写按字节读写、整文件读入断言后单次写回 |
-| **测试离线** | 全部单测零外网；mock sms4j `MailClient` 的 `send` 不抛异常即模拟成功，不真实发邮件；门禁 ⑭ 扫测试源码 host |
-| **git 纪律** | Conventional Commit；不改冻结契约；`git status` 无 `AD` 残留；当日工作日志追加仓库根协作记忆目录 |
+| **命名** | 根包 4 类型逐字按 §3；接入层与内部类型按 §5.1 表名；测试类按被测契约命名，禁无义名；文件头版权块按根 `AGENTS.md` 统一声明 |
+| **javadoc** | 简体中文；根包 4 类型的公共方法写全 `@param` / `@return` / `@throws EmailException`；`EmailKit` 明确「须先 `EmailPlugin.start()`」；项目自有 Java 方法（含私有方法）各至少一行用途注释，有注解时写在注解之前 |
+| **值对象访问器** | 无 `get` 前缀（`to()` / `subject()` / `host()` / `name()` 等），与 `EmailMessage` 一致；公共 API 不提供 setter |
+| **异常消息** | 唯一定义点 `internal/EmailErrors.java`（门禁 ⑨）；调用方只传实参，不自拼消息 |
+| **依赖探测** | 唯一 `Class.forName` 点 `internal/smtp/EmailDeps.java`（门禁 ⑧）；不反射实例化、不 `ServiceLoader` |
+| **配置键解析** | 唯一 `aifei/EmailConfigLoader.java`（门禁 ⑬）；键前缀、选项白名单、默认值常量不复制到别处 |
+| **JavaMail 会话构建** | 唯一 `internal/smtp/SmtpClientFactory.java`；会话属性名（`mail.smtp.*`）只在该类出现 |
+| **MIME 组装** | 唯一 `internal/smtp/SmtpEmailClient.java`；`applyContent` / `applyBody` / `attachmentPart` 为私有方法；其他类不得直接构造 `MimeMessage` |
+| **线程安全** | `EmailChannelManager` 用 `ConcurrentHashMap` + `volatile`；`SmtpEmailClient` / `DefaultEmailClientProxy` 无可变字段；`EmailPlugin.start/stop` `synchronized`；每次 `send` 新建 `MimeMessage`；模块不自建线程池 |
+| **注册表隔离** | `EmailChannelManager` 与 `SmtpClientFactory.transport` 为进程内静态状态：每个测试类 `@After` 必须 `clear()` + 复位注入点；测试类不得并行执行 |
+| **测试离线** | 全部单测经 `TestHooks.installTransport(FakeMailTransport)` 捕获 `MimeMessage`（`writeTo` + 重解析断言），不建立 SMTP 连接；门禁 ⑭ 扫测试源码 host |
+| **行尾与编码** | `.md` / `.java` 一律 UTF-8；源码 4 空格缩进、无行尾空白 |
 
 ---
 
-## 10. 测试策略与 demo 端点清单
+## 9. 测试策略与 demo 端点清单
 
-### 10.1 测试策略
+### 9.1 测试策略
 
-| 层 | 覆盖 | 判据 |
-| --- | --- | --- |
-| **架构门禁** | `ArchitectureBoundaryTest` 14 例（§7） | 全绿；不得放宽 |
-| **字节码** | 主 JAR 全部 class major = 52（`javap` 抽查 `MailClient` / `MailKit` / `EmailPlugin` / `MailDeps`） | 恒 52 |
-| **发送契约** | `SendContractTest`：发送返回 `MailResult` / 换 SMTP 业务代码零改动 / 多通道独立实例 / **HTML 模板：断言 mock 收到的 sms4j `MailMessage.getHtmlValues()` 与模板路径正确（不断言渲染后字符串）** / 附件转换 + finally 清理临时文件 / 结果字段映射 | §3.1 / §5.3 / AC-01~AC-03 |
-| **装配生命周期** | `PluginLifecycleTest`：start 后可用 / stop 后抛场景 5 / start×2、stop×2 幂等 / 失败后合法重装配 / **stop→start 配置变更后注入单例（`DefaultMailClientProxy`）委托到新 `SmtpMailSender`** | §5.2 / AC-04~AC-05 |
-| **配置校验** | `ConfigValidationTest`：主实例必填缺失（消息含键名原值）/ 扩展实例必填缺失 / int 格式非法 / `email.channelNames` 非法与构建顺序（通道集合本身按无序断言）/ 未声明扩展不装配 | §4.2 / §5.5 / AC-05 |
-| **依赖缺失** | `DependencyMissingTest`：隔离 ClassLoader 下 start 抛场景 8 可读异常，无裸 `NoClassDefFoundError` | §5.4 / AC-06 |
-| **异常契约** | `ExceptionContractTest`：参数 / SMTP / 网络 / **互斥（12，构建期）/ 附件 IO（13）/ 模板不存在（14）/ 装配期 build 失败（15）** 逐字消息 + cause 保留 + 消息不含第三方类型名 + **场景 10/11 分类判据** | §5.5 / AC-07 |
-| **公共面契约** | `PublicApiContractTest`：根包精确 5 / 公共签名零第三方 / `MailKit` 形态 / `MailClient` 接口 / `MailResult` 仅通道标识字段 | §3 / AC-08~AC-09 |
-| **依赖树** | `mvn dependency:tree` 仅依赖允许清单；无 Spring / 日志绑定 / starter | §8.2 / AC-13 |
+测试共 11 个文件、约 3075 行、**87 例**：
 
-- **离线**：全部单测零外网；mock sms4j `MailClient`（门禁 ⑭）。
-- **判据**：`aifei-email/` 内 `mvn clean verify` **0 failure / 0 error**。
+| 层 | 测试类（例数） | 覆盖 | 判据 |
+| --- | --- | --- | --- |
+| **架构门禁** | `ArchitectureBoundaryTest`（14） | §6.1 全部断言 | 全绿，不得放宽 |
+| **字节码** | `javap` 抽查（构建期人工） | `EmailClient` / `EmailKit` / `EmailPlugin` / `EmailDeps` | major 恒 52 |
+| **发送契约** | `SendContractTest`（15） | 纯文本 / 仅 HTML / 双正文 alternative 顺序 / 附件字节与 RFC 2047 文件名 / mixed 结构 / 空正文 / 空白地址忽略 / UTF-8 主题与显示名 / 每次新建 `MimeMessage` / 8 线程并发 / 命名通道 / 空消息与非法地址 | §3.1 / §5.3 / AC-01~AC-03 |
+| **装配生命周期** | `PluginLifecycleTest`（9） | start 暴露默认与命名通道 / start、stop 幂等 / stop 后门面与已持有客户端被拒 / 失败回滚并可恢复 / stop→start 换默认通道 / 注入单例委托默认通道及重装配后跟随 / `channels()` 不可变快照 | §5.2 / AC-04~AC-05 |
+| **配置校验** | `ConfigValidationTest`（19） | 无通道 / `host`、`from` 缺失与空白 / 键形状非法（无选项段、多点）/ 通道名非法 / 未知选项 / 端口非数字与越界 / TLS 非法 / 有 username 无 password / 多通道缺默认 / 默认通道未知 / 单通道免默认 / 多通道显式默认 / 最小配置默认值 / 非 `email.` 键忽略 / 值归一 | §4 / §5.6 / AC-05 |
+| **依赖缺失** | `DependencyMissingTest`（5） | 隔离类加载器屏蔽 `javax.mail` / 屏蔽 `javax.activation` / 正常类路径通过 / 隔离加载器确实屏蔽 / 缺失不静默 | §5.5 / AC-06 |
+| **异常契约** | `ExceptionContractTest`（13） | 12 条消息逐字（含 `<empty>` 占位、reason 取值）+ cause 保留 + 分类判据（cause 链 / `getNextException` 链）+ 消息不含第三方类型名 | §5.6 / AC-07 |
+| **公共面契约** | `PublicApiContractTest`（12） | 根包 4 类型 / 公共成员 24 / `EmailClient` 两方法 / `EmailKit` 四方法 / `EmailMessage` 不可变与内部 `Builder` / 访问器无 `get` 前缀 / Builder 链式 / 异常两构造器 / 签名仅 JDK 与模块类型 / Builder 忽略空白与空附件 / Builder 拒绝不完整消息 / 不可变与字节克隆 | §3 / AC-08~AC-09 |
+| **支撑件** | `TestHooks` / `FakeMailTransport` / `IsolatedClassLoaders` / `TestProps` | 注入点桥接、捕获型 `Transport`（`writeTo` 后重解析出主题 / 收件人 / 正文类型 / 附件 / 显示名）、隔离类加载器、配置构造 | 非测试类 |
 
-### 10.2 demo 端点清单（`aifei-email-demo`，不发布）
+- **离线**：全部单测零外网；`FakeMailTransport` 只捕获并重解析 `MimeMessage`，不建立 SMTP 连接。
+- **判据**：`aifei-email/` 内 `mvn -o clean verify` **0 failure / 0 error**。
 
-- **位置**：仓库根 `aifei-email-demo/`（与 `aifei-email/` 平级）；依赖 `io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT` + `org.dromara.sms4j:sms4j-Email-core:3.3.6`（demo 以 `compile` 自带，验证 optional 口径）+ `cn.aifei:aifei`（demo 以 `compile` 自带，验证 provided 口径）。
-- **端口**：**18190**（18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel / 18160 audit / 18170 i18n / 18180 sms 已占用）。
-- **形态**：自写 HIO（包名 `cn.hg.aifei.email.demo`，跟随 `aifei-sms-demo` 的 `arch` 同步类结构：`ContentType` / `In` / `InParser` / `IoDispatcher` / `IoHandler` / `Out` / `OutCode` / `TargetFactory`）+ `console/**`（自带日志）+ `EmailDemoService` + `DemoAppConfig` + `start-demo.bat` / `stop-demo.bat`；离线可跑、零外网。
-- **mock**：demo 经 §5.6 注入点设 `MockSms4jMailClient`（sms4j `MailClient` 的 mock，`send` 不抛异常即模拟成功），**不真实发邮件**。
-- **错误演示隔离机制**：
-  - `/config-error` **只调用 `EmailConfigLoader.load(prop)`（包级方法，demo 经同包桥接类或反射访问）捕获异常并取 `getMessage()`，绝不进入 `EmailPlugin.start()`**——避免 `start()` 失败路径的 `MailChannelManager.clear()` 清空已运行的合法注册表，污染全局导致后续 `/send` 全失败。错误消息由 `MailErrors` 真实构造（场景 4）。
-  - `/dependency-missing` 用 `MailDeps` 的**包级 `requireSms4j(ClassLoader)` 钩子**（§5.1）传入一个「屏蔽 sms4j 相关类」的隔离 `ClassLoader`（覆盖 `loadClass`，对 `org.dromara.email.*` 前缀抛 `ClassNotFoundException`）触发真实的依赖探测失败，取 `MailErrors` 真实构造的消息（场景 8）——不修改 `MailDeps` 唯一 `Class.forName` 门禁 ⑧，也不影响全局注册表。此钩子仅 demo / 测试使用，不进入库公共面。
-- **端点契约**（信封 `code` / `data` / `msg`，HTTP 状态恒 200，语义由 `code` 承载；`/email/demo/...` 命名空间）：
+### 9.2 demo 端点清单（`aifei-email-demo`，不发布）
+
+- **位置**：仓库根 `aifei-email-demo/`（与 `aifei-email/` 平级）；端口 **18190**（18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel / 18160 audit / 18170 i18n / 18180 sms 已占用）。
+- **形态**：自写 HIO（`demo/arch`）+ `demo/console`（自带日志）+ `demo/service/EmailDemoService`（`@Path("/email/demo")`）+ `DemoApp` / `DemoAppConfig` + `start-demo.*` / `stop-demo.*`；离线可跑、零外网。
+- **依赖口径**：demo 以 `compile` 自带 `cn.aifei:aifei`（及其 enjoy / json / undertow 子构件）与 `com.sun.mail:javax.mail`（库内为 `optional`），用于验证库本体的 `provided` / `optional` 声明。
+- **mock**：`demo/mock/MockMailTransport` 实现 `SmtpEmailClient.Transport`，把 `MimeMessage` `saveChanges` + `writeTo` 后重解析为摘要 Map（`from` / `fromName` / `to` / `cc` / `bcc` / `subject` / `topLevelContentType` / `text` / `html` / `attachments`）；`MockMailInstaller` 经同包桥接 `internal/smtp/DemoMailMockBridge` 调包级 `SmtpClientFactory.setTransport(...)`，**不真实投递**。
+- **错误演示隔离**：
+  - `/config-error` 经同包桥接 `aifei/DemoConfigBridge.validate(prop)` 只调 `EmailConfigLoader.load(prop)` 并捕获 `EmailException`，**不进入 `EmailPlugin.start()`**——避免失败路径的 `EmailChannelManager.clear()` 清空运行中的注册表。样例配置含旧键 `email.notice.smtp-server`，被严格校验判为 `unknown option`。
+  - `/dependency-missing` 经同包桥接 `DemoMailMockBridge.requireMail(new ClassLoader(null){})` 触发真实探测失败，消息由 `EmailErrors` 真实构造。
 
 | 端点 | 方法 | 请求 | `data` 内容 | 对应场景 |
 | --- | --- | --- | --- | --- |
-| `/email/demo/page` | GET | — | 页面（静态层 HTML） | 空态 |
-| `/email/demo/send` | POST | 通道名 + 收件人 + 主题 + 正文类型（纯文本/HTML）+ **HTML 模板名（可选，与 HTML 内容互斥，区分场景 5）** + 附件 | `{ channel }` —— 经 mock `MailClient` 返回的 `MailResult` 仅承载通道标识 | 场景 1 模板化发送 |
-| `/email/demo/channels` | GET | — | `{ channels: [...], default: "..." }` —— 注册表内容 | 场景 2 多通道切换 |
-| `/email/demo/config-error` | GET | — | `{ error: "email: config email.from-address is required but was: <empty>" }` —— 经 `EmailConfigLoader.load` 捕获的 `MailErrors` 真实消息（**不进 start，不污染注册表**） | 场景 3 配置错误态 |
-| `/email/demo/dependency-missing` | GET | — | `{ error: "email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required ..." }` —— 经隔离 ClassLoader 触发 `MailDeps.requireSms4j(loader)` 的 `MailErrors` 真实消息 | 场景 4 依赖缺失态 |
-| `/email/demo/html-template` | POST | 模板名 + 变量 JSON | `{ renderedHtml, channel, templateName }`（失败时 `channel` 为空并附 `error` 消息）—— `renderedHtml` 由 **demo 侧自行做同名 `#{变量名}` 替换**生成预览（见下方说明）+ 发送结果 | 场景 5 HTML 模板渲染 |
-| `/email/demo/state` | GET | — | `{ sms4jAvailable: true, version: "3.3.6", channels: [...] }` | 依赖状态展示 |
+| `/email/demo/page` | GET | — | 页面视图（`view/email/index.html`） | 空态 |
+| `/email/demo/send` | POST | `{channel, to, cc, bcc, subject, body, html, attachmentName, attachmentContent}`（`channel` 缺省用默认通道；附件内容按 UTF-8 取字节） | `{channel, mime, captured}`；失败 `Out.fail(消息)`（HTTP 恒 200，`code` 承载语义） | 场景 1 / 2 |
+| `/email/demo/channels` | GET | — | `{channels: ["marketing","notice"], default: "notice"}` | 场景 2 |
+| `/email/demo/captured` | GET | — | `{count, last}`（尚无捕获时 `last` 为 `null`） | 场景 5 / 6 |
+| `/email/demo/clear` | POST | — | `{count: 0}` | 场景 6 |
+| `/email/demo/config-error` | GET | — | `{error}`（经配置校验真实构造，样例 `email: config email.notice.smtp-server is invalid but was: smtp.qq.test, reason: unknown option`） | 场景 3 |
+| `/email/demo/dependency-missing` | GET | — | `{error: "email: com.sun.mail:javax.mail:1.6.2 is required, add it to your dependencies"}` | 场景 4 |
+| `/email/demo/state` | GET | — | `{mailAvailable, mailVersion, mock, captured, channels}` | 场景 4 / 6 |
 
-- **端点真实性**：`/send` 必须真实走 `MailKit`→`SmtpMailSender`→mock sms4j `MailClient` 全链路（不得静态假数据）；`/config-error` / `/dependency-missing` 的消息由 `MailErrors` 真实构造（非硬编码字符串）。
-- **`renderedHtml` 来源**：sms4j 的 `#{变量名}` 替换在 `send()` 内部完成、不暴露渲染后字符串，故 `MockSms4jMailClient` 无法断言最终渲染结果。demo 的 `renderedHtml` 由 **demo 展示层自行对模板串做同名 `#{变量名}` 替换**生成（仅用于页面预览）；该预览替换**与 sms4j 行为对齐、属 demo 展示逻辑，不进入库公共面、不引模板引擎**。库侧 AC-01 只断言「传给 sms4j 的 `htmlValues` 与模板路径正确」（§10.1 / §11 AC-01），不依赖渲染后字符串。
+- **端点真实性**：`/send` 真实走 `EmailKit` → `SmtpEmailClient` 组装 MIME 全链路；`/config-error` / `/dependency-missing` 的消息由库内真实构造，非页面硬编码。
 
-### 10.3 demo 页面展示内容（6 场景）
+### 9.3 demo 页面展示内容（6 场景）
 
-1. **模板化发送**：页面填收件人 + 主题 + 选正文类型（纯文本 / HTML）+ 填附件 → 点击发送 → 展示发送结果（通道标识）；**不真实发邮件**，mock SMTP 响应。
-2. **多通道切换**：下拉切换 SMTP 通道（不同配置池标识）→ 同一发送代码不变、结果落点不同（不同通道标识）。
-3. **配置错误态**：演示必填项缺失（如 SMTP 服务器为空 / 端口非法）→ 启动失败提示（页面展示错误消息含键名与原值）。
-4. **依赖缺失态**：演示「未引入 sms4j-Email-core」时首次调用抛可读 `MailException`（页面展示异常消息含依赖坐标与引入提示）。
-5. **HTML 模板渲染**：演示 HTML 模板邮件：模板含 `#{变量名}` 占位符 → 填变量 → 展示渲染后的 HTML 内容预览 + 附件（字节传入）→ 发送。
-6. **空态**：首次进入、未触发操作时列表显示占位文案，不残留上一次数据。
+1. **发送邮件**：填通道 + 收件人 / 抄送 / 密送 + 主题 + 纯文本 + HTML + 附件名与内容 → 发送 → 展示通道标识与捕获到的 MIME 摘要（发件人、收件人、主题、正文、附件名与字节数）；失败展示库内消息。
+2. **多通道切换**：下拉切换 `notice` / `marketing` 通道 → 同一发送代码，返回的 `channel` 不同（默认 `notice`）。
+3. **配置错误态**：触发未知配置键 → 展示库内校验消息（含完整键名与原值）。
+4. **依赖缺失态**：模拟未引入 `javax.mail` → 展示依赖缺失消息（含坐标与引入提示）。
+5. **已捕获 MIME 摘要**：展示最近一次捕获的 MIME 解析结果（含双正文与附件）。
+6. **空态 / 依赖状态**：首次进入为占位文案；清空捕获后回到空态。
 
-- **离线可跑**：页面零外网请求；`start-demo.bat` 启动后浏览器访问 `http://localhost:18190/email/demo/page` 可完成一轮「发送 → 切换通道 → HTML 模板渲染」闭环。
+---
 
+## 10. 许可证与登记依据
+
+| 项 | 内容 |
+| --- | --- |
+| 直接依赖 | `com.sun.mail:javax.mail:1.6.2`（JavaMail 1.6.2，本模块唯一邮件内核，`optional`，不向下游传递） |
+| 传递依赖 | `javax.activation:activation:1.1`（JavaBeans Activation Framework，随 `javax.mail` 引入） |
+| 许可证 | `javax.mail:1.6.2`：**CDDL 1.1 + GPL 2.0 with Classpath Exception**；`javax.activation:1.1`：**CDDL 1.0 + GPL 2.0 with Classpath Exception** |
+| 法务结论 | **CPE（Classpath Exception）豁免可接受**，不构成 Apache-2.0 分发阻塞 |
+| 声明落地（三处） | `aifei-email/LICENSE`（Apache-2.0 全文，不夹带第三方条款）/ `aifei-email/NOTICE`（第三方组件、版本、许可证与法务结论）/ `aifei-email/README.md` 依赖与许可证说明 |
+| 仓库登记 | 根 `AGENTS.md` 许可证留痕条目登记本依赖的许可证与法务结论，并指向本节作为登记依据 |
+| 变更义务 | 升级 `javax.mail` 版本、改 `optional` 范围或新增传递依赖时，须同步更新上述三处声明与根 `AGENTS.md` 登记条目 |
+| 边界 | 模块不含任何第三方源码副本；不声明日志绑定与 starter |
 
 ---
 
 ## 11. 验收标准（AC）映射
 
-| # | 判定条件 | 验证通道 | 对应 P0 |
+| # | 判定条件 | 验证通道 | 对应需求 |
 | --- | --- | --- | --- |
-| AC-01 | 配置 SMTP 通道 → `MailKit.use` / `@Inject` 取实例 → 发送邮件（纯文本 + HTML + 多收件人 + 抄送密送 + 附件字节）→ 返回 `MailResult`（承载通道标识）；HTML 模板邮件：**断言传给 sms4j 的 `MailMessage.getHtmlValues()` 与模板路径（TCCL classpath 资源）正确**（`#{变量名}` 最终渲染在 sms4j `send()` 内部完成、不暴露结果，mock 无法断言渲染后字符串；渲染预览放 demo，§10.2）；发送失败 → 抛 `MailException` 且消息可读 | `SendContractTest` + §5.6 mock 注入点 | R-01 |
-| AC-02 | 主实例与扩展实例各取独立实例分别发送；主实例恒为默认通道，换 SMTP 服务器只改配置、业务代码不变 | `SendContractTest` | R-02 |
-| AC-03 | 换 SMTP 服务器只改 `email.*` 配置（SMTP 服务器地址 / 端口 / 账号 / 密码等），业务发送代码零改动仍能发送 | `SendContractTest`（切换配置 + mock SMTP 响应） | R-01 |
-| AC-04 | start 后可用；stop 后发送抛「插件未启动或已停止」；start×2 / stop×2 幂等 | `PluginLifecycleTest` + §5.2 | R-03 |
-| AC-05 | 配置非法启动即失败、消息含键名与原值；失败无残留、合法重装配可用 | `ConfigValidationTest` + `PluginLifecycleTest` | R-03 |
-| AC-06 | 缺 sms4j 时首次调用抛可读 `MailException`（含坐标），无裸 `NoClassDefFoundError` | `DependencyMissingTest` + 门禁 ⑧ | R-04 |
-| AC-07 | 参数错误（收件人空 / 主题空 / `htmlContent` 与 `htmlTemplateName` 互斥等）→ `MailException` 且消息可读；SMTP 返回错误 → `MailException` 且消息含 SMTP 错误描述、保留 cause；网络异常 → `MailException` 且保留 cause；**附件 IO / 模板不存在 / 装配期 build 失败均有逐字消息（场景 12–15）**；场景 10/11 按 cause 链判据分类（§5.5）；消息不含第三方类型名 | `ExceptionContractTest` + 门禁 ⑨ | R-05 |
-| AC-08 | 根包公共签名零第三方类型（`org.dromara.email.*` / `javax.mail.*`）、零框架类型（`cn.aifei.*`）；`org.dromara.email.*` import 只出现在 `internal.smtp` 适配层 | 门禁 ①②⑦ | 公共面 |
-| AC-09 | 根包公共类型数量精确等于 `design.md` 定稿名单（5：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`） | 门禁 ⑥ `publicSurfaceExact` + 反射 | 公共面 |
-| AC-10 | `cn.aifei.*` 只允许出现在 `aifei` 接入包 | 门禁 ③ | 公共面 |
-| AC-11 | `java.sql.*` / `io.undertow.*` 全模块禁止（库模块本体） | 门禁 ④ | 公共面 |
-| AC-12 | 主 JAR 内全部 class major == **52**；源码无 `var` / `record` / `switch` 表达式 / text block / `List.of(` / `Map.of(` | 门禁 ⑩ + `javap` 抽查 | Java 8 |
-| AC-13 | `mvn dependency:tree` 除 `cn.aifei:aifei`（provided）外，sms4j-Email-core 为 `optional`、无其它第三方 compile / runtime 依赖、无日志绑定实现、无 starter | 门禁 ⑤⑪ + `dependency:tree` | 依赖 |
-| AC-14 | 模块目录内 `mvn clean verify` **0 failure / 0 error** | 构建 | 构建 |
-| AC-15 | 文档五件套齐备（`README.md` / `docs/prd.md` / `docs/design.md` / `docs/testing.md` / `AGENTS.md`）+ 根 `README.md` 模块总览补条目 | 文件检查 | 文档 |
-| AC-16 | `aifei-email-demo` 可启动（端口 **18190**）；发送与 HTML 模板渲染场景可见；页面与源码零外网 host（门禁） | 门禁 ⑭（demo 侧） | demo |
+| AC-01 | 配置通道 → `EmailKit.use()` / `use(name)` / `@Inject EmailClient` 取实例 → 发送邮件（纯文本 / HTML / 双正文 alternative / 多收件人 / 抄送密送 / 附件字节）成功；捕获的 MIME 结构与内容逐项正确；失败抛 `EmailException` 且消息可读 | `SendContractTest` + §5.7 注入点 | R-01 |
+| AC-02 | 多通道各自独立实例分别发送；默认通道由 `email.default-channel` 指定（单通道自动）；切换只改 `EmailKit.use(name)` | `SendContractTest` / `PluginLifecycleTest` | R-02 |
+| AC-03 | 换 SMTP 服务器只改 `email.<name>.*` 配置，业务发送代码零改动仍能发送 | `SendContractTest`（会话属性 + 发件地址断言） | R-01 |
+| AC-04 | start 后可用；stop 后门面与已持有客户端均抛 `notStarted`；start×2 / stop×2 幂等；注入单例委托当前默认通道并在重装配后跟随 | `PluginLifecycleTest` + §5.2 | R-03 |
+| AC-05 | 配置非法启动即失败、消息含键名与原值（`<empty>` / reason）；失败无残留、合法配置可重装配 | `ConfigValidationTest` + `PluginLifecycleTest` | R-03 |
+| AC-06 | 内核缺失时 `start()` 抛可读 `EmailException`（含坐标），无裸 `NoClassDefFoundError` | `DependencyMissingTest` + 门禁 ⑧ | R-04 |
+| AC-07 | 12 条异常消息逐字稳定、cause 保留、消息不含第三方类型名；SMTP 与网络两类按异常链判据分类 | `ExceptionContractTest` + 门禁 ⑨ | R-05 |
+| AC-08 | 根包公共签名零第三方 / 零框架类型；JavaMail 类型只在 `internal.smtp` | 门禁 ① ② ③ ⑦ | 公共面 |
+| AC-09 | 根包公共类型精确 4（`EmailClient` / `EmailKit` / `EmailMessage` / `EmailException`），公共成员 24 | 门禁 ⑥ + `PublicApiContractTest` | 公共面 |
+| AC-10 | `cn.aifei.*` 只在 `aifei` 接入包 | 门禁 ③ | 公共面 |
+| AC-11 | `java.sql.*` / `io.undertow.*` 全模块禁止，pom 无 DB 坐标 | 门禁 ④ | 公共面 |
+| AC-12 | 主 JAR 全部 class major = 52；源码无 Java 8 之后的语法 / API | 门禁 ⑩ + `javap` 抽查 | Java 8 |
+| AC-13 | `dependency:tree` 仅 `aifei`(provided) / `javax.mail`(optional) / `javax.activation`(传递) / `junit`(test) / `hamcrest-core`(test)；无日志绑定、无 starter、无 DB | `dependency:tree` + 门禁 ④ ⑤ ⑪ | 依赖 |
+| AC-14 | 模块目录内 `mvn -o clean verify` 0 failure / 0 error（87 例） | 构建 | 构建 |
+| AC-15 | 文档齐备（`README.md` / `docs/prd.md` / `docs/design.md` / `docs/testing.md` / `AGENTS.md`）+ 根 `README.md` 模块条目同步 | 文件检查 | 文档 |
+| AC-16 | `aifei-email-demo` 可在 18190 启动，六场景可见，页面与脚本零外网 | demo 实测 + 门禁 ⑭（demo 侧） | demo |
 
-> **P0 覆盖核对**：R-01~R-05 全部映射到 §11 AC-01~AC-16，无遗漏。R-01（统一发送）→ AC-01/AC-03；R-02（多通道切换）→ AC-02；R-03（装配与配置）→ AC-04/AC-05；R-04（依赖缺失探测）→ AC-06；R-05（统一异常）→ AC-07。公共面 / Java 8 / 依赖 / 构建 / 文档 / demo 分别映射到 AC-08~AC-16。
+> **需求覆盖核对**：R-01~R-05 全部映射到 AC-01~AC-07，无遗漏；公共面 / Java 8 / 依赖 / 构建 / 文档 / demo 映射到 AC-08~AC-16。
 
 ---
 
 ## 极简设计取舍
 
-- 薄门面：只暴露根包 5 个公共类型，发送能力全部委托 `sms4j-Email-core`，模块不自实现 SMTP 协议、不复制内核能力。
-- 多实例模型与 `aifei-cache` 同构：主实例恒存在，扩展实例由配置显式声明；动态委托代理保证 `stop() → start()` 后注入引用不滞留旧实例。
-- 不发明的概念：不暴露第三方 / 内核类型，不设 SPI / Provider 扩展点，不提供模板引擎、收信、异步、存储与幂等；模板只做 `#{变量名}` 替换。
-- 规则集中：配置键解析、默认值、校验与错误消息收敛在 `internal`，装配层只做接线，不在多处复制。
-- 零存储、零线程池、零日志绑定；内核保持 `optional`，缺失在启动期以可读 `MailException` 暴露。
+- **薄门面：4 个根包类型 + 24 个公共成员**。发送只有 `send(EmailMessage)` 一个动作、返回 `void`，失败一律抛 `EmailException`；不设结果对象、SPI、Provider 发现层或扩展点。
+- **配置即通道，不设哨兵名**：通道由 `email.<name>.*` 配置块自动发现，`email.default-channel` 只解决「多通道选谁做默认」；没有主实例 / 扩展实例两套身份，没有实例名单键，也没有哨兵保留名。
+- **只解决当前 7 个选项**：`host` / `port` / `tls` / `username` / `password` / `from` / `nick-name`；未知键启动即失败，不保留「兼容忽略」分支，不做重试参数、权重、超时等透传。
+- **不发明的能力**：不做模板机制与模板引擎（HTML 由消费方渲染成字符串传入）、不做附件落盘与清理（内存 `ByteArrayDataSource` 直传）、不做异步与线程池、不做重试、不做收信 / 退信 / 追踪、不做存储与幂等。
+- **规则集中**：键名、默认值、校验、异常消息、会话属性、MIME 组装各收在一处；接入层只做接线，装配失败必回滚注册表。
+- **注入用动态委托代理**：`@Inject EmailClient` 每次现取默认通道，停止即失败、重装配即生效，避免缓存旧客户端。
+- **内核可选、错误可读**：`javax.mail` 保持 `optional`，缺失在 `start()` 首次探测即以含坐标的 `EmailException` 暴露，不留到首次发送。
+- **零存储、零线程池、零日志绑定、零文件系统依赖**：模块自身不产生运行期副产物。
 
 完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

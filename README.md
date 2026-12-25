@@ -46,8 +46,8 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-sms](aifei-sms/README.md) | `io.github.gollyhu:aifei-sms:1.0.0-SNAPSHOT` | 短信通道统一门面：基于 sms4j 二次封装，模板化发送 + 回执接收 + HMAC-SHA1 验签，换厂商只改配置，唯一内核 optional |
 | [aifei-sms-demo](aifei-sms-demo/README.md) | （示例工程，不发布） | aifei-sms 的完整接入示例：发送 / 多通道 / 配置错误态 / 依赖缺失态 / 回执接收 / 空态六场景单页演示（端口 18180，零外网） |
 | [aifei-pay](aifei-pay/README.md) | `io.github.gollyhu:aifei-pay:1.0.0-SNAPSHOT` | 基于 IJPay 的多支付通道聚合 SDK：扫码 / H5 / PC 下单 + 查单 / 退款 + 回调验签，多通道 / 多应用隔离，内核 `optional` |
-| [aifei-email](aifei-email/README.md) | `io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT` | 出站邮件统一门面：基于 sms4j-Email-core 二次封装，纯文本 / HTML / 模板 / 附件字节，多 SMTP 配置池切换，唯一内核 optional |
-| [aifei-email-demo](aifei-email-demo/README.md) | （示例工程，不发布） | aifei-email 的完整接入示例：发送 / 多通道切换 / 配置错误态 / 依赖缺失态 / HTML 模板渲染 / 空态六场景单页演示（端口 18190，mock 发送，零外网） |
+| [aifei-email](aifei-email/README.md) | `io.github.gollyhu:aifei-email:1.0.0-SNAPSHOT` | 出站邮件统一门面：基于 JavaMail（javax.mail）直接实现，纯文本 / HTML / 多收件人 / 抄送密送 / 附件字节，多 SMTP 通道按名切换，内核 optional |
+| [aifei-email-demo](aifei-email-demo/README.md) | （示例工程，不发布） | aifei-email 的完整接入示例：发送与 MIME 捕获 / 多通道切换 / 配置错误态 / 依赖缺失态 / 已捕获摘要 / 空态六场景单页演示（端口 18190，捕获型 Transport，零外网） |
 
 ### aifei-cache
 
@@ -235,13 +235,13 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 ### aifei-email
 
-出站邮件统一门面：基于 sms4j-Email-core 二次封装，换 SMTP 服务器只改 `email.*` 配置、业务代码零改动。
+出站邮件统一门面：基于 JavaMail（`com.sun.mail:javax.mail`）直接实现 SMTP 发送，换 SMTP 服务器只改 `email.*` 配置、业务代码零改动。
 
-- 根包精确 5 个类型：`MailClient` / `MailKit` / `MailMessage` / `MailResult` / `MailException`；无 `spi` 包，公共签名零第三方 / 零框架类型
-- 纯文本 + HTML 内容 + HTML 模板（classpath `template/` + `#{变量名}`）+ 多收件人 / 抄送密送 + 附件**字节**（适配层转临时文件，发送后清理），只做同步发送
-- 多 SMTP 配置池（对齐 aifei-cache）：主实例恒为根级 `email.*`（对外标识 `__MAIN__`、默认通道），`email.channelNames` 声明扩展实例、`email.<name>.*` 配参数，`MailKit.use(name)` 取扩展通道；`stop()` → `start()` 改配置后注入的客户端自动指向新实例
-- 唯一内核 `sms4j-Email-core:3.3.6` 为 **`optional`**（缺失时 `EmailPlugin.start()` 启动即失败并给可读 `MailException`）；零存储、零线程池、零日志绑定、禁 starter
-- 内核传递依赖 `com.sun.mail:javax.mail:1.6.2` 许可证为 CDDL 1.1 + GPL 2.0 with CPE，声明见 [aifei-email/NOTICE](aifei-email/NOTICE)
+- 根包精确 4 个类型：`EmailClient` / `EmailKit` / `EmailMessage`（含内部 `Builder`）/ `EmailException`，公共成员 24 个；无 `spi` 包，公共签名零第三方 / 零框架类型
+- 一个同步发送动作：纯文本 / HTML（两者同时给时组装 `multipart/alternative`，`text/plain` 在前、`text/html` 在后）/ 多收件人 / 抄送密送 / 附件字节（内存 `ByteArrayDataSource` 直传，不落盘）；成功无返回值，失败一律 `EmailException`
+- 配置即通道：通道由 `email.<name>.*` 自动发现（7 个选项：`host` / `port` / `tls` / `username` / `password` / `from` / `nick-name`），`email.default-channel` 多通道必填；未知键启动即失败；`@Inject EmailClient` 每次现取默认通道，`stop() → start()` 换配置即时生效
+- 唯一内核 `com.sun.mail:javax.mail:1.6.2` 为 **`optional`**（不向下传递，缺失时 `EmailPlugin.start()` 即抛可读 `EmailException`）；`aifei` 为 `provided`；零存储、零线程池、零日志绑定、零文件系统依赖
+- 传递依赖 `javax.activation:activation:1.1`；许可证 CDDL + GPL with Classpath Exception，法务已确认 CPE 豁免可接受，声明见 [aifei-email/NOTICE](aifei-email/NOTICE)，登记依据见 [aifei-email/docs/design.md](aifei-email/docs/design.md) §10
 - 详细用法见 [aifei-email/README.md](aifei-email/README.md)，设计文档见 [docs/design.md](aifei-email/docs/design.md)
 
 ## 构建
@@ -283,7 +283,7 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 | `aifei-audit-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18160 | `http://localhost:18160/` | 无 |
 | `aifei-i18n-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18170 | `http://localhost:18170/` | 无 |
 | `aifei-sms-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18180 | `http://localhost:18180/` | 无（mock 发送，零外网） |
-| `aifei-email-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18190 | `http://localhost:18190/` | 无（mock 发送，零外网） |
+| `aifei-email-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18190 | `http://localhost:18190/` | 无（捕获型 Transport，零外网） |
 | `aifei-tools-demo` | `start-demo.bat` / `start-demo.sh`；停止 `stop-demo.bat` / `stop-demo.sh` | 18200 | `http://localhost:18200/` | 无（离线，数据随包，零外网） |
 
 80 属特权端口，Linux / macOS 非 root 需以 `sudo` 运行启动脚本；`aifei-sentinel-demo` 可改用 `DEMO_PORT=18080 ./start-demo.sh` 换端口。
@@ -312,7 +312,7 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 - `aifei-tools`：`aifei:1.1.2` 为 `provided`，消费方应用自带（源码零引用）；共 **9 子包**（`ipdb` / `captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec`）；三个能力内核 `org.lionsoul:ip2region:3.3.7`（IP 归属地）/ `com.google.zxing:core:3.5.3`（二维码，零传递、不引 javase）/ `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT`（captcha 集群存储）均为 **`optional`**（**不向下游传递**，用到哪个能力就显式引入哪个，缺失时首次调用抛可读模块异常而非裸 `NoClassDefFoundError`）；captcha 单机、mask 脱敏与四个新增纯 JDK 子包零外部依赖；零日志绑定、零 DB、零 Web 面；Java 8 / class major 52
 - `aifei-sms`：`aifei:1.1.2` 为 `provided`，消费方应用自带；唯一内核 `org.dromara.sms4j:sms4j-core:3.3.6` 为 **`optional`**（**不向下游传递**，缺失时 `SmsPlugin.start()` 抛可读 `SmsException`）；零日志绑定、零存储、同步发送
 - `aifei-pay`：`aifei:1.1.2` 为 `provided`，消费方应用自带；`IJPay-AliPay-V3:3.0.0` / `alipay-sdk-java-v3:3.1.89.ALL` / `bcprov-jdk18on:1.86` / `dom4j:2.1.5` 均为 **`optional`**，消费方须显式声明，且不要引入 `bcprov-jdk15on`、`dom4j` 不得升到字节码 55 的版本；零存储、不做幂等
-- `aifei-email`：`aifei:1.1.2` 为 `provided`，消费方应用自带；唯一内核 `org.dromara.sms4j:sms4j-Email-core:3.3.6` 为 **`optional`**（**不向下游传递**，缺失时 `EmailPlugin.start()` 抛可读 `MailException`，非 `compile` 例外）；其传递依赖 `com.sun.mail:javax.mail:1.6.2` 许可证为 **CDDL 1.1 + GPL 2.0 with Classpath Exception**（另有 `javax.activation`），法务已确认 CPE 豁免可接受，声明见 `aifei-email/LICENSE` / `aifei-email/NOTICE`；零日志绑定、零存储、同步发送、禁 starter
+- `aifei-email`：`aifei:1.1.2` 为 `provided`，消费方应用自带；唯一内核 `com.sun.mail:javax.mail:1.6.2` 为 **`optional`**（**不向下游传递**，缺失时 `EmailPlugin.start()` 抛可读 `EmailException`，非 `compile` 例外），传递依赖 `javax.activation:activation:1.1`；`javax.mail:1.6.2` 许可证为 **CDDL 1.1 + GPL 2.0 with Classpath Exception**，`javax.activation:1.1` 为 **CDDL 1.0 + GPL 2.0 with Classpath Exception**，法务已确认 CPE 豁免可接受，声明见 `aifei-email/LICENSE` / `aifei-email/NOTICE`、登记依据见 `aifei-email/docs/design.md` §10；零日志绑定、零存储、零文件系统依赖、同步发送、禁 starter
 
 **装配类写法约定**：下文及所有 demo 中，应用装配类统一声明为 `implements AifeiConfig<In, Out>`（`In` / `Out` 为应用自身的输入 / 输出类型，可替换为具体类型如 `AifeiConfig<OrderRequest, Result>`）；不使用裸类型 `implements AifeiConfig`（会产生编译警告），也不使用 `extends AppConfig`。各模块在 `config(Plugins)` / `config(Settings)` 中按自身需要装配插件或接入构件。
 

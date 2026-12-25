@@ -6,8 +6,6 @@
 
 package cn.hg.aifei.email.internal.smtp;
 
-import java.util.function.Function;
-
 /**
  * demo 桥接类：与适配层同包（split package），直接调用包级注入点，**不使用反射**。
  *
@@ -19,21 +17,20 @@ public final class DemoMailMockBridge {
     }
 
     /**
-     * 安装内核客户端构建函数（demo 用它把真实发送替换为零外网 mock）。
+     * 安装 MIME 发送函数（demo 用它把真实 SMTP 发送替换为零外网捕获）；传 {@code null} 恢复默认发送。
      *
-     * @param factory 构建函数
+     * @param transport 发送函数
      */
-    public static void installClientFactory(Function<org.dromara.email.comm.config.MailSmtpConfig,
-            org.dromara.email.api.MailClient> factory) {
-        SmtpClientFactory.setClientFactory(factory);
+    public static void installTransport(SmtpEmailClient.Transport transport) {
+        SmtpClientFactory.setTransport(transport);
     }
 
     /**
-     * 以指定类加载器执行依赖探测（demo 用它模拟「未引入内核」）。
+     * 以指定类加载器执行依赖探测（demo 用它模拟「未引入 javax.mail」）。
      *
      * @param loader 类加载器
      */
-    public static void requireSms4j(ClassLoader loader) {
-        MailDeps.requireSms4j(loader);
+    public static void requireMail(ClassLoader loader) {
+        EmailDeps.requireMail(loader);
     }
 }

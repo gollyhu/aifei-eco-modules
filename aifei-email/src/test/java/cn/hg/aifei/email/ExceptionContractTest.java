@@ -8,13 +8,11 @@ package cn.hg.aifei.email;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.email.aifei.EmailPlugin;
-import cn.hg.aifei.email.internal.MailChannelManager;
-import cn.hg.aifei.email.internal.MailErrors;
+import cn.hg.aifei.email.internal.EmailChannelManager;
+import cn.hg.aifei.email.internal.EmailErrors;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
-import cn.hg.aifei.email.support.IsolatedClassLoaders;
-import cn.hg.aifei.email.support.RecordingClientFactory;
+import cn.hg.aifei.email.support.FakeMailTransport;
 import cn.hg.aifei.email.support.TestProps;
-import java.io.IOException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import javax.mail.AuthenticationFailedException;
@@ -31,420 +29,324 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * 异常契约：逐字消息、cause 保留、cause 链判据、消息不含第三方类型名。
+ * 异常契约：逐字消息、统一前缀、cause 保留、异常链判据与消息不含第三方类型名。
  *
- * <p>场景 10 / 11 的判据只依赖 cause 链类型：链上出现 {@link IOException}（含套接字 / 连接 / 超时异常）判网络错误，
- * 否则判 SMTP 返回错误。</p>
+ * <p>发送期失败由模拟传输抛出真实 JavaMail 异常构造，异常链含 {@link java.io.IOException} 判为网络错误，
+ * 否则判为 SMTP 错误；消息正文只取异常链最深层的非空描述。</p>
  */
 public class ExceptionContractTest {
 
-    private static final String QQ_SERVER = "smtp.qq.test";
-    private static final int MAX_CHAIN_DEPTH = 16;
+    private static final String NOTICE_HOST = "smtp.notice.test";
+    private static final String NOT_STARTED =
+            "email: plugin not started or stopped, call EmailPlugin.start() first";
 
-    private RecordingClientFactory factory;
+    private FakeMailTransport transport;
     private Prop prop;
     private EmailPlugin plugin;
 
     /**
-     * 装配仅主实例配置，安装模拟内核客户端。
+     * 装配单通道并安装模拟传输，供各用例按需预置发送期失败。
      */
     @Before
     public void setUp() {
-        MailChannelManager.clear();
-        factory = new RecordingClientFactory();
-        TestHooks.installClientFactory(factory);
-        prop = TestProps.singleChannel(QQ_SERVER);
+        EmailChannelManager.clear();
+        transport = new FakeMailTransport();
+        TestHooks.installTransport(transport);
+        prop = TestProps.singleChannel(NOTICE_HOST);
         plugin = new EmailPlugin(prop);
         plugin.start();
     }
 
     /**
-     * 清理共享状态与注入点。
+     * 停止装配并清理共享状态与发送函数注入点。
      */
     @After
     public void tearDown() {
         if (plugin != null) {
             plugin.stop();
         }
-        MailChannelManager.clear();
-        TestHooks.resetClientFactory();
+        EmailChannelManager.clear();
+        TestHooks.resetTransport();
     }
 
-    /** 场景 1：发送消息为空。 */
-    @Test
-    public void scenario1MessageMustNotBeNull() {
-        assertMessage("email: message must not be null", new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(null);
-            }
-        });
-    }
-
-    /** 场景 2：收件人为空（构建期校验）。 */
-    @Test
-    public void scenario2RecipientListMustNotBeEmpty() {
-        assertMessage("email: recipient list must not be empty", new Runnable() {
-            @Override
-            public void run() {
-                MailMessage.builder().subject("hello").body("body").build();
-            }
-        });
-    }
-
-    /** 场景 3：主题为空白（构建期校验）。 */
-    @Test
-    public void scenario3SubjectMustNotBeBlank() {
-        assertMessage("email: subject must not be blank", new Runnable() {
-            @Override
-            public void run() {
-                MailMessage.builder().to("x@qq.test").subject("  ").body("body").build();
-            }
-        });
-    }
-
-    /** 场景 4：主实例必填项值为空（键保留、值置空 → 报必填缺失）。 */
-    @Test
-    public void scenario4RequiredConfigMissing() {
-        Prop broken = TestProps.singleChannel(QQ_SERVER);
-        TestProps.set(broken, "email.smtp-server", "");
-        assertStartMessage(broken, "email: config email.smtp-server is required but was: <empty>");
-    }
-
-    /** 场景 4：主实例必填项缺失（键不存在）。 */
-    @Test
-    public void scenario4RequiredKeyMissing() {
-        Prop broken = TestProps.singleChannel(QQ_SERVER);
-        TestProps.remove(broken, "email.username");
-        assertStartMessage(broken, "email: config email.username is required but was: <empty>");
-    }
-
-    /** 场景 4：空配置缺少主实例 SMTP 服务器。 */
-    @Test
-    public void scenario4NoChannelDeclared() {
-        assertStartMessage(TestProps.empty(),
-                "email: config email.smtp-server is required but was: <empty>");
-    }
-
-    /** 场景 5：插件已停止时调用门面。 */
-    @Test
-    public void scenario5PluginStopped() {
-        plugin.stop();
-        assertMessage("email: plugin not started or stopped, call EmailPlugin.start() first", new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(plainMessage());
-            }
-        });
-    }
-
-    /** 场景 6：命名通道不存在。 */
-    @Test
-    public void scenario6ChannelNotFound() {
-        assertMessage("email: channel not found: nope", new Runnable() {
-            @Override
-            public void run() {
-                MailKit.use("nope");
-            }
-        });
-    }
-
-    /** 场景 7：扩展实例名单非法（含点号）。 */
-    @Test
-    public void scenario7InvalidChannelNames() {
-        Prop broken = TestProps.twoChannels(QQ_SERVER, "smtp.corp.test");
-        TestProps.set(broken, "email.channelNames", "bad.name");
-        assertStartMessage(broken, "email: config email.channelNames is invalid but was: bad.name,"
-                + " reason: channel name must not contain '.', '=', ':' or whitespace: bad.name");
-    }
-
-    /** 场景 8：内核依赖缺失。 */
-    @Test
-    public void scenario8DependencyMissing() {
-        try {
-            TestHooks.requireSms4j(IsolatedClassLoaders.blockingMailCore());
-            fail("内核缺失时依赖探测必须失败");
-        } catch (MailException e) {
-            assertEquals("email: org.dromara.sms4j:sms4j-Email-core:3.3.6 is required,"
-                    + " add it to your dependencies", e.getMessage());
-        }
-    }
-
-    /** 场景 9：整数配置项格式非法。 */
-    @Test
-    public void scenario9InvalidInteger() {
-        Prop broken = TestProps.singleChannel(QQ_SERVER);
-        TestProps.set(broken, "email.max-retries", "many");
-        assertStartMessage(broken, "email: config email.max-retries must be an integer but was: many");
-    }
-
-    /** 场景 10：SMTP 返回错误（认证失败）判为 SMTP 错误，原因链完整保留。 */
-    @Test
-    public void scenario10SmtpError() {
-        final AuthenticationFailedException root = new AuthenticationFailedException("535 auth failed");
-        final org.dromara.email.comm.errors.MailException kernelError =
-                new org.dromara.email.comm.errors.MailException(root);
-        factory.requireClientFor(QQ_SERVER).failWith(kernelError);
-
-        MailException exception = catchMailException(new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(plainMessage());
-            }
-        });
-
-        assertEquals("email: smtp error on channel __MAIN__, cause: 535 auth failed", exception.getMessage());
-        assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
-        assertSame("原因链不得被截断", root, exception.getCause().getCause());
-        assertNoThirdPartyTypeName(exception.getMessage());
-    }
-
-    /** 场景 11：底层网络异常判为网络错误，原因链完整保留。 */
-    @Test
-    public void scenario11NetworkError() {
-        final SocketException root = new SocketException("connection reset");
-        final org.dromara.email.comm.errors.MailException kernelError =
-                new org.dromara.email.comm.errors.MailException(root);
-        factory.requireClientFor(QQ_SERVER).failWith(kernelError);
-
-        MailException exception = catchMailException(new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(plainMessage());
-            }
-        });
-
-        assertEquals("email: network error on channel __MAIN__, cause: connection reset", exception.getMessage());
-        assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
-        assertTrue("原因链中应可遍历到网络异常",
-                chainContains(exception, SocketException.class));
-        assertNoThirdPartyTypeName(exception.getMessage());
-    }
-
-    /** 判据边界：原因链为普通运行时异常（无网络类）时按 SMTP 错误归类。 */
-    @Test
-    public void scenario10Or11ClassificationWithoutNetworkCause() {
-        factory.requireClientFor(QQ_SERVER).failWith(
-                new org.dromara.email.comm.errors.MailException("mailbox rejected"));
-
-        MailException exception = catchMailException(new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(plainMessage());
-            }
-        });
-
-        assertEquals("email: smtp error on channel __MAIN__, cause: mailbox rejected", exception.getMessage());
-    }
-
-    /**
-     * 场景 11：next-only 形态的嵌套链（{@code setNextException} 构造，构造器不预设 cause）。
-     *
-     * <p>覆盖定位：这是真实 SMTP 故障在邮件协议里的典型形态。注意 {@code javax.mail 1.6.2} 已把
-     * {@code MessagingException#getCause()} 重写为返回 {@code next}，故删掉实现的 next 显式遍历分支时
-     * 本用例仍会通过——它证明的是<b>该形态可被正确归类</b>，而非「next 分支必要」。</p>
-     */
-    @Test
-    public void scenario11NetworkErrorInNestedException() {
-        final SocketTimeoutException root = new SocketTimeoutException("read timed out");
-        final MessagingException nested = new MessagingException("send failed");
-        nested.setNextException(root);
-        final org.dromara.email.comm.errors.MailException kernelError =
-                new org.dromara.email.comm.errors.MailException(nested);
-        factory.requireClientFor(QQ_SERVER).failWith(kernelError);
-
-        MailException exception = catchMailException(new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(plainMessage());
-            }
-        });
-
-        assertEquals("email: network error on channel __MAIN__, cause: read timed out", exception.getMessage());
-        assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
-        assertTrue("next 链上的网络异常应可遍历到",
-                chainContains(exception, SocketTimeoutException.class));
-        assertTrue("nextException 链必须被显式遍历到",
-                nextChainContains(kernelError, SocketTimeoutException.class));
-        assertNoThirdPartyTypeName(exception.getMessage());
-    }
-
-    /**
-     * 场景 10：next-only 形态的嵌套链（{@code setNextException} 构造），嵌套为认证失败仍判 SMTP 错误。
-     *
-     * <p>覆盖定位同场景 11：证明该形态归类正确，不断言 next 分支的必要性。</p>
-     */
-    @Test
-    public void scenario10SmtpErrorInNestedException() {
-        final AuthenticationFailedException root = new AuthenticationFailedException("535 auth failed");
-        final MessagingException nested = new MessagingException("send failed");
-        nested.setNextException(root);
-        final org.dromara.email.comm.errors.MailException kernelError =
-                new org.dromara.email.comm.errors.MailException(nested);
-        factory.requireClientFor(QQ_SERVER).failWith(kernelError);
-
-        MailException exception = catchMailException(new Runnable() {
-            @Override
-            public void run() {
-                MailKit.send(plainMessage());
-            }
-        });
-
-        assertEquals("email: smtp error on channel __MAIN__, cause: 535 auth failed", exception.getMessage());
-        assertSame("cause 必须是被捕获的原异常", kernelError, exception.getCause());
-        assertTrue("嵌套的认证失败异常应可遍历到",
-                chainContains(exception, AuthenticationFailedException.class));
-        assertTrue("nextException 链必须被显式遍历到",
-                nextChainContains(kernelError, AuthenticationFailedException.class));
-        assertNoThirdPartyTypeName(exception.getMessage());
-    }
-
-    /** 场景 12：HTML 内容串与模板名互斥（构建期校验，不进入发送期）。 */
-    @Test
-    public void scenario12MutuallyExclusiveHtml() {
-        try {
-            MailMessage.builder()
-                    .to("x@qq.test")
-                    .subject("conflict")
-                    .htmlContent("<b>x</b>")
-                    .htmlTemplateName("notice.html")
-                    .build();
-            fail("HTML 内容串与模板名同时非空时构建必须失败");
-        } catch (MailException e) {
-            assertEquals("email: htmlContent and htmlTemplateName are mutually exclusive", e.getMessage());
-        }
-        assertEquals("互斥校验应在构建期拦截，不调用内核", 0, factory.requireClientFor(QQ_SERVER).count());
-    }
-
-    /**
-     * 场景 13：附件临时文件写入失败的逐字消息与原因保留。
-     *
-     * <p>覆盖层级说明：真实 IO 失败依赖 {@code java.io.tmpdir} 与临时目录静态缓存，在共享测试 JVM 中不可靠重放，
-     * 故此处直接断言消息工厂的逐字措辞与 cause 保留；附件正路的落盘 / 清理由 {@code SendContractTest} 实测覆盖。</p>
-     */
-    @Test
-    public void scenario13AttachmentWriteFailureMessage() {
-        IOException cause = new IOException("No space left on device");
-        MailException exception = MailErrors.attachmentWriteFailed("a.txt", cause);
-
-        assertEquals("email: failed to write attachment a.txt to temp file, cause: No space left on device",
-                exception.getMessage());
-        assertSame("原因必须保留", cause, exception.getCause());
-        assertNoThirdPartyTypeName(exception.getMessage());
-    }
-
-    /** 场景 14：HTML 模板在 classpath 上不存在。 */
-    @Test
-    public void scenario14HtmlTemplateNotFound() {
-        final MailMessage message = MailMessage.builder()
-                .to("x@qq.test")
-                .subject("missing template")
-                .htmlTemplateName("no-such-template.html")
-                .build();
-
-        assertMessage("email: html template not found: no-such-template.html on classpath template/",
-                new Runnable() {
-                    @Override
-                    public void run() {
-                        MailKit.send(message);
-                    }
-                });
-        assertEquals("模板缺失时不得调用内核", 0, factory.requireClientFor(QQ_SERVER).count());
-    }
-
-    /** 场景 15：装配期构建客户端失败（包装内核构建异常的 cause）。 */
-    @Test
-    public void scenario15BuildClientFailed() {
-        plugin.stop();
-        final MessagingException root = new MessagingException("boom");
-        TestHooks.installClientFactory(new java.util.function.Function<
-                org.dromara.email.comm.config.MailSmtpConfig, org.dromara.email.api.MailClient>() {
-            @Override
-            public org.dromara.email.api.MailClient apply(org.dromara.email.comm.config.MailSmtpConfig config) {
-                throw new org.dromara.email.comm.errors.MailException(root);
-            }
-        });
-
-        try {
-            new EmailPlugin(TestProps.singleChannel(QQ_SERVER)).start();
-            fail("构建失败时启动必须失败");
-        } catch (MailException e) {
-            assertEquals("email: failed to build smtp client for channel __MAIN__, cause: boom", e.getMessage());
-            assertTrue("原因应为内核构建异常", e.getCause() instanceof MessagingException);
-            assertNoThirdPartyTypeName(e.getMessage());
-        }
-        assertFalse("构建失败后不得留下装配状态", MailChannelManager.isStarted());
-    }
-
-    /** 表外消息（经批准）：装配入口配置源为空。 */
+    /** 装配入口配置源为空时的逐字消息。 */
     @Test
     public void propNullMessage() {
         try {
             new EmailPlugin(null);
             fail("配置源为空时必须立即失败");
-        } catch (MailException e) {
+        } catch (EmailException e) {
             assertEquals("email: prop can not be null", e.getMessage());
         }
     }
 
-    /** 所有消息统一前缀，且不含第三方 / 框架类名。 */
+    /** 发送消息为空的逐字消息。 */
     @Test
-    public void allMessagesSharePrefixAndLeakNoTypeNames() {
-        String[] messages = new String[] {
-            MailErrors.messageNull().getMessage(),
-            MailErrors.emptyRecipients().getMessage(),
-            MailErrors.blankSubject().getMessage(),
-            MailErrors.requiredConfig("email.port", null).getMessage(),
-            MailErrors.notStarted().getMessage(),
-            MailErrors.channelNotFound("ghost").getMessage(),
-            MailErrors.invalidConfig("email.channelNames", "bad.name", "channel name is reserved: bad.name").getMessage(),
-            MailErrors.sms4jMissing().getMessage(),
-            MailErrors.invalidInteger("email.port", "x").getMessage(),
-            MailErrors.smtpError("qq", new MessagingException("boom")).getMessage(),
-            MailErrors.networkError("qq", new SocketException("boom")).getMessage(),
-            MailErrors.mutuallyExclusiveHtml().getMessage(),
-            MailErrors.attachmentWriteFailed("a.txt", new IOException("boom")).getMessage(),
-            MailErrors.htmlTemplateNotFound("t.html").getMessage(),
-            MailErrors.buildClientFailed("qq", new MessagingException("boom")).getMessage()
-        };
-        for (String message : messages) {
-            assertNotNull(message);
-            assertTrue("消息必须以统一前缀开头: " + message, message.startsWith("email: "));
-            assertNoThirdPartyTypeName(message);
+    public void messageNullMessage() {
+        assertMessage("email: message must not be null", new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.use("notice").send(null);
+            }
+        });
+    }
+
+    /** 收件人列表为空的逐字消息（构建期校验）。 */
+    @Test
+    public void emptyRecipientsMessage() {
+        try {
+            EmailMessage.builder().subject("hello").body("body").build();
+            fail("收件人为空时必须拒绝");
+        } catch (EmailException e) {
+            assertEquals("email: recipient list must not be empty", e.getMessage());
         }
     }
 
-    private static void assertMessage(String expected, Runnable action) {
-        MailException exception = catchMailException(action);
-        assertEquals(expected, exception.getMessage());
+    /** 主题为空白时的逐字消息（构建期校验）。 */
+    @Test
+    public void blankSubjectMessage() {
+        try {
+            EmailMessage.builder().to("x@buyer.test").subject("   ").body("body").build();
+            fail("主题为空白时必须拒绝");
+        } catch (EmailException e) {
+            assertEquals("email: subject must not be blank", e.getMessage());
+        }
     }
 
-    private static MailException catchMailException(Runnable action) {
+    /** 未装配状态下调用门面（清空注册表等价于未装配）的逐字消息。 */
+    @Test
+    public void notStartedMessage() {
+        EmailChannelManager.clear();
+        assertMessage(NOT_STARTED, new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(plainMessage());
+            }
+        });
+        assertMessage(NOT_STARTED, new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.use();
+            }
+        });
+    }
+
+    /** 通道不存在的逐字消息，通道名为空时以占位符显示。 */
+    @Test
+    public void channelNotFoundMessage() {
+        assertMessage("email: channel not found: ghost", new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.use("ghost");
+            }
+        });
+        assertMessage("email: channel not found: <empty>", new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.use(null);
+            }
+        });
+    }
+
+    /** 收件人地址非法的逐字消息。 */
+    @Test
+    public void invalidAddressMessage() {
+        final EmailMessage message = EmailMessage.builder().to("bad address").subject("地址").body("正文").build();
+        assertMessage("email: invalid address: bad address", new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(message);
+            }
+        });
+    }
+
+    /** SMTP 返回错误保留 cause 且消息逐字，消息不含第三方类型名。 */
+    @Test
+    public void smtpErrorMessageKeepsCause() {
+        final AuthenticationFailedException root = new AuthenticationFailedException("535 auth failed");
+        transport.failWith(root);
+
+        EmailException exception = catchEmailException(new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(plainMessage());
+            }
+        });
+
+        assertEquals("email: smtp error on channel notice, cause: 535 auth failed", exception.getMessage());
+        assertSame("cause 必须是被捕获的原异常", root, exception.getCause());
+        assertNoThirdPartyTypeName(exception.getMessage());
+    }
+
+    /** 外层包装异常的消息不被采用，只取异常链最深层的非空描述。 */
+    @Test
+    public void smtpErrorUsesDeepestCauseMessage() {
+        final MessagingException failure =
+                new MessagingException("send failed", new AuthenticationFailedException("535 auth failed"));
+        transport.failWith(failure);
+
+        EmailException exception = catchEmailException(new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(plainMessage());
+            }
+        });
+
+        assertEquals("email: smtp error on channel notice, cause: 535 auth failed", exception.getMessage());
+        assertSame("cause 必须是被捕获的原异常", failure, exception.getCause());
+        assertNoThirdPartyTypeName(exception.getMessage());
+    }
+
+    /** 异常链含网络异常时判为网络错误，原因链完整保留。 */
+    @Test
+    public void networkErrorMessageKeepsCause() {
+        final MessagingException failure =
+                new MessagingException("send failed", new SocketException("connection reset"));
+        transport.failWith(failure);
+
+        EmailException exception = catchEmailException(new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(plainMessage());
+            }
+        });
+
+        assertEquals("email: network error on channel notice, cause: connection reset", exception.getMessage());
+        assertSame("cause 必须是被捕获的原异常", failure, exception.getCause());
+        assertTrue("原因链中应可遍历到网络异常", chainContains(exception, SocketException.class));
+        assertNoThirdPartyTypeName(exception.getMessage());
+    }
+
+    /** next 异常链上的网络异常同样判为网络错误。 */
+    @Test
+    public void networkErrorThroughNextExceptionChain() {
+        final MessagingException failure = new MessagingException("send failed");
+        failure.setNextException(new SocketTimeoutException("read timed out"));
+        transport.failWith(failure);
+
+        EmailException exception = catchEmailException(new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(plainMessage());
+            }
+        });
+
+        assertEquals("email: network error on channel notice, cause: read timed out", exception.getMessage());
+        assertSame("cause 必须是被捕获的原异常", failure, exception.getCause());
+        assertTrue("next 链上的网络异常应可遍历到", chainContains(exception, SocketTimeoutException.class));
+        assertNoThirdPartyTypeName(exception.getMessage());
+    }
+
+    /** 异常链没有任何可用描述时以占位符显示原因，仍判为 SMTP 错误。 */
+    @Test
+    public void smtpErrorWithoutCauseMessageShowsPlaceholder() {
+        transport.failWith(new MessagingException());
+
+        EmailException exception = catchEmailException(new Runnable() {
+            @Override
+            public void run() {
+                EmailKit.send(plainMessage());
+            }
+        });
+
+        assertEquals("email: smtp error on channel notice, cause: <empty>", exception.getMessage());
+        assertNoThirdPartyTypeName(exception.getMessage());
+    }
+
+    /** 十二条消息逐字稳定、统一前缀，且正文不泄漏第三方类型名。 */
+    @Test
+    public void allTwelveMessagesAreVerbatim() {
+        String[] actual = new String[] {
+            EmailErrors.propNull().getMessage(),
+            EmailErrors.messageNull().getMessage(),
+            EmailErrors.emptyRecipients().getMessage(),
+            EmailErrors.blankSubject().getMessage(),
+            EmailErrors.requiredConfig("email.<name>.host", null).getMessage(),
+            EmailErrors.invalidConfig("email.notice.port", "abc",
+                    "must be an integer between 1 and 65535").getMessage(),
+            EmailErrors.notStarted().getMessage(),
+            EmailErrors.channelNotFound("ghost").getMessage(),
+            EmailErrors.dependencyMissing().getMessage(),
+            EmailErrors.invalidAddress("bad address").getMessage(),
+            EmailErrors.smtpError("notice", new MessagingException("535 auth failed")).getMessage(),
+            EmailErrors.networkError("notice", new SocketException("connection reset")).getMessage()
+        };
+        String[] expected = new String[] {
+            "email: prop can not be null",
+            "email: message must not be null",
+            "email: recipient list must not be empty",
+            "email: subject must not be blank",
+            "email: config email.<name>.host is required but was: <empty>",
+            "email: config email.notice.port is invalid but was: abc,"
+                    + " reason: must be an integer between 1 and 65535",
+            "email: plugin not started or stopped, call EmailPlugin.start() first",
+            "email: channel not found: ghost",
+            "email: com.sun.mail:javax.mail:1.6.2 is required, add it to your dependencies",
+            "email: invalid address: bad address",
+            "email: smtp error on channel notice, cause: 535 auth failed",
+            "email: network error on channel notice, cause: connection reset"
+        };
+        assertEquals("消息条数与期望一致", expected.length, actual.length);
+        for (int i = 0; i < expected.length; i++) {
+            assertNotNull(actual[i]);
+            assertEquals("第 " + (i + 1) + " 条消息必须逐字相符", expected[i], actual[i]);
+            assertTrue("消息必须以统一前缀开头: " + actual[i], actual[i].startsWith("email: "));
+            if (i != 8) {
+                assertNoThirdPartyTypeName(actual[i]);
+            }
+        }
+        assertTrue("依赖缺失消息必须给出引入坐标", actual[8].contains("com.sun.mail:javax.mail:1.6.2"));
+    }
+
+    // ---------------------------------------------------------------- 工具方法
+
+    /**
+     * 断言动作抛出的异常消息逐字相符。
+     *
+     * @param expected 期望的异常消息
+     * @param action   待执行动作
+     */
+    private static void assertMessage(String expected, Runnable action) {
+        assertEquals(expected, catchEmailException(action).getMessage());
+    }
+
+    /**
+     * 执行动作并返回其抛出的模块异常。
+     *
+     * @param action 待执行动作
+     * @return 模块异常
+     */
+    private static EmailException catchEmailException(Runnable action) {
         try {
             action.run();
-            fail("应抛出 MailException");
+            fail("应抛出 EmailException");
             return null;
-        } catch (MailException e) {
+        } catch (EmailException e) {
             return e;
         }
     }
 
-    private static void assertStartMessage(Prop prop, String expected) {
-        try {
-            new EmailPlugin(prop).start();
-            fail("启动必须失败: " + expected);
-        } catch (MailException e) {
-            assertEquals(expected, e.getMessage());
-        }
-    }
-
-    /** 判定某类型是否出现在 {@code getCause()} 或 {@code getNextException()} 两条链上。 */
+    /**
+     * 判定某类型是否出现在 {@code getCause()} 或 {@code getNextException()} 两条异常链上。
+     *
+     * @param error 起始异常
+     * @param type  目标类型
+     * @return 链上存在该类型时为 {@code true}
+     */
     private static boolean chainContains(Throwable error, Class<? extends Throwable> type) {
         return chainContains(error, type, 0);
     }
 
+    /**
+     * 在深度上限内递归判定异常链上是否存在目标类型。
+     *
+     * @param error 起始异常
+     * @param type  目标类型
+     * @param depth 当前深度
+     * @return 链上存在该类型时为 {@code true}
+     */
     private static boolean chainContains(Throwable error, Class<? extends Throwable> type, int depth) {
-        if (error == null || depth > MAX_CHAIN_DEPTH) {
+        if (error == null || depth > 16) {
             return false;
         }
         if (type.isInstance(error)) {
@@ -458,49 +360,24 @@ public class ExceptionContractTest {
     }
 
     /**
-     * 只沿 {@code getNextException()} 链判定类型存在性（先经 cause 链定位到邮件协议异常）。
+     * 断言消息正文不含第三方 / 框架类型名。
      *
-     * <p>用于显式断言「next 链被覆盖」这一形态，不用于断言实现的 next 分支必要性。</p>
-     *
-     * @param error 起始异常
-     * @param type  目标类型
-     * @return next 链上是否存在该类型
+     * @param message 异常消息
      */
-    private static boolean nextChainContains(Throwable error, Class<? extends Throwable> type) {
-        MessagingException messaging = firstMessagingException(error, 0);
-        if (messaging == null) {
-            return false;
-        }
-        Exception next = messaging.getNextException();
-        int depth = 0;
-        while (next != null && depth <= MAX_CHAIN_DEPTH) {
-            if (type.isInstance(next)) {
-                return true;
-            }
-            next = next instanceof MessagingException
-                    ? ((MessagingException) next).getNextException() : null;
-            depth++;
-        }
-        return false;
-    }
-
-    private static MessagingException firstMessagingException(Throwable error, int depth) {
-        if (error == null || depth > MAX_CHAIN_DEPTH) {
-            return null;
-        }
-        if (error instanceof MessagingException) {
-            return (MessagingException) error;
-        }
-        return firstMessagingException(error.getCause(), depth + 1);
-    }
-
     private static void assertNoThirdPartyTypeName(String message) {
-        assertFalse("消息不得含内核类型名: " + message, message.contains("org.dromara.email"));
         assertFalse("消息不得含邮件协议类型名: " + message, message.contains("javax.mail"));
         assertFalse("消息不得含邮件协议实现类名: " + message, message.contains("com.sun.mail"));
+        assertFalse("消息不得含框架类型名: " + message, message.contains("cn.aifei"));
+        assertFalse("消息不得含网络异常类名: " + message, message.contains("java.net"));
+        assertFalse("消息不得含异常类名: " + message, message.contains("Exception"));
     }
 
-    private static MailMessage plainMessage() {
-        return MailMessage.builder().to("x@qq.test").subject("hello").body("plain body").build();
+    /**
+     * 构造一封最小合法消息。
+     *
+     * @return 邮件消息
+     */
+    private static EmailMessage plainMessage() {
+        return EmailMessage.builder().to("x@buyer.test").subject("hello").body("plain body").build();
     }
 }

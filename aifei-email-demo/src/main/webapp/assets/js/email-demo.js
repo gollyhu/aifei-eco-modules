@@ -6,7 +6,7 @@
         channelInfo: '加载中…',
         configError: '—',
         depMissing: '—',
-        templateResult: '—',
+        captured: '尚无捕获',
         state: '加载中…'
     };
 
@@ -25,10 +25,6 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         }).then(function (r) { return r.json(); });
-    }
-
-    function parseJSON(text, fallback) {
-        try { return JSON.parse(text || '{}'); } catch (e) { return fallback; }
     }
 
     function refreshChannels() {
@@ -50,6 +46,18 @@
         });
     }
 
+    function refreshCaptured() {
+        return getJSON('/email/demo/captured').then(function (res) {
+            var data = res.data || {};
+            if (!data.last) {
+                showEmpty('captured', EMPTY_TEXT.captured);
+                return;
+            }
+            el('captured').className = 'out';
+            show('captured', JSON.stringify(data, null, 2));
+        });
+    }
+
     function refreshState() {
         return getJSON('/email/demo/state').then(function (res) {
             el('state').className = 'out';
@@ -57,22 +65,18 @@
         });
     }
 
-    function sendBody(templateMode) {
-        var bodyType = templateMode ? 'template' : val('bodyType');
-        var body = {
+    function sendBody() {
+        return {
             channel: val('channel'),
-            to: templateMode ? val('templateTo') : val('to'),
-            subject: templateMode ? ('模板邮件：' + val('templateName')) : val('subject'),
-            bodyType: bodyType,
-            content: val('content'),
-            templateName: templateMode ? val('templateName') : val('sendTemplateName'),
-            variables: parseJSON(templateMode ? val('templateVariables') : val('sendVariables'), {})
+            to: val('to'),
+            cc: val('cc'),
+            bcc: val('bcc'),
+            subject: val('subject'),
+            body: val('body'),
+            html: val('html'),
+            attachmentName: val('attachmentName'),
+            attachmentContent: val('attachmentContent')
         };
-        if (!templateMode) {
-            body.attachmentName = val('attachmentName');
-            body.attachmentContent = val('attachmentContent');
-        }
-        return body;
     }
 
     function resetAll() {
@@ -80,18 +84,21 @@
             if (id === 'state' || id === 'channelInfo') { return; }
             showEmpty(id, EMPTY_TEXT[id]);
         });
-        el('templatePreview').className = 'preview empty';
-        el('templatePreview').textContent = '渲染预览将显示在这里';
     }
 
     function bind() {
         el('sendBtn').onclick = function () {
-            postJSON('/email/demo/send', sendBody(false)).then(function (res) {
+            postJSON('/email/demo/send', sendBody()).then(function (res) {
+                var data = res.data || {};
                 el('sendResult').className = 'out';
-                show('sendResult', JSON.stringify(res, null, 2));
+                show('sendResult', res.code === 0
+                    ? JSON.stringify({ channel: data.channel, mime: data.mime }, null, 2)
+                    : (res.msg || JSON.stringify(res)));
+                return Promise.all([refreshCaptured(), refreshState()]);
             });
         };
         el('refreshChannels').onclick = refreshChannels;
+        el('refreshCaptured').onclick = refreshCaptured;
         el('configErrorBtn').onclick = function () {
             getJSON('/email/demo/config-error').then(function (res) {
                 el('configError').className = 'out';
@@ -104,28 +111,15 @@
                 show('depMissing', (res.data && res.data.error) || res.msg || JSON.stringify(res));
             });
         };
-        el('templateBtn').onclick = function () {
-            postJSON('/email/demo/html-template', sendBody(true)).then(function (res) {
-                var data = res.data || {};
-                el('templateResult').className = 'out';
-                show('templateResult', JSON.stringify({
-                    channel: data.channel,
-                    error: data.error,
-                    templateName: data.templateName
-                }, null, 2));
-                var preview = el('templatePreview');
-                preview.className = data.renderedHtml ? 'preview' : 'preview empty';
-                preview.innerHTML = data.renderedHtml || '模板不存在或为空';
-                return refreshChannels();
-            });
-        };
         el('resetBtn').onclick = function () {
             resetAll();
-            return Promise.all([refreshChannels(), refreshState()]);
+            return postJSON('/email/demo/clear', {}).then(function () {
+                return Promise.all([refreshChannels(), refreshCaptured(), refreshState()]);
+            });
         };
     }
 
     bind();
     resetAll();
-    Promise.all([refreshChannels(), refreshState()]);
+    Promise.all([refreshChannels(), refreshCaptured(), refreshState()]);
 })();

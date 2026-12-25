@@ -121,6 +121,7 @@
         <fury-core.version>0.10.3</fury-core.version>
         <caffeine.version>2.9.3</caffeine.version>
         <sms4j.version>3.3.6</sms4j.version>
+        <javax.mail.version>1.6.2</javax.mail.version>
         <easyexcel.version>3.3.2</easyexcel.version>
         <ip2region.version>3.3.7</ip2region.version>
         <!-- GeoLite2 读取器内核：2.1.0 是最后一条 Java 8（major 52）线，零传递依赖 -->
@@ -315,9 +316,9 @@
                 <version>${sms4j.version}</version>
             </dependency>
             <dependency>
-                <groupId>org.dromara.sms4j</groupId>
-                <artifactId>sms4j-Email-core</artifactId>
-                <version>${sms4j.version}</version>
+                <groupId>com.sun.mail</groupId>
+                <artifactId>javax.mail</artifactId>
+                <version>${javax.mail.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.alibaba</groupId>

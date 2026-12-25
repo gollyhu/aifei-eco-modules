@@ -7,19 +7,16 @@
 package cn.hg.aifei.email.demo.service;
 
 import cn.aifei.core.Path;
-import cn.aifei.util.Prop;
-import cn.hg.aifei.email.MailClient;
-import cn.hg.aifei.email.MailException;
-import cn.hg.aifei.email.MailKit;
-import cn.hg.aifei.email.MailMessage;
-import cn.hg.aifei.email.MailResult;
-import cn.hg.aifei.email.aifei.DemoConfigBridge;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
+import cn.aifei.util.Prop;
+import cn.hg.aifei.email.EmailClient;
+import cn.hg.aifei.email.EmailException;
+import cn.hg.aifei.email.EmailKit;
+import cn.hg.aifei.email.EmailMessage;
+import cn.hg.aifei.email.aifei.DemoConfigBridge;
+import cn.hg.aifei.email.demo.mock.MockMailInstaller;
 import cn.hg.aifei.email.internal.smtp.DemoMailMockBridge;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,15 +26,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * demo 演示服务：发送全链路真实走 {@code MailKit} → {@code SmtpMailSender} → mock 内核客户端；
- * 错误消息由库内 {@code MailErrors} 真实构造（配置错误态只做校验、不进装配，避免污染运行中的注册表）。
+ * demo 演示服务：发送全链路真实走 {@code EmailKit} → {@code SmtpEmailClient} 组装 MIME，再由捕获型
+ * {@code Transport} 记录摘要；错误消息由库内 {@code EmailErrors} 真实构造（配置错误态只做校验、不进装配，
+ * 避免污染运行中的注册表）。
  */
 @Path("/email/demo")
 public class EmailDemoService {
 
-    private static final String TEMPLATE_PREFIX = "template/";
-    private static final String DEFAULT_TEMPLATE = "notice.html";
-    private static final String SMS4J_VERSION = "3.3.6";
+    private static final String MAIL_VERSION = "1.6.2";
 
     /** 演示页视图。 */
     @Path("page")
@@ -45,17 +41,21 @@ public class EmailDemoService {
         return "/email/index.html";
     }
 
-    /** 发送：通道 + 收件人 + 主题 + 正文类型（+ 可选模板名 / 附件），返回发送结果。 */
+    /** 发送：通道 + 收件人 / 抄送 / 密送 + 主题 + 纯文本正文 + HTML 内容 + 可选附件，返回通道与捕获的 MIME 摘要。 */
     @Path("send")
     public Out send(In in) {
         Map<String, Object> body = bodyOf(in);
         String channel = text(body.get("channel"));
         try {
-            MailMessage message = messageOf(body);
-            MailClient client = isBlank(channel) ? MailKit.defaultClient() : MailKit.use(channel);
-            MailResult result = client.send(message);
-            return Out.ok().data(resultOf(result));
-        } catch (MailException e) {
+            EmailMessage message = messageOf(body);
+            EmailClient client = isBlank(channel) ? EmailKit.use() : EmailKit.use(channel);
+            client.send(message);
+            Map<String, Object> data = new LinkedHashMap<String, Object>();
+            data.put("channel", client.channelName());
+            data.put("mime", MockMailInstaller.transport().last());
+            data.put("captured", Integer.valueOf(MockMailInstaller.transport().count()));
+            return Out.ok().data(data);
+        } catch (EmailException e) {
             return Out.fail(e.getMessage());
         }
     }
@@ -65,15 +65,33 @@ public class EmailDemoService {
     public Out channels() {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         try {
-            Set<String> channels = MailKit.channels();
+            Set<String> channels = EmailKit.channels();
             List<String> names = new ArrayList<String>(channels);
             Collections.sort(names);
             data.put("channels", names);
-            data.put("default", MailKit.defaultClient().channelName());
-        } catch (MailException e) {
+            data.put("default", EmailKit.use().channelName());
+        } catch (EmailException e) {
             data.put("channels", Collections.<String>emptyList());
             data.put("default", "");
         }
+        return Out.ok().data(data);
+    }
+
+    /** 已捕获 MIME 摘要：返回数量与最近一次摘要（尚无捕获时 {@code last} 为 {@code null}，页面呈现空态）。 */
+    @Path("captured")
+    public Out captured() {
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("count", Integer.valueOf(MockMailInstaller.transport().count()));
+        data.put("last", MockMailInstaller.transport().last());
+        return Out.ok().data(data);
+    }
+
+    /** 清空捕获记录（页面「清空展示」回到空态）。 */
+    @Path("clear")
+    public Out clear() {
+        MockMailInstaller.transport().clear();
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("count", Integer.valueOf(0));
         return Out.ok().data(data);
     }
 
@@ -81,12 +99,14 @@ public class EmailDemoService {
     @Path("config-error")
     public Out configError() {
         Prop invalid = new Prop();
-        invalid.getProperties().setProperty("email.smtp-server", "smtp.qq.test");
-        invalid.getProperties().setProperty("email.port", "465");
+        // 旧键名 smtp-server 已不存在：严格校验按「未知选项」启动失败，消息含完整键名与原值
+        invalid.getProperties().setProperty("email.notice.host", "smtp.qq.test");
+        invalid.getProperties().setProperty("email.notice.from", "notice@example.com");
+        invalid.getProperties().setProperty("email.notice.smtp-server", "smtp.qq.test");
         try {
             DemoConfigBridge.validate(invalid);
             return Out.fail("unexpected: invalid config accepted");
-        } catch (MailException e) {
+        } catch (EmailException e) {
             return Out.of("error", e.getMessage());
         }
     }
@@ -95,47 +115,12 @@ public class EmailDemoService {
     @Path("dependency-missing")
     public Out dependencyMissing() {
         try {
-            DemoMailMockBridge.requireSms4j(new ClassLoader(null) {
+            DemoMailMockBridge.requireMail(new ClassLoader(null) {
             });
             return Out.fail("unexpected: dependency probe succeeded");
-        } catch (MailException e) {
+        } catch (EmailException e) {
             return Out.of("error", e.getMessage());
         }
-    }
-
-    /** HTML 模板渲染：返回 demo 侧预览（同名变量替换）与真实发送结果。 */
-    @Path("html-template")
-    public Out htmlTemplateName(In in) {
-        Map<String, Object> body = bodyOf(in);
-        String templateName = isBlank(text(body.get("templateName")))
-                ? DEFAULT_TEMPLATE : text(body.get("templateName"));
-        Map<String, String> variables = variablesOf(body.get("variables"));
-        Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("templateName", templateName);
-        data.put("renderedHtml", renderPreview(templateName, variables));
-
-        Map<String, Object> sendBody = new LinkedHashMap<String, Object>(body);
-        sendBody.put("bodyType", "template");
-        sendBody.put("templateName", templateName);
-        sendBody.put("variables", variables);
-        // 该端点只要求模板名 + 变量，主题与收件人缺失时用演示默认值兜底
-        if (isBlank(text(sendBody.get("subject")))) {
-            sendBody.put("subject", "模板邮件：" + templateName);
-        }
-        if (isBlank(text(sendBody.get("to")))) {
-            sendBody.put("to", "buyer@example.com");
-        }
-        try {
-            MailMessage message = messageOf(sendBody);
-            String channel = text(body.get("channel"));
-            MailClient client = isBlank(channel) ? MailKit.defaultClient() : MailKit.use(channel);
-            MailResult result = client.send(message);
-            data.putAll(resultOf(result));
-        } catch (MailException e) {
-            data.put("channel", "");
-            data.put("error", e.getMessage());
-        }
-        return Out.ok().data(data);
     }
 
     /** 依赖与通道状态展示。 */
@@ -143,45 +128,58 @@ public class EmailDemoService {
     public Out state() {
         boolean available;
         try {
-            DemoMailMockBridge.requireSms4j(EmailDemoService.class.getClassLoader());
+            DemoMailMockBridge.requireMail(EmailDemoService.class.getClassLoader());
             available = true;
-        } catch (MailException e) {
+        } catch (EmailException e) {
             available = false;
         }
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("sms4jAvailable", Boolean.valueOf(available));
-        data.put("version", SMS4J_VERSION);
+        data.put("mailAvailable", Boolean.valueOf(available));
+        data.put("mailVersion", MAIL_VERSION);
         data.put("mock", Boolean.TRUE);
+        data.put("captured", Integer.valueOf(MockMailInstaller.transport().count()));
         data.put("channels", channels().getData());
         return Out.ok().data(data);
     }
 
+    /**
+     * 取请求体 Map，空请求体返回空 Map。
+     *
+     * @param in 请求输入
+     * @return 请求体字段映射
+     */
     private static Map<String, Object> bodyOf(In in) {
         Map<String, Object> body = in.getMap("");
         return body == null ? new LinkedHashMap<String, Object>() : body;
     }
 
-    private static Map<String, Object> resultOf(MailResult result) {
-        Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("channel", result.getChannelName());
-        return data;
-    }
-
-    private static MailMessage messageOf(Map<String, Object> body) {
-        String bodyType = text(body.get("bodyType"));
-        MailMessage.Builder builder = MailMessage.builder()
+    /**
+     * 由请求体构建不可变消息：收件人 / 抄送 / 密送、主题、纯文本正文、HTML 内容与可选附件字节。
+     *
+     * @param body 请求体字段映射
+     * @return 消息值对象
+     * @throws EmailException 收件人为空或主题为空白
+     */
+    private static EmailMessage messageOf(Map<String, Object> body) {
+        EmailMessage.Builder builder = EmailMessage.builder()
                 .to(recipientsOf(body.get("to")).toArray(new String[0]))
                 .subject(text(body.get("subject")));
-
-        if ("template".equals(bodyType)) {
-            builder.htmlTemplateName(text(body.get("templateName")))
-                    .templateVariables(variablesOf(body.get("variables")));
-        } else if ("html".equals(bodyType)) {
-            builder.htmlContent(text(body.get("content")));
-        } else {
-            builder.body(text(body.get("content")));
+        String cc = text(body.get("cc"));
+        if (!isBlank(cc)) {
+            builder.cc(recipientsOf(cc).toArray(new String[0]));
         }
-
+        String bcc = text(body.get("bcc"));
+        if (!isBlank(bcc)) {
+            builder.bcc(recipientsOf(bcc).toArray(new String[0]));
+        }
+        String plainText = text(body.get("body"));
+        if (!isBlank(plainText)) {
+            builder.body(plainText);
+        }
+        String html = text(body.get("html"));
+        if (!isBlank(html)) {
+            builder.html(html);
+        }
         String attachmentName = text(body.get("attachmentName"));
         String attachmentContent = text(body.get("attachmentContent"));
         if (!isBlank(attachmentName) && !isBlank(attachmentContent)) {
@@ -190,6 +188,12 @@ public class EmailDemoService {
         return builder.build();
     }
 
+    /**
+     * 把逗号 / 分号分隔的地址串拆为地址列表，空白项忽略。
+     *
+     * @param value 地址串（{@code null} 时返回空列表）
+     * @return 地址列表
+     */
     private static List<String> recipientsOf(Object value) {
         List<String> recipients = new ArrayList<String>();
         if (value != null) {
@@ -202,75 +206,22 @@ public class EmailDemoService {
         return recipients;
     }
 
-    private static Map<String, String> variablesOf(Object value) {
-        Map<String, String> variables = new LinkedHashMap<String, String>();
-        if (value instanceof Map) {
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
-                variables.put(String.valueOf(entry.getKey()),
-                        entry.getValue() == null ? "" : String.valueOf(entry.getValue()));
-            }
-        }
-        return variables;
-    }
-
     /**
-     * demo 展示层预览：对模板串做同名 {@code #{变量名}} 替换（仅用于页面预览）。
+     * 取字段文本值，缺省返回 {@code null}。
      *
-     * <p>属 demo 展示逻辑，不进入库公共面、不引模板引擎；库侧只承诺把变量交给内核的语义。</p>
-     *
-     * @param templateName classpath 模板名
-     * @param variables    变量
-     * @return 预览 HTML（模板缺失时返回空串）
+     * @param value 字段原值
+     * @return 文本值或 {@code null}
      */
-    private static String renderPreview(String templateName, Map<String, String> variables) {
-        String template = readTemplate(templateName);
-        if (template == null) {
-            return "";
-        }
-        String rendered = template;
-        for (Map.Entry<String, String> entry : variables.entrySet()) {
-            rendered = rendered.replace("#{" + entry.getKey() + "}", entry.getValue());
-        }
-        return rendered;
-    }
-
-    private static String readTemplate(String templateName) {
-        ClassLoader loader = Thread.currentThread().getContextClassLoader();
-        if (loader == null) {
-            loader = EmailDemoService.class.getClassLoader();
-        }
-        InputStream in = loader.getResourceAsStream(TEMPLATE_PREFIX + templateName);
-        if (in == null) {
-            return null;
-        }
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            int read = in.read(buffer);
-            while (read >= 0) {
-                out.write(buffer, 0, read);
-                read = in.read(buffer);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return null;
-        } finally {
-            closeQuietly(in);
-        }
-    }
-
-    private static void closeQuietly(InputStream in) {
-        try {
-            in.close();
-        } catch (IOException ignored) {
-            // 关闭失败不影响已读入内存的模板内容
-        }
-    }
-
     private static String text(Object value) {
         return value == null ? null : String.valueOf(value);
     }
 
+    /**
+     * 判断字符串为 {@code null} 或空白。
+     *
+     * @param value 待判定值
+     * @return 为 {@code null} 或去空白后为空时 {@code true}
+     */
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
     }

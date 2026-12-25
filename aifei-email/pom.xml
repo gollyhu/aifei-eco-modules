@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>aifei-email</name>
-    <description>出站邮件通道统一门面 SDK：纯文本 / HTML 模板 / 多收件人 / 附件，多 SMTP 配置池切换，基于 sms4j-Email-core 二次封装（可选引入）</description>
+    <description>出站邮件通道统一门面 SDK：纯文本 / HTML / 多收件人 / 抄送密送 / 附件字节，多 SMTP 通道按名切换，基于 JavaMail（javax.mail）直接实现（可选引入）</description>
 
     <url>https://github.com/gollyhu/aifei-email</url>
 
@@ -87,10 +87,10 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- 唯一实现内核：optional 阻断传递，消费方按需自带；缺失时启动期抛可读 MailException -->
+        <!-- 唯一实现内核：optional 阻断传递，消费方按需自带；缺失时启动期抛可读 EmailException -->
         <dependency>
-            <groupId>org.dromara.sms4j</groupId>
-            <artifactId>sms4j-Email-core</artifactId>
+            <groupId>com.sun.mail</groupId>
+            <artifactId>javax.mail</artifactId>
             <optional>true</optional>
         </dependency>
 
