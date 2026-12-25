@@ -79,7 +79,7 @@
 - **`null` 的判定与转换只有一个定义点**：`internal.AbstractCache.toStoredValue(value, cacheNull)`；`fromStoredValue` 负责读取侧还原。
 - **回源单飞（`loader` 语义）**：未命中时按**物理 key** 做同 JVM 回源单飞，并发未命中收敛为一次 `loader` 调用，其余线程复用结果（含 `null`，不受 `cacheNull` 影响）。边界：只覆盖单个 JVM；等待被中断的线程退化为自行回源；`loader` 内不得对**同一缓存实例**的其它 key 再走带 `loader` 的 `get`；`loader` 抛出的 `RuntimeException` / `Error` 原样传递给跟随者。定义点在 `internal.SingleFlight`。
 - **清理语义**：`clear(cacheName)` 清空该名称下的全部缓存项并把该名称移出 `cacheNames()`，非原子、尽力清理。
-- **条件操作（CAS）**：`removeIfEquals` / `expireIfEquals` 在**同一次原子操作**内完成「读当前值 → 字节比较 → `DEL` / `PEXPIRE`」；jedis 侧是单条 Lua 脚本。比较对象是**存储原始字节**：`expectedValue` 经本实例同一个 value codec 序列化后与 `GET` 结果直接比较，**不在比较前解码**。键与期望值都按 `byte[]` 传递（`eval(byte[], List<byte[]>, List<byte[]>)`），期望值的字节装配收敛在 `RedisCache` 的包私有唯一装配点，**不得经 `String` 中转**。脚本返回 `1` 表示比较命中且动作已执行、`0` 表示未发生，不以 `DEL` / `PEXPIRE` 的返回值参与判定。两个 CAS 方法不清理 `cacheNames()` 登记；`expectedValue == null` 由 `CacheValidator.requireExpectedValue` 拒绝（哨兵条目没有 CAS 路径，见附 B）。
+- **条件操作（CAS）**：`removeIfEquals` / `expireIfEquals` 在**同一次原子操作**内完成「读当前值 → 字节比较 → `DEL` / `PEXPIRE`」；jedis 侧是单条 Lua 脚本。比较对象是**存储原始字节**：`expectedValue` 经本实例同一个 value codec 序列化后与 `GET` 结果直接比较，**不在比较前解码**。键与期望值都按 `byte[]` 传递（`eval(byte[], List<byte[]>, List<byte[]>)`），期望值的字节装配收敛在 `RedisCache` 的包私有唯一装配点，**不得经 `String` 中转**。脚本返回 `1` 表示比较命中且动作已执行、`0` 表示未发生，不以 `DEL` / `PEXPIRE` 的返回值参与判定。两个 CAS 方法不清理 `cacheNames()` 登记；`expectedValue == null` 由 `CacheValidator.requireExpectedValue` 拒绝；`cacheNull = true` 写入的 `null` 哨兵没有 CAS 路径，只能用无条件 `remove` 清理。
 - **键分页与筛选查询（`keys`）**：先按业务 key 字典序升序排序，再跳过 `offset` 条取 `limit` 条；筛选先于排序与分页，匹配基于业务 key 字符串形态（`pattern` 为 `null` 或空串时不筛选）。筛选、排序与分页的唯一定义点是 `internal.AbstractCache` 的私有 `page` / `matches`；jedis 侧另按 `matchType` 把匹配下推为 `SCAN` 的 glob 缩小收集范围，但下推是业务 key 匹配的超集，收集后仍须经 `page` 精确筛选。结果是弱一致快照；键枚举只看键存在，哨兵条目的 key 照常返回。
 - **TTL 与命名**：TTL 以毫秒为唯一单位，超限不截断，唯一定义点是 `CacheValidator.requireTtl`；各实例 `namespace` 必须互不相同，名字与命名空间的合法性规则见 `CacheValidator`。
 
@@ -188,12 +188,12 @@
 - 命令：`SET ... PX` / `SET ... NX PX` / `EXISTS` / `PEXPIRE` / `PTTL` / `DEL` / `SADD` / `SREM` / `SMEMBERS` / `SCAN` + `UNLINK` / `EVAL`。
 - **条件操作**：`supportsCas()` 恒返回 `true`；两条私有 `static final String` Lua 脚本统一经 `eval(byte[] script, List<byte[]> keys, List<byte[]> args)` 执行 —— 脚本、key、期望值全部按字节传递，禁止 `eval(String, List<String>, List<String>)`。期望值的字节装配只有一处（包私有 `casExpectedBytes`，返回 `byte[]`），不得出现 `String` 中转。`putIfAbsent` 仍是单条 `SET ... PX ... NX`，其后的 `SADD` 是附加登记，不参与互斥判断（`aifei-lock` 依赖该语义）。
 - 读取结果先过 `AbstractCache.fromStoredValue`，写入值先过 `AbstractCache.toStoredValue`；后者返回 `null` 时直接返回、不发任何命令。`exists` 用 `EXISTS`，不得用 `get(...) != null`。
-- `clear` 用 `SCAN MATCH ... COUNT 1000` 逐页 `UNLINK`，不使用 `KEYS`；glob 转义与 UTF-8 字节转换的唯一实现点是 `redis.RedisKeys`。
-- 覆写钩子：`doPut` / `doPutIfAbsent` 用单条 `SET ... PX` / `SET ... PX ... NX` 并在写入后登记缓存名；`doExpire` 用 `PEXPIRE`；`doCasRemove` / `doCasExpire` 分别用对应脚本调 `evalCas`；`collectKeys` 用 `SCAN MATCH` 收集物理 key、剥前缀还原业务 key，匹配条件按 `matchType` 下推为 glob（下推是业务 key 匹配的超集，精确筛选仍由基类完成）。
+- `clear` 用 `SCAN MATCH ... COUNT 1000` 逐页 `UNLINK`，不使用 `KEYS`；glob 转义、UTF-8 字节转换与 SCAN 分页遍历的唯一实现点是 `redis.RedisKeys`（`scan` / `unlink` / `escapeGlob` / `bytes`，`SCAN_COUNT = 1000` 只在其中定义）。
+- 覆写钩子：`doPut` / `doPutIfAbsent` 用单条 `SET ... PX` / `SET ... PX ... NX` 并在写入后登记缓存名；`doExpire` 用 `PEXPIRE`；`doCasRemove` / `doCasExpire` 分别用对应脚本调 `evalCas`；`collectKeys` 经 `RedisKeys.scan` 收集物理 key、剥前缀还原业务 key，匹配条件按 `matchType` 下推为 glob（下推是业务 key 匹配的超集，精确筛选仍由基类完成）。
 - 实现 `AutoCloseable`：`close()` 关闭连接池，重复调用不重复关闭。
 - 保留 `public String uniqueName()`：唯一名取自 `RedisConfig#uniqueName()`，构造期算好并固定，本类不保留 `RedisConfig`；装配时经 `CacheProviders.Instance` 交给注册表。
 - 实现 `CacheProviders.CounterSource`，`createCounter()` 返回共享同一客户端的 `RedisCounter`。
-- 与 `RedisCounter` 各自的每轮 `SCAN` 工作量提示（`SCAN_COUNT = 1000`）同值但各自定义：属本后端的调参而非存储内容。
+- 每轮 `SCAN` 的工作量提示（`SCAN_COUNT = 1000`）只在 `redis.RedisKeys` 定义，供 `RedisCache` 与 `RedisCounter` 的扫描遍历共用。
 
 ### RedisCounter
 
@@ -265,16 +265,16 @@
 - 参数校验顺序：带 `loader` 的 `get` 为 `loader` → `cacheName` → `key` → TTL；写路径 `put` / `putIfAbsent` / `expire` 为 `cacheName` → `key` → `ttl`；两个 CAS 方法为 `cacheName` → `key` → `expectedValue` → `ttl` → 能力检查；`keys` 为 `cacheName` → `offset` → `limit` → `matchType`；Counter 增减为 `counterName` → `key` → `step` → `ttl`；均不得改变。
 - `internal.CacheValidator` 的 12 个校验方法是参数合法性的唯一定义点，其**判定规则与异常消息文本属冻结契约**，确有变更需求时须先更新测试中的消息断言。
 
-## 重设计决策（1.2.0 · 档 A）
+## 重设计决策（1.2.0）
 
-档 A 只重做表达：能力、公共签名、配置键与可观察行为全部不变；详见 `docs/redesign.md` 提案。
+重设计只做表达与内部结构收敛：能力、公共签名、配置键与可观察行为全部不变。
 
 | # | 决策 | 取舍与代价 |
 | --- | --- | --- |
-| D1 | **不加公共成员**：本轮不新增公共方法 / 类型 / 配置键 | 冻结的 6 类型 / 89 方法原样保留；重载的文档负担仍在，靠主推集合收敛 |
+| D1 | **不加公共成员**：不新增公共方法 / 类型 / 配置键 | 冻结的 6 类型 / 89 方法原样保留；重载的文档负担仍在，靠主推集合收敛 |
 | D2 | Kit 镜像**保留 + javadoc 标注「兼容保留，不推荐新代码使用」**，不加 `@Deprecated` | 不制造编译告警；41 个镜像壳与门禁仍在 |
 | D3 | 删 `UniqueNameAware`，唯一名作为装配期返回值经 `CacheProviders.Instance` 传入 `CacheManager` | `register` 与 provider 返回类型变（internal 非承诺）；运行期不再 `instanceof` |
-| D4 | `AbstractCache` / `AbstractCounter` 收 **final 模板方法 + protected 钩子** | 校验顺序与分页单点维护；与旧「无行为元数据基类」表述冲突，已改 `AGENTS.md` 与附 B |
+| D4 | `AbstractCache` / `AbstractCounter` 收 **final 模板方法 + protected 钩子** | 校验顺序与分页单点维护；与旧「无行为元数据基类」表述冲突，已改 `AGENTS.md` 与本文承载方式表 |
 | D5 | 配置主推 **`cache.jedis.uri`**，不主推 `host` + `port` | 一键覆盖凭据 / 库号，主推键收窄到 8 个；URI 写错时排错不如分列直观 |
 | D6 | `internal` 13 件并成 8 件（`CacheProviders` 合并装配四职责，`KeyPaging` 并入 `AbstractCache`） | 文件更少、装配关注点同处一文件；`CacheProviders` 成为唯一组合根 |
 | D7 | 文档重排：README 只留主叙事，进阶与全量配置移入 `docs/advanced.md` | 新手必读量下降；两份文档需同步维护 |
@@ -284,7 +284,7 @@
 
 - **接口稳定**：两个接口都只保留通路能力；诊断类成员（`cacheNames()` / `counterNames()` / `ttl()` / `cacheNull()` / `namespace()` / `supportsCas()`）新增前必须先过设计决策；任何改变公共行为的设计决策，先更新本文档，再落实到代码与测试。
 - **装配后不可变**：实例级配置只读，接口不提供运行期 setter；**边界不越**：接口成员不得引用实现类型，配置域常量不进接口，实现类只共用各自的 `internal` 基类，公共逻辑限六条承载方式。
-- 下一 major 待议：41 个门面静态镜像与 8 个 `int ttlSeconds` default 重载本轮仅标注「兼容保留，不推荐新代码使用」，是否移除另行评估。
+- 下一 major 待议：41 个门面静态镜像与 8 个 `int ttlSeconds` default 重载仅标注「兼容保留，不推荐新代码使用」，是否移除另行评估。
 
 ## 暂不支持
 
@@ -318,8 +318,6 @@
 | 公共 API 面 | `cacheNames()` / `counterNames()` / `Counter.clear()` 在公共接口上 | 只读诊断与清理能力，属实现相关，两后端结果可能不同 |
 | 行为契约 | 名字与命名空间不得含 `:` | 与实例名的既有合法性规则对齐；两者都不含 `:`，物理 key 拼接因此是单射的，`clear(name)` 的清理范围恰好等于该名字下的条目集合。`key` 的 `:` 保持允许，校验在 `internal.CacheValidator` 单点实施 |
 | 行为契约 | 名称集合的移除语义：`clear` 精确移除同名、`remove` 不动 | Caffeine 侧写回保留条目、Redis 侧 `SREM`；`remove` 路径完全不触碰集合。集合**不反映** TTL 过期与容量淘汰；Redis 侧跨实例并发 `clear` 与写入时可能漏报 |
-| 结构 | 基类放宽为「元数据 + final 模板 + protected 钩子」 | `AbstractCache` / `AbstractCounter` 仍落在 `internal`、不扩张公共 API 面；允许承载写路径、校验顺序与分页模板，但**不得存储读写**；`Counter` 实现类同样只共用这一个基类 |
-| 结构 | 钩子属非承诺 API | `doPut` / `doPutIfAbsent` / `doExpire` / `doCasRemove` / `doCasExpire` / `collectKeys` / `updateCounter` 只在基类与子类之间约定，入参已完成校验（写路径的存储值已转换），不构成对外承诺 |
 | 结构 | `CounterSource` 并入 `CacheProviders`；`CacheProviders` 引用后端子包 | 「由 Cache 派生 Counter」与 provider 同属装配关注点，原独立接口取消；缓存实现改实现嵌套接口 `CacheProviders.CounterSource`。组合根落在 `internal.CacheProviders`，不影响 `optional` 隔离 |
 | 结构 | Caffeine 侧 `cacheNames()` 的载体是实例字段 | 名册不与业务条目共用 `maximumSize`，也不需要保留名守卫；`clear("__CACHE_NAMES__")` 与普通名称同等对待。`CACHE_NAMES_NAME` 用途收窄为 Redis 侧 |
 | 数据格式 | 键空间保留名与名称集合 key 格式 | 保留名与保留前缀集中在 `internal.CacheConfig`（`CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME` 是名称集合 key 的一段）；Caffeine 侧的两个名称集合都是实例字段，不使用保留名。名称集合 key 为 `namespace:保留名` 两段格式，不经 `physicalKey` 拼装 —— 走它会多出一个结尾冒号段；清理与扫描用的 glob 前缀则由 `physicalKey(...)` 派生 |
@@ -327,18 +325,11 @@
 | 数据格式 | 哨兵类型为 `internal.NullValue` | 哨兵的全限定名会写入 Fury 字节流，包名与枚举名同属数据格式，发布后不得更改 |
 | 序列化 | Fury 反序列化白名单为进程级，关闭类注册但保留字节格式 | 底层序列化器是静态共享实例，`cache.jedis.allowedPackages` 只认根级、多实例共用，放行项只增不减；反序列化管控改用白名单校验器，字节格式与含 `NullValue` 哨兵的存量数据保持兼容 |
 | 序列化 | 数组值按元素类判定 | 白名单校验器按**类名字符串**判定；在类内放行**数组维度**，元素类仍逐个走 `cache.jedis.allowedPackages`，与标量同口径 |
-| 装配 | 无 valueCodec / SSL 注入出口 | 唯一装配入口只接受 `Prop`，四类 JDK 或扩展点对象无法用配置表达 |
-| 装配 / 生命周期 | 配置解析在 `start()` 而非构造期；失败路径不逐个关闭实例 | 构造函数只保留 `Prop` 引用，配置错误的表现是启动失败；失败时依赖框架捕获异常后终止 JVM |
 | 生命周期 | 进程级注册表 | `CacheManager` 与 `CacheProviders` 的映射表为 `static`，同 JVM 内插件不可重启 |
-| 行为限制 | `put(key, null, ttl)` 不抛异常 | `cacheNull = false` 时不写入、保持现状，不拒绝 `null` |
-| 行为限制 | 门面提供省略 TTL 的写重载与 int 秒重载 | 兼容保留、不推荐新代码使用；缺省取实例 `ttl()`，与接口保持一致 |
-| 行为限制 | 回源单飞只覆盖单个 JVM | 跨实例不收敛：多实例部署时每个 JVM 各自装载一次；要跨实例收敛须引入分布式互斥 |
 | 行为限制 | 单飞等待被中断即降级为自行回源；`loader` 内不得嵌套同实例的带 `loader` 的 `get` | 保证是**有界**的而非无条件：中断不阻止该线程回源，只是不再复用胜者结果；登记与装载之间没有全局顺序，交叉等待会成环，不为此引入防环检测 |
 | 兼容性 | Redis 计数名称登记写在更新脚本内 | 与数值创建同处一次 `eval`，不额外增加往返；代价是更新脚本成为双 key 脚本，与 Redis Cluster 不兼容（本库只用单机 `RedisClient`） |
 | 兼容性 | 1.1.0 新增 3 个抽象方法：公共调用面 minor 兼容，`Cache` **SPI 实现面 breaking** | 不继承 `AbstractCache` 的自定义实现仍须自备 `removeIfEquals` / `expireIfEquals` / `supportsCas`，否则编译失败；继承 `AbstractCache` 的实现只需实现 `supportsCas` 与钩子（`doPut` / `doPutIfAbsent` / `doExpire` / `doCasRemove` / `doCasExpire` / `collectKeys`），其余由基类 final 模板提供 |
 | 数据格式 | CAS 比较的是存储字节，不做解码 | `expectedValue` 必须与写入走同一个 codec；字节确定性只保证「同一进程内同一标量值两次 `serialize` 相等」 |
-| 行为限制 | 哨兵条目没有 CAS 路径 | `expectedValue == null` 被 `CacheValidator.requireExpectedValue` 拒绝，`cacheNull = true` 写入的 `null` 只能用无条件 `remove` 清理 |
-| 行为限制 | `supportsCas()` 不做 I/O | 能力声明而非探活：`jedis` 恒 `true`、`caffeine` 恒 `false`；故障推迟到首次实际命令 |
 
 ## 极简设计取舍
 

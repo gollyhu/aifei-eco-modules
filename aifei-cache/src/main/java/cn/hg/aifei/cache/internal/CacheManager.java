@@ -176,6 +176,9 @@ public final class CacheManager {
          */
         private final String uniqueName;
 
+        /**
+         * 保存单个实例的缓存、同源计数器与装配期唯一名。
+         */
         private Entry(Cache cache, Counter counter, String uniqueName) {
             this.cache = cache;
             this.counter = counter;

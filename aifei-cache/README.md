@@ -25,7 +25,7 @@ Caffeine、Jedis、Fury 是**可选依赖**，用哪个后端就加哪个；组�
 | `caffeine`（进程内） | `com.github.ben-manes.caffeine:caffeine:2.9.3` |
 | `jedis`（Redis） | `redis.clients:jedis:8.0.1` + `org.apache.fury:fury-core:0.10.3`（值默认用 Fury 编解码） |
 
-版本必须与本模块 pom 对齐；`caffeine` 固定 `2.9.3`（更高版本不支持 JDK 8）。
+版本以仓库根 `pom.xml`（BOM）为准，须与其一致；`caffeine` 固定 `2.9.3`（更高版本不支持 JDK 8）。
 
 ### 2. 写配置（4 行）
 

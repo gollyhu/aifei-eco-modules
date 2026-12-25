@@ -67,10 +67,6 @@
         <central.publishing.server.id>aifei</central.publishing.server.id>
         <aifei.eco.bom.version>1.0.0-SNAPSHOT</aifei.eco.bom.version>
 
-
-
-        <!-- 注意：高于 2.9.3 版本不支持 JDK 8 -->
-
         <!-- Redis 集成测试开关，可用 -Dredis.integration=true -Dredis.uri=... 覆盖 -->
         <redis.integration>false</redis.integration>
         <redis.uri>redis://127.0.0.1:6379/0</redis.uri>
@@ -197,11 +193,8 @@
                     </execution>
                 </executions>
             </plugin>
-
-
         </plugins>
     </build>
-
 
     <profiles>
         <!-- mvn -Pcentral-release clean deploy -->

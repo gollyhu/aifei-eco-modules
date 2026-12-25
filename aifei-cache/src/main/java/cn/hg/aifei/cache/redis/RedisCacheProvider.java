@@ -28,11 +28,17 @@ public class RedisCacheProvider extends CacheProviders.Assembler<RedisConfig> {
      */
     private static final String TYPE = "jedis";
 
+    /**
+     * 返回 jedis 后端类型标识。
+     */
     @Override
     public String type() {
         return TYPE;
     }
 
+    /**
+     * 装配实例并构造 Redis 缓存；唯一名取该缓存按当前配置算出的 {@code host:port/database}。
+     */
     @Override
     public CacheProviders.Instance build(String instanceName, String prefix, Prop prop) {
         RedisConfig cfg = this.assembleConfig(new RedisConfig(), instanceName, prefix, prop);
@@ -43,6 +49,9 @@ public class RedisCacheProvider extends CacheProviders.Assembler<RedisConfig> {
         return new CacheProviders.Instance(cache, cache.uniqueName());
     }
 
+    /**
+     * 依次读取全部 jedis 键、根级白名单并校验连接池上下限。
+     */
     @Override
     protected RedisConfig buildConfig(RedisConfig cfg, String prefix, Prop prop) {
         cfg.read(prop, prefix);

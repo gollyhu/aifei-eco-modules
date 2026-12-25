@@ -43,6 +43,9 @@ final class CaffeineCacheKey {
         return key;
     }
 
+    /**
+     * 命名空间、名称与业务键三段全部相等时判等。
+     */
     @Override
     public boolean equals(Object object) {
         if (this == object) {
@@ -57,6 +60,9 @@ final class CaffeineCacheKey {
                 && key.equals(other.key);
     }
 
+    /**
+     * 按三段字段计算哈希值。
+     */
     @Override
     public int hashCode() {
         int result = namespace.hashCode();
@@ -64,6 +70,9 @@ final class CaffeineCacheKey {
         return 31 * result + key.hashCode();
     }
 
+    /**
+     * 返回三段字段的可读描述。
+     */
     @Override
     public String toString() {
         return "{namespace='" + namespace + "', cacheName='" + cacheName + "', key='" + key + "'}";

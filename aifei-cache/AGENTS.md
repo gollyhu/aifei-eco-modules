@@ -40,7 +40,7 @@
 - **后端扩展点**：`internal.CacheProviders`（纯静态工具类，私有构造，**不得有名为 `register` 的方法**），含 `Provider` / `CounterSource` / `Assembler` / `Instance` 四个嵌套类型，是装配侧的唯一入口。新增后端 = 新增 provider 实现 + 在 `CacheProviders` 静态初始化里登记一行，不得回头改 `CachePlugin` 的装配逻辑；类型白名单由 `CacheProviders.supportedTypes()` 派生。`CachePlugin` 不持有 provider 字段。
 - **回源单飞的登记与「回源 + 回写」**：`internal.SingleFlight`，登记键取自 `AbstractCache.physicalKey`；实现类不得自行维护在途状态或复制该流程。**`keys` 的筛选、排序与分页**：`internal.AbstractCache` 的私有 `page` / `matches`（按业务 key 匹配、字典序排序、offset/limit 分页），经 final 模板方法 `keys` 调用；两后端只实现 `collectKeys` 钩子，不得各自复制。
 - **条件操作的期望值字节装配**：`RedisCache` 内的包私有装配方法（返回 `byte[]`，两处 CAS 共用）是唯一定义点，不得在方法体内再写一份序列化或经字符串转换；2 条 Lua 脚本常量分别留在 `RedisCache` 内（`private static final String`），不抽公共常量类。
-- **`redis` 包内的 glob 转义与 UTF-8 字节转换**：`redis.RedisKeys`（包内可见，不进入公共 API 面），两个实现类不得各自声明；**计数值文本的解析**：`RedisCounter` 内包内可见的 `parseCounterValue`（`+` 前缀不接受，Redis 自身的整数语法也不接受它）。**Caffeine 的过期策略**：`caffeine.CaffeineExpiry`（`Expiry<CaffeineCacheKey, Object>`，缓存与计数共用一份），不得再按「缓存一份、计数一份」各写一遍。
+- **`redis` 包内的 glob 转义、UTF-8 字节转换与 SCAN 分页遍历**：`redis.RedisKeys`（包内可见，不进入公共 API 面；`scan` / `unlink` 收口全部 SCAN 循环，`SCAN_COUNT = 1000` 只在其中定义），两个实现类不得各自声明；**计数值文本的解析**：`RedisCounter` 内包内可见的 `parseCounterValue`（`+` 前缀不接受，Redis 自身的整数语法也不接受它）。**Caffeine 的过期策略**：`caffeine.CaffeineExpiry`（`Expiry<CaffeineCacheKey, Object>`，缓存与计数共用一份），不得再按「缓存一份、计数一份」各写一遍。
 - **实现类的公共构造面**：只有配置对象构造，其余构造器包内可见；清单见 `docs/design.md` 的「实现类的可构造面」。
 - **`Provider` 实现必须无状态**：不得声明实例字段保存解析结果，配置在 `build(instanceName, prefix, prop)` 内经 `buildConfig(cfg, prefix, prop)` 现读现用；配置对象是本实例的瞬时对象，不得存进 provider 字段、不得跨阶段传递。装配共用逻辑走 `CacheProviders.Assembler#assembleConfig`；**缓存实例由各子类在自己的 `build` 内创建**并包成 `CacheProviders.Instance`，基类不提供实例创建钩子。
 
@@ -92,7 +92,7 @@ mvn verify -Dredis.integration=true -Dredis.uri=redis://127.0.0.1:6379/0  :: Red
 - [ ] 新增/改动的注释符合「注释规范」：公共面无 `internal` 行话，公共 javadoc 只留摘要 + 标签并 `@see` 外提，转发层未复述接口细节，跨方法共用的说明只在 `README.md`「规则速查」一处、成员上未重复。
 - [ ] 发布前已用真实 Redis 跑通 `mvn verify -Dredis.integration=true -Dredis.uri=...`（连不上必须失败，不得跳过）。
 - [ ] `git status` 无「已暂存但工作区已删」（`AD`）的残留；`pom.xml` 未被无意改动，`CHANGELOG.md` 只含本次变更记录；当日工作日志已追加到仓库根的协作记忆目录。
-- [ ] 实现类公共构造面未扩张（只有配置对象构造，`FacadeMirrorTest` 通过）；`redis` 包内 glob 转义与字节转换仍只有 `RedisKeys` 一处。
+- [ ] 实现类公共构造面未扩张（只有配置对象构造，`FacadeMirrorTest` 通过）；`redis` 包内 glob 转义、字节转换与 SCAN 分页遍历仍只有 `RedisKeys` 一处。
 
 ## 极简约束
 

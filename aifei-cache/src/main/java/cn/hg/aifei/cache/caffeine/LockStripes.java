@@ -16,12 +16,18 @@ final class LockStripes {
      */
     private final Object[] locks = new Object[128];
 
+    /**
+     * 初始化全部锁对象。
+     */
     LockStripes() {
         for (int i = 0; i < locks.length; i++) {
             locks[i] = new Object();
         }
     }
 
+    /**
+     * 按组合键哈希取一把分段锁。
+     */
     Object forKey(CaffeineCacheKey key) {
         return locks[key.hashCode() & (locks.length - 1)];
     }

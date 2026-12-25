@@ -7,8 +7,8 @@
 package cn.hg.aifei.cache.caffeine;
 
 import cn.hg.aifei.cache.internal.AbstractCounter;
-import cn.hg.aifei.cache.internal.CacheValidator;
 import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheValidator;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Policy;
 import com.github.benmanes.caffeine.cache.Ticker;

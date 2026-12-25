@@ -1,6 +1,6 @@
 # aifei-cache 测试文档
 
-> 版本：1.2.0-SNAPSHOT（本轮不发布） ｜ 关联：`docs/design.md`（设计依据与契约，含「跨实现契约：共同底线与允许差异」）、`README.md`（使用说明）
+> 版本：1.2.0-SNAPSHOT ｜ 关联：`docs/design.md`（设计依据与契约，含「跨实现契约：共同底线与允许差异」）、`README.md`（使用说明）
 
 本文件面向测试维护者：测试分层与文件清单、契约测试机制、运行方式、当前基线与新增约定。契约本身以 `docs/design.md` 为准。
 
@@ -88,7 +88,7 @@ Redis 集成用例**默认关闭**（`pom.xml` 的 `redis.integration=false`，�
 
 ## 7. 未覆盖项与作用边界
 
-- **回源单飞只覆盖单个 JVM；`keys` 顺序只对齐 Redis `LRANGE`**：跨实例不收敛，多实例部署时每个 JVM 各自装载一次（`docs/design.md` 附 B 已登记，非缺陷）；`keys` 的 `offset` / `limit` 在跨实例并发写入下的顺序不保证强一致。
+- **回源单飞只覆盖单个 JVM；`keys` 为弱一致快照**：跨实例不收敛，多实例部署时每个 JVM 各自装载一次（`docs/design.md`「行为契约」已登记，非缺陷）；`keys` 的字典序排序由 `internal.AbstractCache` 统一完成，跨实例并发写入下相邻两次分页的 `offset` / `limit` 顺序不保证强一致。
 - **TTL 精度与 `resp3` 协商**：Caffeine 侧依赖其自身的过期精度，Redis 侧为毫秒级，不对跨后端精度做统一断言；`resp3` 与连接协议协商只在配置对象层离线断言（`RedisConfigClientConfigTest` 断言构建出的客户端配置的协议取值，不验证真实 `HELLO` 握手，握手行为由 Jedis 决定）。
 - **条件操作只在共享后端有语义；未接入的后端无测试**：Caffeine 侧仅断言「抛 `UnsupportedOperationException`」，误删 / 误续期 / 字节匹配 / 故障分类全部由 Redis 集成用例覆盖，默认构建不下结论；`docs/design.md`「暂不支持」一节的场景（分布式锁、Lua、pub/sub、ZSet / HLL / Bitmap、pipeline、精确滑动窗口、fail-open 等）无测试，因其不在能力范围内。
 

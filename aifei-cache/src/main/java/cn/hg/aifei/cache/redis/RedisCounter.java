@@ -7,16 +7,13 @@
 package cn.hg.aifei.cache.redis;
 
 import cn.hg.aifei.cache.internal.AbstractCounter;
-import cn.hg.aifei.cache.internal.CacheValidator;
 import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheValidator;
 import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.exceptions.JedisDataException;
-import redis.clients.jedis.params.ScanParams;
-import redis.clients.jedis.resps.ScanResult;
 
 import java.util.Arrays;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -24,12 +21,6 @@ import java.util.Set;
  * 基于 Redis 的分布式计数实现。
  */
 public class RedisCounter extends AbstractCounter {
-
-    /**
-     * 每轮 SCAN 的工作量提示，不保证每页返回数量；与 {@code RedisCache} 同值（本后端的 SCAN
-     * 分页提示，不进入存储，故不强制收敛到单一定义点）。
-     */
-    private static final int SCAN_COUNT = 1_000;
 
     /*
      * Redis Lua 会把嵌套命令的 integer reply 转为 Lua number，大整数直接返回可能丢精度。
@@ -113,17 +104,7 @@ public class RedisCounter extends AbstractCounter {
     public void clear(String counterName) {
         String validCounterName = CacheValidator.requireCounterName(counterName);
         byte[] pattern = counterPattern(validCounterName);
-        byte[] cursor = ScanParams.SCAN_POINTER_START_BINARY;
-        ScanParams scanParams = new ScanParams().match(pattern).count(SCAN_COUNT);
-        ScanResult<byte[]> page;
-        do {
-            page = client.scan(cursor, scanParams);
-            List<byte[]> keys = page.getResult();
-            if (!keys.isEmpty()) {
-                client.unlink(keys.toArray(new byte[keys.size()][]));
-            }
-            cursor = page.getCursorAsBytes();
-        } while (!page.isCompleteIteration());
+        RedisKeys.scan(client, pattern, keys -> RedisKeys.unlink(client, keys));
         forgetCounterName(validCounterName);
     }
 
@@ -157,6 +138,9 @@ public class RedisCounter extends AbstractCounter {
         }
     }
 
+    /**
+     * 拼装计数物理 key。
+     */
     private String counterKey(String counterName, String key) {
         return physicalKey(namespace, counterName, key);
     }
@@ -188,6 +172,9 @@ public class RedisCounter extends AbstractCounter {
         return RedisKeys.bytes(RedisKeys.escapeGlob(physicalKey(namespace, counterName, "")) + "*");
     }
 
+    /**
+     * 把脚本返回值转为 long：Lua number 以 {@code Long} 返回，其余按整数字符串解析。
+     */
     private static long toLong(Object result) {
         if (result instanceof Long) {
             return (Long) result;

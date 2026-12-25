@@ -13,9 +13,7 @@ import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.internal.CacheProviders;
 import cn.hg.aifei.cache.internal.CacheValidator;
 import redis.clients.jedis.RedisClient;
-import redis.clients.jedis.params.ScanParams;
 import redis.clients.jedis.params.SetParams;
-import redis.clients.jedis.resps.ScanResult;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -31,12 +29,6 @@ import java.util.Set;
  * 基于 Redis 的分布式缓存实现。
  */
 public class RedisCache extends AbstractCache implements AutoCloseable, CacheProviders.CounterSource {
-
-    /**
-     * 每轮 SCAN 的工作量提示，不保证每页返回数量；与 {@code RedisCounter} 同值（本后端的 SCAN
-     * 分页提示，不进入存储，故不强制收敛到单一定义点）。
-     */
-    private static final int SCAN_COUNT = 1_000;
 
     /**
      * 值匹配才删除：单次脚本内完成 GET、与 ARGV[1] 的字节比较与 DEL。返回 1 = 命中并已删除，
@@ -185,17 +177,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
     public void clear(String cacheName) {
         String validCacheName = CacheValidator.requireCacheName(cacheName);
         byte[] pattern = redisPattern(validCacheName);
-        byte[] cursor = ScanParams.SCAN_POINTER_START_BINARY;
-        ScanParams scanParams = new ScanParams().match(pattern).count(SCAN_COUNT);
-        ScanResult<byte[]> page;
-        do {
-            page = client.scan(cursor, scanParams);
-            List<byte[]> keys = page.getResult();
-            if (!keys.isEmpty()) {
-                client.unlink(keys.toArray(new byte[keys.size()][]));
-            }
-            cursor = page.getCursorAsBytes();
-        } while (!page.isCompleteIteration());
+        RedisKeys.scan(client, pattern, keys -> RedisKeys.unlink(client, keys));
         forgetCacheName(validCacheName);
     }
 
@@ -253,16 +235,11 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
         String prefix = physicalKey(namespace, cacheName, "");
         byte[] scanPattern = RedisKeys.bytes(redisKeyPattern(prefix, pattern, matchType));
         List<String> keys = new ArrayList<>();
-        byte[] cursor = ScanParams.SCAN_POINTER_START_BINARY;
-        ScanParams scanParams = new ScanParams().match(scanPattern).count(SCAN_COUNT);
-        ScanResult<byte[]> page;
-        do {
-            page = client.scan(cursor, scanParams);
-            for (byte[] physical : page.getResult()) {
+        RedisKeys.scan(client, scanPattern, page -> {
+            for (byte[] physical : page) {
                 keys.add(new String(physical, StandardCharsets.UTF_8).substring(prefix.length()));
             }
-            cursor = page.getCursorAsBytes();
-        } while (!page.isCompleteIteration());
+        });
         return keys;
     }
 

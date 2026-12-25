@@ -32,6 +32,9 @@ public final class SingleFlight {
      */
     private static final ConcurrentHashMap<String, Cell> IN_FLIGHT = new ConcurrentHashMap<>();
 
+    /**
+     * 禁止创建工具类实例。
+     */
     private SingleFlight() {
     }
 
@@ -101,11 +104,17 @@ public final class SingleFlight {
 
         private volatile Throwable error;
 
+        /**
+         * 发布共享结果并唤醒等待的线程。
+         */
         void publish(Object value) {
             this.result = value;
             done.countDown();
         }
 
+        /**
+         * 发布失败并唤醒等待的线程。
+         */
         void fail(Throwable cause) {
             this.error = cause;
             done.countDown();

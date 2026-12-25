@@ -9,6 +9,7 @@
 - 删除无引用的 `docs/prd.md`（1.1.0 一次性需求文档，内容在 `docs/design.md` 与本文 `[1.1.0]` 可查）。
 - 文档去重：`README.md` 为使用者唯一入口（接口通用规则、逐键配置表、配置规则要点）；`docs/design.md` 只保留设计级规则、决策与冻结契约；`AGENTS.md` 只保留约束与门禁。`docs/design.md` 附 B 清理历史对比叙述，限制条目不变。
 - 修正校验方法计数口径（12 个 = 2 个 `isValid*` + 10 个 `require*`）、`FacadeMirrorTest` 的 javadoc 常量引用、README 的 `Cache` 接口摘要（补两个 `keys` 重载）。
+- 删除已落地的 `docs/redesign.md` 重设计提案（决策已收录于 `docs/design.md`「重设计决策（1.2.0）」）；同步修正文档口径：`docs/design.md` 附 B 移除与正文重复的 9 条登记、决策段改为事实陈述，`docs/testing.md` 更新失效的 `keys` 顺序表述与版本注记，`README.md` 第三方依赖版本改指向仓库根 `pom.xml`（BOM）。
 
 ### 非公共面与结构
 
@@ -20,10 +21,12 @@
 - `redis.RedisConfig` 改为配置项表驱动：31 个 jedis 键由私有静态表声明（相对键 → 语法解析与范围校验 → 写入字段，读取与报错顺序不变），包内新增 `read(Prop, String)` 与 `requirePoolBounds(String)`；删除 32 个公共键 setter（含 `resp3()` 无参重载）及 `allowedPackages(List)` / `configKey(String)` / `requirePoolBounds()` 3 个公共方法（`requirePoolBounds` 改为包内 `requirePoolBounds(String)`）。
 - `internal.CacheConfig` 删除无引用的 `prefix` 字段与 `prefix()` / `prefix(String)` / `configKey(String)` / `configInvalidAt` / `optionalText` / `optionalBoolean` / `optionalInt`；`parseConfigInt` / `parseConfigLong` / `parseConfigBoolean` / `isUnconfigured` 改为公开静态（消息文本不变），`optionalLong` 保留。
 - `internal.AbstractCache` 新增写路径 final 模板方法 `put` / `putIfAbsent` / `expire` 与 protected 钩子 `doPut` / `doPutIfAbsent` / `doExpire`：校验顺序（`cacheName` → `key` → `ttl`）与空值转换只在基类，`CaffeineCache` / `RedisCache` 只实现钩子，行为与异常消息不变；`internal.CacheProviders.Assembler#assembleConfig` 不再向配置对象写入 `prefix` 字段。
+- `RedisCache.clear` / `RedisCounter.clear` / `RedisCache.collectKeys` 的 SCAN 分页遍历合并到 `redis.RedisKeys#scan`（配合 `unlink`），`SCAN_COUNT = 1000` 只在 `RedisKeys` 定义，两个实现类不再各自书写扫描循环。
+- 补齐缺失的方法与构造器单行注释（`CacheKit` / `CounterKit` 私有构造、`LockStripes`、`CaffeineExpiry`、`SingleFlight.Cell`、`CaffeineCacheKey` 覆盖方法、两个 Provider 覆盖方法、`RedisCounter` 私有方法、`CacheManager.Entry` 构造），不改行为；`CacheKit` / `CounterKit` / `CachePlugin` 的 `internal` 导入按字典序排列；`pom.xml` 删除孤立注释与多余空行。
 
 ### 兼容性
 
-- **调用面兼容**：公共 API 面仍为 6 个类型，签名与方法数未变；冻结数据格式（空值哨兵、物理 key 格式、保留名与保留前缀、Fury 的 5 个 builder 参数）未变更，存量数据可直接读取，**无迁移步骤**。本轮的行为变化只有下方「`cache.jedis.resp3`」与「Counter 构造器的命名空间校验」两条。
+- **调用面兼容**：公共 API 面仍为 6 个类型，签名与方法数未变；冻结数据格式（空值哨兵、物理 key 格式、保留名与保留前缀、Fury 的 5 个 builder 参数）未变更，存量数据可直接读取，**无迁移步骤**。本版本的行为变化只有下方「`cache.jedis.resp3`」与「Counter 构造器的命名空间校验」两条。
 - **直接实例化实现类的代码需调整**：`caffeine` / `redis` 包属非承诺 API，若曾直接 `new CaffeineCache(long…)` / `new CaffeineCounter(…)` / `new RedisCache(config, namespace, ttlMillis, cacheNull)`，请改用配置对象构造 `new CaffeineCache(new CaffeineConfig()…)` / `new RedisCache(redisConfig)`（`Counter` 不单独创建，公共入口为 `CounterKit.use(...)` / `@Inject Counter`，派生由缓存实现 `CacheProviders.CounterSource#createCounter()` 完成）。编译期显式失败，不影响运行期。
 - **`cache.jedis.resp3` 的显式 `false` 语义变更**：此前显式 `false` 等同未配置（由 Jedis 自动协商，URI 的 `protocol` 参数生效）；现在显式 `false` 强制 RESP2，显式 `true` 强制 RESP3，未配置仍为自动协商。URI 中的 `protocol` 参数属基线，显式项优先。不需要 RESP2 时请**删除该键**而不是写 `false`。
 - **Counter 构造器的命名空间校验**：`CaffeineCounter` / `RedisCounter` 的命名空间由 `null` 检查改为与 `Cache` 同源的规则校验，非法值抛 `IllegalArgumentException`（`namespace can not be blank` / `namespace must not contain ':'`），不再抛 `NullPointerException`；含 `:` 的命名空间由被接受变为被拒绝。构造器属非承诺 API，正常使用经配置装配，不受影响。

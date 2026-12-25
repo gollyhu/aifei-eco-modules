@@ -15,6 +15,9 @@ final class CaffeineExpiry implements Expiry<CaffeineCacheKey, Object> {
 
     static final CaffeineExpiry INSTANCE = new CaffeineExpiry();
 
+    /**
+     * 仅通过 {@link #INSTANCE} 使用，禁止外部创建。
+     */
     private CaffeineExpiry() {
     }
 

@@ -6,8 +6,8 @@
 
 package cn.hg.aifei.cache;
 
-import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheManager;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -23,6 +23,9 @@ import java.util.function.Supplier;
  */
 public final class CacheKit {
 
+    /**
+     * 禁止创建工具类实例。
+     */
     private CacheKit() {
     }
 

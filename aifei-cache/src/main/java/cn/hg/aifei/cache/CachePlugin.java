@@ -9,9 +9,9 @@ package cn.hg.aifei.cache;
 import cn.aifei.aop.AopKit;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.cache.internal.CacheProviders;
-import cn.hg.aifei.cache.internal.CacheConfig;
 import java.util.ArrayList;
 import java.util.List;
 
