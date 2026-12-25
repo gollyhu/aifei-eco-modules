@@ -41,7 +41,7 @@ public final class TestHooks {
      *
      * @param loader 类加载器
      */
-    public static void requireMail(ClassLoader loader) {
-        EmailDeps.requireMail(loader);
+    public static void require(ClassLoader loader) {
+        EmailDeps.require(loader);
     }
 }

@@ -19,7 +19,7 @@
 - `javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` **只在** `internal.smtp`；`cn.aifei.*` **只在** `aifei` 包；根包公共签名零第三方 / 零框架类型。
 - 四层 import 白名单单向：根包只引 JDK 与本模块类型；`internal` 不引 JavaMail；`internal.smtp` 不引 `cn.aifei.*`。
 - 全模块禁 `java.sql.*` / `io.undertow.*` / `org.slf4j.*`（含测试）；pom 不声明 DB 坐标与日志绑定实现。
-- 源码与测试文件名不得出现 `Mail*` / `DefaultMail*` 前缀。
+- 主源码与测试源码的类型文件名不得含 `Mail`（根包名 `email` 为小写，不含大写 `Mail`）。
 
 ## 技术路线（JavaMail 直接实现，不得替换）
 
@@ -68,7 +68,7 @@
 
 ## 测试纪律
 
-- 全部单测零外网：经 `internal/smtp/TestHooks.installTransport(FakeMailTransport)` 捕获 `MimeMessage`（`writeTo` 后重解析断言），不建立 SMTP 连接；测试源码 host 只允许 `127.0.0.1` / `localhost`。
+- 全部单测零外网：经 `internal/smtp/TestHooks.installTransport(FakeEmailTransport)` 捕获 `MimeMessage`（`writeTo` 后重解析断言），不建立 SMTP 连接；测试源码 host 只允许 `127.0.0.1` / `localhost`。
 - 每个测试类 `@After` 必须 `EmailChannelManager.clear()` + `TestHooks.resetTransport()`（两者均为进程内静态状态）；不得开启 surefire 并行。
 - 新增异常路径须同时补「逐字消息 + cause 保留」断言；修复缺陷须固化为回归用例。
 - 不得用弱化断言掩盖已知局限（如真实 SMTP 未联调、TLS 握手未验证），局限须记录在 `docs/testing.md`。

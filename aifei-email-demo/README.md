@@ -50,11 +50,11 @@ http://localhost:18190/
 
 ## 实现要点（为什么这样接）
 
-- **mock 注入**：`cn/hg/aifei/email/internal/smtp/DemoMailMockBridge.java` 与库适配层**同包**（split package），直接调用包级注入点 `SmtpClientFactory.setTransport(...)`，**不用反射**；捕获函数 `MockMailTransport` 把 `MimeMessage` 写出字节后重新解析为摘要，模拟发送成功。
+- **mock 注入**：`cn/hg/aifei/email/internal/smtp/DemoEmailMockBridge.java` 与库适配层**同包**（split package），直接调用包级注入点 `SmtpClientFactory.setTransport(...)`，**不用反射**；捕获函数 `MockEmailTransport` 把 `MimeMessage` 写出字节后重新解析为摘要，模拟发送成功。
 - **配置错误态隔离**：`cn/hg/aifei/email/aifei/DemoConfigBridge.java` 与配置解析同包，只调用 `EmailConfigLoader.load(prop)`（校验，不装配）。若走 `EmailPlugin.start()` 失败路径会 `EmailChannelManager.clear()`，污染正在运行的注册表，使后续发送全部失败——故本端点**绝不**进 `start()`。
-- **依赖缺失态**：同一桥接类调用包级 `EmailDeps.requireMail(隔离 ClassLoader)`，隔离加载器对 `javax.mail.*` / `javax.activation.*` 抛 `ClassNotFoundException`，得到真实消息。
-- **桥接类命名**：上述两个同包桥接类以 `Demo` 前缀命名（`DemoMailMockBridge` / `DemoConfigBridge`），标明仅随 demo 编译、不入发布库；库内发布代码不得依赖它们。
-- **捕获摘要而非断言替身**：`MockMailTransport` 只观察报文（发件人 / 收件人 / 主题 / 正文 / 附件字节），不参与组装逻辑；页面展示的摘要与真实发送会写出的 MIME 一致。
+- **依赖缺失态**：同一桥接类调用包级 `EmailDeps.require(隔离 ClassLoader)`，隔离加载器对 `javax.mail.*` / `javax.activation.*` 抛 `ClassNotFoundException`，得到真实消息。
+- **桥接类命名**：上述两个同包桥接类以 `Demo` 前缀命名（`DemoEmailMockBridge` / `DemoConfigBridge`），标明仅随 demo 编译、不入发布库；库内发布代码不得依赖它们。
+- **捕获摘要而非断言替身**：`MockEmailTransport` 只观察报文（发件人 / 收件人 / 主题 / 正文 / 附件字节），不参与组装逻辑；页面展示的摘要与真实发送会写出的 MIME 一致。
 
 ## 零外网说明
 
@@ -68,7 +68,7 @@ aifei-email-demo/
 └── src/main/
     ├── java/cn/hg/aifei/email/
     │   ├── demo/            DemoApp / DemoAppConfig / arch（自写 HIO）/ console（自带日志）/ mock（捕获 Transport）/ service
-    │   ├── internal/smtp/   DemoMailMockBridge（同包桥接：Transport 注入 + 依赖探测）
+    │   ├── internal/smtp/   DemoEmailMockBridge（同包桥接：Transport 注入 + 依赖探测）
     │   └── aifei/           DemoConfigBridge（同包桥接：配置校验）
     ├── resources/           app-config.txt（notice / marketing 两通道 + email.default-channel）
     └── webapp/              view/demo/redirect.html（根路径跳转页）+ view/email/index.html + assets/{css,js}

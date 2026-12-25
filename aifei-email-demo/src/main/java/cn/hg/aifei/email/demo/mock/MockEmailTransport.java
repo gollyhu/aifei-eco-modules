@@ -35,7 +35,7 @@ import javax.mail.internet.MimeUtility;
  * multipart 层次、附件字节数），因此页面看到的就是本次发送的 MIME 实际形态；绝不建立 SMTP 连接、
  * 绝不外发邮件。</p>
  */
-public final class MockMailTransport implements SmtpEmailClient.Transport {
+public final class MockEmailTransport implements SmtpEmailClient.Transport {
 
     private final List<Map<String, Object>> captured =
             Collections.synchronizedList(new ArrayList<Map<String, Object>>());

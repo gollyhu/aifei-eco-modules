@@ -155,7 +155,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑥ 根包精确 4 个公共类型，文件名集合精确相等，且模块自有类型不得残留旧协议前缀。 */
+    /** ⑥ 根包精确 4 个公共类型，文件名集合精确相等，且模块自有类型文件名不得含 Mail（主源码与测试同查）。 */
     @Test
     public void publicSurfaceExact() throws IOException {
         Set<String> rootNames = new LinkedHashSet<String>();
@@ -170,8 +170,7 @@ public class ArchitectureBoundaryTest {
         for (Path root : Arrays.asList(SOURCE_ROOT, TEST_ROOT)) {
             for (Path file : javaFiles(root)) {
                 String name = file.getFileName().toString();
-                assertFalse("模块自有类型统一模块名前缀，不得残留旧协议类型: " + normalize(file),
-                        name.startsWith("Mail") || name.startsWith("DefaultMail"));
+                assertFalse("模块自有类型文件名不得含 Mail: " + normalize(file), name.contains("Mail"));
             }
         }
     }

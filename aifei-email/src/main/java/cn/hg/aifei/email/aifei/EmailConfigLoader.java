@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  * {@code port} / {@code tls} / {@code username} / {@code password} / {@code from} / {@code nick-name}；
  * 键名与通道名排序后逐一校验，同一份非法配置的报错稳定可复现；未知键与非法键形状一律启动失败。
  * 默认通道取 {@code email.default-channel}，单通道可缺省、多通道必填。本类属接入层非承诺构件，
- * 仅由装配入口调用。</p>
+ * 仅由同包调用方（装配入口与示例桥接）使用，不进入公共面。</p>
  */
 public final class EmailConfigLoader {
 

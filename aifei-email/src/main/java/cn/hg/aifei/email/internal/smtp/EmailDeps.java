@@ -10,7 +10,7 @@ import cn.hg.aifei.email.EmailException;
 import cn.hg.aifei.email.internal.EmailErrors;
 
 /**
- * 邮件内核依赖探测唯一 {@code Class.forName} 点（门禁锁定全模块仅此一处）。
+ * 邮件内核依赖探测唯一 {@code Class.forName} 点（门禁锁定主源码仅此一处）。
  *
  * <p>依次探测 {@code javax.mail.Session} 与 {@code javax.activation.DataHandler}，第二参 {@code false}
  * 表示只加载不初始化；缺失时包装为可读异常，不裸抛 {@code NoClassDefFoundError}。探测在装配期执行，
@@ -29,8 +29,8 @@ public final class EmailDeps {
      *
      * @throws EmailException 内核依赖缺失
      */
-    public static void requireMail() {
-        requireMail(EmailDeps.class.getClassLoader());
+    public static void require() {
+        require(EmailDeps.class.getClassLoader());
     }
 
     /**
@@ -39,7 +39,7 @@ public final class EmailDeps {
      * @param loader 类加载器
      * @throws EmailException 内核依赖缺失
      */
-    static void requireMail(ClassLoader loader) {
+    static void require(ClassLoader loader) {
         try {
             Class.forName(SESSION_CLASS, false, loader);
             Class.forName(DATA_HANDLER_CLASS, false, loader);

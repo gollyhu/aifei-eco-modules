@@ -11,7 +11,7 @@ import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.DefaultEmailClientProxy;
 import cn.hg.aifei.email.internal.EmailChannelManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
-import cn.hg.aifei.email.support.FakeMailTransport;
+import cn.hg.aifei.email.support.FakeEmailTransport;
 import cn.hg.aifei.email.support.TestProps;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,7 +45,7 @@ public class SendContractTest {
     private static final String NOTICE_HOST = "smtp.notice.test";
     private static final String MARKET_HOST = "smtp.market.test";
 
-    private FakeMailTransport transport;
+    private FakeEmailTransport transport;
     private Prop prop;
     private EmailPlugin plugin;
 
@@ -55,7 +55,7 @@ public class SendContractTest {
     @Before
     public void setUp() {
         EmailChannelManager.clear();
-        transport = new FakeMailTransport();
+        transport = new FakeEmailTransport();
         TestHooks.installTransport(transport);
         prop = TestProps.twoChannels(NOTICE_HOST, MARKET_HOST);
         plugin = new EmailPlugin(prop);
@@ -86,7 +86,7 @@ public class SendContractTest {
                 .build());
 
         assertEquals(1, transport.count());
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("a@notice.test", sent.fromAddress());
         assertEquals(Arrays.asList("x@buyer.test", "y@buyer.test"), sent.recipients(Message.RecipientType.TO));
         assertEquals(Collections.singletonList("c@buyer.test"), sent.recipients(Message.RecipientType.CC));
@@ -108,7 +108,7 @@ public class SendContractTest {
                 .html("<h3>本周上新</h3><p>清单见附件。</p>")
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("text/html", sent.topLevelContentType());
         assertEquals(Collections.singletonList("text/html"), sent.bodyContentTypes());
         assertEquals("<h3>本周上新</h3><p>清单见附件。</p>", sent.htmlBody());
@@ -125,7 +125,7 @@ public class SendContractTest {
                 .html("<b>HTML 正文</b>")
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("multipart/alternative", sent.topLevelContentType());
         assertEquals(Arrays.asList("text/plain", "text/html"), sent.bodyContentTypes());
         assertEquals("纯文本正文", sent.plainBody());
@@ -143,7 +143,7 @@ public class SendContractTest {
                 .attachment("report.bin", payload)
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("multipart/mixed", sent.topLevelContentType());
         assertEquals(Collections.singletonList("text/plain"), sent.bodyContentTypes());
         assertEquals("详见附件", sent.plainBody());
@@ -163,10 +163,10 @@ public class SendContractTest {
                 .attachment(name, new byte[] {9, 8, 7})
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals(1, sent.attachments().size());
         assertTrue("显示名应可还原为原文: " + sent.attachments().keySet(), sent.attachments().containsKey(name));
-        FakeMailTransport.Leaf leaf = sent.attachmentLeaves().get(0);
+        FakeEmailTransport.Leaf leaf = sent.attachmentLeaves().get(0);
         assertTrue("非 ASCII 显示名必须按 RFC 2047 编码，实际: " + leaf.rawDisposition(),
                 leaf.rawDisposition().contains("=?UTF-8?"));
         assertArrayEquals(new byte[] {9, 8, 7}, leaf.bytes());
@@ -183,7 +183,7 @@ public class SendContractTest {
                 .attachment("price-list.pdf", new byte[] {4, 5})
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("multipart/mixed", sent.topLevelContentType());
         assertEquals(Arrays.asList("text/plain", "text/html"), sent.bodyContentTypes());
         assertEquals("纯文本正文", sent.plainBody());
@@ -197,7 +197,7 @@ public class SendContractTest {
     public void sendsMessageWithoutBody() {
         EmailKit.send(EmailMessage.builder().to("x@buyer.test").subject("仅主题").build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("text/plain", sent.topLevelContentType());
         String body = sent.plainBody();
         assertTrue("无正文按空正文发送，实际: " + body, body == null || body.isEmpty());
@@ -218,7 +218,7 @@ public class SendContractTest {
                 .attachment("null.txt", null)
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("text/plain", sent.topLevelContentType());
         assertEquals(Collections.singletonList("x@buyer.test"), sent.recipients(Message.RecipientType.TO));
         assertTrue("空白抄送被忽略", sent.recipients(Message.RecipientType.CC).isEmpty());
@@ -235,7 +235,7 @@ public class SendContractTest {
                 .body("正文")
                 .build());
 
-        FakeMailTransport.Sent sent = transport.last();
+        FakeEmailTransport.Sent sent = transport.last();
         assertEquals("订单已发货", sent.subject());
         assertTrue("主题必须按 RFC 2047 编码，实际: " + sent.rawSubject(), sent.rawSubject().contains("=?UTF-8?"));
         assertEquals("订单中心", sent.fromPersonal());
@@ -302,7 +302,7 @@ public class SendContractTest {
         EmailKit.send(plainMessage("first"));
         EmailKit.send(plainMessage("second"));
 
-        List<FakeMailTransport.Sent> all = transport.all();
+        List<FakeEmailTransport.Sent> all = transport.all();
         assertEquals(2, all.size());
         assertNotSame("两次发送不得复用同一个 MIME 消息对象", all.get(0).original(), all.get(1).original());
     }
@@ -343,12 +343,12 @@ public class SendContractTest {
         }
 
         assertTrue("并发发送不应抛异常: " + errors, errors.isEmpty());
-        List<FakeMailTransport.Sent> all = transport.all();
+        List<FakeEmailTransport.Sent> all = transport.all();
         assertEquals(threads, all.size());
 
         Set<Integer> identities = new HashSet<Integer>();
         Set<String> subjects = new HashSet<String>();
-        for (FakeMailTransport.Sent sent : all) {
+        for (FakeEmailTransport.Sent sent : all) {
             identities.add(Integer.valueOf(System.identityHashCode(sent.original())));
             subjects.add(sent.subject());
             assertEquals("每封邮件只应带自己的附件", 1, sent.attachments().size());

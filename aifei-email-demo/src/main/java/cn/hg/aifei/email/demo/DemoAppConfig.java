@@ -18,7 +18,7 @@ import cn.aifei.eco.arch.IoDispatcher;
 import cn.aifei.eco.arch.IoHandler;
 import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.email.demo.console.ConsoleLogFactory;
-import cn.hg.aifei.email.demo.mock.MockMailInstaller;
+import cn.hg.aifei.email.demo.mock.MockEmailInstaller;
 
 /**
  * demo 装配中心：端口 18190 经 -Dundertow.port 注入；发送全链路真实走门面，底层内核客户端为 mock。
@@ -41,7 +41,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void config(Plugins plugins) {
         // 先装 mock，再装配：装配期按通道构建客户端时即命中 mock，绝不建立 SMTP 连接
-        MockMailInstaller.install();
+        MockEmailInstaller.install();
         plugins.add(new EmailPlugin(PropKit.getProp()));
     }
 

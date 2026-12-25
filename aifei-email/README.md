@@ -180,7 +180,7 @@ EmailMessage message = EmailMessage.builder()
 ### 多通道切换
 
 ```java
-public class MailDispatcher {
+public class EmailDispatcher {
 
     @Inject
     private EmailClient defaultClient;        // 默认通道（notice）

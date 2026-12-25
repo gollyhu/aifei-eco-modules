@@ -42,7 +42,7 @@ public class DependencyMissingTest {
     @Test
     public void reportsMissingMailCoreAsReadableException() {
         try {
-            TestHooks.requireMail(IsolatedClassLoaders.blockingMailCore());
+            TestHooks.require(IsolatedClassLoaders.blockingMailCore());
             fail("内核缺失时依赖探测必须失败");
         } catch (Throwable error) {
             assertTrue("必须是模块统一异常而不是链接错误: " + error.getClass().getName(),
@@ -62,7 +62,7 @@ public class DependencyMissingTest {
     @Test
     public void reportsMissingActivationFramework() {
         try {
-            TestHooks.requireMail(IsolatedClassLoaders.blockingActivation());
+            TestHooks.require(IsolatedClassLoaders.blockingActivation());
             fail("激活框架缺失时依赖探测必须失败");
         } catch (EmailException e) {
             assertEquals(MISSING_MESSAGE, e.getMessage());
@@ -72,7 +72,7 @@ public class DependencyMissingTest {
     /** 依赖齐全时探测通过（防「恒失败」假通过）。 */
     @Test
     public void passesWhenMailCoreIsPresent() {
-        TestHooks.requireMail(DependencyMissingTest.class.getClassLoader());
+        TestHooks.require(DependencyMissingTest.class.getClassLoader());
         assertNotNull("测试类路径上应能加载邮件协议类",
                 load("javax.mail.Session", DependencyMissingTest.class.getClassLoader()));
     }
@@ -94,7 +94,7 @@ public class DependencyMissingTest {
     public void missingDependencyIsNeverSilent() {
         boolean failed = false;
         try {
-            TestHooks.requireMail(IsolatedClassLoaders.blockingMailCore());
+            TestHooks.require(IsolatedClassLoaders.blockingMailCore());
         } catch (EmailException e) {
             failed = true;
         }

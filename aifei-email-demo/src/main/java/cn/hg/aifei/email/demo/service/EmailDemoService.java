@@ -15,8 +15,8 @@ import cn.hg.aifei.email.EmailException;
 import cn.hg.aifei.email.EmailKit;
 import cn.hg.aifei.email.EmailMessage;
 import cn.hg.aifei.email.aifei.DemoConfigBridge;
-import cn.hg.aifei.email.demo.mock.MockMailInstaller;
-import cn.hg.aifei.email.internal.smtp.DemoMailMockBridge;
+import cn.hg.aifei.email.demo.mock.MockEmailInstaller;
+import cn.hg.aifei.email.internal.smtp.DemoEmailMockBridge;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,8 +52,8 @@ public class EmailDemoService {
             client.send(message);
             Map<String, Object> data = new LinkedHashMap<String, Object>();
             data.put("channel", client.channelName());
-            data.put("mime", MockMailInstaller.transport().last());
-            data.put("captured", Integer.valueOf(MockMailInstaller.transport().count()));
+            data.put("mime", MockEmailInstaller.transport().last());
+            data.put("captured", Integer.valueOf(MockEmailInstaller.transport().count()));
             return Out.ok().data(data);
         } catch (EmailException e) {
             return Out.fail(e.getMessage());
@@ -81,15 +81,15 @@ public class EmailDemoService {
     @Path("captured")
     public Out captured() {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("count", Integer.valueOf(MockMailInstaller.transport().count()));
-        data.put("last", MockMailInstaller.transport().last());
+        data.put("count", Integer.valueOf(MockEmailInstaller.transport().count()));
+        data.put("last", MockEmailInstaller.transport().last());
         return Out.ok().data(data);
     }
 
     /** 清空捕获记录（页面「清空展示」回到空态）。 */
     @Path("clear")
     public Out clear() {
-        MockMailInstaller.transport().clear();
+        MockEmailInstaller.transport().clear();
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("count", Integer.valueOf(0));
         return Out.ok().data(data);
@@ -115,7 +115,7 @@ public class EmailDemoService {
     @Path("dependency-missing")
     public Out dependencyMissing() {
         try {
-            DemoMailMockBridge.requireMail(new ClassLoader(null) {
+            DemoEmailMockBridge.require(new ClassLoader(null) {
             });
             return Out.fail("unexpected: dependency probe succeeded");
         } catch (EmailException e) {
@@ -128,7 +128,7 @@ public class EmailDemoService {
     public Out state() {
         boolean available;
         try {
-            DemoMailMockBridge.requireMail(EmailDemoService.class.getClassLoader());
+            DemoEmailMockBridge.require(EmailDemoService.class.getClassLoader());
             available = true;
         } catch (EmailException e) {
             available = false;
@@ -137,7 +137,7 @@ public class EmailDemoService {
         data.put("mailAvailable", Boolean.valueOf(available));
         data.put("mailVersion", MAIL_VERSION);
         data.put("mock", Boolean.TRUE);
-        data.put("captured", Integer.valueOf(MockMailInstaller.transport().count()));
+        data.put("captured", Integer.valueOf(MockEmailInstaller.transport().count()));
         data.put("channels", channels().getData());
         return Out.ok().data(data);
     }

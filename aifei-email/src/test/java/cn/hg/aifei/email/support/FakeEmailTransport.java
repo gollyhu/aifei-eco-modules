@@ -33,7 +33,7 @@ import javax.mail.internet.MimeUtility;
  * 头部与内容（RFC 2047 编码的主题、发件人显示名与附件显示名、multipart 层次、附件字节）；
  * 全程零网络。预置失败异常时 {@link #send(MimeMessage)} 直接抛出它，用于覆盖发送期异常分类。</p>
  */
-public final class FakeMailTransport implements SmtpEmailClient.Transport {
+public final class FakeEmailTransport implements SmtpEmailClient.Transport {
 
     private final List<Sent> sent = Collections.synchronizedList(new ArrayList<Sent>());
     private volatile MessagingException failure;

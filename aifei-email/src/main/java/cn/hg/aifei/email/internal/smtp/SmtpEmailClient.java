@@ -61,11 +61,13 @@ public final class SmtpEmailClient implements EmailClient {
     private final InternetAddress from;
 
     /**
+     * 仅由同包 {@link SmtpClientFactory} 构建调用。
+     *
      * @param channelName 通道标识
      * @param session     JavaMail 会话（线程安全，只读共享）
      * @param from        已解析的发件地址
      */
-    public SmtpEmailClient(String channelName, Session session, InternetAddress from) {
+    SmtpEmailClient(String channelName, Session session, InternetAddress from) {
         this.channelName = channelName;
         this.session = session;
         this.from = from;

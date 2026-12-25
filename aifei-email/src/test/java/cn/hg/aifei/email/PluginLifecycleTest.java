@@ -12,7 +12,7 @@ import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.DefaultEmailClientProxy;
 import cn.hg.aifei.email.internal.EmailChannelManager;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
-import cn.hg.aifei.email.support.FakeMailTransport;
+import cn.hg.aifei.email.support.FakeEmailTransport;
 import cn.hg.aifei.email.support.TestProps;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -41,7 +41,7 @@ public class PluginLifecycleTest {
     private static final String NOT_STARTED =
             "email: plugin not started or stopped, call EmailPlugin.start() first";
 
-    private FakeMailTransport transport;
+    private FakeEmailTransport transport;
     private Prop prop;
     private EmailPlugin plugin;
 
@@ -51,7 +51,7 @@ public class PluginLifecycleTest {
     @Before
     public void setUp() {
         EmailChannelManager.clear();
-        transport = new FakeMailTransport();
+        transport = new FakeEmailTransport();
         TestHooks.installTransport(transport);
         prop = TestProps.twoChannels(NOTICE_HOST, MARKET_HOST);
         plugin = new EmailPlugin(prop);

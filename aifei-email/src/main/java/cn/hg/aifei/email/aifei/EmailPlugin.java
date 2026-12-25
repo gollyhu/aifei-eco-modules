@@ -57,7 +57,7 @@ public final class EmailPlugin implements Plugin {
             return;
         }
         try {
-            EmailDeps.requireMail();
+            EmailDeps.require();
             List<SmtpAccount> accounts = EmailConfigLoader.load(prop);
             String defaultChannel = EmailConfigLoader.defaultChannel(prop, accounts);
             for (SmtpAccount account : accounts) {

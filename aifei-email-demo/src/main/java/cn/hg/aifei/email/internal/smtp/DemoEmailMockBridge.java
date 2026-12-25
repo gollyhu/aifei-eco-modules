@@ -11,9 +11,9 @@ package cn.hg.aifei.email.internal.smtp;
  *
  * <p>命名以 {@code Demo} 前缀标明仅随示例工程编译、不进入库 JAR；生产代码不得依赖本类。</p>
  */
-public final class DemoMailMockBridge {
+public final class DemoEmailMockBridge {
 
-    private DemoMailMockBridge() {
+    private DemoEmailMockBridge() {
     }
 
     /**
@@ -30,7 +30,7 @@ public final class DemoMailMockBridge {
      *
      * @param loader 类加载器
      */
-    public static void requireMail(ClassLoader loader) {
-        EmailDeps.requireMail(loader);
+    public static void require(ClassLoader loader) {
+        EmailDeps.require(loader);
     }
 }

@@ -4,7 +4,7 @@
 
 ## 一、测试分层
 
-测试共 11 个文件、约 3075 行、**87 例**（7 个测试类 + 4 个支撑类）：
+测试共 11 个文件、**87 例**（7 个测试类 + 4 个支撑类）：
 
 | 层 | 测试类（例数） | 判据 |
 | --- | --- | --- |
@@ -34,8 +34,8 @@ BUILD SUCCESS
 
 ## 二、离线与隔离手段
 
-- **捕获型 Transport**：`support/FakeMailTransport` 实现 `SmtpEmailClient.Transport`，收集 `MimeMessage` 并 `writeTo` 后重解析，提供 `subject()` / `rawSubject()` / `fromAddress()` / `fromPersonal()` / `recipients(type)` / `bodyContentTypes()` / `plainBody()` / `htmlBody()` / `attachments()`（`Leaf`：`fileName()` / `contentType()` / `bytes()` / `text()` / `rawDisposition()`）与 `failWith(...)` / `clearFailure()` / `count()` / `last()` / `all()`。**不建立任何 SMTP 连接**。
-- **同包钩子**：`internal/smtp/TestHooks`（与库适配层同包，测试源码）调用包级注入点——`installTransport(...)` → `SmtpClientFactory.setTransport`、`resetTransport()` → 传 `null` 恢复默认发送、`requireMail(ClassLoader)` → `EmailDeps.requireMail(loader)`。
+- **捕获型 Transport**：`support/FakeEmailTransport` 实现 `SmtpEmailClient.Transport`，收集 `MimeMessage` 并 `writeTo` 后重解析，提供 `subject()` / `rawSubject()` / `fromAddress()` / `fromPersonal()` / `recipients(type)` / `bodyContentTypes()` / `plainBody()` / `htmlBody()` / `attachments()`（`Leaf`：`fileName()` / `contentType()` / `bytes()` / `text()` / `rawDisposition()`）与 `failWith(...)` / `clearFailure()` / `count()` / `last()` / `all()`。**不建立任何 SMTP 连接**。
+- **同包钩子**：`internal/smtp/TestHooks`（与库适配层同包，测试源码）调用包级注入点——`installTransport(...)` → `SmtpClientFactory.setTransport`、`resetTransport()` → 传 `null` 恢复默认发送、`require(ClassLoader)` → `EmailDeps.require(loader)`。
 - **隔离类加载器**：`support/IsolatedClassLoaders` 屏蔽 `javax.mail.*` / `javax.activation.*`，用于复现依赖缺失。
 - **配置构造**：`support/TestProps` 构造 `Prop`，键值经 `Properties` 直接写入。
 - **静态状态复位**：`EmailChannelManager`（通道注册表 + 默认通道 + `started`）与 `SmtpClientFactory.transport` 为进程内静态状态，**每个测试类 `@After` 必须 `EmailChannelManager.clear()` + `TestHooks.resetTransport()`**，故测试类必须串行执行（不得开启 surefire 并行）。
@@ -148,7 +148,7 @@ BUILD SUCCESS
 
 ### `ArchitectureBoundaryTest`（14 例）— AC-08 / AC-10 / AC-11 / AC-12 / AC-13
 
-断言清单见 [AGENTS.md](../AGENTS.md) 与 [docs/design.md](design.md) §6。要点：JavaMail 类型仅限 `internal/smtp/`，`cn.aifei.*` 仅限 `aifei/`，四层 import 白名单单向，全模块禁 `java.sql.` / `io.undertow.` / `org.slf4j.`，根包 4 类型精确相等且无 `Mail*` 残留，`Class.forName` 与异常前缀唯一，Java 8 底线，pom 无 starter / 旧内核，接入构件存在，配置键唯一，测试零外网。
+断言清单见 [AGENTS.md](../AGENTS.md) 与 [docs/design.md](design.md) §6。要点：JavaMail 类型仅限 `internal/smtp/`，`cn.aifei.*` 仅限 `aifei/`，四层 import 白名单单向，全模块禁 `java.sql.` / `io.undertow.` / `org.slf4j.`，根包 4 类型精确相等且主源码与测试源码的类型文件名均不含 `Mail`，`Class.forName` 与异常前缀唯一，Java 8 底线，pom 无 starter / 旧内核，接入构件存在，配置键唯一，测试零外网。
 
 ## 四、AC 覆盖总表
 

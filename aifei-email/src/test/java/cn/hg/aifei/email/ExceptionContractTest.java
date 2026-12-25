@@ -11,7 +11,7 @@ import cn.hg.aifei.email.aifei.EmailPlugin;
 import cn.hg.aifei.email.internal.EmailChannelManager;
 import cn.hg.aifei.email.internal.EmailErrors;
 import cn.hg.aifei.email.internal.smtp.TestHooks;
-import cn.hg.aifei.email.support.FakeMailTransport;
+import cn.hg.aifei.email.support.FakeEmailTransport;
 import cn.hg.aifei.email.support.TestProps;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
@@ -40,7 +40,7 @@ public class ExceptionContractTest {
     private static final String NOT_STARTED =
             "email: plugin not started or stopped, call EmailPlugin.start() first";
 
-    private FakeMailTransport transport;
+    private FakeEmailTransport transport;
     private Prop prop;
     private EmailPlugin plugin;
 
@@ -50,7 +50,7 @@ public class ExceptionContractTest {
     @Before
     public void setUp() {
         EmailChannelManager.clear();
-        transport = new FakeMailTransport();
+        transport = new FakeEmailTransport();
         TestHooks.installTransport(transport);
         prop = TestProps.singleChannel(NOTICE_HOST);
         plugin = new EmailPlugin(prop);
