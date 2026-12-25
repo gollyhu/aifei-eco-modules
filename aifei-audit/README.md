@@ -76,20 +76,14 @@ public String cancel(String orderId, String token) { ... }
 
 ## 2. 事件
 
-`AuditEvent` 有 21 个只读要素（全 `final`、无 setter），平铺为 21 个实例字段与 21 个一一对应的 getter，不设分组访问器：
+`AuditEvent` 是 21 个只读要素组成的不可变事件：标识（`eventId` / `occurredAt` / `traceId` / `tenantId`）、主体（`actorId` / `actorName`）、动作（`action` 经 `getActionCode()` / `actionType` / `module` / `desc` / `target`）、来源（`terminal` / `access` / `serverInstance`）、结果（`result` / `errorCode` / `errorMessage` / `elapsedMillis`）、参数（`inSummary` / `outSummary`）与 `extensions`。完整字段顺序、唯一 7 参分类构造 `AuditEvent(Identity, Actor, ActionInfo, Source, Outcome, Params, Map<String, String>)`、嵌套类型与 `toString` 格式见 [docs/design.md](docs/design.md) §3。
 
-`eventId`(1) `occurredAt`(2) `action`→`getActionCode()`(3) `actionType`(4) `module`(5) `desc`(6) `actorId`(7) `actorName`(8) `target`(9) `inSummary`(10) `outSummary`(11) `result`(12) `errorCode`(13) `errorMessage`(14) `elapsedMillis`(15) `traceId`(16) `tenantId`(17) `terminal`(18) `access`(19) `serverInstance`(20) `extensions`(21)
+- 动作码必填且不得空白；`actionType` 缺省 `OTHER`，不由 `action` 推导；事件号模块内唯一（32 位十六进制），发生时刻取动作开始时刻，耗时为单调时钟差且不含采集与落点耗时
+- 业务异常即 `FAILURE`（`errorCode` 取异常类全名、`errorMessage` 取 `getMessage()`），正常返回即 `SUCCESS`
+- 默认只填动作码、描述、动作类型、结果、错误、事件号、时刻、耗时、`actorId`、`traceId`、`tenantId` 与显式声明的摘要，其余维度为 `null` 或空 map；`extensions` 永不为 `null`（空白键值条目丢弃、保留插入序、不可修改视图），`tenantId` 只经 `getTenantId()` 读取
+- 统计、检索与落库键一律取 `code()`（如 `DELETE` / `SUCCESS`），`label()` 只进展示层
 
-`Result` / `ActionType` / `Channel` / `Terminal` / `Access` 与 6 个构造分类值对象 `Identity` / `Actor` / `ActionInfo` / `Source` / `Outcome` / `Params` 均为 `AuditEvent` 的嵌套类型。唯一构造器为 7 参分类形式：`AuditEvent(Identity, Actor, ActionInfo, Source, Outcome, Params, Map<String, String>)`；6 个分类值对象只作构造参数载体，不设分组访问器。`tenantId` 只由 `Identity` 承载并经 `getTenantId()` 读取，不写入 `extensions`，可空、不做空白归一。
-
-- 动作码 `action` 必填且不得空白；`actionType` 缺省 `OTHER`，**不由 `action` 推导**，需要时在注解上显式声明 `type`
-- 事件号模块内唯一（32 位十六进制，不承诺跨实例全局唯一）；发生时刻取动作**开始**时刻；耗时为单调时钟差，不含采集与落点自身耗时
-- 结果：业务异常即失败（`errorCode` = 异常类全名、`errorMessage` = `getMessage()`）；正常返回即成功
-- 默认采集只填：动作码、描述、动作类型、结果、错误码与消息、事件号、发生时刻、耗时、操作人 id、`traceId`、`tenantId`，加上显式声明的入参 / 返回值摘要；其余维度（`module` / `actorName` / `target` / `terminal` / `access` / `serverInstance` / `extensions`）一律为 `null` 或空集合
-- 空值纪律：`extensions` 无内容时为空 map、永不为 `null`；空白键或空白值在构造时丢弃并保留插入序、返回不可修改视图
-- 统计、检索与落库键一律取 `code()`（如 `OTHER` / `SUCCESS`），`label()` 只进展示层
-
-> **消费方不得自行 `new AuditEvent(...)`（测试除外）。** 7 参分类构造器为 `public` 只是 Java 跨包可见性的硬约束，并非兼容性承诺；自行构造会绕过模块对事件号与发生时刻的管控。事件只能经 `@Audit` 注解路径或 `AuditKit` 产生。
+> **消费方不得自行 `new AuditEvent(...)`（测试除外）。** 7 参分类构造器为 `public` 只是 Java 跨包可见性的硬约束，自行构造会绕过模块对事件号与发生时刻的管控；事件只能经 `@Audit` 或 `AuditKit` 产生。
 
 ## 3. 落点契约（必读）
 
@@ -104,14 +98,14 @@ AuditKit.record("order.batch", "批量任务项");                 // 成功事�
 AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事件，错误码/消息取自异常
 ```
 
-公共面 2 个方法，与注解路径共用同一事件类型、同一落点、同一隔离策略。差异：① 不带入参 / 返回值摘要；② 耗时恒 `0`；③ `actionType` 恒 `OTHER`、无 `target`（动态标识放在 `desc` 里即可）。
+公共面 2 个方法，与注解路径共用同一组装实现、同一落点、同一隔离策略；差异只有：不带摘要、耗时恒 `0`、`actionType` 恒 `OTHER`（动态标识放在 `desc` 里即可）。
 
-## 5. 两态语义（实现者不得混淆）
+## 5. 两态语义
 
 | 状态 | 注解路径 | `AuditKit.record*` | 模块日志 |
 | --- | --- | --- | --- |
-| ① 未启动 / 已停止 / 启动时容器无 `AuditSink` | 不采集、不抛、返回值不变 | 静默返回 | `start()` 探测无落点时恰一条告警，运行期不重复 |
-| ② 已启动且探测到落点 | 采集一条事件并交付落点 | 同左 | 采集 / 交付失败各恰一条告警 |
+| 未启动 / 已停止 / 启动时容器无 `AuditSink` | 不采集、不抛、返回值不变 | 静默返回 | 启动时无落点恰一条告警，运行期不重复 |
+| 已启动且探测到落点 | 采集一条事件并交付落点 | 同左 | 采集 / 交付失败各恰一条告警 |
 
 `start()` / `stop()` 幂等；停止即清空生效快照，已注册的拦截器与手动埋点随后立即不产事件。
 
@@ -120,9 +114,8 @@ AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事
 调用一次标注方法后核对落点收到的 `AuditEvent`：
 
 - 事件恰到达一次（同步、同线程），`getEventId()` 为 32 位十六进制、`getOccurredAt()` 非 `0`
-- 注入的 `setActorSupplier` / `setTraceIdSupplier` / `setTenantIdSupplier` 取值分别落到 `getActorId()` / `getTraceId()` / `getTenantId()`，且 `getTenantId()` 不出现在 `extensions`
-- 未注入的维度为 `null`；`getExtensions()` 恒非 `null`（默认空 map）
-- 声明 `args = true` 时 `getInSummary()` 形如 `#0=o-1;#1=<masked>`，声明 `out = true` 且业务成功时 `getOutSummary()` 有值
+- 注入的三个 supplier 取值分别落到 `getActorId()` / `getTraceId()` / `getTenantId()`；未注入的维度为 `null`；`getExtensions()` 恒非 `null`
+- 声明 `args = true` 时 `getInSummary()` 形如 `#0=o-1;#1=<masked>`；声明 `out = true` 且业务成功时 `getOutSummary()` 有值
 - 业务抛异常时事件照常产生、`getResult()` 为 `FAILURE`、`getOutSummary()` 为 `null`、异常实例原样上抛；落点抛异常不改变业务返回值
 
 端到端：示例工程 `aifei-audit-demo` 覆盖注解采集、手动埋点、落点切换、失败事件、`traceId` 关联与错误态；把所演示的库装入本地仓库后执行 `aifei-audit-demo/start-demo.bat`（Windows），打开 `http://localhost:18160/`。
@@ -134,7 +127,7 @@ AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事
 | 已知限制 | 影响与规避 |
 | --- | --- |
 | 未声明 `args` / `out` 时不记摘要 | 需要取证时在注解上显式声明；不记的内容落点侧无从补采 |
-| 入参摘要只对命中 `mask` 的位脱敏，不做正则或字段级扫描 | 敏感入参一律用 `mask` 指定位；不要把敏感值放在未脱敏位 |
+| 入参摘要只对命中 `mask` 的位脱敏 | 敏感入参一律用 `mask` 指定位；不要把敏感值放在未脱敏位 |
 | 返回值摘要不记容器元素与二进制 / 流内容 | 元素内容需由落点侧依业务自行补采 |
 | `module` / `actorName` / `target` / `terminal` / `access` / `serverInstance` 恒为空 | 由落点侧从当前请求上下文补齐 |
 | `extensions` 不脱敏、不截断 | 由业务方自负：不要把敏感数据或超长文本放进扩展表 |
@@ -146,7 +139,7 @@ AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事
 ## 极简设计
 
 - **单包 6 个文件**：6 个 public 顶层类型，无子包、无扩展点、无包内实现类；事件组装、摘要与截断、事件号、时钟、隔离与交付全部收敛在 `AuditKit`。
-- **两个业务入口**：声明式 `@Audit(action, desc, args, mask, type, out)` 与手动 `AuditKit.record*`；两者共用 `AuditKit` 这一个事件组装 / 事件号 / 时钟 / 隔离 / 交付实现点。
+- **两个业务入口**：声明式 `@Audit(action, desc, args, mask, type, out)` 与手动 `AuditKit.record*`，共用 `AuditKit` 这一个事件组装 / 事件号 / 时钟 / 隔离 / 交付实现点。
 - **租户是一等字段**：`tenantId` 归入 `Identity`、经 `getTenantId()` 读取，不藏在 `extensions` 里；来源经 `setTenantIdSupplier` 注入，不新增配置键。
 - **接入形态唯一**：拦截器无字段、隐式无参构造，`routes.scan(..., new AuditInterceptor())` 一种写法；没有构造扩展点，也没有第二个可注入实现。
 - **零配置、零开关**：装配只有无参构造与三个 supplier，无任何 `audit.*` 配置键、无 `fail-fast` 双分支；需要停采就 `stop()`。

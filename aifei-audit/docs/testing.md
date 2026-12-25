@@ -1,6 +1,6 @@
 # aifei-audit 测试说明
 
-> 运行：在模块根目录执行 `mvn -o clean verify`（离线可跑；测试不联网、不连数据库、不启 HTTP）。13 个测试类 + 3 个支撑（`AuditTestUtil` / `CountingSink` / `RecordingLogFactory`），84 个用例。
+> 运行：在模块根目录执行 `mvn -o clean verify`（离线可跑；测试不联网、不连数据库、不启 HTTP）。10 个测试类 + 3 个支撑（`AuditTestUtil` / `CountingSink` / `RecordingLogFactory`），72 个用例。
 
 ## 1. 测试支撑
 
@@ -23,11 +23,8 @@
 | `EventModelAndDeliveryTest` | 8 | AC-04/08/13/19：耗时与开始时刻、空白描述归一、注解与手动同形、并发事件号、落点同线程同步单次、落点失败只调用一次、委托落点切换、`toString` |
 | `ContextAndIsolationTest` | 6 | AC-09/10/12/13：注入值落地、未注入为空、supplier 抛异常隔离、落点异常隔离（成功 / 失败路径）、空白动作码告警 |
 | `LifecycleAndFrameworkTest` | 7 | AC-10/11/21：启动 / 停止 / 重启幂等、无落点启动告警一次、停旧插件不影响当前生效插件、未启动行为、容器二次注册被拒、框架接口真实实现、拦截器顺序对失败观测的影响 |
-| `AuditEventModelTest` | 8 | AC-05/06：21 字段顺序与 getter 锁定、字段全 final、无 setter、反射写入被拒、嵌套类型恰 11 个、无 `client` 残留、`toString` 含租户段 |
-| `AuditEventTest` | 6 | AC-05/06：平坦 getter 逐个取值、字段独立性、必填校验消息、并发事件号、`toString` 不含入参原文 |
-| `ClassifiedEventConstructorTest` | 6 | AC-05/06：唯一 7 参构造器参数类型、分组 `null` 校验消息、分类对象必填校验、租户只落 getter、`toString` 格式、值对象只读 |
+| `AuditEventModelTest` | 13 | AC-05/06：唯一 7 参分类构造与 11 个嵌套类型、21 字段顺序与 getter 签名锁定、无 setter / 分组访问器、反射写入被拒、21 要素逐个取值、`client` 面彻底移除、必填与分组校验消息、租户只落 getter、`toString` 固定格式与采集事件脱敏、8 个值对象只读、并发事件号唯一、扩展防御性拷贝 / 不可修改 / 空值归一 / 空白丢弃与插入序 |
 | `ActionTypeContractTest` | 7 | AC-12/18：枚举闭集与 `code()`/`label()` 唯一性、码值快照、注解缺省恒 `OTHER` 不推导、注解 `type` 显式声明 |
-| `ExtensionsImmutabilityTest` | 5 | AC-05：`extensions` 防御性拷贝、不可修改视图、`null`/空 map、空白键值丢弃、插入序 |
 | `PathEquivalenceTest` | 4 | AC-12/07/08/06：注解路径与手动路径字段口径一致、失败事件、落点失败单条告警、租户 supplier 对两条路径同时生效且不入 `extensions` |
 
 ## 3. 门禁（`MinimalBoundaryTest`）

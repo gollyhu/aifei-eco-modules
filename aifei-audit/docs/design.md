@@ -56,7 +56,7 @@ result errorCode errorMessage elapsedMillis traceId tenantId terminal access ser
 | --- | --- |
 | `eventId` | 32 位十六进制 UUID（模块内唯一） |
 | `occurredAt` / `elapsedMillis` | 动作开始时刻（epoch 毫秒）/ 单调时钟差，负数归一 `0`；手动埋点耗时恒 `0` |
-| `action` / `desc` | 注解 `action` 或手动埋点第 1 参 / 注解 `desc` 或手动埋点第 2 参；空白归一 `null` |
+| `action` / `desc` | 注解 `action` 或手动埋点第 1 参 / 注解 `desc` 或手动埋点第 2 参；`action` 空白在采集期被隔离，`desc` 空白归一 `null` |
 | `actionType` | 注解 `type`；手动埋点恒 `OTHER`；一律不由动作码推导 |
 | `result` | 业务未抛异常即 `SUCCESS`，否则 `FAILURE` |
 | `errorCode` / `errorMessage` | 失败时为异常类全名 / `getMessage()`，成功为 `null` |
@@ -89,7 +89,7 @@ result errorCode errorMessage elapsedMillis traceId tenantId terminal access ser
 
 ## 5. 装配与状态
 
-`AuditPlugin` 无参构造，`start()` / `stop()` 幂等；`start()` 时经 `Aop.get(AuditSink.class)` 探测落点（框架对未注册类型抛异常 → 视同无落点），无落点记一条 WARN 且不发布生效快照。
+`AuditPlugin` 无参构造，`start()` / `stop()` 幂等；`start()` 时经 `Aop.get(AuditSink.class)` 探测落点（框架对未注册类型抛异常 → 视同无落点），无落点记一条 WARN 且不发布生效快照；`stop()` 只在当前生效插件是自身时清空生效快照。
 
 | 状态 | 注解路径 | `AuditKit.record*` | 模块日志 |
 | --- | --- | --- | --- |
