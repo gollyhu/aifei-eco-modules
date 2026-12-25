@@ -57,16 +57,6 @@ public class CaffeineCounter extends AbstractCounter {
     }
 
     /**
-     * 使用指定容量、时钟与默认 TTL 创建计数器，供确定性过期测试使用（包内可见）。
-     *
-     * @param maximumSize 最大计数项数量
-     * @param ticker 时钟
-     */
-    CaffeineCounter(long maximumSize, Ticker ticker) {
-        this(maximumSize, ticker, CacheConfig.DEFAULT_NAMESPACE, CacheConfig.DEFAULT_TTL);
-    }
-
-    /**
      * 使用指定容量、时钟、命名空间与默认 TTL 创建计数器（包内可见）。
      *
      * @param maximumSize 最大计数项数量

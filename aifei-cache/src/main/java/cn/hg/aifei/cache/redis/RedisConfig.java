@@ -259,15 +259,18 @@ public class RedisConfig extends CacheConfig {
     // ─────────── 客户端与编解码装配 ───────────
 
     /**
+     * 返回生效的连接主机与端口：配置了 URI 时取 URI，否则取显式 host / port。
+     */
+    private HostAndPort effectiveHostAndPort() {
+        return redisUri == null ? new HostAndPort(host, port) : JedisURIHelper.getHostAndPort(redisUri);
+    }
+
+    /**
      * 创建 Redis 客户端：配置了 URI 时 host / port 取自 URI，否则取显式字段。
      */
     RedisClient createClient() {
         RedisClient.Builder builder = RedisClient.builder();
-        if (redisUri == null) {
-            builder.hostAndPort(host, port);
-        } else {
-            builder.hostAndPort(JedisURIHelper.getHostAndPort(redisUri));
-        }
+        builder.hostAndPort(effectiveHostAndPort());
         builder.clientConfig(createClientConfig());
         builder.poolConfig(createPoolConfig());
         return builder.build();
@@ -295,22 +298,13 @@ public class RedisConfig extends CacheConfig {
      * host / port 取自 URI（字段被忽略），{@code database} 取「显式 &gt; URI &gt; 0」。</p>
      */
     String uniqueName() {
-        String effectiveHost;
-        int effectivePort;
-        if (redisUri == null) {
-            effectiveHost = host;
-            effectivePort = port;
-        } else {
-            HostAndPort hostAndPort = JedisURIHelper.getHostAndPort(redisUri);
-            effectiveHost = hostAndPort.getHost();
-            effectivePort = hostAndPort.getPort();
-        }
+        HostAndPort hostAndPort = effectiveHostAndPort();
         int effectiveDatabase = database != null
                 ? database
                 : (redisUri != null && JedisURIHelper.hasDbIndex(redisUri)
                         ? JedisURIHelper.getDBIndex(redisUri)
                         : 0);
-        return effectiveHost + ":" + effectivePort + "/" + effectiveDatabase;
+        return hostAndPort.getHost() + ":" + hostAndPort.getPort() + "/" + effectiveDatabase;
     }
 
     /**

@@ -106,7 +106,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return null;
         }
-        byte[] stored = client.get(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
+        byte[] stored = client.get(keyBytes(cacheName, key));
         return stored == null ? null : fromStoredValue(codec.deserialize(stored));
     }
 
@@ -118,7 +118,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return false;
         }
-        return client.exists(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
+        return client.exists(keyBytes(cacheName, key));
     }
 
     /**
@@ -127,7 +127,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
     @Override
     protected void doPut(String cacheName, String key, Object stored, long ttlMillis) {
         client.set(
-                RedisKeys.bytes(physicalKey(namespace, cacheName, key)),
+                keyBytes(cacheName, key),
                 codec.serialize(stored),
                 SetParams.setParams().px(ttlMillis)
         );
@@ -140,7 +140,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
     @Override
     protected boolean doPutIfAbsent(String cacheName, String key, Object stored, long ttlMillis) {
         String result = client.set(
-                RedisKeys.bytes(physicalKey(namespace, cacheName, key)),
+                keyBytes(cacheName, key),
                 codec.serialize(stored),
                 SetParams.setParams().px(ttlMillis).nx()
         );
@@ -156,7 +156,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
      */
     @Override
     protected boolean doExpire(String cacheName, String key, long ttlMillis) {
-        return client.pexpire(RedisKeys.bytes(physicalKey(namespace, cacheName, key)), ttlMillis) == 1L;
+        return client.pexpire(keyBytes(cacheName, key), ttlMillis) == 1L;
     }
 
     /**
@@ -167,7 +167,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return;
         }
-        client.del(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
+        client.del(keyBytes(cacheName, key));
     }
 
     /**
@@ -190,7 +190,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
         if (!CacheValidator.isValidCacheNameAndKey(cacheName, key)) {
             return null;
         }
-        long ttl = client.pttl(RedisKeys.bytes(physicalKey(namespace, cacheName, key)));
+        long ttl = client.pttl(keyBytes(cacheName, key));
         if (ttl == -2L) {
             return null;
         }
@@ -311,6 +311,13 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
     }
 
     /**
+     * 业务键转为 Redis 物理 key 的 UTF-8 字节。
+     */
+    private byte[] keyBytes(String cacheName, String key) {
+        return RedisKeys.bytes(physicalKey(namespace, cacheName, key));
+    }
+
+    /**
      * 生成清理缓存时使用的 Redis glob 匹配模式。
      *
      * <p>前缀取自物理 key 的唯一定义点（{@code physicalKey(namespace, cacheName, "")}），只转义前缀段，
@@ -344,7 +351,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CachePro
     private boolean evalCas(String script, String cacheName, String key, List<byte[]> args) {
         Object result = client.eval(
                 RedisKeys.bytes(script),
-                Collections.singletonList(RedisKeys.bytes(physicalKey(namespace, cacheName, key))),
+                Collections.singletonList(keyBytes(cacheName, key)),
                 args);
         return result instanceof Number && ((Number) result).longValue() == 1L;
     }
