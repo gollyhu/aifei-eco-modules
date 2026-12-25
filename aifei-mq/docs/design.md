@@ -348,7 +348,7 @@ public final class ConsumerKit {
 
 ### 4.10 `redisstream`（Redis Streams，实验性 · 随包提供，`cn.hg.aifei.mq.redisstream`）
 
-恒为 `RedisStreamProvider`（`TYPE = "redisstream"`）＋ `RedisStreamMessageBus`；**Jedis 直连**——此为本模块**已登记的「Redis 出口」基线例外，见根 `AGENTS.md` 技术基线区**（stream / consumer-group / `XREADGROUP` 语义超出 `aifei-cache` 的 Cache / Counter 抽象；实验性、未做真机验证，§9）。**配置键**以总线键名常量为准（§11.1）：必填 `host`；改变可观测行为的键为 `group`（默认 `aifei-mq`）/ `consumer-name` / `start-mode`（`new` 只读新消息、`pending` 先重读本消费者未确认消息）/ `claim-enabled` + `claim-idle-millis`（默认 `true` / `60000`）/ `maxlen`（近似裁剪）/ `auto-reconnect`；`port` / `database` / `count` / `block-ms` / `timeout-millis` 的实现默认值分别为 `6379` / `0` / `100` / `2000` / `2000`（常量在 `RedisStreamMessageBus`）。
+恒为 `RedisStreamProvider`（`TYPE = "redisstream"`）＋ `RedisStreamMessageBus`；**Jedis 直连**——此为本模块**已声明的「Redis 出口」基线例外（见本模块 `AGENTS.md`）**（stream / consumer-group / `XREADGROUP` 语义超出 `aifei-cache` 的 Cache / Counter 抽象；实验性、未做真机验证，§9）。**配置键**以总线键名常量为准（§11.1）：必填 `host`；改变可观测行为的键为 `group`（默认 `aifei-mq`）/ `consumer-name` / `start-mode`（`new` 只读新消息、`pending` 先重读本消费者未确认消息）/ `claim-enabled` + `claim-idle-millis`（默认 `true` / `60000`）/ `maxlen`（近似裁剪）/ `auto-reconnect`；`port` / `database` / `count` / `block-ms` / `timeout-millis` 的实现默认值分别为 `6379` / `0` / `100` / `2000` / `2000`（常量在 `RedisStreamMessageBus`）。
 
 - **建连时机**：**Jedis 连接池**在总线构造内创建但**池懒建连**，故构造期不校验连通性（「启动成功」≠「Redis 可达」，§5.6 B12）；**消费者延迟到首次 `subscribe`**——创建消费组并启动**拉取循环线程**（按 `block-ms` 阻塞读，`claim-enabled` 时空闲回收）。
 - **投递 / 消费映射**：`publish` 追加到流（`maxlen` 生效），`messageId` 取**流条目 ID**（`毫秒-序号`，broker 生成）；拉取按批（`count`）逐条按本地登记顺序回调（监听器异常就地隔离，A4）；位点 = 各消费者的 pending 列表；**流条目固定以单一字段 `payload` 承载原始字节**（常量 `PAYLOAD_FIELD` 在 `RedisStreamMessageBus`，投递与读取共用，不引入序列化层）；`unsubscribe` 只解除本地登记（不删消费者、不删流，§5.6 B10）。
@@ -896,7 +896,7 @@ src/test/java/cn/hg/aifei/mq/
 | `mqtt` | `MqttProvider` ＋ `MqttMessageBus` | `org.eclipse.paho.client.mqttv3:1.2.5` |
 | `mqtt5` | `Mqtt5Provider` ＋ `Mqtt5MessageBus` | `org.eclipse.paho.mqttv5.client:1.2.5` |
 | `kafka` | `KafkaProvider` ＋ `KafkaMessageBus` | `kafka-clients:3.9.1`（**锁定 3.x**，4.x 要 Java 11+） |
-| `redisstream` | `RedisStreamProvider` ＋ `RedisStreamMessageBus` | `jedis:8.0.1`（Jedis 直连，**已登记的 Redis 出口例外，见根 `AGENTS.md`**） |
+| `redisstream` | `RedisStreamProvider` ＋ `RedisStreamMessageBus` | `jedis:8.0.1`（Jedis 直连，**本模块已声明的 Redis 出口例外，见本模块 `AGENTS.md`**） |
 
 ```text
 具体结构见 §8.2：主源码 `src/main/java/cn/hg/aifei/mq/<type>/` 各 2 类；
@@ -956,7 +956,7 @@ services 声明统一在 `src/main/resources/META-INF/services/cn.hg.aifei.mq.in
 | `org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5` | `optional` | **`mqtt5`**（v5.0）客户端——与 v3 客户端**互不替代**（两个独立后端，§1.3） |
 | `com.rabbitmq:amqp-client:5.21.0` | `optional` | **`rabbitmq`** 客户端；经 `slf4j-api`（门面）带来传递依赖 |
 | `org.apache.kafka:kafka-clients:3.9.1` | `optional` | **`kafka`** 客户端；**锁定 3.x**（4.x 要 Java 11+） |
-| `redis.clients:jedis:8.0.1` | `optional` | **`redisstream`** 客户端；**Jedis 直连、不经过 `aifei-cache`——已登记的 Redis 出口例外，见根 `AGENTS.md` 技术基线区**（与 `aifei-cache` 版本对齐；stream / consumer-group / `XREADGROUP` 语义超出 Cache / Counter 抽象；实验性、未做真机验证） |
+| `redis.clients:jedis:8.0.1` | `optional` | **`redisstream`** 客户端；**Jedis 直连、不经过 `aifei-cache`——本模块已声明的 Redis 出口例外，见本模块 `AGENTS.md`**（与 `aifei-cache` 版本对齐；stream / consumer-group / `XREADGROUP` 语义超出 Cache / Counter 抽象；实验性、未做真机验证） |
 | `junit:junit:4.13.2` | `test` | 单元测试与架构门禁 |
 
 - **第三方依赖分层**：内存后端**零第三方运行依赖**；6 个客户端以 `optional` 统一声明在 `aifei-mq/pom.xml`、只被实现包使用。**契约层（根包 / `internal` / `aifei`）不得出现任何第三方类型**；`cn.aifei:aifei` 仅 `aifei` 接入包使用；**不引入日志绑定**（`slf4j-api` 只以门面身份随传递依赖出现）。

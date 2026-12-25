@@ -565,7 +565,7 @@ private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<>(Ar
 | ⑭ | `testSourcesOfflineOnly` | 扫描 `src/test/java`：`http://` / `https://` 字面量 host 只能是 `127.0.0.1` / `localhost`（注释先剥离） | 测试联网 |
 
 > **实现要点**：私有工具 `javaFiles(Path)` / `imports(String)` / `stripComments(String)` / `normalize(Path)` / `isDirectChild(String, String)`；异常消息须列出**违规文件 + 违规内容**。
-> 门禁**不得为兼容错误用法而放宽或绕过**；新增例外必须先改本文契约章节再改断言，并提请主会话登记（根 `AGENTS.md`）。
+> 门禁**不得为兼容错误用法而放宽或绕过**；新增例外必须先改本文契约章节再改断言，并在本文与模块 `AGENTS.md` 登记。
 > 门禁外的构建期断言：主 JAR 全部 class major = 52（`javap -verbose` 抽查 `SmsClient.class` / `SmsKit.class` / `SmsPlugin.class` / `SmsDeps.class`）；`mvn dependency:tree` 只出现依赖允许清单。
 
 ---

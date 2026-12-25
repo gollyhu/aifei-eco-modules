@@ -94,7 +94,7 @@ mvn test           # 快速迭代：仅跑测试阶段（架构门禁 KernelBind
 
 ### 验证结果
 
-在模块根目录执行 `mvn test`，23 个用例全部通过（0 failure / 0 error）：架构门禁 4 例、行为与规则测试 19 例。
+在模块根目录执行 `mvn test`，26 个用例全部通过（0 failure / 0 error）：`KernelBindingTest` 7 例、行为与规则测试 19 例。
 
 demo 端到端人工验证覆盖本地模式规则热读、Dashboard 模式推送与合并回写（无回环），以及流控 / 热点参数 / 熔断三卡连发结果；验证方法见 `aifei-sentinel-demo/README.md`。
 

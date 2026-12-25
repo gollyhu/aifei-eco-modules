@@ -44,7 +44,7 @@
 | 服务端 / 数据层 / 前端 | Undertow + Aifei、Aifei Db、静态页 | **不适用**（库模块：无 App / Launcher / service / 路由 / 表 / UI） | 按用户确认的模块类型（PRD 文头） |
 | 装配形态 | Aifei 插件 + 配置中心 | `IjpayPlugin implements cn.aifei.plugin.Plugin`，配置源 `cn.aifei.util.Prop` | 与 `aifei-pay` 同构 |
 
-**唯一规格偏离**：公共面允许登记白名单内的第三方类型（用户裁决「透传 IJPay 原生 API」），门禁口径改写与根 `AGENTS.md` 登记见 §4。无其它偏离；未以「不可用由」弃用任何默认栈组件（编辑器/依赖/构建均真实使用：`mvn -o clean verify`）。
+**唯一规格偏离**：公共面允许登记白名单内的第三方类型（用户裁决「透传 IJPay 原生 API」），门禁口径改写与本模块例外登记见 §4。无其它偏离；未以「不可用由」弃用任何默认栈组件（编辑器/依赖/构建均真实使用：`mvn -o clean verify`）。
 
 ### 2.2 实证方法（可复现）
 
@@ -55,7 +55,6 @@ javap -classpath <jar> <class>                     # 类型 / 方法签名
 javap -classpath <jar> -c -p <class>               # 方法字节码，核对是否触碰进程级配置
 unzip -l <jar> | grep "\.class"                    # 类清单（核对有无某能力类）
 mvn dependency:tree                                # scope 与 exclusion
-```
 
 核对结论均落在 §2.4（显式入口表）与 §2.5（两条硬约束发现）。
 
@@ -92,7 +91,7 @@ mvn dependency:tree                                # scope 与 exclusion
 
 ### 2.5 两条关键发现（决定公共面形态）
 
-1. **PayPal 交易入口的全局配置事实 + 用户裁决方案 B**（证据：`AccessTokenKit#get(String, boolean)` 字节码在缓存未命中时 `invokestatic PayPalApiConfigKit.getApiConfig(String)`；`PayPalApiConfigKit#getApiConfig(String)` 未命中即抛 `IllegalStateException`；`PayPalApiConfigKit` 另提供 `setThreadLocalApiConfig` / `setThreadLocalClientId` 线程绑定形态；`PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)` 均经此链路）。原方案 A（不提供 PayPal 交易）被用户裁决改为**方案 B**：`paypal` 交易落地，走 IJPay-PayPal 原生 API，**接受装配期 `PayPalApiConfigKit.putApiConfig(config)` 进程级注册作为唯一登记例外**（由 `internal/channels/PaypalChannel.java` 单点登记，`stop()` 时 `removeApiConfig(clientId)` 注销）；**不使用** `setThreadLocalApiConfig` / `setThreadLocalClientId` 等线程绑定形态，其余 8 个通道仍保持进程级全局配置为零、线程绑定为零。该例外在根 `AGENTS.md` 与 §4.3 登记，`A-03` 口径见 §9。
+1. **PayPal 交易入口的全局配置事实 + 用户裁决方案 B**（证据：`AccessTokenKit#get(String, boolean)` 字节码在缓存未命中时 `invokestatic PayPalApiConfigKit.getApiConfig(String)`；`PayPalApiConfigKit#getApiConfig(String)` 未命中即抛 `IllegalStateException`；`PayPalApiConfigKit` 另提供 `setThreadLocalApiConfig` / `setThreadLocalClientId` 线程绑定形态；`PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)` 均经此链路）。原方案 A（不提供 PayPal 交易）被用户裁决改为**方案 B**：`paypal` 交易落地，走 IJPay-PayPal 原生 API，**接受装配期 `PayPalApiConfigKit.putApiConfig(config)` 进程级注册作为唯一登记例外**（由 `internal/channels/PaypalChannel.java` 单点登记，`stop()` 时 `removeApiConfig(clientId)` 注销）；**不使用** `setThreadLocalApiConfig` / `setThreadLocalClientId` 等线程绑定形态，其余 8 个通道仍保持进程级全局配置为零、线程绑定为零。该例外在本文件 §4.3 登记并在本模块 `AGENTS.md` 声明，`A-03` 口径见 §9。
 2. **富友的显式入口不是 `unifiedOrder/orderQuery/refund` 三个便捷方法**（证据：`FuiYouPayApi#unifiedOrder(Map)` 字节码首行 `invokestatic FuiYouPayApiConfigKit.getFuiYouPayApiConfig()`），而是 `execution(FuiYouApiEnum, Map)`。公共面按后者定签名。
 
 ### 2.6 版本耦合声明（PRD 假设 A-4 / 风险 P-5）
@@ -309,7 +308,7 @@ public interface IjpayIo {
 
 ---
 
-## 4. 公共面第三方类型白名单、门禁口径改写与根 `AGENTS.md` 登记
+## 4. 公共面第三方类型白名单、门禁口径改写与模块例外登记
 
 ### 4.1 白名单（精确集合，24 项）
 
@@ -352,15 +351,15 @@ public interface IjpayIo {
 
 其余门禁**一条不放宽**：公共面类型名单精确（G-01）、包边界（G-04）、Java 8 字节码与语法（G-05）、依赖 discipline（G-06）、单测零外网（A-04）、无进程级全局状态（A-03，仅按 §4.3 登记增加 `paypal` 的 `PayPalApiConfigKit` 登记例外，见 §9）、无容器化产物与入口（A-01）、文档禁用词（A-02）、透传契约（G-07/G-08）。
 
-### 4.3 代码关前置动作：根 `AGENTS.md` 登记条目（原文，落 `C:\Workspace\github\aifei-eco-modules\AGENTS.md`）
+### 4.3 模块例外登记条目
 
-插入位置：`## 硬性约束 → 技术基线` 中「公共 API 一律极简、实现无关」与「已登记的公共面框架类型例外」条目之后，新增一条同级条目（追加，不改写既有条目）：
 
-```markdown
-- **已登记的公共面第三方类型例外**（属「公共 API 不得暴露第三方类型」的同级例外，须先在此登记，模块文档不得单方面声明）：
+本节是本模块全部例外的登记处（模块 `AGENTS.md` 只写约束摘要并指向本节）：
+
+- **已声明的公共面第三方类型例外**（属「公共 API 不得暴露第三方类型」的同级例外，须先在本节登记，模块 `AGENTS.md` 不得单方面声明）：
   - `aifei-ijpay` 的公共面（`cn.hg.aifei.ijpay` / `cn.hg.aifei.ijpay.client` / `cn.hg.aifei.ijpay.spi`）允许出现**登记白名单内**的第三方类型——例外类型范围：IJPay 透传入口类型（`com.ijpay.core.IJPayHttpResponse`、`com.ijpay.xpay.PayUrl`、`com.ijpay.fuiyou.enums.FuiYouApiEnum`）与 IJPay 交易方法签名必然带出的渠道模型类型（`com.alipay.v3.*` 的 6 个交易入参/响应模型 + `ApiException`、`com.alipay.api.*` 的 6 个交易入参/响应模型 + 2 个页面下单模型 + `AlipayApiException`、`com.stripe.*` 的 `PaymentIntentCreateParams` / `PaymentIntent` / `RefundCreateParams` / `Refund` / `StripeException`），合计 24 项（逐项清单见 `aifei-ijpay/docs/design.md` §4.1）；理由：**用户裁决「公共 API 透传 IJPay 原生 API」**——交易入参与返回值即 IJPay 原生模型，模块不建交易结果值对象、不做结果映射与金额换算，透传必然让上述类型进入公共签名。
   - **被改写的门禁条目与口径**：`aifei-ijpay` 的公共面第三方类型断言由「公共面零第三方类型」改写为「公共面第三方类型集合**精确等于** 24 项登记白名单（集合相等，不得前缀放行）」；`cn.aifei.*` 在公共面仍为零、`java.util.function.*` 仍为零、`extends/implements com.*` 仍禁止，其余门禁（公共面自有类型名单精确、包边界、Java 8 字节码、依赖 discipline、单测零外网、无进程级全局状态）**一条不放宽**；不得以「透传」为由放宽依赖 scope、引入进程级全局 SDK 配置 / 线程绑定，或让业务代码依赖模块内部实现。理由与调用边界见 `aifei-ijpay/docs/design.md` §4、§2.5。
-  - **已登记的进程级全局配置例外（用户裁决方案 B）**：除 `aifei-ijpay` 的 `paypal` 通道在 `internal/channels/PaypalChannel.java` 中登记调用 `PayPalApiConfigKit.putApiConfig` / `removeApiConfig` / `getApiConfig` 外，不引入进程级全局 SDK 配置 / 线程绑定；`paypal` 通道不得使用 `setThreadLocalApiConfig` / `setThreadLocalClientId`，其余通道与主源码其余文件仍为零进程级全局配置（`A-03` 口径见 `aifei-ijpay/docs/design.md` §9）。
+  - **已声明的进程级全局配置例外（用户裁决方案 B）**：除 `aifei-ijpay` 的 `paypal` 通道在 `internal/channels/PaypalChannel.java` 中登记调用 `PayPalApiConfigKit.putApiConfig` / `removeApiConfig` / `getApiConfig` 外，不引入进程级全局 SDK 配置 / 线程绑定；`paypal` 通道不得使用 `setThreadLocalApiConfig` / `setThreadLocalClientId`，其余通道与主源码其余文件仍为零进程级全局配置（`A-03` 口径见 `aifei-ijpay/docs/design.md` §9）。
 ```
 
 ### 4.4 `paypal` / `wxpay` 与 `IjpayException` 的边界口径
@@ -671,7 +670,7 @@ sequenceDiagram
 
 | 任务 | 内容 | 依赖 | 文件（恰好归属本任务） |
 | --- | --- | --- | --- |
-| **T01** | 项目基础设施：根 `AGENTS.md` 例外登记、根 pom 模块登记、模块 pom（18 依赖 + 6 exclusion + 编译/surefire/javadoc/source 配置）、模块 AGENTS、变更日志、目录骨架 | — | `AGENTS.md`（根，追加 §4.3 条目）、`pom.xml`（根，`<modules>` 插入 `<module>aifei-ijpay</module>`）、`aifei-ijpay/pom.xml`、`aifei-ijpay/AGENTS.md`、`aifei-ijpay/CHANGELOG.md` |
+| **T01** | 项目基础设施：模块例外登记（§4.3）、根 pom 模块登记、模块 pom（18 依赖 + 6 exclusion + 编译/surefire/javadoc/source 配置）、模块 AGENTS、变更日志、目录骨架 | — | `aifei-ijpay/AGENTS.md`（例外摘要，指向 §4.3）、`pom.xml`（根，`<modules>` 插入 `<module>aifei-ijpay</module>`）、`aifei-ijpay/pom.xml`、`aifei-ijpay/AGENTS.md`、`aifei-ijpay/CHANGELOG.md` |
 | **T02** | 内部基础件（唯一定义点）：类型白名单、异常与消息模板、脱敏、凭据读取、表单解析与拷贝、JSON 读取、网关常量、应答文本、日志点、依赖探测 | T01 | `internal/IjpayTypes.java`、`internal/IjpayErrors.java`、`internal/IjpayMask.java`、`internal/IjpayResource.java`、`internal/IjpayForms.java`（含 `IjpayNotifies` 字段读取）、`internal/IjpayJson.java`、`internal/IjpayGateways.java`、`internal/IjpayAcks.java`、`internal/IjpayLog.java`、`internal/IjpayDeps.java`；`IjpayException.java` |
 | **T03** | 配置模型与凭据：全局键、通道快照、通道键解析、支付宝通道键校验、`verify.<n>` / `cert-sn` | T02 | `internal/IjpayConfig.java`、`internal/IjpayChannelConfig.java`、`internal/IjpayChannelConfigLoader.java`、`internal/AlipayChannelConfig.java`、`internal/AlipayVerifyKey.java` |
 | **T04** | 公共面声明：通道客户端接口 + 回调事件 SPI | T02 | `IjpayClient.java`、`client/Alipay3Client.java`、`client/Alipay2Client.java`、`client/StripeClient.java`、`client/QqClient.java`、`client/JdpayClient.java`、`client/UnionpayClient.java`、`client/FuiyouClient.java`、`client/XpayClient.java`、`client/PaypalClient.java`、`spi/IjpayNotify.java`、`spi/IjpayNotifyListener.java` |
@@ -730,7 +729,7 @@ sequenceDiagram
 | `R-13` 错误语义边界 | §3.1 / §11（`IjpayException` 与原生异常原样透传） | `IjpayErrorsTest`、`ClientPassthroughTest` |
 | `R-14` 并存零互改 | G-03（禁 `cn.aifei.pay` / `cn.aifei.weixin`）、不改 `aifei-pay` | G-03；`mvn -o clean verify` |
 
-**`AC-05` 覆盖说明**：9 个落地通道均覆盖下单 / 查单 / 退款，含 **`paypal`**（用户裁决方案 B：走 IJPay-PayPal 原生 `PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)`，装配期 `PayPalApiConfigKit.putApiConfig` 进程级注册为唯一登记例外，§2.5、§4.3、§9 `A-03`）；`wxpay` 为唯一未落地占位（取用与验签均抛可读异常）。该例外已按登记制度在根 `AGENTS.md` 与 §4.3 写明，其余门禁一条不放宽。
+**`AC-05` 覆盖说明**：9 个落地通道均覆盖下单 / 查单 / 退款，含 **`paypal`**（用户裁决方案 B：走 IJPay-PayPal 原生 `PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)`，装配期 `PayPalApiConfigKit.putApiConfig` 进程级注册为唯一登记例外，§2.5、§4.3、§9 `A-03`）；`wxpay` 为唯一未落地占位（取用与验签均抛可读异常）。该例外已按登记制度在 §4.3 写明，其余门禁一条不放宽。
 
 ---
 
@@ -767,7 +766,7 @@ sequenceDiagram
 | `D-1` | 一通道一商户 / 应用（PRD `A-1` / `Q-1` 默认口径） | `pay.<name>.default-merchant-id` 即该通道的 `appId`；多商户即多通道 | 若改为一通道多应用，`IjpayConfig`、通道键与 `IjpayKit` 取用入口需重写 |
 | `D-2` | 配置前缀沿用 `pay.*`（PRD `A-2` / `Q-4`） | 全部键名以 `pay.` 起 | 改前缀牵动 §6 全部键与 AC-01/02/07 断言 |
 | `D-3` | 原生异常原样透传（PRD `A-3` / `Q-3`） | 公共方法 `throws` 声明原生受检异常，运行期原生异常直出 | 调用方 `catch` 原生异常；模块不提供统一错误码 |
-| `D-4` | `paypal` 交易落地形态（用户裁决：**方案 B**） | 交易走 IJPay-PayPal 原生 `PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)` 透传（`PaypalClient`）；`PayPalApiConfigKit` 进程级注册作为**唯一登记例外**（装配期 `putApiConfig`、`stop()` 时 `removeApiConfig`，单点在 `PaypalChannel`），不使用其线程绑定 | 风险：`PayPalApiConfigKit` 进程级注册表被多个 `clientId` 共享，`removeApiConfig` 后 `_default_key_` 项可能残留（不影响其它通道、后续同 `clientId` 注册覆盖）；须已在根 `AGENTS.md` 与 §4.3 登记，门禁 `A-03` 按 §9 口径断言；若用户不接受该进程级注册例外，则需回到不提供 PayPal 交易或自研非 IJPay 调用链 |
+| `D-4` | `paypal` 交易落地形态（用户裁决：**方案 B**） | 交易走 IJPay-PayPal 原生 `PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)` 透传（`PaypalClient`）；`PayPalApiConfigKit` 进程级注册作为**唯一登记例外**（装配期 `putApiConfig`、`stop()` 时 `removeApiConfig`，单点在 `PaypalChannel`），不使用其线程绑定 | 风险：`PayPalApiConfigKit` 进程级注册表被多个 `clientId` 共享，`removeApiConfig` 后 `_default_key_` 项可能残留（不影响其它通道、后续同 `clientId` 注册覆盖）；须已在本模块 `docs/design.md` §4.3 登记并在本模块 `AGENTS.md` 声明，门禁 `A-03` 按 §9 口径断言；若用户不接受该进程级注册例外，则需回到不提供 PayPal 交易或自研非 IJPay 调用链 |
 | `D-5` | `fuiyou` 采用 `execution(FuiYouApiEnum, Map)` | 公共签名按显式入口定稿 | 若 IJPay 后续版本修正 `unifiedOrder` 系列为显式，可另行设计变更 |
 | `D-6` | 支付宝页面下单纳入「下单」覆盖 | `Alipay3Client#pagePay`、`Alipay2Client#wapPay/pagePay` | 若认为属 P1，可删去 3 个方法并同步白名单（15、16 项） |
 | `D-7` | 回调事件字段取值（§6.4） | 以 `IjpayNotifies` 标准键为单点；JSON 渠道按 `IjpayJson#flatten` 拍平后写标准键 | 字段名需在测试关以真实回调样本或渠道文档核对（`stripe` / `paypal` / `jdpay` 优先） |

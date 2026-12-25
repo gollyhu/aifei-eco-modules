@@ -472,7 +472,7 @@ sequenceDiagram
 
 pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>3.5.3</zxing.version>` 并列管理；`<maxmind-db.version>2.1.0</maxmind-db.version>`，与前者并列、值收口到根 pom（= `aifei-eco-bom` 源码）。写法细节与 `dependency:tree` 期望见 §13.9。
 
-零日志绑定（禁 slf4j/logback/log4j）、零 DB、零 Web。**根 AGENTS.md 无需新增登记**（公共面零框架/第三方类型、无 compile 例外），同 `aifei-excel`。
+零日志绑定（禁 slf4j/logback/log4j）、零 DB、零 Web。**本模块无已声明例外**（公共面零框架/第三方类型、无 compile 例外），同 `aifei-excel`。
 
 > **kdf 子包依赖**：纯 JDK 工具，**不新增任何第三方依赖**（HKDF/PBKDF2/HMAC 均用 JDK 8 自带 `javax.crypto.Mac` / `javax.crypto.SecretKeyFactory` + `javax.crypto.spec.PBEKeySpec` / `java.security.MessageDigest`，无 optional 内核）；pom 依赖清单不变，版本号 `1.0.0`。
 
@@ -601,7 +601,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 - **不提交二进制、不联网下载、不写 `C:\Workspace\opensource\*` 到构建脚本**（延续本节纪律）。`GeoLite2-City.mmdb` 解压后约 49 MB，**严禁**入仓、入 `src/test/resources`、入 base64 常量。实证：`com.maxmind.db:maxmind-db:2.1.0` 主 jar **不含 `Writer`**（`unzip -l` 仅 35 个 class，无 `Writer`），故 mmdb 无法在仓库内生成，样本策略只能走「桩 + 默认关闭的集成用例」。
 - **默认 CI（必跑）**：经 internal 接口 `GeoIpReader` 注入桩（`GeoIpState.ReaderFactory` 替换），桩返回构造好的记录 `Map`，覆盖 en / 仅 zh-CN / names 全缺 / isoCode=CN / isoCode 非 CN / isoCode 空 / 记录不存在（null）/ 抛 `IOException` / lookup 计数 / open 计数 / close 计数。路径校验用 **`target/` 下占位空壳文件**（1 字节，`support/GeoIpStub` 生成）与 **损坏文件**（`target/` 下 10 字节非 mmdb 内容）——均不含真实数据。
 - **真实 mmdb 断言（默认关闭的集成用例）**：`GeoIpIntegrationTest` 仅在 `-Dgeoip.integration=true` 时执行（JUnit4 `Assume` 跳过），且开启后 **连不上必须失败**（文件缺失/不可读用 `assertTrue`/`fail`，不得再用 `Assume` 吞掉）；mmdb 路径经 `-Dgeoip.mmdb=<path>` 传入，**不写死在源码里**。本地可用 `C:\Workspace\opensource\GeoLite2-City\GeoLite2-City.mmdb.gz` 解压后的文件验证。已实测固定断言（见 §13.10）。
-- 运行方式：`mvn test`（默认，集成用例 skipped=1）／`mvn test -Dgeoip.integration=true -Dgeoip.mmdb=<绝对路径>`（集成用例必须全部 executed & passed）。
+- 运行方式：`mvn test`（默认，集成用例 skipped=2）／`mvn test -Dgeoip.integration=true -Dgeoip.mmdb=<绝对路径>`（集成用例必须全部 executed & passed）。
 
 ## 9. P0 验收覆盖映射
 | 需求验收要点 | 落点 |
@@ -712,7 +712,7 @@ pom 属性：`<ip2region.version>3.3.7</ip2region.version>` 与 `<zxing.version>
 
 ### 10.7 版本策略
 
-- **版本策略**：当前基线 `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`（五子包基线）。后续能力扩展走 minor 递增（`1.1.0`、`1.2.0`…）、缺陷修复走 patch、破坏性变更走 major（本模块公共面冻结，原则上不发生）。**SNAPSHOT 未定版阶段不适用升位，以根 `AGENTS.md`「版本纪律（SNAPSHOT 不升位）」为准（`.codebuddy/rules/engineering-standards.md` §7 为本地细则）**：功能新增 / 缺陷修复 / 重构 / 文档与门禁调整一律保持 `1.0.0-SNAPSHOT` 不变。
+- **版本策略**：当前基线 `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`（五子包基线）。后续能力扩展走 minor 递增（`1.1.0`、`1.2.0`…）、缺陷修复走 patch、破坏性变更走 major（本模块公共面冻结，原则上不发生）。**SNAPSHOT 未定版阶段不适用升位，以 [docs/本地验证与发布.md](../../docs/本地验证与发布.md) §3.1「版本纪律」为准（`.codebuddy/rules/engineering-standards.md` §7 为本地细则）**：功能新增 / 缺陷修复 / 重构 / 文档与门禁调整一律保持 `1.0.0-SNAPSHOT` 不变。
 - **CHANGELOG**：本模块当前无 CHANGELOG；约定**首次新增工具时建立** `aifei-tools/CHANGELOG.md`（沿用仓库文档语言与行尾规范），记录版本号、日期、新增工具与公共面、门禁例数变化、依赖变化；此后每次发布同步追加。
 - 版本与 CHANGELOG 随发布流程落地；坐标版本变更同步 `pom.xml` 与 README/文档索引等引用处。
 
@@ -991,7 +991,7 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 
 ### 12.5 版本统一口径
 
-`-SNAPSHOT` 表示未定版，**SNAPSHOT 阶段不升位**：aifei-tools 当前版本维持 **`io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`**，保持 `-SNAPSHOT`，**不执行 deploy / 正式发布**；为使 G4-a「`pom.xml` 与 `CHANGELOG.md` 表示同一版本」成立且 G4-b 保持 `-SNAPSHOT`，CHANGELOG 最新条目标题为 `## [1.0.0-SNAPSHOT] - 2026-11-27`（不新增条目、不升位）；该最新条目正文中的 aifei-tools 坐标示例统一写为 `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`。`[1.0.0] - 2026-11-24` 历史段（含其中的坐标示例 `1.0.0-SNAPSHOT`）属历史记录，**不改**。SNAPSHOT 期间的功能新增、缺陷修复、重构、文档与门禁调整一律写入同一版本条目，不新建更高版本条目；以根 `AGENTS.md`「版本纪律（SNAPSHOT 不升位）」为准（`.codebuddy/rules/engineering-standards.md` §7 为本地细则）。
+`-SNAPSHOT` 表示未定版，**SNAPSHOT 阶段不升位**：aifei-tools 当前版本维持 **`io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`**，保持 `-SNAPSHOT`，**不执行 deploy / 正式发布**；为使 G4-a「`pom.xml` 与 `CHANGELOG.md` 表示同一版本」成立且 G4-b 保持 `-SNAPSHOT`，CHANGELOG 最新条目标题为 `## [1.0.0-SNAPSHOT] - 2026-11-27`（不新增条目、不升位）；该最新条目正文中的 aifei-tools 坐标示例统一写为 `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT`。`[1.0.0] - 2026-11-24` 历史段（含其中的坐标示例 `1.0.0-SNAPSHOT`）属历史记录，**不改**。SNAPSHOT 期间的功能新增、缺陷修复、重构、文档与门禁调整一律写入同一版本条目，不新建更高版本条目；以 [docs/本地验证与发布.md](../../docs/本地验证与发布.md) §3.1「版本纪律」为准（`.codebuddy/rules/engineering-standards.md` §7 为本地细则）。
 
 | 文件 | 位置 | 动作 |
 | --- | --- | --- |
@@ -1031,8 +1031,8 @@ internal（非承诺）：`CodecErrors`（`codec: ` 消息与异常构造唯一�
 1. **来源版权头逐字保留**：8 个来源 `.java` 的头部注释块（含 `Copyright 2011-2035 詹波 (aifei.cn)` / `授权：aifei vip 订阅用户` 与统一原创版权头）一字不改，不因委托改造而替换；aifei-tools 四新子包仍按 §11.2 用统一原创版权头、不得出现来源声明。
 2. **协议串隔离**：所有协议串 / 业务语义留在来源模块：`sortedSign` 字典序拼接、RFC6455 GUID 与头名、阿里云 `signature` 字段名与 canonical 串、`<xml>` 根节点与微信字段名、`http.gzip` / `Accept-Encoding` / `HttpConfig`。tools 侧源码（公共层与 internal）不得出现这些字面量（§11.9 第 5 条继续有效）。
 3. **公共 API 冻结**：四个来源模块的公共类型集合、逐字签名、`throws` 声明与 `aifei-tools` 九子包 28 公共类型全部冻结；适配只发生在方法体与 private 助手；不得新增公共类 / 公共方法 / 公共字段（含常量提升）；`ALGORITHM` 等既有私有常量即使委托后不再参与计算也保留声明。
-4. **门禁不得放宽**：aifei-tools 34 例、weixin 4 例、websocket 5 例、sms 14 例、http 10 例的方法体 / 断言消息 / 期望集合逐字不改；该轮**零门禁改动**（含 http 门禁①——见第 6 条用 FQN 规避 import，不是改门禁）。任何实现若发现门禁失败，先回写本章再改代码，严禁改断言放行。
-5. **测试与回归策略**：来源模块既有测试**不删改**（尤其 `HttpGzipTest` 的「gzip 解压失败」消息断言、`XmlUtilTest` 的「XML 解析失败」断言、`Rfc6455HandshakeTest` 的 RFC 向量断言）；不复制来源实现做参考实现。回归准入：aifei-tools `mvn clean verify` 235 例（门禁 33 + 功能 202）0 failure / 0 error；weixin / websocket / sms / http 各自 `mvn clean verify` 0 failure / 0 error，用例数与改前一致；`javap` 抽查 tools 公共类 major = 52；四个来源模块 `mvn dependency:tree` 仅比改前多一条 optional 的 aifei-tools；全部离线。
+4. **门禁不得放宽**：aifei-tools 34 例、weixin 7 例、websocket 5 例、sms 14 例、http 15 例的方法体 / 断言消息 / 期望集合逐字不改；该轮**零门禁改动**（含 http 门禁①——见第 6 条用 FQN 规避 import，不是改门禁）。任何实现若发现门禁失败，先回写本章再改代码，严禁改断言放行。
+5. **测试与回归策略**：来源模块既有测试**不删改**（尤其 `HttpGzipTest` 的「gzip 解压失败」消息断言、`XmlUtilTest` 的「XML 解析失败」断言、`Rfc6455HandshakeTest` 的 RFC 向量断言）；不复制来源实现做参考实现。回归准入：aifei-tools `mvn clean verify` 269 例（门禁 34 + 功能 235）0 failure / 0 error；weixin / websocket / sms / http 各自 `mvn clean verify` 0 failure / 0 error，用例数与改前一致；`javap` 抽查 tools 公共类 major = 52；四个来源模块 `mvn dependency:tree` 仅比改前多一条 optional 的 aifei-tools；全部离线。
 6. **aifei-http 引用写法**：仅 `HttpGzip.java` 的 `decode` 内使用 `cn.hg.aifei.tools.codec.CodecUtil.gunzip(raw)` 全限定名调用，**不新增 import**，以保持门禁①白名单与断言文本逐字不变；其它三个模块按常规 import 书写。禁止为图省事改门禁①白名单。
 7. **零新增依赖 / Java 8 / 行尾**：依赖清单按 §12.4；Java 8 双约束（语法 + API，class major 52），禁 `var` / `record` / `List.of` / text block 等；`.md` 一律 CRLF，源码 UTF-8、4 空格缩进、简体中文注释；不新增配置键 / Plugin / SPI / 日志绑定。
 8. **异常映射唯一口径**：§12.3 表是来源侧异常转换的**唯一事实来源**；实现不得在多个方法重复写映射（用 private 助手收敛），不得让 tools 异常穿透到来源公共边界；测试逐字断言改前的异常类型与消息（消息前缀/措辞不得用 tools 的 `crypto: ` / `xml: ` / `codec: ` / `random: ` 替代）。
@@ -1321,7 +1321,7 @@ close():
 | ⑭ `testSourcesOfflineOnly` | 新测试源无 URL 字面量；集成用例路径经 `-Dgeoip.mmdb` 传入（**MaxMind 署名句含 URL，只能出现在 `README.md` / `THIRD_PARTY_NOTICES.md`，严禁进测试源**） |
 | ⑮～㉜、`SourceReuseComplianceTest` | 八子包零改动，扫描范围不含 `ipdb` |
 
-验证命令：`mvn test -Dtest=ArchitectureBoundaryTest` 期望 **34** 例；`mvn clean verify` 期望 **0 failure / 0 error**（含门禁 34 例），集成用例默认 **skipped=1**。
+验证命令：`mvn test -Dtest=ArchitectureBoundaryTest` 期望 **34** 例；`mvn clean verify` 期望 **0 failure / 0 error**（含门禁 34 例），集成用例默认 **skipped=2**。
 
 ### 13.9 依赖与版本
 

@@ -621,7 +621,7 @@ private static final Set<String> EXPECTED_WEB_TYPES_SET = new LinkedHashSet<>(Ar
         "TraceHandler.java", "TraceIdExtractor.java"));
 ```
 
-### 10.1 断言清单（**10 例**）
+### 10.1 断言清单（**10 条门禁断言**，另 5 例自证共 15 例）
 
 | # | 测试方法 | 判定口径 | 风险针对 |
 | --- | --- | --- | --- |
@@ -655,7 +655,7 @@ private static final Set<String> EXPECTED_WEB_TYPES_SET = new LinkedHashSet<>(Ar
 ```bash
 cd aifei-trace
 mvn clean verify                                     # 必须 0 failure / 0 error
-mvn test -Dtest=ArchitectureBoundaryTest             # 仅跑架构门禁（10 例）
+mvn test -Dtest=ArchitectureBoundaryTest             # 仅跑架构门禁（15 例 = 10 门禁 + 5 自证）
 mvn dependency:tree                                  # 断言：仅 aifei(provided) + junit(test)
 ```
 

@@ -80,7 +80,7 @@
 | `AC-11` 依赖纪律 | `ArchitectureBoundaryTest#g06DependencyDiscipline`；`IjpayDepsBytecodeTest#dependencyCoordinatesPinned`、`#classpathClassesAreJava8` | 通过 |
 | `AC-12` 门禁与构建 | `ArchitectureBoundaryTest`（10 例全部）；`PassthroughGateTest`（2 例）；`IjpayDepsBytecodeTest`（2 例）；`mvn -o clean verify` → Tests run: 118, Failures: 0, Errors: 0, Skipped: 0 | 通过 |
 | `AC-13` 错误语义 | `ClientPassthroughTest`（原生异常同一实例原样外抛、null 入参 `IjpayException`）；`IjpayErrorsTest`（全部消息模板与脱敏）；`IjpayChannelConfigTest#shouldMaskInvalidCertificateContent`、`#shouldRejectInvalidCredentialFileReferences`；`ClientContractTest#shouldRejectNullParametersOnAllClients` | 通过 |
-| `AC-14` 并存零互改 | `ArchitectureBoundaryTest#g03NoSqlNoWeixinNoPayNoWxpay`；`git status` 中 `aifei-pay/` 无改动（本次改动仅涉及 `aifei-ijpay/` 与根 `AGENTS.md` / 根 `pom.xml` 的既有登记） | 通过 |
+| `AC-14` 并存零互改 | `ArchitectureBoundaryTest#g03NoSqlNoWeixinNoPayNoWxpay`；`git status` 中 `aifei-pay/` 无改动（本次改动仅涉及 `aifei-ijpay/` 与根 `pom.xml`（例外登记在 `aifei-ijpay/docs/design.md` §4.3）） | 通过 |
 
 ---
 

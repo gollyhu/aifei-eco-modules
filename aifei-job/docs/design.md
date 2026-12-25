@@ -799,9 +799,9 @@ io.github.gollyhu:aifei-job:jar:1.0.0-SNAPSHOT
 - 若消费方已有其它 Quartz 版本，请自行 `exclusion` 或对齐版本；
 - 消费方**不得**依赖本模块带来的 slf4j-api 作为自身日志门面（本模块不承诺其日志语义）。
 
-### 9.5 根 `AGENTS.md` 的 `compile` 例外登记
+### 9.5 模块 `compile` 例外登记
 
-仓库根 `AGENTS.md` 规定「第三方依赖一律 `optional` 或 `provided`；新增 `compile` 例外一律须先在该文件登记」。本模块的 Quartz 与 slf4j-api 为 `compile`，两条例外已登记于根 `AGENTS.md`「已登记的 `compile` 例外」清单：`org.quartz-scheduler:quartz`（cron 表达式校验与下次触发计算的实现内核）与 `org.slf4j:slf4j-api`（Quartz 内部日志门面）。
+本模块的 Quartz 与 slf4j-api 为 `compile`，属「第三方依赖一律 `optional` 或 `provided`」的显式例外，两条例外登记于本节并在本模块 `AGENTS.md` 声明：`org.quartz-scheduler:quartz`（cron 表达式校验与下次触发计算的实现内核）与 `org.slf4j:slf4j-api`（Quartz 内部日志门面）。
 
 ### 9.6 构建插件
 

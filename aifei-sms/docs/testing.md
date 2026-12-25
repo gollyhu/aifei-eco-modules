@@ -60,7 +60,7 @@
 ## 验证命令（模块根目录）
 
 ```bash
-mvn clean verify                                        # 49 例全绿（含门禁 14 例）
+mvn clean verify                                        # 52 例全绿（含门禁 14 例）
 mvn test -Dtest=ArchitectureBoundaryTest                # 仅门禁 14 例
 mvn dependency:tree                                     # 依赖范围核对
 javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major version"   # 52

@@ -819,7 +819,7 @@ private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Array
         "HttpKit.java", "HttpException.java", "HttpInterceptor.java"));
 ```
 
-### 11.1 断言清单（**10 例**）
+### 11.1 断言清单（**10 条门禁断言**，另 5 例自证共 15 例）
 
 | # | 测试方法 | 判定口径 | 覆盖 AC |
 | --- | --- | --- | --- |

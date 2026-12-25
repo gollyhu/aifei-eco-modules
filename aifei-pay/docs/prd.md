@@ -153,7 +153,7 @@ IJPay 已聚合支付宝、微信、QQ、京东、银联、PayPal、Stripe、富
 ### 7.2 依赖策略（Java 8 兼容 + `optional`）
 
 - `cn.aifei:aifei` 为 `provided`（不传递，消费方自带）。
-- IJPay 各通道构件及其渠道 SDK 一律 `optional` / 阻断传递，由消费方按实际使用的通道显式声明；若某通道必须改为 `compile`，须先在根 `AGENTS.md` 登记例外——需求侧不预设例外。
+- IJPay 各通道构件及其渠道 SDK 一律 `optional` / 阻断传递，由消费方按实际使用的通道显式声明；若某通道必须改为 `compile`，须先在本模块 `docs/design.md` 记录例外——需求侧不预设例外。
 - **Java 8 兼容性风险（需求侧必须盯住）**：验收标准 `AC-02` 要求对**最终依赖树**逐个断言「对 Java 8 可加载的 class」字节码 ≤ 52（`module-info.class` 与 `META-INF/versions/**` 不纳入判定，见 AC-02）。V3 支付宝路线已验证；**新增任何 IJPay 通道构件前必须重复同一验证**，未通过不得纳入白名单。
 - **V3 依赖锁定继续有效**：`dom4j:dom4j`（旧坐标）与 `org.bouncycastle:bcprov-jdk15on` 已由上游排除；实际生效 `org.dom4j:dom4j:2.1.5` 与 `org.bouncycastle:bcprov-jdk18on:1.86`；**严禁再显式引入 `bcprov-jdk15on`**。
 - 依赖缺失时给可读 `PayException`（R-10），对齐 `aifei-excel` / `aifei-tools` 的 optional 先例。
@@ -253,7 +253,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | `AC-16` | R-09 多商户 / 应用 | Given 两个商户标识各自配置，When 显式指定调用，Then 配置互不串扰；未配置标识抛 `PayException` | 单测 |
 | `AC-17` | R-10 依赖缺失 | Given classpath 无所需 IJPay 通道构件，When 首次调用该通道，Then 抛 `PayException`，消息含缺失坐标，无裸错误 | 单测（隔离 classpath） |
 | `AC-18` | R-12 异常收敛 | Given 内核原始异常，When 经门面调用，Then 调用方收到 `PayException`（含 cause），无 IJPay / SDK 原始异常外泄 | 单测 |
-| `AC-19` | §7.2 依赖 scope | Given `mvn dependency:tree`，Then `aifei` 为 `provided`，各 IJPay / 渠道 SDK 为 `optional`（或已登记例外），无未声明传递 | `dependency:tree` + 根例外核对 |
+| `AC-19` | §7.2 依赖 scope | Given `mvn dependency:tree`，Then `aifei` 为 `provided`，各 IJPay / 渠道 SDK 为 `optional`（或模块已声明例外），无未声明传递 | `dependency:tree` + 根例外核对 |
 | `AC-20` | §3.2 零 DB / 渠道白名单 | Given 源码扫描，Then 无 `import java.sql.`；`com.ijpay.*` 仅出现在 `internal` 适配层；未在 `PayTypes` 白名单登记的渠道包零命中 | 门禁 `G-03` + `dependency:tree` |
 | `AC-21` | §7.1 依赖内核 | Given 依赖树与源码，Then IJPay 以 Maven 构件引入、无源码复制 / fork；README / design 含 Apache-2.0 署名 | 人工审查 + 门禁 |
 | `AC-22` | 构建 | Given 模块目录，When `mvn clean verify`，Then 0 failure / 0 error | 构建 |
@@ -281,7 +281,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | Java 8 | `source` / `target` = 1.8；无 `var` / `record` / `switch` 表达式 / text block / `List.of` / `Map.of`；主 JAR 全部 class major 52 |
 | 公共 API 实现无关 | 根包与 `spi` 公共签名零 IJPay / 渠道 SDK / `JSONObject` / `cn.aifei.*` 类型（§7.3） |
 | 无兼容层 | **删除全部 `AliPay*` 公共类型**；不得保留过渡别名或双份契约 |
-| 依赖 | IJPay 各通道构件与渠道 SDK `optional`；`aifei` `provided`；不引任何日志绑定；scope 例外须先在根 `AGENTS.md` 登记 |
+| 依赖 | IJPay 各通道构件与渠道 SDK `optional`；`aifei` `provided`；不引任何日志绑定；scope 例外须先在本模块 `docs/design.md` 登记 |
 | 零 DB | `src/main/java` 禁 `import java.sql.`；不依赖 `aifei-db` |
 | 依赖内核不复制 | Maven 构件引入 IJPay，禁止源码复制 / fork（§7.1） |
 | 渠道边界 | `com.ijpay.*` 仅允许出现在 `internal` 适配层；仅 `PayTypes` 白名单渠道可装配；零 `cn.aifei.weixin` import |
@@ -298,7 +298,7 @@ IJPay 自带微信支付能力（`IJPay-WxPay`），与本仓库 `aifei-weixin` 
 | `G-03` | `src/main/java` 无 `import java.sql.`；`com.ijpay.*` 只允许在 `internal` 适配层；未在 `PayTypes` 白名单登记的渠道包零命中；允许 `com.ijpay.wxpay.*` 出现在 `internal` 适配层，零 `cn.aifei.weixin` import |
 | `G-04` | `cn.aifei.*` 仅出现在 `aifei` 接入包；IJPay / 渠道 SDK 类型仅出现在 `internal` 适配层 |
 | `G-05` | 主 JAR 全部 class major == 52；源码无 Java 8+ 语法 / API（正则兜底，`javap` 为主防线） |
-| `G-06` | 依赖树中各 IJPay / 渠道 SDK 为 `optional` 或已登记例外；无日志绑定 |
+| `G-06` | 依赖树中各 IJPay / 渠道 SDK 为 `optional` 或模块已声明例外；无日志绑定 |
 
 ## 十三、入口与交互要点
 

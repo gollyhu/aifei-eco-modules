@@ -501,8 +501,8 @@ javap -verbose -classpath target/classes cn.hg.aifei.email.EmailClient | findstr
 | 许可证 | `javax.mail:1.6.2`：**CDDL 1.1 + GPL 2.0 with Classpath Exception**；`javax.activation:1.1`：**CDDL 1.0 + GPL 2.0 with Classpath Exception** |
 | 法务结论 | **CPE（Classpath Exception）豁免可接受**，不构成 Apache-2.0 分发阻塞 |
 | 声明落地（三处） | `aifei-email/LICENSE`（Apache-2.0 全文，不夹带第三方条款）/ `aifei-email/NOTICE`（第三方组件、版本、许可证与法务结论）/ `aifei-email/README.md` 依赖与许可证说明 |
-| 仓库登记 | 根 `AGENTS.md` 许可证留痕条目登记本依赖的许可证与法务结论，并指向本节作为登记依据 |
-| 变更义务 | 升级 `javax.mail` 版本、改 `optional` 范围或新增传递依赖时，须同步更新上述三处声明与根 `AGENTS.md` 登记条目 |
+| 模块登记 | 本模块 `AGENTS.md` 与本节登记本依赖的许可证与法务结论，本节为登记依据 |
+| 变更义务 | 升级 `javax.mail` 版本、改 `optional` 范围或新增传递依赖时，须同步更新上述三处声明与本模块登记条目 |
 | 边界 | 模块不含任何第三方源码副本；不声明日志绑定与 starter |
 
 ---

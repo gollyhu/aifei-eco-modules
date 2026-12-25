@@ -215,10 +215,10 @@
 
 1. **用户指示优先**：根 `AGENTS.md` 与工程规范均写明「与用户当次明确指示冲突时，以用户指示为准」。本期按用户裁决执行，不以「门禁不允许」为由回到值对象方案。
 2. **改写而非删除**：公共面第三方类型断言由「零第三方类型」改写为「第三方类型**仅限登记白名单**；框架类型（`cn.aifei.*`）仍为零」，且白名单**精确断言**（集合相等，不是前缀放行），不得写成「允许任意第三方类型」。
-3. **必须登记**：此偏离属「公共面类型例外」，按根 `AGENTS.md` 的登记制度**须先在仓库根 `AGENTS.md` 登记**（模块文档不得单方面声明）。登记内容至少含：例外模块 `aifei-ijpay`、例外类型范围（IJPay 原生类型 + 其方法签名必然带出的渠道模型类型）、理由（用户裁决透传）、被改写的门禁条目与其新口径。**这是设计关与代码关的前置动作。**
+3. **必须登记**：此偏离属「公共面类型例外」，须先在本模块 `docs/design.md`（§4.3）登记（模块 `AGENTS.md` 只作摘要，不得单方面声明）。登记内容至少含：例外模块 `aifei-ijpay`、例外类型范围（IJPay 原生类型 + 其方法签名必然带出的渠道模型类型）、理由（用户裁决透传）、被改写的门禁条目与其新口径。**这是设计关与代码关的前置动作。**
 4. **其余门禁一条不放宽**：模块自有公共类型名单精确、包边界（第三方类型只允许出现在登记的内部实现文件、框架类型只在接入包）、Java 8 字节码、依赖 discipline、单测零外网、无进程级全局状态（唯一登记例外见第 6 条），全部原样保留；不得以「透传」为由放宽依赖 scope、引入第 6 条以外的进程级全局 SDK 状态、或让业务代码依赖模块内部类型。
 5. **白名单由设计精确定稿**：PRD 只要求「白名单存在、精确、可断言」；具体类型清单（哪些 IJPay 类型、哪些渠道 SDK 模型、是否含 `Map` / `JSONObject` 形态）由 `docs/design.md` 逐项列出并写进门禁期望集合（假设 A-4）。
-6. **PayPal 进程级注册例外（用户裁决方案 B）**：`paypal` 交易落地，走 IJPay-PayPal 原生 `PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)`（公开为 `PaypalClient`），并接受装配期由 `internal/channels/PaypalChannel.java` 调用 `PayPalApiConfigKit.putApiConfig(config)` 完成进程级注册、`stop()` 时 `removeApiConfig(clientId)` 注销作为**唯一登记例外**；`paypal` 通道不得使用 `setThreadLocalApiConfig` / `setThreadLocalClientId` 等线程绑定，其余 8 个通道仍保持零进程级全局配置、零线程绑定。该例外与改写的门禁口径（`A-03` 仅允许 `PaypalChannel` 调用 `putApiConfig` / `removeApiConfig` / `getApiConfig`；`G-04` 允许 `com.ijpay.paypal.*` 仅出现在 `PaypalChannel`；`G-01` `client/` 9 接口含 `PaypalClient`；白名单不新增项、仍 24 项）**须在仓库根 `AGENTS.md` 一并登记**，模块文档不得单方面声明；未登记不得进代码关。
+6. **PayPal 进程级注册例外（用户裁决方案 B）**：`paypal` 交易落地，走 IJPay-PayPal 原生 `PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)`（公开为 `PaypalClient`），并接受装配期由 `internal/channels/PaypalChannel.java` 调用 `PayPalApiConfigKit.putApiConfig(config)` 完成进程级注册、`stop()` 时 `removeApiConfig(clientId)` 注销作为**唯一登记例外**；`paypal` 通道不得使用 `setThreadLocalApiConfig` / `setThreadLocalClientId` 等线程绑定，其余 8 个通道仍保持零进程级全局配置、零线程绑定。该例外与改写的门禁口径（`A-03` 仅允许 `PaypalChannel` 调用 `putApiConfig` / `removeApiConfig` / `getApiConfig`；`G-04` 允许 `com.ijpay.paypal.*` 仅出现在 `PaypalChannel`；`G-01` `client/` 9 接口含 `PaypalClient`；白名单不新增项、仍 24 项）**须在本模块 `docs/design.md` §4.3 一并登记**，模块 `AGENTS.md` 只作摘要；未登记不得进代码关。
 
 ---
 
@@ -241,7 +241,7 @@
 | 编号 | 问题 | 当前 PRD 口径 | 影响 |
 | --- | --- | --- | --- |
 | `Q-1` | 单通道内是否需要「多商户 / 多应用按标识选择」（即一通道多应用），还是一通道一应用？ | 按假设 `A-1`：一通道一应用，多商户即多通道 | 若需一通道多应用，配置键与客户端取用入口（按通道名之外还要按应用标识）都要改，`R-01`/`R-03`/`R-08` 与 `AC-01`/`AC-03`/`AC-08` 需重写 |
-| `Q-2` | 是否接受「IJPay 方法签名必然带出的渠道模型类型」进入公共面白名单（并在根 `AGENTS.md` 登记该例外）？ | 按假设 `A-4`：接受，且白名单精确断言；设计定稿为 24 项，`paypal` 的 `PaypalClient` 未新增白名单项（仍为 `String` + 已在白名单的 `IJPayHttpResponse`） | 若不接受，则透传只能做到「模块自有类型包装 IJPay 模型」，与用户「不建值对象」的裁决相抵，需用户重新裁决公共面形态 |
+| `Q-2` | 是否接受「IJPay 方法签名必然带出的渠道模型类型」进入公共面白名单（并在本模块 `docs/design.md` 登记该例外）？ | 按假设 `A-4`：接受，且白名单精确断言；设计定稿为 24 项，`paypal` 的 `PaypalClient` 未新增白名单项（仍为 `String` + 已在白名单的 `IJPayHttpResponse`） | 若不接受，则透传只能做到「模块自有类型包装 IJPay 模型」，与用户「不建值对象」的裁决相抵，需用户重新裁决公共面形态 |
 | `Q-3` | IJPay 内核的原生异常是原样透传还是统一包装为模块异常？ | 按假设 `A-3`：原样透传；模块自身失败才用模块统一异常 | 影响 `R-13`、`AC-13` 与调用方的 `catch` 写法 |
 | `Q-4` | 配置前缀是否沿用 `pay.*`（含 `pay.<name>.default-merchant-id`）？ | 按假设 `A-2`：沿用 | 若改前缀（如 `ijpay.*`），`R-01`/`R-07` 的所有键名与 `AC-01`/`AC-02`/`AC-07` 断言需同步 |
 | `Q-5` | 是否需要与 `aifei-pay` 的迁移工具或双跑兼容层？ | 本期不做（§4-10），两模块并存由用户自选 | 若需要，属新增 P1 需求，会改变依赖与门禁边界 |
@@ -252,7 +252,7 @@
 
 | 编号 | 项 | 说明 | 处置 |
 | --- | --- | --- | --- |
-| `P-1` | 根 `AGENTS.md` 公共面例外登记 + `paypal` 进程级注册例外登记 | 按 §8 需先登记，模块文档不得单方面声明；登记须同时含公共面第三方类型白名单（24 项）与 `PaypalChannel` 的 `PayPalApiConfigKit` 登记调用例外（§8.2 第 6 条） | 设计关前完成；未登记不得进代码关 |
+| `P-1` | 本模块 `docs/design.md` 公共面例外登记 + `paypal` 进程级注册例外登记 | 按 §8 需先登记，模块文档不得单方面声明；登记须同时含公共面第三方类型白名单（24 项）与 `PaypalChannel` 的 `PayPalApiConfigKit` 登记调用例外（§8.2 第 6 条） | 设计关前完成；未登记不得进代码关 |
 | `P-2` | 根 `pom.xml` `<modules>` 追加 `aifei-ijpay` | 由实现阶段处理，本期需求侧不改动根 pom | 实现关前置 |
 | `P-3` | IJPay 部分渠道 API 只提供「进程级全局配置」形态 | 原口径：若某动作必须依赖 `*ApiConfigKit` 才能调用，则不得进入透传面。**已按用户裁决方案 B 处置**：`paypal` 交易（`PayPalApi#createOrder/queryOrder/refund(PayPalApiConfig, …)` 内部回落 `PayPalApiConfigKit`）落地，装配期由 `PaypalChannel` 调 `PayPalApiConfigKit.putApiConfig` 注册、`stop()` 时 `removeApiConfig` 注销，作为唯一登记例外（§8.2 第 6 条），不使用其 `ThreadLocal` 线程绑定；其余 8 个通道的显式入口均已核对为不依赖进程级全局配置；`wxpay` 仍未落地占位 | 设计期逐渠道核对「显式传配置 / 客户端」入口是否齐备；除已登记的 `paypal` 例外外，缺口渠道 / 动作写明不可用，不得为此再放宽门禁 |
 | `P-4` | 依赖字节码与 exclusion 清单 | 现有结论来自 `aifei-pay` 对 IJPay 3.0.0 的验证，换版本即失效 | 新增或升级任何 IJPay 构件前必须重跑 `dependency:tree` + 字节码断言（`AC-12`） |
