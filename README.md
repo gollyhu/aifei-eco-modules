@@ -39,8 +39,8 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-i18n-demo](aifei-i18n-demo/README.md) | （示例工程，不发布） | aifei-i18n 的完整接入示例：真实 Enjoy 渲染演示 `#i18n`/`#lang`/`#dir` 三条指令与语言包下发（端口 18170，零外网） |
 | [aifei-excel](aifei-excel/README.md) | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写与模板导出统一入口：根包 5 个公共类型（`ExcelUtil` / `ExcelSession` / `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`），支持 `.xls` / `.xlsx`（内核按文件签名自动识别）读入、一次性便捷读写、流式分批读写与模板填充导出，唯一内核 easyexcel 可选引入 |
 | [aifei-excel-demo](aifei-excel-demo/README.md) | （示例工程，不发布） | aifei-excel 的完整接入示例：上传解析（支持 `.xls` / `.xlsx`，内核自动识别）/ 一次性导出 / 流式导出演示（端口 18150） |
-| [aifei-audit](aifei-audit/README.md) | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：`@Audit` 声明式采集 + `AuditKit` 手动埋点，事件交 `AuditSink` SPI，零存储 / 零线程池 / 零生态依赖 |
-| [aifei-audit-demo](aifei-audit-demo/README.md) | （示例工程，不发布） | aifei-audit 的完整接入示例：8 场景单页演示——注解与未标注对照 / 手动埋点 / 脱敏对照 / sink 切换 / 业务异常 / traceId 关联 / 空态 / 失败隔离（端口 18160，零外网） |
+| [aifei-audit](aifei-audit/README.md) | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：单包 6 个顶层类型，`@Audit` 声明式采集 + `AuditKit` 手动埋点，事件交 `AuditSink` 落点，零配置键 / 零存储 / 零线程池 |
+| [aifei-audit-demo](aifei-audit-demo/README.md) | （示例工程，不发布） | aifei-audit 的完整接入示例：7 场景单页演示——注解与未标注对照 / 手动埋点 / sink 切换 / 业务异常 / 失败隔离 / 空态 / traceId 关联（端口 18160，零外网） |
 | [aifei-tools](aifei-tools/README.md) | `io.github.gollyhu:aifei-tools:1.0.0-SNAPSHOT` | 极简工具集：9 子包（ipdb / captcha / qr / mask / kdf / crypto / random / xml / codec），子包隔离各自独立可用，零强制第三方（内核 optional） |
 | [aifei-tools-demo](aifei-tools-demo/README.md) | （示例工程，不发布） | aifei-tools 九工具离线演示：左侧菜单十入口、xdb/mmdb 随包、数据来源与许可（端口 18200） |
 | [aifei-sms](aifei-sms/README.md) | `io.github.gollyhu:aifei-sms:1.0.0-SNAPSHOT` | 短信通道统一门面：基于 sms4j 二次封装，模板化发送 + 回执接收 + HMAC-SHA1 验签，换厂商只改配置，唯一内核 optional |
@@ -207,11 +207,11 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 为 aifei 应用补齐**注解式操作审计**能力：把「谁在何时对什么做了什么、结果如何」采集为一条不可变事件，交给消费方自己实现的落点。
 
-- 公共面：根包 4 个类型 `Audit`（注解）/ `AuditEvent` / `AuditKit`（手动埋点门面）/ `AuditException`（`Result` 为嵌套枚举）；`spi` 包 3 类 `AuditSink` / `AuditActorProvider` / `AuditResultJudge`；`aifei` 包 2 类 `AuditPlugin` / `AuditInterceptor`（非承诺 API）
-- 三态语义：① 未启动 / 启动失败 / `audit.enabled=false`——注解路径不采集不抛、`AuditKit.record*` 抛 `AuditException`；② 已启动但容器无 `AuditSink`——注解路径不构造事件直接返回、`start()` 恰一条告警；③ 已停止——同 ①
+- 公共面：单包 `cn.hg.aifei.audit` 恰 6 个顶层类型 `Audit`（注解）/ `AuditEvent` / `AuditInterceptor` / `AuditKit` / `AuditPlugin` / `AuditSink`；无子包、无构造扩展点、无 `audit.*` 配置键
+- 两态语义：未启动 / 已停止 / 启动时容器无 `AuditSink` 运行期一致——注解路径不采集不抛、`AuditKit.record*` 静默返回，启动时无落点恰一条告警；已启动且探测到落点则采集一条事件并同步交付，采集 / 交付失败各恰一条告警
 - 采集拦截器**必须首个传入** `routes.scan(...)`（下标 0 即最外层）：顺序颠倒时审计完全失效——不是少记字段，而是一条都不记
-- 落点在业务方法所在线程**同步直写**：无线程池、无队列、无批量、无重试——**sink 慢则业务慢**；落点 / 操作人 / 判定任一处异常就地吞掉并记一条模块日志，业务返回值与异常语义不变
-- 零存储、零线程池、零生态依赖：pom 不声明任何 `cn.aifei` 依赖（源码零引用），不引任何日志绑定，零 `java.sql`、零线程创建
+- 落点在业务方法所在线程**同步直写**：无线程池、无队列、无批量、无重试——**sink 慢则业务慢**；落点 / supplier 任一处异常就地吞掉并记一条模块日志，业务返回值与异常语义不变
+- 零配置、零存储、零线程池、零第三方运行时依赖：`cn.aifei:aifei` 为 `provided`，不引任何日志绑定，零 `java.sql`、零线程创建；装配只有无参 `AuditPlugin` 与三个 supplier（`actor` / `traceId` / `tenantId`），停采调用 `stop()`
 - 详细用法见 [aifei-audit/README.md](aifei-audit/README.md)，设计文档见 [docs/design.md](aifei-audit/docs/design.md)
 
 ### aifei-sms
