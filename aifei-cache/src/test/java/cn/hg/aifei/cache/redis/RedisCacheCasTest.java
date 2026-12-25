@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.cache.redis;
 
+import cn.hg.aifei.cache.CacheTestUtil;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -145,8 +146,12 @@ public class RedisCacheCasTest {
      * 固定的不可达地址：不依赖主机名解析，避免 DNS 超时让用例耗时不稳。
      */
     private static RedisConfig unreachableConfig() {
-        return new RedisConfig().host("127.0.0.1").port(1)
-                .connectionTimeoutMillis(200).socketTimeoutMillis(200).maxWaitMillis(500L);
+        return new RedisConfig().read(CacheTestUtil.prop(
+                "cache.jedis.host", "127.0.0.1",
+                "cache.jedis.port", "1",
+                "cache.jedis.connectionTimeoutMillis", "200",
+                "cache.jedis.socketTimeoutMillis", "200",
+                "cache.jedis.maxWaitMillis", "500"), "cache");
     }
 
     /**

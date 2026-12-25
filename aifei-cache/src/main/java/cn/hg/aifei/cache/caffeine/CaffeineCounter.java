@@ -12,7 +12,6 @@ import cn.hg.aifei.cache.internal.CacheConfig;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Policy;
 import com.github.benmanes.caffeine.cache.Ticker;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -118,38 +117,6 @@ public class CaffeineCounter extends AbstractCounter {
     }
 
     /**
-     * 增加计数值，固定窗口语义。
-     */
-    @Override
-    public long increase(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, true, false);
-    }
-
-    /**
-     * 增加计数值并刷新 TTL。
-     */
-    @Override
-    public long increaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, true, true);
-    }
-
-    /**
-     * 减少计数值，固定窗口语义。
-     */
-    @Override
-    public long decrease(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, false, false);
-    }
-
-    /**
-     * 减少计数值并刷新 TTL。
-     */
-    @Override
-    public long decreaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, false, true);
-    }
-
-    /**
      * 删除单个计数项。
      */
     @Override
@@ -194,16 +161,12 @@ public class CaffeineCounter extends AbstractCounter {
     }
 
     /**
-     * 使用分段锁原子更新或创建计数值。校验（含 TTL 上下限）全部在改写存储之前完成，因此超限 TTL
-     * 不会改变已有计数的数值与截止点。
+     * 使用分段锁原子更新或创建计数值；入参已由基类完成校验。
      */
-    private long updateCounter(String counterName, String key, long step, Duration ttl,
-                               boolean increase, boolean refreshTtl) {
-        String validCounterName = CacheValidator.requireCounterName(counterName);
-        String validKey = CacheValidator.requireKey(key);
-        long validStep = CacheValidator.requireCounterStep(step);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        CaffeineCacheKey counterKey = new CaffeineCacheKey(namespace, validCounterName, validKey);
+    @Override
+    protected long updateCounter(String counterName, String key, long step, long ttlMillis,
+                                 boolean increase, boolean refreshTtl) {
+        CaffeineCacheKey counterKey = new CaffeineCacheKey(namespace, counterName, key);
 
         long newValue;
         boolean created;
@@ -211,20 +174,20 @@ public class CaffeineCounter extends AbstractCounter {
             Long value = counters.getIfPresent(counterKey);
             long currentValue = value == null ? 0L : value;
             newValue = increase
-                    ? Math.addExact(currentValue, validStep)
-                    : Math.subtractExact(currentValue, validStep);
+                    ? Math.addExact(currentValue, step)
+                    : Math.subtractExact(currentValue, step);
             created = value == null;
             if (created || refreshTtl) {
                 expiration.put(counterKey, newValue, ttlMillis, TimeUnit.MILLISECONDS);
             } else if (counters.asMap().replace(counterKey, newValue) == null) {
                 // replace 保留原截止点；替换前已过期或被淘汰时，从 0 重新创建。
-                newValue = increase ? validStep : -validStep;
+                newValue = increase ? step : -step;
                 created = true;
                 expiration.put(counterKey, newValue, ttlMillis, TimeUnit.MILLISECONDS);
             }
         }
         if (created) {
-            rememberCounterName(validCounterName);
+            rememberCounterName(counterName);
         }
         return newValue;
     }

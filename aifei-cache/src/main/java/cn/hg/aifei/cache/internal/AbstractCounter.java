@@ -10,11 +10,12 @@ import cn.hg.aifei.cache.Counter;
 import java.time.Duration;
 
 /**
- * 本地与分布式计数实现的公共基类：集中承载与具体存储无关的实例元数据，以及计数物理 key 拼装。
+ * 本地与分布式计数实现的公共基类：承载实例元数据、计数物理 key 拼装，以及四个增减入口的模板方法。
  *
- * <p>基类只做两件事：保存实例级只读自述（命名空间、默认 TTL）并提供访问器；以及作为计数物理 key
- * 拼装的唯一定义点。计数读写、名称登记与清理一律由子类实现 —— 两个后端的计数名称集合存储机制不同
- * （进程内集合 vs Redis 集合），不存在可下沉的公共实现。</p>
+ * <p>基类保存实例级只读自述（命名空间、默认 TTL）并提供访问器；作为计数物理 key 拼装的唯一定义点；
+ * 四个增减入口由本类以 {@code final} 模板方法实现，参数校验顺序（计数名 → 键 → 步长 → TTL）只写一次，
+ * 子类只实现存储侧的 {@link #updateCounter}。计数名称登记与清理的载体两后端不同（进程内集合 vs
+ * Redis 集合），仍由子类各自实现。</p>
  */
 public abstract class AbstractCounter implements Counter {
 
@@ -71,4 +72,65 @@ public abstract class AbstractCounter implements Counter {
     public static String physicalKey(String namespace, String counterName, String key) {
         return namespace + ":" + CacheConfig.COUNTER_KEY_PREFIX + counterName + ":" + key;
     }
+
+    // ─────────── 四个增减入口：校验顺序的唯一定义点 ───────────
+
+    /**
+     * 增加计数值，固定窗口语义。
+     */
+    @Override
+    public final long increase(String counterName, String key, long step, Duration ttl) {
+        return update(counterName, key, step, ttl, true, false);
+    }
+
+    /**
+     * 增加计数值，每次命中刷新 TTL（闲置过期语义）。
+     */
+    @Override
+    public final long increaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
+        return update(counterName, key, step, ttl, true, true);
+    }
+
+    /**
+     * 减少计数值，固定窗口语义。
+     */
+    @Override
+    public final long decrease(String counterName, String key, long step, Duration ttl) {
+        return update(counterName, key, step, ttl, false, false);
+    }
+
+    /**
+     * 减少计数值，每次命中刷新 TTL（闲置过期语义）。
+     */
+    @Override
+    public final long decreaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
+        return update(counterName, key, step, ttl, false, true);
+    }
+
+    /**
+     * 按「计数名 → 键 → 步长 → TTL」统一校验后委托存储侧更新；校验全部在改写存储之前完成，
+     * 超限 TTL 不会改变已有计数的数值与截止点。
+     */
+    private long update(String counterName, String key, long step, Duration ttl,
+                        boolean increase, boolean refreshTtl) {
+        String validCounterName = CacheValidator.requireCounterName(counterName);
+        String validKey = CacheValidator.requireKey(key);
+        long validStep = CacheValidator.requireCounterStep(step);
+        long ttlMillis = CacheValidator.requireTtl(ttl);
+        return updateCounter(validCounterName, validKey, validStep, ttlMillis, increase, refreshTtl);
+    }
+
+    /**
+     * 存储侧更新计数值；【实现专用】入参已完成校验，实现类不得重复校验或改写校验顺序。
+     *
+     * @param counterName 已校验的计数名称
+     * @param key 已校验的计数键
+     * @param step 已校验的正步长
+     * @param ttlMillis 已校验的有效期，单位毫秒
+     * @param increase {@code true} 为增加，{@code false} 为减少
+     * @param refreshTtl {@code true} 为闲置过期（刷新 TTL），{@code false} 为固定窗口
+     * @return 更新后的计数值
+     */
+    protected abstract long updateCounter(String counterName, String key, long step, long ttlMillis,
+                                          boolean increase, boolean refreshTtl);
 }

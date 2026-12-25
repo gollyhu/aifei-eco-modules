@@ -14,7 +14,6 @@ import redis.clients.jedis.exceptions.JedisDataException;
 import redis.clients.jedis.params.ScanParams;
 import redis.clients.jedis.resps.ScanResult;
 
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,38 +96,6 @@ public class RedisCounter extends AbstractCounter {
     }
 
     /**
-     * 增加计数值，固定窗口语义。
-     */
-    @Override
-    public long increase(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, true, false);
-    }
-
-    /**
-     * 增加计数值并刷新 TTL。
-     */
-    @Override
-    public long increaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, true, true);
-    }
-
-    /**
-     * 减少计数值，固定窗口语义。
-     */
-    @Override
-    public long decrease(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, false, false);
-    }
-
-    /**
-     * 减少计数值并刷新 TTL。
-     */
-    @Override
-    public long decreaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
-        return updateCounter(counterName, key, step, ttl, false, true);
-    }
-
-    /**
      * 删除单个计数项。
      */
     @Override
@@ -169,25 +136,20 @@ public class RedisCounter extends AbstractCounter {
     }
 
     /**
-     * 用一段 Lua 脚本把「缺失初始化 + TTL 设置 + INCRBY（+ 计数名称登记）」合成一次原子操作。
-     *
-     * <p>TTL 先在 Java 侧校验再执行脚本：超限值一旦进入 Redis，{@code INCRBY} 已生效而
-     * {@code PEXPIRE} 报错，会留下「数值被改动、TTL 未刷新」的脏状态。</p>
+     * 用一段 Lua 脚本把「缺失初始化 + TTL 设置 + INCRBY（+ 计数名称登记）」合成一次原子操作；
+     * 入参已由基类完成校验（含 TTL 上下限，超限值不进入脚本）。
      */
-    private long updateCounter(String counterName, String key, long step, Duration ttl,
-                               boolean increase, boolean refreshTtl) {
-        String validCounterName = CacheValidator.requireCounterName(counterName);
-        String validKey = CacheValidator.requireKey(key);
-        long validStep = CacheValidator.requireCounterStep(step);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        long delta = increase ? validStep : Math.negateExact(validStep);
+    @Override
+    protected long updateCounter(String counterName, String key, long step, long ttlMillis,
+                                 boolean increase, boolean refreshTtl) {
+        long delta = increase ? step : Math.negateExact(step);
 
         try {
             Object result = client.eval(
                     UPDATE_SCRIPT,
-                    Arrays.asList(counterKey(validCounterName, validKey), counterNamesKey()),
+                    Arrays.asList(counterKey(counterName, key), counterNamesKey()),
                     Arrays.asList(Long.toString(delta), Long.toString(ttlMillis), refreshTtl ? "1" : "0",
-                            validCounterName)
+                            counterName)
             );
             return toLong(result);
         } catch (JedisDataException e) {

@@ -6,9 +6,10 @@
 
 package cn.hg.aifei.cache.caffeine;
 
-import cn.hg.aifei.cache.internal.CacheConfig;
-import cn.hg.aifei.cache.internal.UniqueNameAware;
+import cn.hg.aifei.cache.CacheTestUtil;
 import cn.hg.aifei.cache.CacheTestUtil.FakeTicker;
+import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -396,10 +397,12 @@ public class CaffeineCacheTest {
     }
 
     /**
-     * 进程内缓存不参与启动期排他判定：不声明唯一名能力。
+     * 进程内缓存不参与启动期排他判定：装配结果不带唯一名。
      */
     @Test
     public void shouldNotDeclareUniqueNameCapability() {
-        assertFalse(newCache(new FakeTicker()) instanceof UniqueNameAware);
+        CacheProviders.Instance instance = CacheProviders.getProvider("caffeine")
+                .build("mem", "cache.mem", CacheTestUtil.prop("cache.mem.type", "caffeine"));
+        assertNull(instance.uniqueName());
     }
 }

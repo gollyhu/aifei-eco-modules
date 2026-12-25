@@ -50,13 +50,15 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldRejectInvalidRegistration() {
-        assertThrows(IllegalArgumentException.class, () -> CacheManager.register(null, new StubCache()));
-        assertThrows(IllegalArgumentException.class, () -> CacheManager.register("  ", new StubCache()));
+        assertThrows(IllegalArgumentException.class,
+                () -> CacheManager.register(null, new CacheProviders.Instance(new StubCache(), null)));
+        assertThrows(IllegalArgumentException.class,
+                () -> CacheManager.register("  ", new CacheProviders.Instance(new StubCache(), null)));
         assertThrows(IllegalArgumentException.class, () -> CacheManager.register("mem", null));
 
         UnsupportedCache unsupported = new UnsupportedCache();
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> CacheManager.register("mem", unsupported));
+                () -> CacheManager.register("mem", new CacheProviders.Instance(unsupported, null)));
         assertEquals("Unsupported cache implementation for automatic counter creation: "
                 + UnsupportedCache.class.getName(), exception.getMessage());
     }
@@ -66,8 +68,9 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldRejectDuplicateInstanceName() {
-        CacheManager.register("mem", new StubCache());
-        assertThrows(IllegalStateException.class, () -> CacheManager.register("mem", new StubCache()));
+        CacheManager.register("mem", new CacheProviders.Instance(new StubCache(), null));
+        assertThrows(IllegalStateException.class,
+                () -> CacheManager.register("mem", new CacheProviders.Instance(new StubCache(), null)));
     }
 
     /**
@@ -98,7 +101,7 @@ public class CacheManagerTest {
         assertTrue(unknown.getMessage().contains("has not been initialized"));
 
         // 初始化后，实例名校验与未知实例判定才生效
-        CacheManager.register("mem", new StubCache());
+        CacheManager.register("mem", new CacheProviders.Instance(new StubCache(), null));
         assertThrows(IllegalArgumentException.class, () -> CacheManager.getCache(null));
         IllegalArgumentException unknownInstance =
                 assertThrows(IllegalArgumentException.class, () -> CacheManager.getCache("other"));
@@ -111,7 +114,7 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldInvalidateLookupAfterClear() {
-        CacheManager.register("mem", new StubCache());
+        CacheManager.register("mem", new CacheProviders.Instance(new StubCache(), null));
         assertSame(CacheManager.getCache("mem"), CacheManager.getCache("mem"));
 
         CacheManager.clear();
@@ -124,7 +127,7 @@ public class CacheManagerTest {
     @Test
     public void shouldPairCacheWithDerivedCounter() {
         StubCache cache = new StubCache();
-        CacheManager.register("mem", cache);
+        CacheManager.register("mem", new CacheProviders.Instance(cache, null));
 
         assertSame(cache, CacheManager.getCache("mem"));
         assertSame(cache, CacheManager.getCache("mem"));
@@ -137,7 +140,8 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldRejectNullCounter() {
-        assertThrows(IllegalArgumentException.class, () -> CacheManager.register("mem", new NullCounterCache()));
+        assertThrows(IllegalArgumentException.class,
+                () -> CacheManager.register("mem", new CacheProviders.Instance(new NullCounterCache(), null)));
     }
 
     // ─────────── 唯一名 + namespace 排他───────────
@@ -147,10 +151,12 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldRejectDuplicateKeySpace() {
-        CacheManager.register("first", new IdentityCache("127.0.0.1:6379/0", "aifei"));
+        CacheManager.register("first",
+                new CacheProviders.Instance(new IdentityCache("aifei"), "127.0.0.1:6379/0"));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> CacheManager.register("second", new IdentityCache("127.0.0.1:6379/0", "aifei")));
+                () -> CacheManager.register("second",
+                        new CacheProviders.Instance(new IdentityCache("aifei"), "127.0.0.1:6379/0")));
 
         assertTrue(exception.getMessage().contains("duplicate key space"));
         assertTrue(exception.getMessage().contains("first"));
@@ -163,8 +169,10 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldAllowSameStorageWithDistinctNamespace() {
-        CacheManager.register("first", new IdentityCache("127.0.0.1:6379/0", "ns-a"));
-        CacheManager.register("second", new IdentityCache("127.0.0.1:6379/0", "ns-b"));
+        CacheManager.register("first",
+                new CacheProviders.Instance(new IdentityCache("ns-a"), "127.0.0.1:6379/0"));
+        CacheManager.register("second",
+                new CacheProviders.Instance(new IdentityCache("ns-b"), "127.0.0.1:6379/0"));
 
         assertSame(CacheManager.getCache("second"), CacheManager.getCache("second"));
     }
@@ -174,48 +182,47 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldAllowDistinctStorageWithSameNamespace() {
-        CacheManager.register("first", new IdentityCache("10.0.0.1:6379/0", "aifei"));
-        CacheManager.register("second", new IdentityCache("10.0.0.2:6379/0", "aifei"));
+        CacheManager.register("first",
+                new CacheProviders.Instance(new IdentityCache("aifei"), "10.0.0.1:6379/0"));
+        CacheManager.register("second",
+                new CacheProviders.Instance(new IdentityCache("aifei"), "10.0.0.2:6379/0"));
 
         assertSame(CacheManager.getCache("first"), CacheManager.getCache("first"));
     }
 
     /**
-     * 未实现 {@code UniqueNameAware} 的实例（进程内后端）不参与排他 —— 同 namespace 也放行。
+     * 装配结果未带唯一名的实例（进程内后端）不参与排他 —— 同 namespace 也放行。
      */
     @Test
     public void shouldNotApplyExclusivityToLocalBackends() {
-        CacheManager.register("first", new StubCache());
-        CacheManager.register("second", new StubCache());
+        CacheManager.register("first", new CacheProviders.Instance(new StubCache(), null));
+        CacheManager.register("second", new CacheProviders.Instance(new StubCache(), null));
 
         assertSame(CacheManager.getCache("second"), CacheManager.getCache("second"));
     }
 
     /**
-     * 实现了 {@code UniqueNameAware} 但唯一名为 {@code null} 时<b>不参与</b>排他判定 —— 两个这样的
-     * 实例同 namespace 也放行。
-     */
-    /**
      * 注册表内已存在<b>不参与排他</b>的实例（进程内后端）时，可参与排他的实例仍能注册 ——
-     * 遍历既有条目必须按「是否实现 {@code UniqueNameAware}」跳过，不得直接转型。
+     * 遍历既有条目必须按「装配结果是否带唯一名」跳过，不得直接取唯一名。
      */
     @Test
     public void shouldSkipNonParticipatingInstancesAlreadyRegistered() {
-        CacheManager.register("mem", new StubCache());
+        CacheManager.register("mem", new CacheProviders.Instance(new StubCache(), null));
         CacheManager.register("remote",
-                new IdentityCache("127.0.0.1:6379/0", CacheConfig.DEFAULT_NAMESPACE));
+                new CacheProviders.Instance(new IdentityCache(CacheConfig.DEFAULT_NAMESPACE),
+                        "127.0.0.1:6379/0"));
 
         assertSame(CacheManager.getCache("remote"), CacheManager.getCache("remote"));
     }
 
     /**
-     * 实现了 {@code UniqueNameAware} 但唯一名为 {@code null} 时<b>不参与</b>排他判定 —— 两个这样的
+     * 装配结果携带的唯一名为 {@code null} 时<b>不参与</b>排他判定 —— 两个这样的
      * 实例同 namespace 也放行。
      */
     @Test
     public void shouldTreatNullUniqueNameAsNotParticipating() {
-        CacheManager.register("first", new IdentityCache(null, "aifei"));
-        CacheManager.register("second", new IdentityCache(null, "aifei"));
+        CacheManager.register("first", new CacheProviders.Instance(new IdentityCache("aifei"), null));
+        CacheManager.register("second", new CacheProviders.Instance(new IdentityCache("aifei"), null));
 
         assertSame(CacheManager.getCache("second"), CacheManager.getCache("second"));
     }
@@ -225,31 +232,25 @@ public class CacheManagerTest {
      */
     @Test
     public void shouldNotPartiallyRegisterOnDuplicateKeySpace() {
-        CacheManager.register("first", new IdentityCache("127.0.0.1:6379/0", "aifei"));
+        CacheManager.register("first",
+                new CacheProviders.Instance(new IdentityCache("aifei"), "127.0.0.1:6379/0"));
         assertThrows(IllegalArgumentException.class,
-                () -> CacheManager.register("second", new IdentityCache("127.0.0.1:6379/0", "aifei")));
+                () -> CacheManager.register("second",
+                        new CacheProviders.Instance(new IdentityCache("aifei"), "127.0.0.1:6379/0")));
 
         assertThrows(IllegalArgumentException.class, () -> CacheManager.getCache("second"));
         assertSame(CacheManager.getCache("first"), CacheManager.getCache("first"));
     }
 
     /**
-     * 声明唯一名能力的测试缓存桩；{@code uniqueName} 为 {@code null} 表示不参与排他。
+     * 可参与排他判定的测试缓存桩；唯一名经 {@link CacheProviders.Instance} 传入。
      */
-    static final class IdentityCache extends StubCache implements UniqueNameAware {
-
-        private final String uniqueName;
+    static final class IdentityCache extends StubCache {
 
         private final String namespace;
 
-        IdentityCache(String uniqueName, String namespace) {
-            this.uniqueName = uniqueName;
+        IdentityCache(String namespace) {
             this.namespace = namespace;
-        }
-
-        @Override
-        public String uniqueName() {
-            return uniqueName;
         }
 
         @Override
@@ -261,7 +262,7 @@ public class CacheManagerTest {
     /**
      * 可派生计数器的测试缓存桩。
      */
-    static class StubCache implements Cache, CounterFactory {
+    static class StubCache implements Cache, CacheProviders.CounterSource {
 
         Counter createdCounter;
 
@@ -351,7 +352,7 @@ public class CacheManagerTest {
     }
 
     /**
-     * 不实现 {@link CounterFactory} 的缓存桩。
+     * 不实现 {@link CacheProviders.CounterSource} 的缓存桩。
      */
     static final class UnsupportedCache implements Cache {
 

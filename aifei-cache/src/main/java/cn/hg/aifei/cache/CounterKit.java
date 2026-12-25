@@ -14,13 +14,10 @@ import java.util.Set;
 /**
  * {@link Counter} 的静态门面：不注入也能取到计数器实例，或用静态方法直接操作主计数器。
  *
- * <p>「主计数器」指由主缓存派生出的计数器，与主缓存同源（共用命名空间与默认 TTL）。配置了
- * 扩展实例时，用 {@link #use(String)} 按实例名取；取到的是同一个对象，可以放心存下来反复
- * 使用。</p>
+ * <p>取实例主推 {@link #use()} 与 {@link #use(String)}（具名实例），取到的是与 {@code @Inject}
+ * 注入的同一个对象；其余静态方法为 {@link Counter} 业务方法的镜像，兼容保留、不推荐新代码使用。</p>
  *
- * <p>下列镜像方法的参数与异常契约同 {@link Counter} 的对应方法，门面只做转发：不重复校验、不转换异常。
- * 它们都要先取实例，因此与 {@link #use()} 一样，可能在插件尚未启动或已经停止时抛
- * {@link IllegalStateException}。</p>
+ * @see <a href="../../../../README.md">README</a>
  */
 public final class CounterKit {
 
@@ -51,126 +48,91 @@ public final class CounterKit {
 
     // ─────────── 以下静态方法与 Counter 的同名方法一一对应，一律作用于主计数器 ───────────
 
-    /**
-     * 读取主计数器的计数值；规则同 {@link Counter#get(String, String)}。
-     */
+    /** {@link Counter#get(String, String)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static Long get(String counterName, String key) {
         return use().get(counterName, key);
     }
 
-    /**
-     * 增加计数值，固定窗口语义；规则同 {@link Counter#increase(String, String, long, Duration)}。
-     */
+    /** {@link Counter#increase(String, String, long, Duration)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long increase(String counterName, String key, long step, Duration ttl) {
         return use().increase(counterName, key, step, ttl);
     }
 
-    /**
-     * 使用秒为单位增加计数值；规则同 {@link Counter#increase(String, String, long, int)}。
-     */
+    /** {@link Counter#increase(String, String, long, int)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用，请改用 {@link #increase(String, String, long, Duration)}。 */
     public static long increase(String counterName, String key, long step, int ttlSeconds) {
         return use().increase(counterName, key, step, ttlSeconds);
     }
 
-    /**
-     * 增加计数值并刷新 TTL；规则同 {@link Counter#increaseAndRefreshTtl(String, String, long, Duration)}。
-     */
+    /** {@link Counter#increaseAndRefreshTtl(String, String, long, Duration)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long increaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
         return use().increaseAndRefreshTtl(counterName, key, step, ttl);
     }
 
-    /**
-     * 使用秒为单位增加计数值并刷新 TTL；规则同 {@link Counter#increaseAndRefreshTtl(String, String, long, int)}。
-     */
+    /** {@link Counter#increaseAndRefreshTtl(String, String, long, int)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用，请改用 {@link #increaseAndRefreshTtl(String, String, long, Duration)}。 */
     public static long increaseAndRefreshTtl(String counterName, String key, long step, int ttlSeconds) {
         return use().increaseAndRefreshTtl(counterName, key, step, ttlSeconds);
     }
 
-    /**
-     * 减少计数值，固定窗口语义；规则同 {@link Counter#decrease(String, String, long, Duration)}。
-     */
+    /** {@link Counter#decrease(String, String, long, Duration)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long decrease(String counterName, String key, long step, Duration ttl) {
         return use().decrease(counterName, key, step, ttl);
     }
 
-    /**
-     * 使用秒为单位减少计数值；规则同 {@link Counter#decrease(String, String, long, int)}。
-     */
+    /** {@link Counter#decrease(String, String, long, int)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用，请改用 {@link #decrease(String, String, long, Duration)}。 */
     public static long decrease(String counterName, String key, long step, int ttlSeconds) {
         return use().decrease(counterName, key, step, ttlSeconds);
     }
 
-    /**
-     * 减少计数值并刷新 TTL；规则同 {@link Counter#decreaseAndRefreshTtl(String, String, long, Duration)}。
-     */
+    /** {@link Counter#decreaseAndRefreshTtl(String, String, long, Duration)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long decreaseAndRefreshTtl(String counterName, String key, long step, Duration ttl) {
         return use().decreaseAndRefreshTtl(counterName, key, step, ttl);
     }
 
-    /**
-     * 使用秒为单位减少计数值并刷新 TTL；规则同 {@link Counter#decreaseAndRefreshTtl(String, String, long, int)}。
-     */
+    /** {@link Counter#decreaseAndRefreshTtl(String, String, long, int)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用，请改用 {@link #decreaseAndRefreshTtl(String, String, long, Duration)}。 */
     public static long decreaseAndRefreshTtl(String counterName, String key, long step, int ttlSeconds) {
         return use().decreaseAndRefreshTtl(counterName, key, step, ttlSeconds);
     }
 
-    /**
-     * 删除单个计数项；规则同 {@link Counter#remove(String, String)}。
-     */
+    /** {@link Counter#remove(String, String)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static void remove(String counterName, String key) {
         use().remove(counterName, key);
     }
 
-    /**
-     * 清空该计数名称下的全部计数项；规则同 {@link Counter#clear(String)}。
-     */
+    /** {@link Counter#clear(String)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static void clear(String counterName) {
         use().clear(counterName);
     }
 
-    /**
-     * 返回主计数器曾被创建过的计数名称集合；规则同 {@link Counter#counterNames()}。
-     */
+    /** {@link Counter#counterNames()} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static Set<String> counterNames() {
         return use().counterNames();
     }
 
-    /**
-     * 返回主计数器的默认 TTL；规则同 {@link Counter#ttl()}。
-     */
+    /** {@link Counter#ttl()} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static Duration ttl() {
         return use().ttl();
     }
 
     // ─────────── 省略 TTL 重载：缺省取主计数器 ttl() ───────────
 
-    /**
-     * 使用主计数器的默认 TTL 增加计数值，固定窗口语义；规则同 {@link Counter#increase(String, String, long)}。
-     */
+    /** {@link Counter#increase(String, String, long)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long increase(String counterName, String key, long step) {
         return use().increase(counterName, key, step);
     }
 
-    /**
-     * 使用主计数器的默认 TTL 增加计数值并刷新 TTL；规则同 {@link Counter#increaseAndRefreshTtl(String, String, long)}。
-     */
+    /** {@link Counter#increaseAndRefreshTtl(String, String, long)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long increaseAndRefreshTtl(String counterName, String key, long step) {
         return use().increaseAndRefreshTtl(counterName, key, step);
     }
 
-    /**
-     * 使用主计数器的默认 TTL 减少计数值，固定窗口语义；规则同 {@link Counter#decrease(String, String, long)}。
-     */
+    /** {@link Counter#decrease(String, String, long)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long decrease(String counterName, String key, long step) {
         return use().decrease(counterName, key, step);
     }
 
-    /**
-     * 使用主计数器的默认 TTL 减少计数值并刷新 TTL；规则同 {@link Counter#decreaseAndRefreshTtl(String, String, long)}。
-     */
+    /** {@link Counter#decreaseAndRefreshTtl(String, String, long)} 的静态镜像，作用于主计数器；兼容保留，不推荐新代码使用。 */
     public static long decreaseAndRefreshTtl(String counterName, String key, long step) {
         return use().decreaseAndRefreshTtl(counterName, key, step);
     }
 
 }
-

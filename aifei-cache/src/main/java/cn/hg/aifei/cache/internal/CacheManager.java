@@ -42,19 +42,21 @@ public final class CacheManager {
     /**
      * 注册一个实例：登记 {@code Cache} 并派生其同源 {@code Counter}，同时完成唯一名排他校验。
      *
-     * <p>校验顺序固定：实例名 → {@code cache} 非空 → 实现包内 {@code CounterFactory} → 同名重复
-     * （抛 {@link IllegalStateException}）→ 排他 → 派生出的 {@code counter} 非空。</p>
+     * <p>校验顺序固定：实例名 → 装配结果与 {@code cache} 非空 → 实现包内
+     * {@link CacheProviders.CounterSource} → 同名重复（抛 {@link IllegalStateException}）→ 排他 →
+     * 派生出的 {@code counter} 非空。</p>
      *
      * @param instanceName 实例名
-     * @param cache 该实例的缓存实现
+     * @param instance 该实例的装配结果（缓存实现与唯一名）
      */
-    public static void register(String instanceName, Cache cache) {
+    public static void register(String instanceName, CacheProviders.Instance instance) {
         synchronized (LOCK) {
             CacheConfig.requireRegisteredInstanceName(instanceName);
-            if (cache == null) {
+            if (instance == null || instance.cache() == null) {
                 throw new IllegalArgumentException("cache can not be null");
             }
-            if (!(cache instanceof CounterFactory)) {
+            Cache cache = instance.cache();
+            if (!(cache instanceof CacheProviders.CounterSource)) {
                 throw new IllegalArgumentException(
                         "Unsupported cache implementation for automatic counter creation: "
                                 + cache.getClass().getName()
@@ -64,40 +66,33 @@ public final class CacheManager {
             if (current.containsKey(instanceName)) {
                 throw new IllegalStateException("instance name already registered: " + instanceName);
             }
-            requireExclusiveKeySpace(instanceName, cache, current);
-            Counter counter = ((CounterFactory) cache).createCounter();
+            requireExclusiveKeySpace(instanceName, instance.uniqueName(), cache, current);
+            Counter counter = ((CacheProviders.CounterSource) cache).createCounter();
             if (counter == null) {
                 throw new IllegalArgumentException("counter can not be null");
             }
             Map<String, Entry> next = new LinkedHashMap<>(current);
-            next.put(instanceName, new Entry(cache, counter));
+            next.put(instanceName, new Entry(cache, counter, instance.uniqueName()));
             snapshot = Collections.unmodifiableMap(next);
         }
     }
 
     /**
-     * 校验「唯一名 + {@code namespace}」在注册表内唯一：两者都相同即冲突。唯一名由能力接口
-     * {@link UniqueNameAware} 声明；未实现该接口、或其返回 {@code null}/空白的实例不参与排他判定。
+     * 校验「唯一名 + {@code namespace}」在注册表内唯一：两者都相同即冲突。唯一名由装配结果
+     * {@link CacheProviders.Instance#uniqueName()} 传入；为 {@code null} 或空白的实例不参与排他判定。
      */
-    private static void requireExclusiveKeySpace(String instanceName, Cache cache, Map<String, Entry> entries) {
-        if (!(cache instanceof UniqueNameAware)) {
-            return;
-        }
-        String uniqueName = ((UniqueNameAware) cache).uniqueName();
+    private static void requireExclusiveKeySpace(String instanceName, String uniqueName, Cache cache,
+                                                 Map<String, Entry> entries) {
         if (isNotParticipating(uniqueName)) {
             return;
         }
         String namespace = cache.namespace();
         for (Map.Entry<String, Entry> existing : entries.entrySet()) {
-            Cache other = existing.getValue().cache;
-            if (!(other instanceof UniqueNameAware)) {
+            Entry entry = existing.getValue();
+            if (isNotParticipating(entry.uniqueName)) {
                 continue;
             }
-            String otherUniqueName = ((UniqueNameAware) other).uniqueName();
-            if (isNotParticipating(otherUniqueName)) {
-                continue;
-            }
-            if (uniqueName.equals(otherUniqueName) && namespace.equals(other.namespace())) {
+            if (uniqueName.equals(entry.uniqueName) && namespace.equals(entry.cache.namespace())) {
                 throw new IllegalArgumentException(
                         "duplicate key space: instance \"" + existing.getKey() + "\" and instance \""
                                 + instanceName + "\" both resolve to " + uniqueName
@@ -108,7 +103,7 @@ public final class CacheManager {
     }
 
     /**
-     * 实现了 {@link UniqueNameAware} 但唯一名为 {@code null} 或空白时，该实例不参与排他判定。
+     * 唯一名为 {@code null} 或空白时，该实例不参与排他判定。
      */
     private static boolean isNotParticipating(String uniqueName) {
         return uniqueName == null || uniqueName.trim().isEmpty();
@@ -168,7 +163,7 @@ public final class CacheManager {
     }
 
     /**
-     * 单个实例的 (Cache, Counter) 配对。
+     * 单个实例的 (Cache, Counter) 配对及其装配期唯一名。
      */
     private static final class Entry {
 
@@ -176,9 +171,15 @@ public final class CacheManager {
 
         private final Counter counter;
 
-        private Entry(Cache cache, Counter counter) {
+        /**
+         * 装配期传入的唯一名；{@code null} 或空白表示不参与排他判定。
+         */
+        private final String uniqueName;
+
+        private Entry(Cache cache, Counter counter, String uniqueName) {
             this.cache = cache;
             this.counter = counter;
+            this.uniqueName = uniqueName;
         }
     }
 }

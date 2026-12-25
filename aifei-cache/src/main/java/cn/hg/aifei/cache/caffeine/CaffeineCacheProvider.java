@@ -7,9 +7,8 @@
 package cn.hg.aifei.cache.caffeine;
 
 import cn.aifei.util.Prop;
-import cn.hg.aifei.cache.Cache;
-import cn.hg.aifei.cache.internal.AbstractCacheProvider;
 import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheProviders;
 
 /**
  * Caffeine 后端的装配 provider：解析配置并构造 {@link CaffeineCache}。
@@ -17,7 +16,7 @@ import cn.hg.aifei.cache.internal.CacheConfig;
  * <p>配置项读取只做语法解析（{@link CacheConfig#optionalLong} 等），未配置的项不覆盖
  * {@link CaffeineConfig} 的字段缺省值。</p>
  */
-public class CaffeineCacheProvider extends AbstractCacheProvider<CaffeineConfig> {
+public class CaffeineCacheProvider extends CacheProviders.Assembler<CaffeineConfig> {
 
     /**
      * 配置项 {@code cache.type} 的取值。
@@ -30,10 +29,10 @@ public class CaffeineCacheProvider extends AbstractCacheProvider<CaffeineConfig>
     }
 
     @Override
-    public Cache buildCache(String instanceName, String prefix, Prop prop) {
+    public CacheProviders.Instance build(String instanceName, String prefix, Prop prop) {
         CaffeineConfig cfg = this.assembleConfig(new CaffeineConfig(), instanceName, prefix, prop);
 
-        return new CaffeineCache(cfg);
+        return new CacheProviders.Instance(new CaffeineCache(cfg), null);
     }
 
     @Override

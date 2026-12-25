@@ -128,12 +128,6 @@ public abstract class CacheConfig {
     private List<String> allowedPackages;
 
     /**
-     * 本实例的配置键前缀，供 setter 拼装配置错误消息的键；主缓存为 {@code cache}，
-     * 扩展实例为 {@code cache.<name>}。
-     */
-    private String prefix = ROOT_PREFIX;
-
-    /**
      * 返回实例名。
      *
      * @return 实例名
@@ -253,52 +247,19 @@ public abstract class CacheConfig {
         return this;
     }
 
-    /**
-     * 返回本实例的配置键前缀。
-     *
-     * @return 本实例的配置键前缀
-     */
-    public String prefix() {
-        return prefix;
-    }
-
-    /**
-     * 设置本实例的配置键前缀；由 {@code AbstractCacheProvider#assembleConfig} 在 {@code buildConfig}
-     * 之前写入，供子类 setter 拼装配置键。
-     *
-     * @param prefix 本实例的配置键前缀
-     * @return {@code this}，便于链式调用
-     */
-    public CacheConfig prefix(String prefix) {
-        this.prefix = prefix;
-        return this;
-    }
-
-    /**
-     * 拼装本实例某配置项的完整键。
-     */
-    public String configKey(String relativeKey) {
-        return prefix + relativeKey;
-    }
-
     // ─────────── 配置错误消息 ───────────
 
     /**
      * 构造统一格式的配置校验异常；值中的凭据先脱敏再拼入消息。
+     *
+     * @param key 配置项全键
+     * @param value 配置值（回显前按凭据规则脱敏）
+     * @param reason 失败原因
+     * @return 统一格式的配置校验异常
      */
     public static IllegalArgumentException configInvalid(String key, Object value, String reason) {
         return new IllegalArgumentException(
                 CONFIG_INVALID_PREFIX + key + "=" + maskCredential(key, value) + ", reason=" + reason);
-    }
-
-    /**
-     * 以本实例前缀补全相对键后构造统一格式的配置校验异常，供子类 setter 使用。
-     *
-     * <p>刻意不叫 {@code configInvalid}：静态与否不参与重载判定，同名的 {@code (String, Object,
-     * String)} 实例方法会与上面的静态入口**重复定义**而编译失败。</p>
-     */
-    protected IllegalArgumentException configInvalidAt(String relativeKey, Object value, String reason) {
-        return configInvalid(configKey(relativeKey), value, reason);
     }
 
     /**
@@ -322,43 +283,27 @@ public abstract class CacheConfig {
         return text;
     }
 
-    // ─────────── 配置项读取（语法解析；范围校验归各配置类的 setter） ───────────
+    // ─────────── 配置项读取（语法解析；取值范围由调用方的配置项表校验） ───────────
 
     /**
      * 判断配置值是否未配置：{@code null} 或只含空白。
      *
      * <p>{@code Prop#get} 对只含空白的取值返回空串而非 {@code null}，必须在此归一。</p>
+     *
+     * @param rawValue 配置原始值
+     * @return 未配置时 {@code true}
      */
-    private static boolean isUnconfigured(String rawValue) {
+    public static boolean isUnconfigured(String rawValue) {
         return rawValue == null || rawValue.trim().isEmpty();
     }
 
     /**
-     * 读取可选文本；未配置返回 {@code null}。
-     */
-    public static String optionalText(Prop prop, String key) {
-        String rawValue = prop.get(key);
-        return isUnconfigured(rawValue) ? null : requireConfigText(key, rawValue);
-    }
-
-    /**
-     * 读取可选布尔值；未配置返回 {@code null}。
-     */
-    public static Boolean optionalBoolean(Prop prop, String key) {
-        String rawValue = prop.get(key);
-        return isUnconfigured(rawValue) ? null : requireConfigBoolean(key, rawValue);
-    }
-
-    /**
-     * 读取可选整数；未配置返回 {@code null}。只做整数语法校验，取值范围由调用方校验。
-     */
-    public static Integer optionalInt(Prop prop, String key) {
-        String rawValue = prop.get(key);
-        return isUnconfigured(rawValue) ? null : parseConfigInt(key, rawValue);
-    }
-
-    /**
      * 读取可选长整数；未配置返回 {@code null}。只做整数语法校验，取值范围由调用方校验。
+     *
+     * @param prop 配置来源
+     * @param key 配置项全键
+     * @return 解析出的长整数；未配置时为 {@code null}
+     * @throws IllegalArgumentException 配置值不是字面整数
      */
     public static Long optionalLong(Prop prop, String key) {
         String rawValue = prop.get(key);
@@ -367,6 +312,11 @@ public abstract class CacheConfig {
 
     /**
      * 校验配置文本非空白，并返回去空白后的值。
+     *
+     * @param key 配置项全键
+     * @param raw 配置原始值
+     * @return 去空白后的文本
+     * @throws IllegalArgumentException 值为 {@code null} 或只含空白
      */
     public static String requireConfigText(String key, String raw) {
         if (raw == null) {
@@ -380,9 +330,14 @@ public abstract class CacheConfig {
     }
 
     /**
-     * 校验配置布尔值，只接受 {@code true} / {@code false}（忽略大小写与首尾空白）。
+     * 解析配置布尔值，只接受 {@code true} / {@code false}（忽略大小写与首尾空白）。
+     *
+     * @param key 配置项全键
+     * @param raw 配置原始值
+     * @return 解析出的布尔值
+     * @throws IllegalArgumentException 值缺失或不是 {@code true} / {@code false}
      */
-    private static boolean requireConfigBoolean(String key, String raw) {
+    public static boolean parseConfigBoolean(String key, String raw) {
         if (raw == null) {
             throw configInvalid(key, "", "value is required");
         }
@@ -408,9 +363,14 @@ public abstract class CacheConfig {
     }
 
     /**
-     * 解析配置整数，非法数字写法按配置错误上报。
+     * 解析配置整数：先按长整数语法解析，再校验落在 {@code int} 范围内。
+     *
+     * @param key 配置项全键
+     * @param raw 配置原始值
+     * @return 解析出的整数
+     * @throws IllegalArgumentException 值不是字面整数或超出 {@code int} 范围
      */
-    private static int parseConfigInt(String key, String raw) {
+    public static int parseConfigInt(String key, String raw) {
         long value = parseConfigLong(key, raw);
         if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
             throw configInvalid(key, raw,
@@ -421,8 +381,13 @@ public abstract class CacheConfig {
 
     /**
      * 解析配置长整数，非法数字写法按配置错误上报。
+     *
+     * @param key 配置项全键
+     * @param raw 配置原始值
+     * @return 解析出的长整数
+     * @throws IllegalArgumentException 值不是字面整数
      */
-    private static long parseConfigLong(String key, String raw) {
+    public static long parseConfigLong(String key, String raw) {
         String value = requireConfigText(key, raw);
         try {
             return Long.parseLong(value);
@@ -480,11 +445,11 @@ public abstract class CacheConfig {
         String key = prefix + ".cacheNull";
         String rawValue = prop.get(key);
         if (!isUnconfigured(rawValue)) {
-            return requireConfigBoolean(key, rawValue);
+            return parseConfigBoolean(key, rawValue);
         }
         String rootKey = ROOT_PREFIX + ".cacheNull";
         String rootRawValue = prop.get(rootKey);
-        return !isUnconfigured(rootRawValue) && requireConfigBoolean(rootKey, rootRawValue);
+        return !isUnconfigured(rootRawValue) && parseConfigBoolean(rootKey, rootRawValue);
     }
 
     /**

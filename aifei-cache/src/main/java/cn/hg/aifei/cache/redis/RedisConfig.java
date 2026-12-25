@@ -8,8 +8,10 @@ package cn.hg.aifei.cache.redis;
 
 import java.net.URI;
 import java.time.Duration;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
+import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import redis.clients.jedis.ConnectionPoolConfig;
 import redis.clients.jedis.DefaultJedisClientConfig;
@@ -23,9 +25,9 @@ import redis.clients.jedis.util.JedisURIHelper;
 /**
  * Redis 连接、连接池与 value 编解码配置。
  *
- * <p>取值校验在本类的 setter 内完成：入参为 {@code null} 视为未配置，不校验也不赋值（保持字段默认
- * 值）；非 {@code null} 时先校验后赋值，失败抛统一格式的配置错误。配置项读取只做语法解析，范围校验
- * 只此一处。</p>
+ * <p>配置项由私有静态表声明：相对键 → 语法解析与范围校验 → 写入字段，表的顺序即配置项的读取顺序。
+ * {@link #read(Prop, String)} 按键表逐项读取：未配置（{@code null} 或空白）的项保持字段默认值；
+ * 已配置的项先校验后赋值，失败抛统一格式的配置错误。取值范围校验只此一处。</p>
  */
 public class RedisConfig extends CacheConfig {
 
@@ -39,6 +41,74 @@ public class RedisConfig extends CacheConfig {
      * {@code cache.<name>.jedis.*}，与 caffeine 后端的 {@code cache.caffeine.maxSize} 对称。
      */
     public static final String JEDIS_KEY_SEGMENT = "jedis";
+
+    /**
+     * 配置项表：相对键 → 解析、校验并写入字段的规则；保持声明顺序，读取与报错顺序随之固定。
+     */
+    private static final Map<String, KeyRule> KEY_RULES = new LinkedHashMap<>();
+
+    static {
+        // 连接信息与协议
+        KEY_RULES.put(".uri", (cfg, key, raw) -> cfg.redisUri = cfg.parseRedisUri(key, raw));
+        KEY_RULES.put(".host", (cfg, key, raw) -> cfg.host = CacheConfig.requireConfigText(key, raw));
+        KEY_RULES.put(".port", (cfg, key, raw) ->
+                cfg.port = cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 1, 65535));
+        KEY_RULES.put(".user", (cfg, key, raw) -> cfg.user = CacheConfig.requireConfigText(key, raw));
+        KEY_RULES.put(".password", (cfg, key, raw) -> cfg.password = CacheConfig.requireConfigText(key, raw));
+        KEY_RULES.put(".database", (cfg, key, raw) ->
+                cfg.database = cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 0, Integer.MAX_VALUE));
+        KEY_RULES.put(".clientName", (cfg, key, raw) -> cfg.clientName = CacheConfig.requireConfigText(key, raw));
+        KEY_RULES.put(".ssl", (cfg, key, raw) -> cfg.ssl = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".resp3", (cfg, key, raw) -> cfg.resp3 = CacheConfig.parseConfigBoolean(key, raw));
+        // 超时
+        KEY_RULES.put(".timeoutMillis", (cfg, key, raw) ->
+                cfg.timeoutMillis = cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 1, Integer.MAX_VALUE));
+        KEY_RULES.put(".connectionTimeoutMillis", (cfg, key, raw) -> cfg.connectionTimeoutMillis =
+                cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 1, Integer.MAX_VALUE));
+        KEY_RULES.put(".socketTimeoutMillis", (cfg, key, raw) -> cfg.socketTimeoutMillis =
+                cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 1, Integer.MAX_VALUE));
+        KEY_RULES.put(".blockingSocketTimeoutMillis", (cfg, key, raw) -> cfg.blockingSocketTimeoutMillis =
+                cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 0, Integer.MAX_VALUE));
+        // 连接池容量
+        KEY_RULES.put(".maxTotal", (cfg, key, raw) ->
+                cfg.maxTotal = cfg.requireMinusOneOrPositive(key, CacheConfig.parseConfigInt(key, raw)));
+        KEY_RULES.put(".maxIdle", (cfg, key, raw) ->
+                cfg.maxIdle = cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 0, Integer.MAX_VALUE));
+        KEY_RULES.put(".minIdle", (cfg, key, raw) ->
+                cfg.minIdle = cfg.requireBetween(key, CacheConfig.parseConfigInt(key, raw), 0, Integer.MAX_VALUE));
+        KEY_RULES.put(".maxWaitMillis", (cfg, key, raw) ->
+                cfg.maxWaitMillis = cfg.requireMinusOneOrMore(key, CacheConfig.parseConfigLong(key, raw)));
+        // 连接池行为
+        KEY_RULES.put(".blockWhenExhausted", (cfg, key, raw) ->
+                cfg.blockWhenExhausted = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".lifo", (cfg, key, raw) -> cfg.lifo = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".fairness", (cfg, key, raw) -> cfg.fairness = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".testOnCreate", (cfg, key, raw) ->
+                cfg.testOnCreate = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".testOnBorrow", (cfg, key, raw) ->
+                cfg.testOnBorrow = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".testOnReturn", (cfg, key, raw) ->
+                cfg.testOnReturn = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".testWhileIdle", (cfg, key, raw) ->
+                cfg.testWhileIdle = CacheConfig.parseConfigBoolean(key, raw));
+        // 空闲扫描
+        KEY_RULES.put(".timeBetweenEvictionRunsMillis", (cfg, key, raw) -> cfg.timeBetweenEvictionRunsMillis =
+                cfg.requireMinusOneOrMore(key, CacheConfig.parseConfigLong(key, raw)));
+        KEY_RULES.put(".minEvictableIdleTimeMillis", (cfg, key, raw) -> cfg.minEvictableIdleTimeMillis =
+                cfg.requireMinusOneOrMore(key, CacheConfig.parseConfigLong(key, raw)));
+        KEY_RULES.put(".softMinEvictableIdleTimeMillis", (cfg, key, raw) -> cfg.softMinEvictableIdleTimeMillis =
+                cfg.requireMinusOneOrMore(key, CacheConfig.parseConfigLong(key, raw)));
+        KEY_RULES.put(".numTestsPerEvictionRun", (cfg, key, raw) -> cfg.numTestsPerEvictionRun =
+                cfg.requireMinusOneOrPositive(key, CacheConfig.parseConfigInt(key, raw)));
+        // JMX
+        KEY_RULES.put(".jmxEnabled", (cfg, key, raw) -> cfg.jmxEnabled = CacheConfig.parseConfigBoolean(key, raw));
+        KEY_RULES.put(".jmxNamePrefix", (cfg, key, raw) ->
+                cfg.jmxNamePrefix = CacheConfig.requireConfigText(key, raw));
+        KEY_RULES.put(".jmxNameBase", (cfg, key, raw) ->
+                cfg.jmxNameBase = CacheConfig.requireConfigText(key, raw));
+    }
+
+    // ─────────── 连接与连接池字段：默认值即未配置时的取值 ───────────
 
     private URI redisUri;
     private String host = Protocol.DEFAULT_HOST;
@@ -73,432 +143,124 @@ public class RedisConfig extends CacheConfig {
     private String jmxNameBase;
 
     /**
-     * 使用指定 Redis URI；配置了 URI 时 {@code host} / {@code port} 被忽略。
+     * 单个配置项的读取规则：把原始值解析、校验后写入对应字段。
      */
-    public RedisConfig uri(String redisUri) {
-        if (redisUri != null) {
-            this.redisUri = parseRedisUri(".uri", redisUri);
+    private interface KeyRule {
+
+        /**
+         * 应用规则。
+         *
+         * @param config 目标配置对象
+         * @param key 配置项全键，用于报错
+         * @param raw 已判定为已配置的原始值
+         */
+        void apply(RedisConfig config, String key, String raw);
+    }
+
+    // ─────────── 配置读取与键拼装 ───────────
+
+    /**
+     * 按键表读取本实例的全部 jedis 配置项；未配置（{@code null} 或空白）的项保持字段默认值。
+     *
+     * @param prop 配置来源
+     * @param prefix 实例配置前缀（主缓存为 {@code cache}，扩展实例为 {@code cache.<name>}）
+     * @return {@code this}，便于链式调用
+     */
+    RedisConfig read(Prop prop, String prefix) {
+        for (Map.Entry<String, KeyRule> entry : KEY_RULES.entrySet()) {
+            String key = jedisKey(prefix, entry.getKey());
+            String raw = prop.get(key);
+            if (!CacheConfig.isUnconfigured(raw)) {
+                entry.getValue().apply(this, key, raw);
+            }
         }
         return this;
     }
-
-    /**
-     * 设置 Redis 主机。
-     */
-    public RedisConfig host(String host) {
-        if (host != null) {
-            this.host = CacheConfig.requireConfigText(configKey(".host"), host);
-        }
-        return this;
-    }
-
-    /**
-     * 设置 Redis 端口，取值 1 ~ 65535。
-     */
-    public RedisConfig port(Integer port) {
-        if (port != null) {
-            requireBetween(".port", port, 1, 65535);
-            this.port = port;
-        }
-        return this;
-    }
-
-    /**
-     * 设置 Redis ACL 用户名。
-     */
-    public RedisConfig user(String user) {
-        if (user != null) {
-            this.user = user;
-        }
-        return this;
-    }
-
-    /**
-     * 设置 Redis 密码。
-     */
-    public RedisConfig password(String password) {
-        if (password != null) {
-            this.password = password;
-        }
-        return this;
-    }
-
-    /**
-     * 设置 Redis database，取值不小于 0。
-     */
-    public RedisConfig database(Integer database) {
-        if (database != null) {
-            requireBetween(".database", database, 0, Integer.MAX_VALUE);
-            this.database = database;
-        }
-        return this;
-    }
-
-    /**
-     * 设置 Redis 客户端名称。
-     */
-    public RedisConfig clientName(String clientName) {
-        if (clientName != null) {
-            this.clientName = clientName;
-        }
-        return this;
-    }
-
-    /**
-     * 是否使用 SSL。
-     */
-    public RedisConfig ssl(Boolean ssl) {
-        if (ssl != null) {
-            this.ssl = ssl;
-        }
-        return this;
-    }
-
-    /**
-     * 使用 RESP3 协议。
-     */
-    public RedisConfig resp3() {
-        return resp3(Boolean.TRUE);
-    }
-
-    /**
-     * 设置是否使用 RESP3 协议：{@code true} 强制 RESP3，{@code false} 强制 RESP2；未配置时不设置协议，
-     * 由 Jedis 自动协商。显式配置优先于 URI 中的 {@code protocol} 查询参数。
-     */
-    public RedisConfig resp3(Boolean resp3) {
-        if (resp3 != null) {
-            this.resp3 = resp3;
-        }
-        return this;
-    }
-
-    /**
-     * 同时设置连接超时和 socket 读写超时时间，单位毫秒，取值不小于 1。
-     */
-    public RedisConfig timeoutMillis(Integer timeoutMillis) {
-        if (timeoutMillis != null) {
-            requireBetween(".timeoutMillis", timeoutMillis, 1, Integer.MAX_VALUE);
-            this.timeoutMillis = timeoutMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接超时时间，单位毫秒，取值不小于 1。
-     */
-    public RedisConfig connectionTimeoutMillis(Integer connectionTimeoutMillis) {
-        if (connectionTimeoutMillis != null) {
-            requireBetween(".connectionTimeoutMillis", connectionTimeoutMillis, 1, Integer.MAX_VALUE);
-            this.connectionTimeoutMillis = connectionTimeoutMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置 socket 读写超时时间，单位毫秒，取值不小于 1。
-     */
-    public RedisConfig socketTimeoutMillis(Integer socketTimeoutMillis) {
-        if (socketTimeoutMillis != null) {
-            requireBetween(".socketTimeoutMillis", socketTimeoutMillis, 1, Integer.MAX_VALUE);
-            this.socketTimeoutMillis = socketTimeoutMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置阻塞命令 socket 超时时间，单位毫秒，0 表示不超时。
-     */
-    public RedisConfig blockingSocketTimeoutMillis(Integer blockingSocketTimeoutMillis) {
-        if (blockingSocketTimeoutMillis != null) {
-            requireBetween(".blockingSocketTimeoutMillis",
-                    blockingSocketTimeoutMillis, 0, Integer.MAX_VALUE);
-            this.blockingSocketTimeoutMillis = blockingSocketTimeoutMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接池最大连接数，取值 {@code -1}（不限制）或大于 0。
-     */
-    public RedisConfig maxTotal(Integer maxTotal) {
-        if (maxTotal != null) {
-            requireMinusOneOrPositive(".maxTotal", maxTotal);
-            this.maxTotal = maxTotal;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接池最大空闲连接数，取值不小于 0。
-     */
-    public RedisConfig maxIdle(Integer maxIdle) {
-        if (maxIdle != null) {
-            requireBetween(".maxIdle", maxIdle, 0, Integer.MAX_VALUE);
-            this.maxIdle = maxIdle;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接池最小空闲连接数，取值不小于 0。
-     */
-    public RedisConfig minIdle(Integer minIdle) {
-        if (minIdle != null) {
-            requireBetween(".minIdle", minIdle, 0, Integer.MAX_VALUE);
-            this.minIdle = minIdle;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接池等待可用连接的最长时间，单位毫秒，取值 {@code -1}（一直等待）或不小于 0。
-     */
-    public RedisConfig maxWaitMillis(Long maxWaitMillis) {
-        if (maxWaitMillis != null) {
-            requireMinusOneOrMore(".maxWaitMillis", maxWaitMillis);
-            this.maxWaitMillis = maxWaitMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 连接池耗尽时是否阻塞等待。
-     */
-    public RedisConfig blockWhenExhausted(Boolean blockWhenExhausted) {
-        if (blockWhenExhausted != null) {
-            this.blockWhenExhausted = blockWhenExhausted;
-        }
-        return this;
-    }
-
-    /**
-     * 借出连接时是否优先使用最近归还的空闲连接。
-     */
-    public RedisConfig lifo(Boolean lifo) {
-        if (lifo != null) {
-            this.lifo = lifo;
-        }
-        return this;
-    }
-
-    /**
-     * 连接池耗尽时是否使用公平等待队列。
-     */
-    public RedisConfig fairness(Boolean fairness) {
-        if (fairness != null) {
-            this.fairness = fairness;
-        }
-        return this;
-    }
-
-    /**
-     * 创建连接时是否执行校验。
-     */
-    public RedisConfig testOnCreate(Boolean testOnCreate) {
-        if (testOnCreate != null) {
-            this.testOnCreate = testOnCreate;
-        }
-        return this;
-    }
-
-    /**
-     * 借出连接时是否执行校验。
-     */
-    public RedisConfig testOnBorrow(Boolean testOnBorrow) {
-        if (testOnBorrow != null) {
-            this.testOnBorrow = testOnBorrow;
-        }
-        return this;
-    }
-
-    /**
-     * 归还连接时是否执行校验。
-     */
-    public RedisConfig testOnReturn(Boolean testOnReturn) {
-        if (testOnReturn != null) {
-            this.testOnReturn = testOnReturn;
-        }
-        return this;
-    }
-
-    /**
-     * 空闲连接扫描时是否执行校验。
-     */
-    public RedisConfig testWhileIdle(Boolean testWhileIdle) {
-        if (testWhileIdle != null) {
-            this.testWhileIdle = testWhileIdle;
-        }
-        return this;
-    }
-
-    /**
-     * 设置空闲连接扫描间隔，单位毫秒，取值 {@code -1}（不启用）或不小于 0。
-     */
-    public RedisConfig timeBetweenEvictionRunsMillis(Long timeBetweenEvictionRunsMillis) {
-        if (timeBetweenEvictionRunsMillis != null) {
-            requireMinusOneOrMore(".timeBetweenEvictionRunsMillis", timeBetweenEvictionRunsMillis);
-            this.timeBetweenEvictionRunsMillis = timeBetweenEvictionRunsMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置空闲连接最小可淘汰时间，单位毫秒，取值 {@code -1}（不按该条件淘汰）或不小于 0。
-     */
-    public RedisConfig minEvictableIdleTimeMillis(Long minEvictableIdleTimeMillis) {
-        if (minEvictableIdleTimeMillis != null) {
-            requireMinusOneOrMore(".minEvictableIdleTimeMillis", minEvictableIdleTimeMillis);
-            this.minEvictableIdleTimeMillis = minEvictableIdleTimeMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置保留 {@code minIdle} 时的空闲连接最小可淘汰时间，单位毫秒，取值 {@code -1} 或不小于 0。
-     */
-    public RedisConfig softMinEvictableIdleTimeMillis(Long softMinEvictableIdleTimeMillis) {
-        if (softMinEvictableIdleTimeMillis != null) {
-            requireMinusOneOrMore(".softMinEvictableIdleTimeMillis", softMinEvictableIdleTimeMillis);
-            this.softMinEvictableIdleTimeMillis = softMinEvictableIdleTimeMillis;
-        }
-        return this;
-    }
-
-    /**
-     * 设置每次空闲连接扫描检查的连接数量，取值 {@code -1}（检查全部）或大于 0。
-     */
-    public RedisConfig numTestsPerEvictionRun(Integer numTestsPerEvictionRun) {
-        if (numTestsPerEvictionRun != null) {
-            requireMinusOneOrPositive(".numTestsPerEvictionRun", numTestsPerEvictionRun);
-            this.numTestsPerEvictionRun = numTestsPerEvictionRun;
-        }
-        return this;
-    }
-
-    /**
-     * 是否启用连接池 JMX。
-     */
-    public RedisConfig jmxEnabled(Boolean jmxEnabled) {
-        if (jmxEnabled != null) {
-            this.jmxEnabled = jmxEnabled;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接池 JMX 名称前缀。
-     */
-    public RedisConfig jmxNamePrefix(String jmxNamePrefix) {
-        if (jmxNamePrefix != null) {
-            this.jmxNamePrefix = jmxNamePrefix;
-        }
-        return this;
-    }
-
-    /**
-     * 设置连接池 JMX 名称基础部分。
-     */
-    public RedisConfig jmxNameBase(String jmxNameBase) {
-        if (jmxNameBase != null) {
-            this.jmxNameBase = jmxNameBase;
-        }
-        return this;
-    }
-
-    /**
-     * 协变重写 {@link CacheConfig#allowedPackages(List)}，使其在 {@code RedisConfig} 的链式调用中不打断类型。
-     */
-    @Override
-    public RedisConfig allowedPackages(List<String> allowedPackages) {
-        super.allowedPackages(allowedPackages);
-        return this;
-    }
-
-    // ─────────── 配置键拼装 ───────────
 
     /**
      * 拼装 jedis 配置项的完整键：{@code prefix + ".jedis" + relativeKey}。主缓存下 {@code prefix}
      * 为 {@code cache}，得 {@code cache.jedis.host}；扩展实例下为 {@code cache.mem}，得
      * {@code cache.mem.jedis.host}。
      *
-     * <p>读取侧（{@code RedisCacheProvider}）与本类 setter 的报错侧都经此方法，故「jedis 键叫什么」
-     * 只有一处定义，两侧不会各自漂移。</p>
+     * <p>读取侧（{@link #read}）与报错侧（各键规则、{@link #requirePoolBounds}）都经此方法，故
+     * 「jedis 键叫什么」只有一处定义，两侧不会各自漂移。</p>
      */
     public static String jedisKey(String prefix, String relativeKey) {
         return prefix + "." + JEDIS_KEY_SEGMENT + relativeKey;
-    }
-
-    /**
-     * 重写为在实例前缀后插入 {@link #JEDIS_KEY_SEGMENT}，使各 setter 的配置错误消息带全键
-     * （如 {@code cache.jedis.port=70000}，而不是 {@code cache.port=70000}）。
-     */
-    @Override
-    public String configKey(String relativeKey) {
-        return jedisKey(prefix(), relativeKey);
     }
 
     // ─────────── 取值校验 ───────────
 
     /**
      * 校验连接池上下限关系：{@code maxIdle ≤ maxTotal}、{@code minIdle ≤ maxTotal}、
-     * {@code minIdle ≤ maxIdle}（{@code maxTotal = -1} 时不参与比较）。作为链式调用的收尾，返回自身。
+     * {@code minIdle ≤ maxIdle}（{@code maxTotal = -1} 时不参与比较）。
+     *
+     * @param prefix 实例配置前缀，用于拼装报错键
+     * @return {@code this}，便于链式调用
      */
-    public RedisConfig requirePoolBounds() {
+    RedisConfig requirePoolBounds(String prefix) {
         if (maxTotal != null && maxTotal != -1 && maxIdle != null && maxIdle > maxTotal) {
-            throw configInvalidAt(".maxIdle", maxIdle,
-                    "must be less than or equal to " + configKey(".maxTotal"));
+            throw CacheConfig.configInvalid(jedisKey(prefix, ".maxIdle"), maxIdle,
+                    "must be less than or equal to " + jedisKey(prefix, ".maxTotal"));
         }
         if (maxTotal != null && maxTotal != -1 && minIdle != null && minIdle > maxTotal) {
-            throw configInvalidAt(".minIdle", minIdle,
-                    "must be less than or equal to " + configKey(".maxTotal"));
+            throw CacheConfig.configInvalid(jedisKey(prefix, ".minIdle"), minIdle,
+                    "must be less than or equal to " + jedisKey(prefix, ".maxTotal"));
         }
         if (maxIdle != null && minIdle != null && minIdle > maxIdle) {
-            throw configInvalidAt(".minIdle", minIdle,
-                    "must be less than or equal to " + configKey(".maxIdle"));
+            throw CacheConfig.configInvalid(jedisKey(prefix, ".minIdle"), minIdle,
+                    "must be less than or equal to " + jedisKey(prefix, ".maxIdle"));
         }
         return this;
     }
 
     /**
-     * 校验取值落在闭区间内。
+     * 校验取值落在闭区间内，返回该值。
      */
-    private void requireBetween(String relativeKey, long value, long min, long max) {
+    private int requireBetween(String key, int value, int min, int max) {
         if (value < min || value > max) {
-            throw configInvalidAt(relativeKey, value, "must be between " + min + " and " + max);
+            throw CacheConfig.configInvalid(key, value, "must be between " + min + " and " + max);
         }
+        return value;
     }
 
     /**
-     * 校验取值为 {@code -1} 或大于 0。
+     * 校验取值为 {@code -1} 或大于 0，返回该值。
      */
-    private void requireMinusOneOrPositive(String relativeKey, int value) {
+    private int requireMinusOneOrPositive(String key, int value) {
         if (value != -1 && value <= 0) {
-            throw configInvalidAt(relativeKey, value, "must be -1 or greater than 0");
+            throw CacheConfig.configInvalid(key, value, "must be -1 or greater than 0");
         }
+        return value;
     }
 
     /**
-     * 校验取值不小于 {@code -1}。
+     * 校验取值不小于 {@code -1}，返回该值。
      */
-    private void requireMinusOneOrMore(String relativeKey, long value) {
+    private long requireMinusOneOrMore(String key, long value) {
         if (value < -1L) {
-            throw configInvalidAt(relativeKey, value, "must be greater than or equal to -1");
+            throw CacheConfig.configInvalid(key, value, "must be greater than or equal to -1");
         }
+        return value;
     }
 
     /**
      * 解析 Redis URI，失败按配置错误上报（消息中的 userInfo 已脱敏）。
      */
-    private URI parseRedisUri(String relativeKey, String redisUri) {
+    private URI parseRedisUri(String key, String raw) {
+        String trimmed = raw.trim();
         try {
-            return URI.create(redisUri);
+            return URI.create(trimmed);
         } catch (IllegalArgumentException e) {
-            throw configInvalidAt(relativeKey, redisUri, "invalid redis uri");
+            throw CacheConfig.configInvalid(key, trimmed, "invalid redis uri");
         }
     }
 
     // ─────────── 客户端与编解码装配 ───────────
 
+    /**
+     * 创建 Redis 客户端：配置了 URI 时 host / port 取自 URI，否则取显式字段。
+     */
     RedisClient createClient() {
         RedisClient.Builder builder = RedisClient.builder();
         if (redisUri == null) {

@@ -10,8 +10,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.plugin.Plugin;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.CacheProvider;
-import cn.hg.aifei.cache.internal.CacheProviderManager;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,9 +66,10 @@ public class CachePlugin implements Plugin {
         try {
             for (String instanceName : instanceNames()) {
                 String prefix = prefixOf(instanceName);
-                CacheProvider provider = CacheProviderManager.getProvider(parseType(prop, prefix));
-                Cache cache = provider.buildCache(instanceName, prefix, prop);
-                CacheManager.register(instanceName, cache);
+                CacheProviders.Provider provider = CacheProviders.getProvider(parseType(prop, prefix));
+                CacheProviders.Instance instance = provider.build(instanceName, prefix, prop);
+                CacheManager.register(instanceName, instance);
+                Cache cache = instance.cache();
                 if (cache instanceof AutoCloseable) {
                     closable.add((AutoCloseable) cache);
                 }
@@ -137,6 +137,6 @@ public class CachePlugin implements Plugin {
      */
     private static String parseType(Prop prop, String prefix) {
         String key = prefix + ".type";
-        return CacheConfig.requireCacheType(prop, key, CacheProviderManager.supportedTypes());
+        return CacheConfig.requireCacheType(prop, key, CacheProviders.supportedTypes());
     }
 }

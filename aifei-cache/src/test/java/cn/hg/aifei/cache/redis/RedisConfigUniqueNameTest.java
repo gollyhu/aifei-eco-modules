@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.cache.redis;
 
+import cn.hg.aifei.cache.CacheTestUtil;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -32,7 +33,9 @@ public class RedisConfigUniqueNameTest {
     @Test
     public void shouldComposeFromExplicitFields() {
         assertEquals("10.0.0.1:6380/3",
-                new RedisConfig().host("10.0.0.1").port(6380).database(3).uniqueName());
+                new RedisConfig().read(CacheTestUtil.prop("cache.jedis.host", "10.0.0.1",
+                        "cache.jedis.port", "6380", "cache.jedis.database", "3"), "cache")
+                .uniqueName());
     }
 
     /**
@@ -41,10 +44,8 @@ public class RedisConfigUniqueNameTest {
     @Test
     public void shouldPreferUriOverFields() {
         assertEquals("10.0.0.9:6381/5",
-                new RedisConfig()
-                        .uri("redis://10.0.0.9:6381/5")
-                        .host("ignored-host")
-                        .port(1)
+                new RedisConfig().read(CacheTestUtil.prop("cache.jedis.uri", "redis://10.0.0.9:6381/5",
+                        "cache.jedis.host", "ignored-host", "cache.jedis.port", "1"), "cache")
                         .uniqueName());
     }
 
@@ -54,7 +55,8 @@ public class RedisConfigUniqueNameTest {
     @Test
     public void shouldPreferExplicitDatabaseOverUri() {
         assertEquals("10.0.0.9:6381/7",
-                new RedisConfig().uri("redis://10.0.0.9:6381/5").database(7).uniqueName());
+                new RedisConfig().read(CacheTestUtil.prop("cache.jedis.uri", "redis://10.0.0.9:6381/5",
+                        "cache.jedis.database", "7"), "cache").uniqueName());
     }
 
     /**
@@ -63,6 +65,7 @@ public class RedisConfigUniqueNameTest {
     @Test
     public void shouldFallBackToZeroDatabaseWhenUriHasNoIndex() {
         assertEquals("10.0.0.9:6381/0",
-                new RedisConfig().uri("redis://10.0.0.9:6381").uniqueName());
+                new RedisConfig().read(CacheTestUtil.prop("cache.jedis.uri", "redis://10.0.0.9:6381"), "cache")
+                        .uniqueName());
     }
 }

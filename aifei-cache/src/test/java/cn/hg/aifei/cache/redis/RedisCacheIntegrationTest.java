@@ -8,12 +8,12 @@ package cn.hg.aifei.cache.redis;
 
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.CacheKeyMatchType;
+import cn.hg.aifei.cache.CacheTestUtil;
 import cn.hg.aifei.cache.Counter;
 import cn.hg.aifei.cache.elementvalue.ElementValue;
 import cn.hg.aifei.cache.internal.AbstractCache;
 import cn.hg.aifei.cache.internal.AbstractCounter;
 import cn.hg.aifei.cache.internal.CacheConfig;
-import cn.hg.aifei.cache.internal.UniqueNameAware;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
@@ -100,9 +100,21 @@ public class RedisCacheIntegrationTest {
         }
     }
 
-    private static RedisConfig config() {
-        return new RedisConfig().uri(REDIS_URI).maxTotal(8).maxIdle(8)
-                .timeoutMillis(2_000).maxWaitMillis(3_000L).jmxEnabled(false);
+    /**
+     * 集成用例共用的连接配置；{@code extra} 为追加的键值对（交替出现）。
+     */
+    private static RedisConfig config(String... extra) {
+        String[] base = {
+                "cache.jedis.uri", REDIS_URI,
+                "cache.jedis.maxTotal", "8",
+                "cache.jedis.maxIdle", "8",
+                "cache.jedis.timeoutMillis", "2000",
+                "cache.jedis.maxWaitMillis", "3000",
+                "cache.jedis.jmxEnabled", "false"
+        };
+        String[] keyValues = Arrays.copyOf(base, base.length + extra.length);
+        System.arraycopy(extra, 0, keyValues, base.length, extra.length);
+        return new RedisConfig().read(CacheTestUtil.prop(keyValues), "cache");
     }
 
     private void closeQuietly(RedisCache cache) {
@@ -542,10 +554,10 @@ public class RedisCacheIntegrationTest {
      */
     @Test
     public void shouldPreferUriOverHostAndPort() {
-        RedisConfig preferUri = new RedisConfig()
-                .uri(REDIS_URI)
-                .host("127.0.0.1")
-                .port(1);
+        RedisConfig preferUri = new RedisConfig().read(CacheTestUtil.prop(
+                "cache.jedis.uri", REDIS_URI,
+                "cache.jedis.host", "127.0.0.1",
+                "cache.jedis.port", "1"), "cache");
         RedisClient client = preferUri.createClient();
         try {
             assertEquals("PONG", client.ping());
@@ -609,7 +621,7 @@ public class RedisCacheIntegrationTest {
     public void shouldWorkWithResp3() {
         RedisCache resp3;
         try {
-            resp3 = new RedisCache(config().resp3(), namespaceA, CacheConfig.DEFAULT_TTL, false);
+            resp3 = new RedisCache(config("cache.jedis.resp3", "true"), namespaceA, CacheConfig.DEFAULT_TTL, false);
             resp3.put("user", "1", "tom", Duration.ofSeconds(60));
         } catch (JedisException e) {
             Assume.assumeTrue("Redis server does not support RESP3 (HELLO): " + e,
@@ -676,7 +688,6 @@ public class RedisCacheIntegrationTest {
         RedisConfig cfg = config();
         RedisCache cache = new RedisCache(cfg, namespaceA, CacheConfig.DEFAULT_TTL, false);
         try {
-            assertTrue(cache instanceof UniqueNameAware);
             assertEquals(cfg.uniqueName(), cache.uniqueName());
         } finally {
             cache.close();

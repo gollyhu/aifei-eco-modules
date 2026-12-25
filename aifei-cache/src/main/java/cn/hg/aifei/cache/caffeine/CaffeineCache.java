@@ -9,10 +9,9 @@ package cn.hg.aifei.cache.caffeine;
 import cn.hg.aifei.cache.CacheKeyMatchType;
 import cn.hg.aifei.cache.Counter;
 import cn.hg.aifei.cache.internal.AbstractCache;
-import cn.hg.aifei.cache.internal.CacheValidator;
 import cn.hg.aifei.cache.internal.CacheConfig;
-import cn.hg.aifei.cache.internal.CounterFactory;
-import cn.hg.aifei.cache.internal.KeyPaging;
+import cn.hg.aifei.cache.internal.CacheProviders;
+import cn.hg.aifei.cache.internal.CacheValidator;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Policy;
 import com.github.benmanes.caffeine.cache.Ticker;
@@ -28,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 基于 Caffeine 的进程内缓存实现。
  */
-public class CaffeineCache extends AbstractCache implements CounterFactory {
+public class CaffeineCache extends AbstractCache implements CacheProviders.CounterSource {
 
     private final com.github.benmanes.caffeine.cache.Cache<CaffeineCacheKey, Object> cache;
 
@@ -145,59 +144,39 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
     }
 
     /**
-     * 写入带有效期的缓存值；值被判定为不写入时跳过。
+     * 在分段锁内写入带有效期的缓存值并登记缓存名；校验与空值跳过已在基类完成。
      */
     @Override
-    public void put(String cacheName, String key, Object value, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        Object stored = toStoredValue(value, cacheNull());
-        if (stored == null) {
-            return;
-        }
-
-        CaffeineCacheKey cacheKey = new CaffeineCacheKey(namespace, validCacheName, validKey);
+    protected void doPut(String cacheName, String key, Object stored, long ttlMillis) {
+        CaffeineCacheKey cacheKey = new CaffeineCacheKey(namespace, cacheName, key);
         synchronized (locks.forKey(cacheKey)) {
             expiration.put(cacheKey, stored, ttlMillis, TimeUnit.MILLISECONDS);
         }
-        rememberCacheName(validCacheName);
+        rememberCacheName(cacheName);
     }
 
     /**
-     * 当缓存项不存在或已过期时写入缓存值；命中哨兵视为已存在。
+     * 在分段锁内「不存在才写入」；实际写入时才登记缓存名，命中已存在项（含哨兵）时返回 {@code false}。
      */
     @Override
-    public boolean putIfAbsent(String cacheName, String key, Object value, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        Object stored = toStoredValue(value, cacheNull());
-        if (stored == null) {
-            return false;
-        }
-
-        CaffeineCacheKey cacheKey = new CaffeineCacheKey(namespace, validCacheName, validKey);
+    protected boolean doPutIfAbsent(String cacheName, String key, Object stored, long ttlMillis) {
+        CaffeineCacheKey cacheKey = new CaffeineCacheKey(namespace, cacheName, key);
         boolean written;
         synchronized (locks.forKey(cacheKey)) {
             written = expiration.putIfAbsent(cacheKey, stored, ttlMillis, TimeUnit.MILLISECONDS);
         }
         if (written) {
-            rememberCacheName(validCacheName);
+            rememberCacheName(cacheName);
         }
         return written;
     }
 
     /**
-     * 重设已存在且未过期缓存项的剩余有效期；不存在或已过期时返回 {@code false}。
+     * 在分段锁内续期：先判断剩余有效期，避免复活已过期但尚未清理的节点；校验已在基类完成。
      */
     @Override
-    public boolean expire(String cacheName, String key, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-
-        CaffeineCacheKey cacheKey = new CaffeineCacheKey(namespace, validCacheName, validKey);
+    protected boolean doExpire(String cacheName, String key, long ttlMillis) {
+        CaffeineCacheKey cacheKey = new CaffeineCacheKey(namespace, cacheName, key);
         synchronized (locks.forKey(cacheKey)) {
             // setExpiresAfter 会更新已过期但尚未清理的节点，先判断剩余时间避免复活过期项。
             OptionalLong remaining = expiration.getExpiresAfter(cacheKey, TimeUnit.NANOSECONDS);
@@ -270,46 +249,33 @@ public class CaffeineCache extends AbstractCache implements CounterFactory {
     }
 
     /**
-     * 不支持条件操作：先完成参数校验，参数合法时抛 {@link UnsupportedOperationException}。
+     * 进程内后端不支持条件操作：校验已在基类完成，这里直接抛 {@link UnsupportedOperationException}。
      */
     @Override
-    public boolean removeIfEquals(String cacheName, String key, Object expectedValue) {
-        CacheValidator.requireCacheName(cacheName);
-        CacheValidator.requireKey(key);
-        CacheValidator.requireExpectedValue(expectedValue);
+    protected boolean doCasRemove(String cacheName, String key, Object expectedValue) {
         throw new UnsupportedOperationException("caffeine backend does not support conditional operations");
     }
 
     /**
-     * 不支持条件操作：先完成参数校验，参数合法时抛 {@link UnsupportedOperationException}。
+     * 进程内后端不支持条件操作：校验已在基类完成，这里直接抛 {@link UnsupportedOperationException}。
      */
     @Override
-    public boolean expireIfEquals(String cacheName, String key, Object expectedValue, Duration ttl) {
-        CacheValidator.requireCacheName(cacheName);
-        CacheValidator.requireKey(key);
-        CacheValidator.requireExpectedValue(expectedValue);
-        CacheValidator.requireTtl(ttl);
+    protected boolean doCasExpire(String cacheName, String key, Object expectedValue, long ttlMillis) {
         throw new UnsupportedOperationException("caffeine backend does not support conditional operations");
     }
 
     /**
-     * 返回该缓存名下按 {@code pattern} 筛选并分页后的键，按字典序升序；筛选与分页语义见
-     * {@link KeyPaging#page}。
+     * 遍历进程内条目，收集属于该缓存名的业务 key；筛选、排序与分页由基类完成。
      */
     @Override
-    public List<String> keys(String cacheName, int offset, int limit, String pattern,
-                             CacheKeyMatchType matchType) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        CacheValidator.requireOffset(offset);
-        CacheValidator.requireLimit(limit);
-        CacheValidator.requireMatchType(matchType);
+    protected List<String> collectKeys(String cacheName, String pattern, CacheKeyMatchType matchType) {
         List<String> keys = new ArrayList<>();
         for (CaffeineCacheKey cacheKey : cache.asMap().keySet()) {
-            if (cacheKey.belongsTo(namespace, validCacheName)) {
+            if (cacheKey.belongsTo(namespace, cacheName)) {
                 keys.add(cacheKey.key());
             }
         }
-        return KeyPaging.page(keys, offset, limit, pattern, matchType);
+        return keys;
     }
 
     /**

@@ -7,29 +7,19 @@
 package cn.hg.aifei.cache;
 
 /**
- * 缓存 key 的匹配类型，用于 {@link Cache#keys(String, int, int, String, CacheKeyMatchType)} 的筛选。
- *
- * <p>匹配一律基于 key 的字符串形态；{@code pattern} 为 {@code null} 或空串时视为不筛选，由调用方跳过匹配。</p>
+ * 缓存键的匹配类型，用于 {@link Cache#keys(String, int, int, String, CacheKeyMatchType)} 的筛选；匹配基于键的字符串形态。
  */
 public enum CacheKeyMatchType {
 
-    /**
-     * 完全相等：{@code key.equals(pattern)}。
-     */
+    /** 完全相等：{@code key.equals(pattern)}。 */
     EQUALS,
 
-    /**
-     * 包含：{@code key.contains(pattern)}。
-     */
+    /** 包含：{@code key.contains(pattern)}。 */
     CONTAINS,
 
-    /**
-     * 前缀匹配：{@code key.startsWith(pattern)}。
-     */
+    /** 前缀匹配：{@code key.startsWith(pattern)}。 */
     STARTS_WITH,
 
-    /**
-     * 后缀匹配：{@code key.endsWith(pattern)}。
-     */
+    /** 后缀匹配：{@code key.endsWith(pattern)}。 */
     ENDS_WITH
 }

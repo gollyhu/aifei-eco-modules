@@ -10,10 +10,8 @@ import cn.hg.aifei.cache.CacheKeyMatchType;
 import cn.hg.aifei.cache.Counter;
 import cn.hg.aifei.cache.internal.AbstractCache;
 import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import cn.hg.aifei.cache.internal.CacheValidator;
-import cn.hg.aifei.cache.internal.CounterFactory;
-import cn.hg.aifei.cache.internal.KeyPaging;
-import cn.hg.aifei.cache.internal.UniqueNameAware;
 import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.params.ScanParams;
 import redis.clients.jedis.params.SetParams;
@@ -32,7 +30,7 @@ import java.util.Set;
 /**
  * 基于 Redis 的分布式缓存实现。
  */
-public class RedisCache extends AbstractCache implements AutoCloseable, CounterFactory, UniqueNameAware {
+public class RedisCache extends AbstractCache implements AutoCloseable, CacheProviders.CounterSource {
 
     /**
      * 每轮 SCAN 的工作量提示，不保证每页返回数量；与 {@code RedisCounter} 同值（本后端的 SCAN
@@ -96,7 +94,6 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
     /**
      * 返回该实例所在 Redis 逻辑库的唯一名：{@code host:port/database}，供启动期排他判定使用。
      */
-    @Override
     public String uniqueName() {
         return uniqueName;
     }
@@ -133,60 +130,41 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
     }
 
     /**
-     * 写入带有效期的缓存值；值被判定为不写入时跳过。
+     * 写入带有效期的缓存值并登记缓存名；校验与空值跳过已在基类完成。
      */
     @Override
-    public void put(String cacheName, String key, Object value, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        Object stored = toStoredValue(value, cacheNull());
-        if (stored == null) {
-            return;
-        }
-
+    protected void doPut(String cacheName, String key, Object stored, long ttlMillis) {
         client.set(
-                RedisKeys.bytes(physicalKey(namespace, validCacheName, validKey)),
+                RedisKeys.bytes(physicalKey(namespace, cacheName, key)),
                 codec.serialize(stored),
                 SetParams.setParams().px(ttlMillis)
         );
-        rememberCacheName(validCacheName);
+        rememberCacheName(cacheName);
     }
 
     /**
-     * 当缓存项不存在或已过期时写入缓存值；命中哨兵视为已存在。
+     * 用单条 {@code SET ... NX PX} 写入；实际写入时才登记缓存名，命中已存在项时返回 {@code false}。
      */
     @Override
-    public boolean putIfAbsent(String cacheName, String key, Object value, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        Object stored = toStoredValue(value, cacheNull());
-        if (stored == null) {
-            return false;
-        }
-
+    protected boolean doPutIfAbsent(String cacheName, String key, Object stored, long ttlMillis) {
         String result = client.set(
-                RedisKeys.bytes(physicalKey(namespace, validCacheName, validKey)),
+                RedisKeys.bytes(physicalKey(namespace, cacheName, key)),
                 codec.serialize(stored),
                 SetParams.setParams().px(ttlMillis).nx()
         );
         boolean written = result != null;
         if (written) {
-            rememberCacheName(validCacheName);
+            rememberCacheName(cacheName);
         }
         return written;
     }
 
     /**
-     * 重设已存在且未过期缓存项的剩余有效期；不存在或已过期时返回 {@code false}。
+     * 用 {@code PEXPIRE} 重设剩余有效期：命令返回 1 表示项存在且未过期并已续期。
      */
     @Override
-    public boolean expire(String cacheName, String key, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        return client.pexpire(RedisKeys.bytes(physicalKey(namespace, validCacheName, validKey)), ttlMillis) == 1L;
+    protected boolean doExpire(String cacheName, String key, long ttlMillis) {
+        return client.pexpire(RedisKeys.bytes(physicalKey(namespace, cacheName, key)), ttlMillis) == 1L;
     }
 
     /**
@@ -252,11 +230,8 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
      * 当存储中的原始字节与期望值字节一致时删除该项；比较与删除由单条脚本原子完成。
      */
     @Override
-    public boolean removeIfEquals(String cacheName, String key, Object expectedValue) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        CacheValidator.requireExpectedValue(expectedValue);
-        return evalCas(REMOVE_IF_EQUALS_SCRIPT, validCacheName, validKey,
+    protected boolean doCasRemove(String cacheName, String key, Object expectedValue) {
+        return evalCas(REMOVE_IF_EQUALS_SCRIPT, cacheName, key,
                 Collections.singletonList(casExpectedBytes(codec, expectedValue)));
     }
 
@@ -264,27 +239,18 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
      * 当存储中的原始字节与期望值字节一致时重设剩余有效期；比较与续期由单条脚本原子完成。
      */
     @Override
-    public boolean expireIfEquals(String cacheName, String key, Object expectedValue, Duration ttl) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        String validKey = CacheValidator.requireKey(key);
-        CacheValidator.requireExpectedValue(expectedValue);
-        long ttlMillis = CacheValidator.requireTtl(ttl);
-        return evalCas(EXPIRE_IF_EQUALS_SCRIPT, validCacheName, validKey,
+    protected boolean doCasExpire(String cacheName, String key, Object expectedValue, long ttlMillis) {
+        return evalCas(EXPIRE_IF_EQUALS_SCRIPT, cacheName, key,
                 Arrays.asList(casExpectedBytes(codec, expectedValue), RedisKeys.bytes(Long.toString(ttlMillis))));
     }
 
     /**
-     * 返回该缓存名下按 {@code pattern} 筛选并分页后的键，按字典序升序。匹配条件先下推为 SCAN
-     * 的 glob 以缩小收集范围，收集后再做精确筛选与分页，语义见 {@link KeyPaging#page}。
+     * 用 SCAN 收集该缓存名下的业务 key：匹配条件先下推为 glob 以缩小收集范围，精确筛选、排序与
+     * 分页由基类完成。
      */
     @Override
-    public List<String> keys(String cacheName, int offset, int limit, String pattern,
-                             CacheKeyMatchType matchType) {
-        String validCacheName = CacheValidator.requireCacheName(cacheName);
-        CacheValidator.requireOffset(offset);
-        CacheValidator.requireLimit(limit);
-        CacheValidator.requireMatchType(matchType);
-        String prefix = physicalKey(namespace, validCacheName, "");
+    protected List<String> collectKeys(String cacheName, String pattern, CacheKeyMatchType matchType) {
+        String prefix = physicalKey(namespace, cacheName, "");
         byte[] scanPattern = RedisKeys.bytes(redisKeyPattern(prefix, pattern, matchType));
         List<String> keys = new ArrayList<>();
         byte[] cursor = ScanParams.SCAN_POINTER_START_BINARY;
@@ -297,7 +263,7 @@ public class RedisCache extends AbstractCache implements AutoCloseable, CounterF
             }
             cursor = page.getCursorAsBytes();
         } while (!page.isCompleteIteration());
-        return KeyPaging.page(keys, offset, limit, pattern, matchType);
+        return keys;
     }
 
     /**

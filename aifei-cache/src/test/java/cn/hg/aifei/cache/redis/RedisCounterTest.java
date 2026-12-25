@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.cache.redis;
 
+import cn.hg.aifei.cache.CacheTestUtil;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import org.junit.Test;
 import redis.clients.jedis.RedisClient;
@@ -86,8 +87,12 @@ public class RedisCounterTest {
      * 固定的不可达地址：只构建客户端，不建立连接。
      */
     private static RedisClient unreachableClient() {
-        return new RedisConfig().host("127.0.0.1").port(1)
-                .connectionTimeoutMillis(200).socketTimeoutMillis(200).maxWaitMillis(500L)
+        return new RedisConfig().read(CacheTestUtil.prop(
+                "cache.jedis.host", "127.0.0.1",
+                "cache.jedis.port", "1",
+                "cache.jedis.connectionTimeoutMillis", "200",
+                "cache.jedis.socketTimeoutMillis", "200",
+                "cache.jedis.maxWaitMillis", "500"), "cache")
                 .createClient();
     }
 }

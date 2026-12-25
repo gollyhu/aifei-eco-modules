@@ -13,6 +13,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.caffeine.CaffeineCache;
 import cn.hg.aifei.cache.caffeine.CaffeineConfig;
 import cn.hg.aifei.cache.internal.CacheManager;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import java.time.Duration;
 import java.util.Arrays;
@@ -527,7 +528,7 @@ public class CachePluginTest {
     @Test
     public void shouldRollbackRegistryOnHalfAssemblyFailure() {
         // 预先占用扩展实例名，使 start() 在注册第二个实例时失败
-        CacheManager.register("mem", caffeineCache(100L));
+        CacheManager.register("mem", new CacheProviders.Instance(caffeineCache(100L), null));
 
         plugin = new CachePlugin(prop(
                 "cache.type", "caffeine",

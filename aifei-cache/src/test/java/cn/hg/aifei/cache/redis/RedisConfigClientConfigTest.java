@@ -6,6 +6,7 @@
 
 package cn.hg.aifei.cache.redis;
 
+import cn.hg.aifei.cache.CacheTestUtil;
 import org.junit.Test;
 import redis.clients.jedis.RedisProtocol;
 
@@ -27,8 +28,9 @@ public class RedisConfigClientConfigTest {
     @Test
     public void shouldForceResp2WhenResp3ExplicitlyFalse() {
         assertEquals(RedisProtocol.RESP2,
-                new RedisConfig().uri("redis://127.0.0.1:6379/0?protocol=3")
-                        .resp3(false)
+                new RedisConfig().read(CacheTestUtil.prop(
+                        "cache.jedis.uri", "redis://127.0.0.1:6379/0?protocol=3",
+                        "cache.jedis.resp3", "false"), "cache")
                         .createClientConfig()
                         .getRedisProtocol());
     }
@@ -39,8 +41,9 @@ public class RedisConfigClientConfigTest {
     @Test
     public void shouldForceResp3WhenResp3ExplicitlyTrue() {
         assertEquals(RedisProtocol.RESP3,
-                new RedisConfig().uri("redis://127.0.0.1:6379/0?protocol=2")
-                        .resp3(true)
+                new RedisConfig().read(CacheTestUtil.prop(
+                        "cache.jedis.uri", "redis://127.0.0.1:6379/0?protocol=2",
+                        "cache.jedis.resp3", "true"), "cache")
                         .createClientConfig()
                         .getRedisProtocol());
     }
@@ -51,7 +54,8 @@ public class RedisConfigClientConfigTest {
     @Test
     public void shouldKeepUriProtocolWhenResp3Absent() {
         assertEquals(RedisProtocol.RESP3,
-                new RedisConfig().uri("redis://127.0.0.1:6379/0?protocol=3")
+                new RedisConfig().read(CacheTestUtil.prop(
+                        "cache.jedis.uri", "redis://127.0.0.1:6379/0?protocol=3"), "cache")
                         .createClientConfig()
                         .getRedisProtocol());
     }
