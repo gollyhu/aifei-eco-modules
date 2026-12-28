@@ -4,12 +4,10 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.lock.cache;
+package cn.hg.aifei.lock.internal;
 
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.CacheKit;
-import cn.hg.aifei.lock.internal.LockErrors;
-import cn.hg.aifei.lock.internal.LockStore;
 import java.time.Duration;
 
 /**

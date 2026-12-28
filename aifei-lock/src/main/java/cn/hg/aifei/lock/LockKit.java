@@ -11,21 +11,16 @@ import cn.hg.aifei.lock.internal.LockHolder;
 import cn.hg.aifei.lock.internal.LockNames;
 import cn.hg.aifei.lock.internal.LockStore;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
  * 加锁入口：唯一创建 {@link Lock} 句柄的地方。
  *
  * <p>锁语义只依赖存储侧三条原子命令；参数校验先于装配检查，因此「参数错误」不会被「模块未装配」
- * 掩盖。抢不到锁返回 {@code null}，存储故障抛 {@link LockException}，两者严格区分。</p>
+ * 掩盖。锁只尝试一次：抢不到返回 {@code null}，等待与重试由调用方决定；存储故障抛
+ * {@link LockException}，两者严格区分。</p>
  */
 public final class LockKit {
-
-    /**
-     * 有限等待时的固定轮询间隔；无退避、无抖动、无配置。
-     */
-    private static final long RETRY_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
     /**
      * 租约下限，与 cache 侧 TTL 校验对齐；上限由 cache 承担。
@@ -37,7 +32,7 @@ public final class LockKit {
     }
 
     /**
-     * 立即尝试加锁，不等待。
+     * 尝试加锁一次，不等待。
      *
      * @param name 锁名
      * @param lease 租约时长，至少 1ms
@@ -47,25 +42,9 @@ public final class LockKit {
      * @throws LockException 存储不可用、超时或序列化失败；不返回 {@code null}
      */
     public static Lock tryLock(String name, Duration lease) {
-        return doTryLock(name, lease, Duration.ZERO);
-    }
-
-    /**
-     * 有限等待加锁：先立即尝试一次，失败后按固定 50ms 间隔轮询。
-     *
-     * <p>等待时间用尽仍抢不到、或等待期间被中断时返回 {@code null}；等待期间任一次加锁调用抛
-     * {@link LockException} 时立即上抛，不继续轮询。</p>
-     *
-     * @param name 锁名
-     * @param lease 租约时长，至少 1ms
-     * @param wait 最长等待时长，可为 0（等价于立即尝试）；不得为负
-     * @return 成功时返回句柄；等待用尽或被中断时返回 {@code null}
-     * @throws IllegalArgumentException 锁名非法、租约小于 1ms、{@code wait} 为 {@code null} 或为负
-     * @throws IllegalStateException 本模块未装配
-     * @throws LockException 存储不可用、超时或序列化失败；不返回 {@code null}
-     */
-    public static Lock tryLock(String name, Duration lease, Duration wait) {
-        return doTryLock(name, lease, wait);
+        LockNames.requireName(name);
+        requireLease(lease);
+        return acquire(LockHolder.get(), name, lease);
     }
 
     /**
@@ -102,34 +81,6 @@ public final class LockKit {
         }
     }
 
-    /** 校验参数、取运行期存储并按需轮询；返回句柄，抢不到时返回 {@code null}。 */
-    private static Lock doTryLock(String name, Duration lease, Duration wait) {
-        LockNames.requireName(name);
-        requireLease(lease);
-        requireWait(wait);
-
-        LockStore store = LockHolder.get();
-        Lock lock = acquire(store, name, lease);
-        if (lock != null || wait.isZero()) {
-            return lock;
-        }
-
-        long deadline = System.nanoTime() + wait.toNanos();
-        while (true) {
-            long remaining = deadline - System.nanoTime();
-            if (remaining <= 0) {
-                return null;
-            }
-            if (!sleep(remaining)) {
-                return null;
-            }
-            lock = acquire(store, name, lease);
-            if (lock != null) {
-                return lock;
-            }
-        }
-    }
-
     /** 生成标识并尝试一次加锁；存储异常按包装规则上抛。 */
     private static Lock acquire(LockStore store, String name, Duration lease) {
         String token = LockNames.newToken();
@@ -142,17 +93,6 @@ public final class LockKit {
         return acquired ? new Lock(name, token, lease, store) : null;
     }
 
-    /** 睡眠不超过剩余等待时间；被中断时恢复中断位并返回 {@code false}。 */
-    private static boolean sleep(long remaining) {
-        try {
-            TimeUnit.NANOSECONDS.sleep(Math.min(remaining, RETRY_INTERVAL_NANOS));
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
     /** 校验租约非空且不低于下限；上限由 cache 的 TTL 校验承担并原样抛出 {@link IllegalArgumentException}。 */
     private static void requireLease(Duration lease) {
         if (lease == null) {
@@ -160,16 +100,6 @@ public final class LockKit {
         }
         if (lease.compareTo(MIN_LEASE) < 0) {
             throw LockErrors.newLeaseTooSmall();
-        }
-    }
-
-    /** 校验等待时长非空且不为负。 */
-    private static void requireWait(Duration wait) {
-        if (wait == null) {
-            throw LockErrors.newNullWait();
-        }
-        if (wait.isNegative()) {
-            throw LockErrors.newNegativeWait();
         }
     }
 }

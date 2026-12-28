@@ -16,21 +16,20 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import cn.aifei.log.LogKit;
-import cn.hg.aifei.lock.cache.CacheLockStore;
+import cn.hg.aifei.lock.internal.CacheLockStore;
 import cn.hg.aifei.lock.internal.LockHolder;
 import cn.hg.aifei.lock.internal.LockNames;
 import cn.hg.aifei.lock.support.FakeLockStore;
 import cn.hg.aifei.lock.support.NoopLogFactory;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 门面与句柄的契约用例：加锁、释放、续期、等待与中断语义全部基于 {@link FakeLockStore}，不连真实存储。
+ * 门面与句柄的契约用例：加锁、释放、续期与持锁执行语义全部基于 {@link FakeLockStore}，不连真实存储。
  */
 public class LockKitTest {
 
@@ -75,13 +74,12 @@ public class LockKitTest {
     }
 
     /**
-     * 加锁成功返回绑定锁名的句柄，且存储侧收到非空标识。
+     * 加锁成功返回句柄，且存储侧收到非空标识。
      */
     @Test
-    public void acquireReturnsHandleBoundToName() {
+    public void acquireReturnsHandleWithToken() {
         Lock lock = LockKit.tryLock(NAME, LEASE);
         assertNotNull(lock);
-        assertEquals(NAME, lock.name());
         assertNotNull(store.tokenOf(NAME));
     }
 
@@ -125,8 +123,6 @@ public class LockKitTest {
         assertIllegalArgument(() -> LockKit.tryLock(NAME, null));
         assertIllegalArgument(() -> LockKit.tryLock(NAME, Duration.ZERO));
         assertIllegalArgument(() -> LockKit.tryLock(NAME, Duration.ofNanos(999999)));
-        assertIllegalArgument(() -> LockKit.tryLock(NAME, LEASE, null));
-        assertIllegalArgument(() -> LockKit.tryLock(NAME, LEASE, Duration.ofMillis(-1)));
     }
 
     /**
@@ -275,74 +271,6 @@ public class LockKitTest {
         store.expire(NAME);
         Lock b = LockKit.tryLock(NAME, LEASE);
         assertNotEquals(a, b);
-    }
-
-    /**
-     * 等待用尽仍抢不到时返回 {@code null}。
-     */
-    @Test
-    public void waitTimeoutReturnsNull() {
-        assertNotNull(LockKit.tryLock(NAME, LEASE));
-        long start = System.nanoTime();
-        Lock lock = LockKit.tryLock(NAME, LEASE, Duration.ofMillis(60));
-        long elapsedMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
-
-        assertNull(lock);
-        assertTrue("等待窗口应被实际消耗，实际 " + elapsedMillis + "ms", elapsedMillis >= 40);
-    }
-
-    /**
-     * 等待期间被中断：返回 {@code null}、不抛异常，并恢复中断位。
-     */
-    @Test
-    public void interruptDuringWaitReturnsNull() throws InterruptedException {
-        assertNotNull(LockKit.tryLock(NAME, LEASE));
-        final AtomicReference<Lock> result = new AtomicReference<>();
-        final AtomicBoolean interrupted = new AtomicBoolean(false);
-        Thread worker = new Thread(() -> {
-            result.set(LockKit.tryLock(NAME, LEASE, Duration.ofSeconds(2)));
-            interrupted.set(Thread.currentThread().isInterrupted());
-        });
-        worker.start();
-        Thread.sleep(100L);
-        worker.interrupt();
-        worker.join(3000L);
-
-        assertFalse("线程应已结束", worker.isAlive());
-        assertNull(result.get());
-        assertTrue("中断位必须被恢复", interrupted.get());
-    }
-
-    /**
-     * {@code wait == 0} 不检查中断位：对齐非阻塞调用不响应中断的语义。
-     */
-    @Test
-    public void zeroWaitIgnoresInterruptStatus() {
-        Thread.currentThread().interrupt();
-        try {
-            Lock lock = LockKit.tryLock(NAME, LEASE);
-            assertNotNull("非阻塞调用不响应中断", lock);
-        } finally {
-            Thread.interrupted();
-        }
-    }
-
-    /**
-     * 轮询期间存储故障立即上抛，不继续轮询：第 3 次（轮询首次重试）抛异常即上抛。
-     */
-    @Test
-    public void pollingStopsOnStoreFailure() {
-        assertNotNull(LockKit.tryLock(NAME, LEASE));
-        RuntimeException failure = new RuntimeException("redis down");
-        store.failAcquireOnCall(3, failure);
-
-        try {
-            LockKit.tryLock(NAME, LEASE, Duration.ofMillis(500));
-            fail("轮询期间存储故障必须立即上抛");
-        } catch (LockException e) {
-            assertSame(failure, e.getCause());
-        }
-        assertEquals("不得继续轮询", 3, store.acquireCalls());
     }
 
     /**

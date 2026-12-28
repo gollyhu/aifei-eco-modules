@@ -31,7 +31,7 @@ import org.junit.Test;
  * 架构门禁：以源码文本扫描与反射断言包边界与公共面大小，不得为兼容错误用法而放宽。
  *
  * <pre>
- * ① cn.hg.aifei.cache.* 只允许出现在 lock/cache 包
+ * ① cn.hg.aifei.cache.* 只允许出现在 lock/internal 包
  * ② cn.aifei.*（框架类型）只允许出现在 lock/aifei 包，唯一例外是日志门面 cn.aifei.log
  * ③ 根包公共面精确：根包直属 .java 文件名集合固定，正文不含存储与序列化实现标识符与非日志门面的
  *    cn.aifei.*，三类的公共方法、构造器与父类精确
@@ -54,7 +54,7 @@ public class ArchitectureBoundaryTest {
     /**
      * cache 类型的唯一允许包。
      */
-    private static final String CACHE_PACKAGE = "cn/hg/aifei/lock/cache/";
+    private static final String CACHE_PACKAGE = "cn/hg/aifei/lock/internal/";
 
     /**
      * 框架类型的唯一允许包。
@@ -99,14 +99,13 @@ public class ArchitectureBoundaryTest {
      * Lock 的公共方法签名集合（门禁③用）。
      */
     private static final List<String> LOCK_PUBLIC_METHODS = Arrays.asList(
-            "close()void", "name()java.lang.String", "release()boolean", "renew()boolean");
+            "close()void", "release()boolean", "renew()boolean");
 
     /**
      * LockKit 的公共方法签名集合（门禁③用）。
      */
     private static final List<String> LOCKKIT_PUBLIC_METHODS = Arrays.asList(
             "tryLock(java.lang.String,java.time.Duration)cn.hg.aifei.lock.Lock",
-            "tryLock(java.lang.String,java.time.Duration,java.time.Duration)cn.hg.aifei.lock.Lock",
             "withLock(java.lang.String,java.time.Duration,java.util.function.Supplier)java.lang.Object");
 
     /**
@@ -136,12 +135,12 @@ public class ArchitectureBoundaryTest {
     private static final String ERRORS_FILE = "cn/hg/aifei/lock/internal/LockErrors.java";
 
     /**
-     * 门禁①：cache 类型只允许出现在 cache 实现包。
+     * 门禁①：cache 类型只允许出现在 internal 实现包。
      *
      * @throws IOException 读取源码失败
      */
     @Test
-    public void cacheTypesOnlyInCachePackage() throws IOException {
+    public void cacheTypesOnlyInInternalPackage() throws IOException {
         List<String> offenders = new ArrayList<>();
         for (Path file : javaFiles()) {
             if (read(file).contains("cn.hg.aifei.cache") && !normalize(file).contains(CACHE_PACKAGE)) {

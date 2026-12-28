@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.lock.cache;
+package cn.hg.aifei.lock.internal;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -19,7 +19,6 @@ import cn.hg.aifei.cache.CachePlugin;
 import cn.hg.aifei.lock.Lock;
 import cn.hg.aifei.lock.LockKit;
 import cn.hg.aifei.lock.aifei.LockPlugin;
-import cn.hg.aifei.lock.internal.LockHolder;
 import cn.hg.aifei.lock.support.NoopLogFactory;
 import java.time.Duration;
 import org.junit.AfterClass;

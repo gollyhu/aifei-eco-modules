@@ -22,12 +22,7 @@ import java.time.Duration;
 public final class Lock implements AutoCloseable {
 
     /**
-     * 本类日志。
-     */
-    private static final Log LOG = Log.get(Lock.class);
-
-    /**
-     * 绑定的锁名。
+     * 绑定的锁名，仅用于日志定位。
      */
     private final String name;
 
@@ -62,15 +57,6 @@ public final class Lock implements AutoCloseable {
     }
 
     /**
-     * 返回绑定的锁名。
-     *
-     * @return 锁名
-     */
-    public String name() {
-        return name;
-    }
-
-    /**
      * CAS 释放：仅当锁仍由本句柄持有时删除。
      *
      * @return 本次释放成功时 {@code true}；非持有者（已过期或被他人持有）时 {@code false}
@@ -79,7 +65,7 @@ public final class Lock implements AutoCloseable {
     public boolean release() {
         try {
             boolean released = store.release(name, token);
-            LOG.debug("lock release " + (released ? "succeeded" : "skipped") + ", name: " + name);
+            debug("lock release " + (released ? "succeeded" : "skipped") + ", name: " + name);
             return released;
         } catch (RuntimeException e) {
             throw fail("release", e);
@@ -95,7 +81,7 @@ public final class Lock implements AutoCloseable {
     public boolean renew() {
         try {
             boolean renewed = store.renew(name, token, lease);
-            LOG.debug("lock renew " + (renewed ? "succeeded" : "skipped") + ", name: " + name);
+            debug("lock renew " + (renewed ? "succeeded" : "skipped") + ", name: " + name);
             return renewed;
         } catch (RuntimeException e) {
             throw fail("renew", e);
@@ -118,7 +104,7 @@ public final class Lock implements AutoCloseable {
     }
 
     /**
-     * 按包装规则构造待抛出异常并记录 ERROR。
+     * 按包装规则构造待抛出异常并记录 ERROR；日志门面未装配时不影响异常抛出。
      *
      * @param operation 操作名
      * @param cause 原始异常
@@ -126,7 +112,33 @@ public final class Lock implements AutoCloseable {
      */
     private RuntimeException fail(String operation, RuntimeException cause) {
         RuntimeException error = LockErrors.wrap(operation, name, cause);
-        LOG.error(error.getMessage(), error);
+        try {
+            log().error(error.getMessage(), error);
+        } catch (RuntimeException ignored) {
+            // 日志门面未装配，跳过记录
+        }
         return error;
+    }
+
+    /**
+     * 记录调试日志；日志门面未装配时跳过，不改变操作结果。
+     *
+     * @param message 日志内容
+     */
+    private static void debug(String message) {
+        try {
+            log().debug(message);
+        } catch (RuntimeException ignored) {
+            // 日志门面未装配，跳过记录
+        }
+    }
+
+    /**
+     * 惰性获取本类日志，避免类初始化期依赖日志门面装配。
+     *
+     * @return 本类日志
+     */
+    private static Log log() {
+        return Log.get(Lock.class);
     }
 }

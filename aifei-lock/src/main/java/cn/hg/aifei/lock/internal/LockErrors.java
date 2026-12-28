@@ -86,16 +86,6 @@ public final class LockErrors {
         return new IllegalArgumentException("lease must be at least 1ms");
     }
 
-    /** 等待时长为 {@code null} 时的参数校验异常。 */
-    public static IllegalArgumentException newNullWait() {
-        return new IllegalArgumentException("wait can not be null");
-    }
-
-    /** 等待时长为负时的参数校验异常。 */
-    public static IllegalArgumentException newNegativeWait() {
-        return new IllegalArgumentException("wait must not be negative");
-    }
-
     /** 动作回调为 {@code null} 时的参数校验异常。 */
     public static IllegalArgumentException newNullAction() {
         return new IllegalArgumentException("action can not be null");

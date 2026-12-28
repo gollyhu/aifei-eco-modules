@@ -16,8 +16,8 @@ import java.util.Map;
 /**
  * 内存版锁存储替身：按三条原子命令的语义模拟持有关系，并支持注入一次性故障与模拟租约到期。
  *
- * <p>读方法（{@link #tokenOf} / {@link #leaseOf} / {@link #renewLeases} / {@link #acquireCalls}）
- * 供用例断言实现是否把正确的标识与租约传给了存储层。</p>
+ * <p>读方法（{@link #tokenOf} / {@link #leaseOf} / {@link #renewLeases}）供用例断言实现是否把正确的
+ * 标识与租约传给了存储层。</p>
  */
 public class FakeLockStore implements LockStore {
 
@@ -52,7 +52,7 @@ public class FakeLockStore implements LockStore {
     private RuntimeException nextRenewFailure;
 
     /**
-     * {@code tryAcquire} 的累计调用次数。
+     * {@code tryAcquire} 的累计调用次数，用于按序号注入故障。
      */
     private int acquireCalls;
 
@@ -112,8 +112,7 @@ public class FakeLockStore implements LockStore {
     }
 
     /**
-     * 让第 {@code call} 次 {@code tryAcquire} 抛异常（1 起算，触发一次后失效），用于验证首次尝试与
-     * 轮询期间的异常立即上抛。
+     * 让第 {@code call} 次 {@code tryAcquire} 抛异常（1 起算，触发一次后失效）。
      *
      * @param call 第几次调用，1 起算
      * @param error 待抛出的异常
@@ -170,15 +169,6 @@ public class FakeLockStore implements LockStore {
      */
     public synchronized List<Duration> renewLeases() {
         return new ArrayList<>(renewLeases);
-    }
-
-    /**
-     * 取 {@code tryAcquire} 的累计调用次数。
-     *
-     * @return 调用次数
-     */
-    public synchronized int acquireCalls() {
-        return acquireCalls;
     }
 
     /**

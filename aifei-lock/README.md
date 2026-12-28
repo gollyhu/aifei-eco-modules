@@ -99,7 +99,7 @@ try (Lock lock = LockKit.tryLock("job:coupon:issue", Duration.ofSeconds(60))) {
 
 - 本模块要求 `aifei-cache` ≥ 1.1.0；源码期由 BOM 解析为 `1.2.0-SNAPSHOT`。
 - `cn.aifei:aifei` 为 `provided`，消费方应用自带（日志门面 `cn.aifei.log` 由它提供）。
-- **`aifei-cache` 为 `optional`，不向下游传递**：漏引入时 `cn.hg.aifei.lock.cache.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`，早于 `LockPlugin` 的启动校验，无法转成可读错误。
+- **`aifei-cache` 为 `optional`，不向下游传递**：漏引入时 `cn.hg.aifei.lock.internal.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`，早于 `LockPlugin` 的启动校验，无法转成可读错误。
 - 锁只对**共享存储**后端有意义：主缓存必须是 `jedis`。`caffeine` 后端会在启动期被能力校验拒绝（`lock backend is not a shared store`），因为进程内锁静默无互斥比报错更危险。
 
 ## 装配
@@ -133,16 +133,7 @@ public Out pay(Long orderId) {
 }
 ```
 
-有限等待：先立即尝试一次，失败后按固定 50ms 间隔轮询。
-
-```java
-Lock lock = LockKit.tryLock("order:pay:" + orderId, Duration.ofSeconds(30), Duration.ofSeconds(2));
-if (lock == null) {
-    // 等待用尽，或等待期间被中断（后者可用 Thread.currentThread().isInterrupted() 区分）
-}
-```
-
-抢不到锁返回 `null`，等待期间被中断也返回 `null` 并**恢复中断位**、不抛异常；`wait == 0` 时不检查中断位（对齐 `ReentrantLock#tryLock()`）。
+锁只尝试一次：抢不到锁返回 `null`，不内置等待、轮询或中断处理；需要等待时由业务按自身节奏重试（例如自建延时循环再次调用 `tryLock`）。
 
 **持锁执行**：只需「抢到锁就跑一段逻辑、结束自动释放」时用 `withLock`，不必自己写 `try (Lock ...)`：
 
@@ -204,7 +195,7 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 - **异常 ≠ 丢失**：`LockException` 只表示「结果未知」，可重试或放弃并由租约自然过期兜底；只有 `renew()` 返回 `false` 才是「确认丢失」。
 - **`release()` 也遵守「异常 ≠ 丢失」**：抛异常只表示「是否删除未知」，重试安全（CAS 不会误删他人锁）。
 - **竞争失败与故障必须可区分**：抢不到锁返回 `null` / `false`（DEBUG），存储故障抛 `LockException`（ERROR）。
-- `LockException` 继承 `RuntimeException`，公共方法不声明 `throws`；参数非法抛 `IllegalArgumentException` 且不被包装（锁名为空、含空白、超过 128 字符，`lease < 1ms`，`wait < 0`，`withLock` 的 `action` 为 `null`）。
+- `LockException` 继承 `RuntimeException`，公共方法不声明 `throws`；参数非法抛 `IllegalArgumentException` 且不被包装（锁名为空、含空白、超过 128 字符，`lease < 1ms`，`withLock` 的 `action` 为 `null`）。
 - `close()` 永不抛异常：try-with-resources 退出时抛异常会抑制业务真实异常。需感知释放失败（告警）时显式调用 `release()` 并自行 try/catch。
 
 ## 日志
@@ -213,7 +204,7 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 
 ## 句柄语义
 
-- `Lock` 是 final class、全字段 final、不可伪造也不可继承；只暴露 `name()`，不暴露 token 与租约。
+- `Lock` 是 final class、全字段 final、不可伪造也不可继承；只暴露 `release()` / `renew()` / `close()`，不暴露 token 与租约。
 - 采用对象身份比较：同名两次持有互不相等；句柄只对应一次持有，不能存全局字段。
 - 测试替身请放在存储层，经 `LockHolder.register(FakeLockStore)` 注入，不要 mock 句柄（final class 在 Java 8 下需 inline mock maker）。
 
@@ -224,7 +215,7 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 
 ## 极简设计
 
-- **三个公共类型**：`Lock`（不可变句柄）/ `LockKit`（门面）/ `LockException`；取用入口只有 `LockKit.tryLock` 与 `LockKit.withLock`。
+- **三个公共类型**：`Lock`（不可变句柄）/ `LockKit`（门面）/ `LockException`；取用入口只有 `LockKit.tryLock`（一次尝试）与 `LockKit.withLock`（持锁执行）。
 - **零配置键、零新连接**：锁固定落在主缓存实例的保留分区 `__LOCK__`，复用 `aifei-cache` 既有连接；锁名与租约由调用显式传入。
 - **只依赖三条原子命令**：`SET NX PX` 加锁、Lua CAS 删除释放、Lua CAS 续期；其余行为不引入额外协议或抽象。
 - **语义边界直说**：只做跨实例互斥，不做分布式事务；不提供可重入、公平排队、读写锁、自动续期看门狗、锁丢失回调。

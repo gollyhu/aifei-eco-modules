@@ -7,7 +7,7 @@
 package cn.hg.aifei.lock.aifei;
 
 import cn.aifei.plugin.Plugin;
-import cn.hg.aifei.lock.cache.CacheLockStore;
+import cn.hg.aifei.lock.internal.CacheLockStore;
 import cn.hg.aifei.lock.internal.LockHolder;
 
 /**

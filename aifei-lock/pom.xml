@@ -64,8 +64,6 @@
         <!-- Redis 集成用例开关：默认关闭；开启后连不上必须失败 -->
         <redis.integration>false</redis.integration>
         <redis.uri>redis://127.0.0.1:6379/0</redis.uri>
-        <!-- 计时用例开关：默认关闭，不进默认 CI -->
-        <lock.timing>false</lock.timing>
     </properties>
 
     <!-- 根 pom 兼作 BOM：子模块不设 parent，通过 import 统一版本 -->
@@ -91,7 +89,7 @@
 
         <!--
             共享存储能力来源：optional 阻断传递，消费方必须显式引入 >= 1.1.0，
-            否则 cache.CacheLockStore 在类加载期即 NoClassDefFoundError（早于启动校验）。
+            否则 internal.CacheLockStore 在类加载期即 NoClassDefFoundError（早于启动校验）。
         -->
         <dependency>
             <groupId>io.github.gollyhu</groupId>
@@ -131,7 +129,6 @@
                     <systemPropertyVariables>
                         <redis.integration>${redis.integration}</redis.integration>
                         <redis.uri>${redis.uri}</redis.uri>
-                        <lock.timing>${lock.timing}</lock.timing>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
@@ -170,7 +167,7 @@
                     <encoding>UTF-8</encoding>
                     <show>public</show>
                     <!-- internal / cache / aifei 均属非承诺 API，不进对外 Javadoc -->
-                    <excludePackageNames>cn.hg.aifei.lock.internal,cn.hg.aifei.lock.cache,cn.hg.aifei.lock.aifei</excludePackageNames>
+                    <excludePackageNames>cn.hg.aifei.lock.internal,cn.hg.aifei.lock.aifei</excludePackageNames>
                     <doclint>none</doclint>
                     <detectJavaApiLink>false</detectJavaApiLink>
                     <detectOfflineLinks>false</detectOfflineLinks>
