@@ -42,12 +42,12 @@ public class MqInstanceManagerTest {
     }
 
     /**
-     * 未登记任何实例时按名取生产者与消费者都抛 {@link IllegalStateException}。
+     * 未登记任何实例时按名取客户端抛 {@link IllegalStateException}。
      */
     @Test
     public void shouldFailWhenNotRegistered() {
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.producer(MqConfig.MAIN_INSTANCE_NAME));
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.consumer(MqConfig.MAIN_INSTANCE_NAME));
+        assertThrows(IllegalStateException.class,
+                () -> MqInstanceManager.client(MqConfig.MAIN_INSTANCE_NAME));
     }
 
     /**
@@ -55,17 +55,13 @@ public class MqInstanceManagerTest {
      */
     @Test
     public void shouldReturnRegisteredInstances() {
-        Producer producer = new StubProducer();
-        Consumer consumer = new StubConsumer();
-        Producer namedProducer = new StubProducer();
-        Consumer namedConsumer = new StubConsumer();
-        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, producer, consumer);
-        MqInstanceManager.register(NAMED, namedProducer, namedConsumer);
+        MqClient client = new StubClient();
+        MqClient namedClient = new StubClient();
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, client);
+        MqInstanceManager.register(NAMED, namedClient);
 
-        assertSame(producer, MqInstanceManager.producer(MqConfig.MAIN_INSTANCE_NAME));
-        assertSame(consumer, MqInstanceManager.consumer(MqConfig.MAIN_INSTANCE_NAME));
-        assertSame(namedProducer, MqInstanceManager.producer(NAMED));
-        assertSame(namedConsumer, MqInstanceManager.consumer(NAMED));
+        assertSame(client, MqInstanceManager.client(MqConfig.MAIN_INSTANCE_NAME));
+        assertSame(namedClient, MqInstanceManager.client(NAMED));
     }
 
     /**
@@ -73,27 +69,25 @@ public class MqInstanceManagerTest {
      */
     @Test
     public void shouldFailAfterClear() {
-        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), new StubConsumer());
-        MqInstanceManager.register(NAMED, new StubProducer(), new StubConsumer());
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubClient());
+        MqInstanceManager.register(NAMED, new StubClient());
 
         MqInstanceManager.clear();
 
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.producer(MqConfig.MAIN_INSTANCE_NAME));
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.consumer(MqConfig.MAIN_INSTANCE_NAME));
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.producer(NAMED));
+        assertThrows(IllegalStateException.class,
+                () -> MqInstanceManager.client(MqConfig.MAIN_INSTANCE_NAME));
+        assertThrows(IllegalStateException.class, () -> MqInstanceManager.client(NAMED));
     }
 
     /**
-     * 登记时实例名非法或生产 / 消费者为 {@code null} 都失败。
+     * 登记时实例名非法或客户端为 {@code null} 都失败。
      */
     @Test
     public void shouldRejectNullArguments() {
         assertThrows(IllegalArgumentException.class,
-                () -> MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, null, new StubConsumer()));
+                () -> MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, null));
         assertThrows(IllegalArgumentException.class,
-                () -> MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), null));
-        assertThrows(IllegalArgumentException.class,
-                () -> MqInstanceManager.register("", new StubProducer(), new StubConsumer()));
+                () -> MqInstanceManager.register("", new StubClient()));
     }
 
     /**
@@ -101,21 +95,20 @@ public class MqInstanceManagerTest {
      */
     @Test
     public void shouldJudgeStateBeforeInstanceName() {
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.producer(""));
-        assertThrows(IllegalStateException.class, () -> MqInstanceManager.consumer("a.b"));
+        assertThrows(IllegalStateException.class, () -> MqInstanceManager.client(""));
+        assertThrows(IllegalStateException.class, () -> MqInstanceManager.client("a.b"));
 
-        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubProducer(), new StubConsumer());
+        MqInstanceManager.register(MqConfig.MAIN_INSTANCE_NAME, new StubClient());
 
-        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.producer(""));
-        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.producer("a b"));
-        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.producer("payments"));
-        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.consumer("payments"));
+        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.client(""));
+        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.client("a b"));
+        assertThrows(IllegalArgumentException.class, () -> MqInstanceManager.client("payments"));
     }
 
     /**
-     * 仅用于登记测试的最小生产者。
+     * 仅用于登记测试的最小消息客户端。
      */
-    private static final class StubProducer implements Producer {
+    private static final class StubClient implements MqClient {
 
         @Override
         public SendResult send(Message message) {
@@ -131,12 +124,6 @@ public class MqInstanceManagerTest {
         public SendResult send(String topic, String text) {
             return null;
         }
-    }
-
-    /**
-     * 仅用于登记测试的最小消费者。
-     */
-    private static final class StubConsumer implements Consumer {
 
         @Override
         public void subscribe(String topic, MessageListener listener) {

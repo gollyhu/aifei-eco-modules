@@ -27,8 +27,7 @@ classDiagram
 
     class MqDemoService {
         <<Service, 类级 Path 为 /mq/demo>>
-        +Producer producer
-        +Consumer consumer
+        +MqClient mqClient
         +state(String instance) Out
         +send(String instance, String topic, String text) Out
         +sendMessage(String instance, String topic, String text) Out
@@ -66,8 +65,7 @@ classDiagram
         +String configPrefix
         +boolean main
         +boolean ready
-        +Producer producer
-        +Consumer consumer
+        +MqClient mqClient
         +int errorCode
         +String errorMsg
         +ok() boolean
@@ -121,29 +119,25 @@ classDiagram
         +onMessage(Message m) void
     }
 
-    class Consumer {
-        <<aifei-mq 只读>>
-        +subscribe(String topic, MessageListener l) void
-        +unsubscribe(String topic, MessageListener l) void
-    }
-
-    class Producer {
+    class MqClient {
         <<aifei-mq 只读>>
         +send(String topic, String text) SendResult
         +send(Message m) SendResult
+        +subscribe(String topic, MessageListener l) void
+        +unsubscribe(String topic, MessageListener l) void
     }
 
     DemoAppConfig ..> MqInstanceCatalog : init(properties)
     DemoAppConfig ..> DemoSubscriptions : registerStartup
     DemoAppConfig ..> DemoMessageListener : new（装配期，仅主实例）
-    DemoAppConfig ..> Consumer : ConsumerKit.use().subscribe
+    DemoAppConfig ..> MqClient : MqKit.use().subscribe
 
     MqDemoService ..> MqInstanceCatalog : resolve/list
     MqDemoService ..> DemoSubscriptions : topics/subscribers/attachPage/detachPage
     MqDemoService ..> DemoMessageLog : of(instance)
     MqDemoService ..> DemoPageListener : new(instance)
-    MqDemoService ..> Consumer : subscribe/unsubscribe
-    MqDemoService ..> Producer : send
+    MqDemoService ..> MqClient : subscribe/unsubscribe
+    MqDemoService ..> MqClient : send
 
     MqInstanceCatalog *-- Instance
     DemoSubscriptions *-- Entry
@@ -178,7 +172,7 @@ sequenceDiagram
     B->>B: 加载 /assets/css/mq-test.css、/assets/lib/vue.global.prod.js、/assets/js/mq-index.js
     J->>MS: GET /mq/demo/instances
     MS->>C: list()
-    C->>C: names() = [__MAIN__] + mq.names<br/>逐项 parse → type/prefix；ProducerKit.use / ConsumerKit.use 判 ready
+    C->>C: names() = [__MAIN__] + mq.names<br/>逐项 parse → type/prefix；MqKit.use 判 ready
     C-->>MS: List<Instance>（ready=false 不抛异常）
     MS-->>J: {code:0, data:{count:3, instances:[...]}}
     alt code == 0 且 count > 0
@@ -222,7 +216,7 @@ sequenceDiagram
         C-->>MS: Instance(ok=true, producer, consumer)
         MS->>L: of("demoA") → sentCount/receivedCount/size/capacity
         MS->>SUB: topics("demoA") / subscribers("demoA")
-        MS-->>J: {instance, mqType, configPrefix, subscribedTopics, subscribers[{topic,name,source}], sentCount, receivedCount, messageLogSize, messageLogCapacity, producerInjected, consumerInjected}
+        MS-->>J: {instance, mqType, configPrefix, subscribedTopics, subscribers[{topic,name,source}], sentCount, receivedCount, messageLogSize, messageLogCapacity, clientInjected}
         MS->>L: snapshot()（最新在前）
         MS-->>J: {count, maxEntries, instance, messages[]}
         J->>B: 信息条填充 + 日志渲染 + setInterval(2000) 轮询 messages
@@ -251,8 +245,7 @@ sequenceDiagram
     participant C as MqInstanceCatalog
     participant SUB as DemoSubscriptions
     participant PL as DemoPageListener
-    participant K as Consumer
-    participant P as Producer
+    participant K as MqClient
     participant L as DemoMessageLog
 
     rect rgb(240,248,255)
@@ -283,10 +276,10 @@ sequenceDiagram
     J->>MS: GET /mq/demo/send?instance=demoA&topic=aifei.mq.demo.topic&text=hello
     MS->>C: resolve("demoA")
     MS->>L: of("demoA").receivedCount() → before
-    MS->>P: send("aifei.mq.demo.topic","hello")
-    P->>PL: onMessage(message)（同步投递，调用线程内）
+    MS->>K: send("aifei.mq.demo.topic","hello")
+    K->>PL: onMessage(message)（同步投递，调用线程内）
     PL->>L: of("demoA").record("DemoPageListener", message)
-    P-->>MS: SendResult(topic, messageId)
+    K-->>MS: SendResult(topic, messageId)
     MS->>L: receivedCount() → after；markSent(topic)
     MS-->>J: {code:0, msg:"已发送到主题 …", data:{topic,messageId,text,delivered=after-before,deliveredRefTopic,receivedCount}}
     alt delivered == 0
@@ -344,11 +337,11 @@ sequenceDiagram
     CFG->>PLG: plugins.add(new MqPlugin(p))
     A->>PLG: start()
     PLG->>CAT: （间接）MqConfig.parseInstanceNames / MqConfig.parse 各自解析
-    PLG->>HLD: register(__MAIN__ / demoA / demoB, producer, consumer)
-    PLG->>PLG: AopKit.addSingletonObject(Producer/Consumer)（仅主实例可 @Inject）
+    PLG->>HLD: register(__MAIN__ / demoA / demoB, client)
+    PLG->>PLG: AopKit.addSingletonObject(MqClient)（仅主实例可 @Inject）
     A->>CFG: onStart()
-    CFG->>HLD: ConsumerKit.use() → 主实例 consumer
-    CFG->>CFG: consumer.subscribe(DEMO_TOPIC, startupListener)
+    CFG->>HLD: MqKit.use() → 主实例 mqClient
+    CFG->>CFG: mqClient.subscribe(DEMO_TOPIC, listener)
     CFG->>SUB: registerStartup(__MAIN__, DEMO_TOPIC, "DemoMessageListener")（listener 存 null）
     CFG->>LOG: 无写入（markStartup 已删除）
     CFG->>CFG: 打印「mq.names=demoA,demoB / 已订阅主题 / 验证地址」
@@ -383,7 +376,7 @@ sequenceDiagram
 | 项 | 内容 |
 | --- | --- |
 | 参数 | `instance`（默认 `__MAIN__`） |
-| 成功 `data` | `instance`、`mqType`、`configPrefix`、`subscribedTopics`(string[])、`subscribedTopicCount`(int)、`subscribers`(array：`{topic, name, source}`，`source ∈ "startup"|"page"`)、`sentCount`(long)、`receivedCount`(long)、`messageLogSize`(int)、`messageLogCapacity`(int)、`producerInjected`(bool)、`consumerInjected`(bool) |
+| 成功 `data` | `instance`、`mqType`、`configPrefix`、`subscribedTopics`(string[])、`subscribedTopicCount`(int)、`subscribers`(array：`{topic, name, source}`，`source ∈ "startup"|"page"`)、`sentCount`(long)、`receivedCount`(long)、`messageLogSize`(int)、`messageLogCapacity`(int)、`clientInjected`(bool) |
 | 向后兼容 | 原 8 个字段名全部保留；新增 `instance` / `configPrefix` / `subscribedTopicCount` / `subscribers[].source` 为**附加字段** |
 | 失败 | `10001` 未知实例；`90000` 未装配；其它异常 `90000`「读取状态失败: {ExceptionSimpleName}: {message}」 |
 
@@ -428,7 +421,7 @@ sequenceDiagram
 | 项 | 内容 |
 | --- | --- |
 | 参数 | `instance`（默认 `__MAIN__`）、`topic`（**必填**） |
-| 行为 | 校验 → 幂等检查（该实例该 topic 已有 page 槽则**不再调库**，直接成功并置 `alreadySubscribed=true`）→ `new DemoPageListener(instance)` → `Consumer.subscribe(topic, listener)` → `DemoSubscriptions.attachPage(...)` |
+| 行为 | 校验 → 幂等检查（该实例该 topic 已有 page 槽则**不再调库**，直接成功并置 `alreadySubscribed=true`）→ `new DemoPageListener(instance)` → `MqClient.subscribe(topic, listener)` → `DemoSubscriptions.attachPage(...)` |
 | 成功 `data` | `instance`、`topic`、`alreadySubscribed`(bool)、`subscribedTopics`(string[])、`subscribedTopicCount`(int)、`subscribers`(array) |
 | 成功 msg | `已订阅 {topic}（影响该实例的所有浏览器会话）`；幂等命中时 `该主题已订阅（本页）` |
 | 失败 | `10001` 未知实例 /「topic 不能为空」；`90000` 未装配或总线已停止（msg：`订阅失败: MqException…`） |
@@ -501,7 +494,7 @@ mq.demoB.type = memory
 | R5 | **`unsubscribe` 静默 no-op 被误读为成功** | 库对「未登记/重复取消」是幂等静默 no-op。**处置**：demo 侧登记表做唯一事实来源，**先查表再调库**：无 page 槽一律 `10001`，绝不返回 `code=0`；装配期主题永久 `10001`，UI 不提供 `×`。 |
 | R6 | **`@Path("/")` 根路径在个别实现下不可达** | 判定手段为 `printAction` / 404 日志。**处置**：验收包含 `curl /` 200；若个别实现下根路径不可达，可把类注解改为 `@Path("/mq")`、方法写 `@Path("page")`，入口页改为 `GET /mq/page` 并同步前端常量。 |
 | R7 | **Enjoy 渲染与前端模板语法冲突** | 页面经 Enjoy 渲染（不是静态直出），`#(` / 行首 `#if` 会被当指令。**处置**：页面不得出现 `#(` / 行首 `#if` 等 Enjoy 指令序列，自检时 `findstr "#(" 无命中；`{{ }}`/`@click`/`:class` 已验证安全（`ws-demo` 先例）。 |
-| R8 | **`internal` 依赖的稳定性** | `MqInstanceCatalog` 依赖 `cn.hg.aifei.mq.internal.{MqConfig, MqProviderManager}`：`MqConfig#prefixOf` 是 private，故 demo 侧镜像了「`mq` / `mq.<name>`」这条三字符规则。**处置**：镜像只允许出现在 `prefixOf` 一个私有方法内并加注释「契约以 `MqConfig` 为准」；库侧升级若改前缀规则，只需改这一处。 |
+| R8 | **`internal` 依赖的稳定性** | `MqInstanceCatalog` 依赖 `cn.hg.aifei.mq.internal.{MqConfig, MqBusFactory}`：`MqConfig#prefixOf` 是 private，故 demo 侧镜像了「`mq` / `mq.<name>`」这条三字符规则。**处置**：镜像只允许出现在 `prefixOf` 一个私有方法内并加注释「契约以 `MqConfig` 为准」；库侧升级若改前缀规则，只需改这一处。 |
 | R9 | **每实例 200 条带来的口径变化** | 改造前「全体共享 200」，改造后「每实例各 200」；页面**必须**读接口返回的 `messageLogCapacity`，不得硬编码 200。**处置**：一律用 `state.messageLogCapacity` / `instances[].messageLogCapacity` 渲染。 |
 | R10 | **自由 demo 主题的装配期订阅只覆盖主实例** | `demoA`/`demoB` 的自由 demo 主题订阅数为 0；E2 域 topic（`order-events`/`pay-events`）改为覆盖每个已就绪实例，`demoA`/`demoB` 装配期订阅数为 2，两套演示互不污染。若需自由 demo 主题也每实例订阅，把 `onStart()` 的该订阅与 `registerStartup` 包进 `for (name : MqInstanceCatalog.names())` 并为每个实例 `new DemoMessageListener(name)`，其它文件零改动。 |
 

@@ -16,7 +16,7 @@ import java.util.Set;
 
 /**
  * 配置域与键常量的唯一定义点：值对象持有后端类型与实例前缀，静态入口完成 {@code mq.names} 与
- * {@code <实例前缀>.type} 的解析与校验。
+ * {@code <实例前缀>.type} 的解析与校验，读取方法把「取值」与「取值校验」合一，调用方不再自行补区间判断。
  *
  * <p>配置对象与全部键常量、键拼装同在一处，实现类不得手写 {@code "mq.memory."} 之类的字面量。主实例的
  * 实例前缀是 {@code mq}（配置走根级 {@code mq.*}），命名实例的前缀是 {@code mq.<name>}（配置走
@@ -53,6 +53,11 @@ public final class MqConfig {
      * 类型键相对实例前缀的后缀，形如 {@code <实例前缀>.type}。
      */
     private static final String TYPE_RELATIVE_KEY = "type";
+
+    /**
+     * 类型无对应后端实现时的排查提示：编译期内联到异常消息。
+     */
+    private static final String BACKEND_HINT = "; check mq.type and add the matching client dependency";
 
     /**
      * 不可作为命名实例名的保留词：它们都是根级配置项，被实例名占用后 {@code mq.<name>} 会同时是一枚标量
@@ -155,10 +160,10 @@ public final class MqConfig {
 
     /**
      * 解析并校验某个实例的配置：按实例名派生实例前缀，读 {@code <实例前缀>.type}，缺省取
-     * {@link #DEFAULT_TYPE}，取值必须落在已注册类型内。
+     * {@link #DEFAULT_TYPE}，取值必须落在已知类型内。
      *
      * @param properties 全部配置项
-     * @param registeredTypes 已注册的后端类型
+     * @param registeredTypes 已知的后端类型
      * @param instanceName 实例名；主实例传 {@link #MAIN_INSTANCE_NAME}
      * @return 配置对象
      * @throws IllegalArgumentException {@code properties} 或 {@code registeredTypes} 为 {@code null}，
@@ -178,9 +183,20 @@ public final class MqConfig {
         String raw = properties.getProperty(prefix + "." + TYPE_RELATIVE_KEY);
         String type = (raw == null || raw.trim().isEmpty()) ? DEFAULT_TYPE : raw.trim();
         if (!registeredTypes.contains(type)) {
-            throw MqProviderManager.unsupportedType(type, registeredTypes);
+            throw unsupportedType(type, registeredTypes);
         }
         return new MqConfig(type, prefix, properties);
+    }
+
+    /**
+     * 构造「类型无对应后端实现」的异常；消息含 {@code mq.type=<type>} 与补齐依赖的提示，不含任何配置取值。
+     *
+     * @param type 后端类型
+     * @param knownTypes 当前已知的类型
+     * @return 待抛出的异常
+     */
+    static MqException unsupportedType(String type, Set<String> knownTypes) {
+        return new MqException("unsupported mq.type=" + type + BACKEND_HINT + "; known types: " + knownTypes);
     }
 
     /**
@@ -209,10 +225,10 @@ public final class MqConfig {
     }
 
     /**
-     * 读取本实例本后端的某项配置；键名相对后端，无需带实例前缀与后端类型。
+     * 读取本实例本后端的某项配置原值，不去空白；键名相对后端，无需带实例前缀与后端类型。
      *
      * @param relativeKey 相对键名
-     * @return 配置值；未配置时 {@code null}
+     * @return 配置原值；未配置时 {@code null}
      */
     public String get(String relativeKey) {
         return properties.getProperty(prefix + "." + type + "." + relativeKey);
@@ -268,106 +284,72 @@ public final class MqConfig {
     }
 
     /**
-     * 读取整型配置：未配置或只含空白时取默认值，取值必须是整型字面量。
+     * 读取整型配置并校验区间：未配置或只含空白时取默认值（默认值不再校验），取值必须是整型字面量且落在
+     * {@code [min, max]} 内。
      *
      * @param relativeKey 相对键名
      * @param defaultValue 默认值
+     * @param min 允许的最小值（含）
+     * @param max 允许的最大值（含）
      * @return 配置值或默认值
-     * @throws IllegalArgumentException 取值不是整型字面量
+     * @throws IllegalArgumentException 取值不是整型字面量，或不在 {@code [min, max]} 内
      */
-    public int intValue(String relativeKey, int defaultValue) {
+    public int intValue(String relativeKey, int defaultValue, int min, int max) {
         String value = textValue(relativeKey);
         if (value == null) {
             return defaultValue;
         }
+        int parsed;
         try {
-            return Integer.parseInt(value);
+            parsed = Integer.parseInt(value);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
                     type + " config value must be an integer: " + relativeKey + "=" + value, e);
         }
+        requireWithin(relativeKey, parsed, min, max);
+        return parsed;
     }
 
     /**
-     * 读取长整型配置：未配置或只含空白时取默认值，取值必须是长整型字面量。
+     * 读取长整型配置并校验区间：未配置或只含空白时取默认值（默认值不再校验），取值必须是长整型字面量且落在
+     * {@code [min, max]} 内。
      *
      * @param relativeKey 相对键名
      * @param defaultValue 默认值
+     * @param min 允许的最小值（含）
+     * @param max 允许的最大值（含）
      * @return 配置值或默认值
-     * @throws IllegalArgumentException 取值不是长整型字面量
+     * @throws IllegalArgumentException 取值不是长整型字面量，或不在 {@code [min, max]} 内
      */
-    public long longValue(String relativeKey, long defaultValue) {
+    public long longValue(String relativeKey, long defaultValue, long min, long max) {
         String value = textValue(relativeKey);
         if (value == null) {
             return defaultValue;
         }
-        return parseLong(relativeKey, value);
-    }
-
-    /**
-     * 解析长整型字面量：用于已读出文本的可选数值键（需要区分「未配置」与「非法取值」）。
-     *
-     * @param relativeKey 相对键名，仅用于异常消息
-     * @param value 已读出的非空文本取值
-     * @return 长整型取值
-     * @throws IllegalArgumentException {@code value} 不是长整型字面量
-     */
-    public long parseLong(String relativeKey, String value) {
+        long parsed;
         try {
-            return Long.parseLong(value);
+            parsed = Long.parseLong(value);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
                     type + " config value must be a long: " + relativeKey + "=" + value, e);
         }
+        requireWithin(relativeKey, parsed, min, max);
+        return parsed;
     }
 
     /**
-     * 校验整型配置非负；异常消息只含键名与取值。
+     * 校验数值落在闭区间内；异常消息只含键名与取值。
      *
      * @param relativeKey 相对键名
      * @param value 配置值
-     * @throws IllegalArgumentException 取值为负
+     * @param min 允许的最小值（含）
+     * @param max 允许的最大值（含）
+     * @throws IllegalArgumentException 取值不在 {@code [min, max]} 内
      */
-    public void requireNonNegative(String relativeKey, int value) {
-        requireNonNegative(relativeKey, (long) value);
-    }
-
-    /**
-     * 校验长整型配置非负；异常消息只含键名与取值。
-     *
-     * @param relativeKey 相对键名
-     * @param value 配置值
-     * @throws IllegalArgumentException 取值为负
-     */
-    public void requireNonNegative(String relativeKey, long value) {
-        if (value < 0L) {
-            throw new IllegalArgumentException(
-                    type + " config value must not be negative: " + relativeKey + "=" + value);
-        }
-    }
-
-    /**
-     * 校验整型配置为正；异常消息只含键名与取值。
-     *
-     * @param relativeKey 相对键名
-     * @param value 配置值
-     * @throws IllegalArgumentException 取值非正
-     */
-    public void requirePositive(String relativeKey, int value) {
-        requirePositive(relativeKey, (long) value);
-    }
-
-    /**
-     * 校验长整型配置为正；异常消息只含键名与取值。
-     *
-     * @param relativeKey 相对键名
-     * @param value 配置值
-     * @throws IllegalArgumentException 取值非正
-     */
-    public void requirePositive(String relativeKey, long value) {
-        if (value <= 0L) {
-            throw new IllegalArgumentException(
-                    type + " config value must be positive: " + relativeKey + "=" + value);
+    private void requireWithin(String relativeKey, long value, long min, long max) {
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(type + " config value must be within " + min + "-" + max
+                    + ": " + relativeKey + "=" + value);
         }
     }
 }

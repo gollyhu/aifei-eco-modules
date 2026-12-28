@@ -7,9 +7,9 @@
 package cn.hg.aifei.mq.mqtt5;
 
 import cn.hg.aifei.mq.MessageBusContractTest;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.After;
@@ -61,7 +61,7 @@ public class Mqtt5MessageBusContractTest extends MessageBusContractTest {
     /**
      * 最近创建的总线，供 {@link #closeBus()} 兜底关闭。
      */
-    private MessageBus bus;
+    private AbstractMessageBus bus;
 
     /**
      * 未开启集成测试时跳过整类；开启后不提供任何「连不上即通过」的退路。
@@ -100,20 +100,20 @@ public class Mqtt5MessageBusContractTest extends MessageBusContractTest {
 
     /**
      * 以本用例的随机客户端标识与指定 broker 地址创建 MQTT v5 总线；构造内即建连，broker 不可达时
-     * {@code newBus()} 直接抛 {@code MqException} 使用例失败。
+     * {@link #newBus()} 直接抛 {@code MqException} 使用例失败。
      *
      * @return 新的 MQTT v5 总线
      */
     @Override
-    protected MessageBus newBus() {
+    protected AbstractMessageBus newBus() {
         Properties properties = new Properties();
-        properties.setProperty(MqConfig.TYPE_KEY, Mqtt5Provider.TYPE);
+        properties.setProperty(MqConfig.TYPE_KEY, Mqtt5MessageBus.TYPE);
         // 键名与实现包内的后端专有键一致：broker-url / client-id
         properties.setProperty("mq.mqtt5.broker-url", BROKER_URL);
         properties.setProperty("mq.mqtt5.client-id", TOPIC_PREFIX + instanceId);
 
-        MessageBus created = new Mqtt5MessageBus(MqConfig.parse(properties,
-                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
+        AbstractMessageBus created = new Mqtt5MessageBus(MqConfig.parse(properties,
+                MqBusFactory.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

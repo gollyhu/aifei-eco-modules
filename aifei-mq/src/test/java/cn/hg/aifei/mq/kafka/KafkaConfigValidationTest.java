@@ -10,8 +10,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.MqException;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.Set;
 import org.junit.Test;
@@ -26,16 +26,16 @@ import org.junit.Test;
 public class KafkaConfigValidationTest {
 
     /**
-     * 已注册类型集合，取真实注册表，保证断言与实现同步。
+     * 已注册类型集合，取真实工厂的类型集合，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = MqProviderManager.types();
+    private static final Set<String> REGISTERED = MqBusFactory.types();
 
     /**
      * Kafka：缺 {@code bootstrap-servers} 时构造立即抛 {@link MqException}（在创建生产者客户端之前）。
      */
     @Test
     public void shouldFailFastWhenBootstrapServersMissing() {
-        MqConfig config = configOf(KafkaProvider.TYPE);
+        MqConfig config = configOf(KafkaMessageBus.TYPE);
 
         MqException failure = assertThrows(MqException.class, () -> new KafkaMessageBus(config));
         assertTrue("异常消息应指明缺失的必填键 bootstrap-servers，实际为：" + failure.getMessage(),

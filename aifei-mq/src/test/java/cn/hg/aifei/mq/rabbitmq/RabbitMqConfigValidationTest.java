@@ -11,8 +11,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.MqException;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -33,14 +33,14 @@ import org.junit.Test;
 public class RabbitMqConfigValidationTest {
 
     /**
-     * 已注册类型集合，取真实注册表，保证断言与实现同步。
+     * 已注册类型集合，取真实工厂的类型集合，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = MqProviderManager.types();
+    private static final Set<String> REGISTERED = MqBusFactory.types();
 
     /**
      * 本后端的配置键前缀（模拟使用者的真实写法）。
      */
-    private static final String PREFIX = "mq." + RabbitMqProvider.TYPE + ".";
+    private static final String PREFIX = "mq." + RabbitMqMessageBus.TYPE + ".";
 
     /**
      * 临时密钥库口令。
@@ -135,7 +135,7 @@ public class RabbitMqConfigValidationTest {
      */
     private static Properties baseProperties() {
         Properties properties = new Properties();
-        properties.setProperty(MqConfig.TYPE_KEY, RabbitMqProvider.TYPE);
+        properties.setProperty(MqConfig.TYPE_KEY, RabbitMqMessageBus.TYPE);
         return properties;
     }
 
@@ -148,7 +148,6 @@ public class RabbitMqConfigValidationTest {
         Properties properties = baseProperties();
         properties.setProperty(PREFIX + "host", "127.0.0.1");
         properties.setProperty(PREFIX + "port", "1");
-        properties.setProperty(PREFIX + "connection-timeout-millis", "1000");
         return properties;
     }
 

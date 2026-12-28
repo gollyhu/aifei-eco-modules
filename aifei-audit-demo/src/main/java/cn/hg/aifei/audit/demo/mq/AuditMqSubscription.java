@@ -7,9 +7,9 @@
 package cn.hg.aifei.audit.demo.mq;
 
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
-import cn.hg.aifei.mq.ConsumerKit;
 import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
+import cn.hg.aifei.mq.MqKit;
 
 /**
  * mq 消费端：订阅审计主题并计数，用来证明「mq 落点确实投递过」。
@@ -25,7 +25,7 @@ public final class AuditMqSubscription implements MessageListener {
      * 订阅（必须在 mq 插件启动后调用）。
      */
     public static void subscribe() {
-        ConsumerKit.subscribe(TOPIC, new AuditMqSubscription());
+        MqKit.subscribe(TOPIC, new AuditMqSubscription());
     }
 
     @Override

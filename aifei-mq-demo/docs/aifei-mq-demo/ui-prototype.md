@@ -208,7 +208,7 @@
 | --- | --- | --- | --- | --- |
 | ① | 返回实例列表 | 链接 | — | 回 `/`（**绝对路由**，`location.href = '/'`；不可写相对 `index.html`） |
 | ① | 实例名 / 类型 / 前缀 | 文本 | `state.instance`（若未返回则用 URL 参数）、`state.mqType` | 前缀等宽显示 |
-| ① | 状态徽标 | chip | `state.producerInjected && state.consumerInjected` → 就绪 / 未装配 | — |
+| ① | 状态徽标 | chip | `state.clientInjected` → 就绪 / 未装配 | — |
 | ① | 订阅主题数 | 数值 | `state.subscribedTopics.length` | 点击滚动到订阅卡 |
 | ① | 发送 / 接收 | 数值 | `state.sentCount` / `state.receivedCount` | — |
 | ① | 记录 n/200 | 数值 | `state.messageLogSize` / `state.messageLogCapacity` | 上限读接口，不硬编码 |
@@ -308,7 +308,7 @@
 
 | 页面元素 | 对应端点 / 参数 | 对齐状态 |
 | --- | --- | --- |
-| 实例名 / type / 前缀 / 就绪 / 计数 | `GET /mq/demo/state?instance=` → `mqType` / `producerInjected` / `consumerInjected` / `sentCount` / `receivedCount` / `messageLogSize` / `messageLogCapacity` / `subscribedTopics` | ✔ |
+| 实例名 / type / 前缀 / 就绪 / 计数 | `GET /mq/demo/state?instance=` → `mqType` / `clientInjected` / `sentCount` / `receivedCount` / `messageLogSize` / `messageLogCapacity` / `subscribedTopics` | ✔ |
 | 已订阅 chip | `state.subscribedTopics[]` + `state.subscribers[]`（含来源） | ✔（来源字段由后端补充）；来源「装配期」的 chip 无 `×`（页面无法取消，见 PRD §7 第 14 条） |
 | 订阅 / 取消订阅 | `GET /mq/demo/subscribe`、`GET /mq/demo/unsubscribe`（`instance` + `topic`） | ✔（`unsubscribe` 的 listener 由后端登记表取回）；装配期订阅**不登记进页面登记表**，故对其调 `unsubscribe` 返回 `code=10001`，不在 UI 承诺成功 |
 | 发送（两种方式） | `GET /mq/demo/send`、`GET /mq/demo/send/message`（`instance` + `topic` + `text`） | ✔ |

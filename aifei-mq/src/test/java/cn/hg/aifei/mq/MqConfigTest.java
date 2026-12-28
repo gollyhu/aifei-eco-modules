@@ -13,21 +13,29 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.internal.MqConfig;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.Test;
 
 /**
- * {@link MqConfig} 的默认值、类型白名单校验、实例前缀与后端专有键读取，以及 {@code mq.names} 的解析与校验。
+ * {@link MqConfig} 的默认值、类型白名单校验、实例前缀与后端专有键读取（含取值区间校验），
+ * {@code mq.names} 的解析与校验，以及「已删除的调优键不再被主源码读取」的源码扫描。
  */
 public class MqConfigTest {
 
     /**
-     * 白名单取本地字面集合：core 不自带任何 provider 实现，本类只验证校验逻辑，不依赖真实注册表全集。
+     * 白名单取本地字面集合：本类只验证校验逻辑，不依赖真实后端的类型全集。
      */
     private static final Set<String> REGISTERED =
             Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(MqConfig.DEFAULT_TYPE, "rocketmq")));
@@ -36,6 +44,37 @@ public class MqConfigTest {
      * 主实例名，本类用例中反复用作实例名入参。
      */
     private static final String MAIN = MqConfig.MAIN_INSTANCE_NAME;
+
+    /**
+     * 扫描对象：主源码根目录，相对模块根（故本测试必须在 {@code aifei-mq} 根目录内执行）。
+     */
+    private static final Path SOURCE_ROOT = Paths.get("src/main/java");
+
+    /**
+     * 极简重设计后已删除的 22 个调优配置键中，kafka 的 {@code client-id} 由 {@link #CLIENT_ID_KEY} 单独校验；
+     * 其余 21 处读取（{@code rabbitmq} 4 / {@code mqtt} 4 / {@code mqtt5} 5 / {@code kafka} 4 /
+     * {@code redisstream} 4）按字面量去重后为下列 15 个。这些键不再被主源码读取，配置中残留时按未知键静默忽略，
+     * 故其带引号的键字面量不得再出现在任何主源码文件中。
+     */
+    private static final Set<String> REMOVED_TUNING_KEYS = new LinkedHashSet<>(Arrays.asList(
+            "connection-timeout-millis", "auto-reconnect", "network-recovery-interval-millis", "topology-recovery",
+            "keep-alive-seconds", "connection-timeout-seconds", "reconnect-delay-max-millis",
+            "reconnect-delay-millis", "request-timeout-ms", "reconnect-backoff-ms", "retry-backoff-ms",
+            "poll-timeout-ms", "count", "block-ms", "timeout-millis"
+    ));
+
+    /**
+     * 仍合法保留的后端键：{@code client-id} 是 MQTT 会话标识，只允许两个 MQTT 实现读取。
+     */
+    private static final String CLIENT_ID_KEY = "client-id";
+
+    /**
+     * {@code client-id} 键唯一允许出现的两个主源码文件（相对 {@code src/main/java}）。
+     */
+    private static final Set<String> CLIENT_ID_OWNERS = new LinkedHashSet<>(Arrays.asList(
+            "cn/hg/aifei/mq/mqtt/MqttMessageBus.java",
+            "cn/hg/aifei/mq/mqtt5/Mqtt5MessageBus.java"
+    ));
 
     /**
      * 未配置 {@code mq.type} 时取默认内存后端；主实例前缀为根级 {@code mq}。
@@ -195,7 +234,7 @@ public class MqConfigTest {
     }
 
     /**
-     * 类型化读取与取值校验：合法取值按字面量解析、缺省回落默认值或 {@code null}、非法取值一律失败。
+     * 类型化读取与取值校验：合法取值按字面量解析、缺省回落默认值或 {@code null}、非法取值与越界取值一律失败。
      */
     @Test
     public void shouldReadTypedValuesAndRejectIllegalOnes() {
@@ -205,10 +244,11 @@ public class MqConfigTest {
                 "mq.memory.on", "TRUE",
                 "mq.memory.off", "false",
                 "mq.memory.bad-flag", "yes",
-                "mq.memory.count", "42",
-                "mq.memory.bad-count", "4x",
+                "mq.memory.number", "42",
+                "mq.memory.bad-number", "4x",
                 "mq.memory.big", "9000000000",
-                "mq.memory.bad-big", "1.5"), REGISTERED, MAIN);
+                "mq.memory.bad-big", "1.5",
+                "mq.memory.negative", "-1"), REGISTERED, MAIN);
 
         assertEquals("hello", config.textValue("text"));
         assertNull(config.textValue("missing"));
@@ -218,25 +258,98 @@ public class MqConfigTest {
         assertTrue(config.booleanValue("on", false));
         assertFalse(config.booleanValue("off", true));
         assertTrue(config.booleanValue("missing", true));
-        assertEquals(42, config.intValue("count", 0));
-        assertEquals(7, config.intValue("missing", 7));
-        assertEquals(9000000000L, config.longValue("big", 0L));
-        assertEquals(7L, config.longValue("missing", 7L));
-        assertEquals(9000000000L, config.parseLong("big", "9000000000"));
+        assertEquals(42, config.intValue("number", 0, 0, Integer.MAX_VALUE));
+        assertEquals(7, config.intValue("missing", 7, 0, Integer.MAX_VALUE));
+        assertEquals(9000000000L, config.longValue("big", 0L, 0L, Long.MAX_VALUE));
+        assertEquals(7L, config.longValue("missing", 7L, 0L, Long.MAX_VALUE));
 
         assertThrows(IllegalArgumentException.class, () -> config.booleanValue("bad-flag", false));
-        assertThrows(IllegalArgumentException.class, () -> config.intValue("bad-count", 0));
-        assertThrows(IllegalArgumentException.class, () -> config.longValue("bad-big", 0L));
-        assertThrows(IllegalArgumentException.class, () -> config.parseLong("big", "not-a-number"));
+        assertThrows(IllegalArgumentException.class, () -> config.intValue("bad-number", 0, 0, Integer.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> config.longValue("bad-big", 0L, 0L, Long.MAX_VALUE));
 
-        config.requireNonNegative("count", 0);
-        config.requireNonNegative("count", 0L);
-        config.requirePositive("count", 42);
-        config.requirePositive("count", 42L);
-        assertThrows(IllegalArgumentException.class, () -> config.requireNonNegative("count", -1));
-        assertThrows(IllegalArgumentException.class, () -> config.requireNonNegative("count", -1L));
-        assertThrows(IllegalArgumentException.class, () -> config.requirePositive("count", 0));
-        assertThrows(IllegalArgumentException.class, () -> config.requirePositive("count", 0L));
+        IllegalArgumentException outOfIntRange = assertThrows(IllegalArgumentException.class,
+                () -> config.intValue("number", 0, 50, 100));
+        assertTrue("越界消息应含类型、区间与键值，实际：" + outOfIntRange.getMessage(),
+                outOfIntRange.getMessage().contains("memory config value must be within 50-100: number=42"));
+        assertThrows(IllegalArgumentException.class,
+                () -> config.intValue("negative", 0, 0, Integer.MAX_VALUE));
+        IllegalArgumentException outOfLongRange = assertThrows(IllegalArgumentException.class,
+                () -> config.longValue("big", 0L, 1L, 100L));
+        assertTrue("越界消息应含类型、区间与键值，实际：" + outOfLongRange.getMessage(),
+                outOfLongRange.getMessage().contains("memory config value must be within 1-100: big=9000000000"));
+    }
+
+    /**
+     * 已删除的调优键被静默忽略：扫描 {@code src/main/java} 下全部 {@code .java} 源码文本，这些键不得再以
+     * 带引号的键字面量出现；唯一保留的 {@code client-id} 也只允许出现在两个 MQTT 实现里（{@code kafka} 等
+     * 其它后端不得读取）。
+     *
+     * @throws IOException 读取源码失败
+     */
+    @Test
+    public void shouldNotReadRemovedTuningKeys() throws IOException {
+        List<String> violations = new ArrayList<>();
+        Set<String> clientIdOwners = new LinkedHashSet<>();
+        for (Path file : sourceFiles()) {
+            String code = read(file);
+            String relative = relativePath(file);
+            for (String key : REMOVED_TUNING_KEYS) {
+                if (code.contains("\"" + key + "\"")) {
+                    violations.add(relative + " 读取了已删除的调优键 " + key);
+                }
+            }
+            if (code.contains("\"" + CLIENT_ID_KEY + "\"")) {
+                if (CLIENT_ID_OWNERS.contains(relative)) {
+                    clientIdOwners.add(relative);
+                } else {
+                    violations.add(relative + " 读取了仅属于 MQTT 实现的键 " + CLIENT_ID_KEY);
+                }
+            }
+        }
+
+        assertTrue("已删除的调优键不得再被主源码读取，违规：" + violations, violations.isEmpty());
+        assertEquals("client-id 应仍只由两个 MQTT 实现读取，实际：" + clientIdOwners,
+                CLIENT_ID_OWNERS, clientIdOwners);
+    }
+
+    /**
+     * 收集主源码下全部 Java 文件，作为扫描对象。
+     *
+     * @return Java 源码文件列表
+     * @throws IOException 遍历目录失败
+     */
+    private static List<Path> sourceFiles() throws IOException {
+        assertTrue("源码目录不存在，测试需在模块根目录执行：" + SOURCE_ROOT.toAbsolutePath(),
+                Files.exists(SOURCE_ROOT));
+        List<Path> files = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(SOURCE_ROOT)) {
+            stream.filter(path -> path.toString().endsWith(".java"))
+                    .filter(Files::isRegularFile)
+                    .forEach(files::add);
+        }
+        assertFalse("未扫描到任何 Java 源码", files.isEmpty());
+        return files;
+    }
+
+    /**
+     * 取源码文件相对 {@code src/main/java} 的路径，并统一以 {@code /} 分隔，使断言不受操作系统影响。
+     *
+     * @param file 源码文件
+     * @return 归一化后的相对路径
+     */
+    private static String relativePath(Path file) {
+        return SOURCE_ROOT.relativize(file).toString().replace('\\', '/');
+    }
+
+    /**
+     * 以 UTF-8 读取源码文本。
+     *
+     * @param file 源码文件
+     * @return 源码全文
+     * @throws IOException 读取失败
+     */
+    private static String read(Path file) throws IOException {
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     }
 
     /**

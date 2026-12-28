@@ -7,11 +7,9 @@
 package cn.hg.aifei.mq.kafka;
 
 import cn.hg.aifei.mq.Message;
-import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
-import cn.hg.aifei.mq.internal.LocalSubscriptions;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,7 +36,7 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 
 /**
  * Kafka 后端总线（实验性，未真机验证）：构造内创建生产者（客户端<b>懒连接</b>）；消费侧延迟到<b>首次订阅</b>才
- * 创建消费者、订阅主题并启动<b>拉取循环线程</b>（以 {@code poll-timeout-ms} 阻塞）。
+ * 创建消费者、订阅主题并启动<b>拉取循环线程</b>（以固定超时阻塞）。
  *
  * <p><b>懒连接</b>：客户端构造期不探测 broker，故 broker 不可达时构造仍成功——「启动成功」≠「broker 可达」，故障
  * 延迟到首次 {@code send} / 拉取才以 {@link MqException} 暴露（与 RocketMQ 同构）。{@code topic} 即 Kafka topic
@@ -47,8 +45,14 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
  *
  * <p>投递保证 at-least-once：位点自动提交，故障 / 重试下可能重复消费，监听器需幂等。{@code unsubscribe} 只解除本地
  * 登记（不离开消费组、不撤销 broker 侧订阅）。以上为各后端共同底线，差异在允许范围内。</p>
+ *
+ * <p>客户端标识、请求超时与重连 / 重试退避都属客户端调优，不作配置项：客户端标识每次构造生成为
+ * {@code kafka-<UUID>}，请求超时与退避取客户端默认值，拉取循环单次阻塞上限固定 1 秒。</p>
  */
-public class KafkaMessageBus implements MessageBus {
+public class KafkaMessageBus extends AbstractMessageBus {
+
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
+    public static final String TYPE = "kafka";
 
     /** broker 地址列表配置键：形如 {@code host:port}，多个以 {@code ,} 分隔。 */
     private static final String KEY_BOOTSTRAP_SERVERS = "bootstrap-servers";
@@ -61,9 +65,6 @@ public class KafkaMessageBus implements MessageBus {
 
     /** 生产者应答级别配置键。 */
     private static final String KEY_ACKS = "acks";
-
-    /** 客户端标识配置键。 */
-    private static final String KEY_CLIENT_ID = "client-id";
 
     /** 安全协议配置键。 */
     private static final String KEY_SECURITY_PROTOCOL = "security-protocol";
@@ -80,20 +81,7 @@ public class KafkaMessageBus implements MessageBus {
     /** 完整 JAAS 配置串配置键；凭据整体落此，只进配置域。 */
     private static final String KEY_SASL_JAAS_CONFIG = "sasl-jaas-config";
 
-    /** 请求超时（毫秒）配置键。 */
-    private static final String KEY_REQUEST_TIMEOUT_MS = "request-timeout-ms";
-
-    /** 连接层重连退避（毫秒）配置键。 */
-    private static final String KEY_RECONNECT_BACKOFF_MS = "reconnect-backoff-ms";
-
-    /** 可重试请求的重试退避（毫秒）配置键。 */
-    private static final String KEY_RETRY_BACKOFF_MS = "retry-backoff-ms";
-
-    /** 消费拉取循环单次阻塞上限（毫秒）配置键。 */
-    private static final String KEY_POLL_TIMEOUT_MS = "poll-timeout-ms";
-
-    // 默认值与上方键名逐一对应（group-id / auto-offset-reset / acks / request-timeout-ms /
-    // reconnect-backoff-ms / retry-backoff-ms / poll-timeout-ms）；起始策略取 earliest，与 RocketMQ 的
+    // 默认值与上方键名逐一对应（group-id / auto-offset-reset / acks）；起始策略取 earliest，与 RocketMQ 的
     // CONSUME_FROM_FIRST_OFFSET 取舍一致
     private static final String DEFAULT_GROUP_ID = "aifei-mq";
 
@@ -101,18 +89,11 @@ public class KafkaMessageBus implements MessageBus {
 
     private static final String DEFAULT_ACKS = "1";
 
-    private static final int DEFAULT_REQUEST_TIMEOUT_MS = 30000;
-
-    private static final int DEFAULT_RECONNECT_BACKOFF_MS = 50;
-
-    private static final int DEFAULT_RETRY_BACKOFF_MS = 100;
-
-    private static final int DEFAULT_POLL_TIMEOUT_MS = 1000;
+    /** 消费拉取循环单次阻塞上限（毫秒）：决定拉取循环对关闭与新增订阅的响应延迟，不作配置项。 */
+    private static final int POLL_TIMEOUT_MILLIS = 1000;
 
     /** 关闭客户端与等待拉取线程退出的超时（毫秒）。 */
     private static final long CLOSE_TIMEOUT_MILLIS = 5000L;
-
-    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已向消费者登记订阅的主题；由 {@link #consumerLock} 保护。 */
     private final Set<String> subscribedTopics = new LinkedHashSet<>();
@@ -124,8 +105,6 @@ public class KafkaMessageBus implements MessageBus {
 
     /** 消费者配置，首次订阅时用于创建消费者。 */
     private final Map<String, Object> consumerProps;
-
-    private final int pollTimeoutMs;
 
     /** 保护消费者客户端的创建、订阅登记与启动。 */
     private final Object consumerLock = new Object();
@@ -145,7 +124,7 @@ public class KafkaMessageBus implements MessageBus {
      * 读取配置并创建生产者客户端与消费者配置：只对<b>配置</b>错误立即失败，<b>不</b>校验 broker 连通性。
      *
      * @param config 配置对象
-     * @throws IllegalArgumentException {@code config} 为 {@code null}，或数值键取值非法
+     * @throws IllegalArgumentException {@code config} 为 {@code null}
      * @throws MqException 未配置 broker 地址，或生产者客户端初始化失败
      */
     public KafkaMessageBus(MqConfig config) {
@@ -160,20 +139,12 @@ public class KafkaMessageBus implements MessageBus {
         String groupId = config.stringValue(KEY_GROUP_ID, DEFAULT_GROUP_ID);
         String autoOffsetReset = config.stringValue(KEY_AUTO_OFFSET_RESET, DEFAULT_AUTO_OFFSET_RESET);
         String acks = config.stringValue(KEY_ACKS, DEFAULT_ACKS);
-        String clientId = config.stringValue(KEY_CLIENT_ID, generatedClientId());
+        String clientId = generatedClientId();
         String securityProtocol = config.textValue(KEY_SECURITY_PROTOCOL);
         String saslMechanism = config.textValue(KEY_SASL_MECHANISM);
         String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
         String saslJaasConfig = config.textValue(KEY_SASL_JAAS_CONFIG);
-        int requestTimeoutMs = config.intValue(KEY_REQUEST_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS);
-        int reconnectBackoffMs = config.intValue(KEY_RECONNECT_BACKOFF_MS, DEFAULT_RECONNECT_BACKOFF_MS);
-        int retryBackoffMs = config.intValue(KEY_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS);
-        int pollTimeoutMsValue = config.intValue(KEY_POLL_TIMEOUT_MS, DEFAULT_POLL_TIMEOUT_MS);
-        config.requireNonNegative(KEY_REQUEST_TIMEOUT_MS, requestTimeoutMs);
-        config.requireNonNegative(KEY_RECONNECT_BACKOFF_MS, reconnectBackoffMs);
-        config.requireNonNegative(KEY_RETRY_BACKOFF_MS, retryBackoffMs);
-        config.requireNonNegative(KEY_POLL_TIMEOUT_MS, pollTimeoutMsValue);
 
         String jaasConfig = resolveJaasConfig(saslJaasConfig, saslMechanism, username, password);
 
@@ -181,9 +152,6 @@ public class KafkaMessageBus implements MessageBus {
         producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         producerProps.put(ProducerConfig.ACKS_CONFIG, acks);
         producerProps.put(ProducerConfig.CLIENT_ID_CONFIG, clientId);
-        producerProps.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, requestTimeoutMs);
-        producerProps.put(ProducerConfig.RECONNECT_BACKOFF_MS_CONFIG, reconnectBackoffMs);
-        producerProps.put(ProducerConfig.RETRY_BACKOFF_MS_CONFIG, retryBackoffMs);
         producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
         producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
         applySecurity(producerProps, securityProtocol, saslMechanism, jaasConfig);
@@ -194,9 +162,6 @@ public class KafkaMessageBus implements MessageBus {
         consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, autoOffsetReset);
         consumerProps.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, Boolean.TRUE);
         consumerProps.put(ConsumerConfig.CLIENT_ID_CONFIG, clientId);
-        consumerProps.put(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, requestTimeoutMs);
-        consumerProps.put(ConsumerConfig.RECONNECT_BACKOFF_MS_CONFIG, reconnectBackoffMs);
-        consumerProps.put(ConsumerConfig.RETRY_BACKOFF_MS_CONFIG, retryBackoffMs);
         consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         applySecurity(consumerProps, securityProtocol, saslMechanism, jaasConfig);
@@ -208,15 +173,11 @@ public class KafkaMessageBus implements MessageBus {
             throw new MqException("failed to initialize kafka producer", e);
         }
         this.consumerProps = consumerProps;
-        this.pollTimeoutMs = pollTimeoutMsValue;
     }
 
     /** {@inheritDoc} */
     @Override
-    public void close() {
-        if (!subscriptions.close()) {
-            return;
-        }
+    protected void closeResources() {
         org.apache.kafka.clients.consumer.KafkaConsumer<byte[], byte[]> client = consumerClient;
         if (client != null) {
             if (consumerStarted) {
@@ -253,7 +214,7 @@ public class KafkaMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        subscriptions.requireOpen();
+        requireOpen();
         ProducerRecord<byte[], byte[]> record = new ProducerRecord<>(message.topic(), null, message.payload());
         try {
             Future<RecordMetadata> future = producerClient.send(record);
@@ -277,20 +238,15 @@ public class KafkaMessageBus implements MessageBus {
     }
 
     /**
-     * 登记监听器：本地登记后，首次调用会创建消费者、订阅当前全部主题并启动拉取循环线程；此后新增主题会触发
-     * 重新订阅（经 {@code wakeup} 交由拉取循环执行，KafkaConsumer 非线程安全）。
+     * 首次调用会创建消费者、订阅当前全部主题并启动拉取循环线程；此后新增主题会触发重新订阅（经 {@code wakeup}
+     * 交由拉取循环执行，KafkaConsumer 非线程安全）。
      *
      * @param topic 主题，即 Kafka topic 名
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
      * @throws MqException 消费者创建或订阅失败
      */
     @Override
-    public void subscribe(String topic, MessageListener listener) {
-        subscriptions.requireOpen();
+    protected void onSubscribe(String topic) {
         synchronized (consumerLock) {
-            subscriptions.requireOpen();
-            subscriptions.subscribe(topic, listener);
             boolean newTopic = subscribedTopics.add(topic);
             if (newTopic) {
                 topicSnapshot = new ArrayList<>(subscribedTopics);
@@ -325,37 +281,25 @@ public class KafkaMessageBus implements MessageBus {
     }
 
     /**
-     * 按<b>实例身份</b>移除该监听器，只解除本地登记（尽力语义：不离开消费组、不撤销 broker 侧订阅）；
-     * 目标不存在时静默返回。
-     *
-     * @param topic 主题
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
-     */
-    @Override
-    public void unsubscribe(String topic, MessageListener listener) {
-        subscriptions.unsubscribe(topic, listener);
-    }
-
-    /**
-     * 拉取循环：以 {@code poll-timeout-ms} 阻塞拉取，逐条按本地登记顺序派发；被 {@code wakeup} 打断时按状态判定
+     * 拉取循环：以固定超时阻塞拉取，逐条按本地登记顺序派发；被 {@code wakeup} 打断时按状态判定
      * 是重新订阅还是退出。
      */
     private void pollLoop() {
-        while (!subscriptions.isClosed()) {
+        while (!isClosed()) {
             try {
                 if (reSubscribe) {
                     reSubscribe = false;
                     consumerClient.subscribe(topicSnapshot);
                 }
-                ConsumerRecords<byte[], byte[]> records = consumerClient.poll(Duration.ofMillis(pollTimeoutMs));
+                ConsumerRecords<byte[], byte[]> records =
+                        consumerClient.poll(Duration.ofMillis(POLL_TIMEOUT_MILLIS));
                 for (ConsumerRecord<byte[], byte[]> record : records) {
                     dispatch(record);
                 }
             } catch (WakeupException e) {
                 // 唤醒用于新增订阅或关闭：由循环顶部的状态判定继续或退出
             } catch (RuntimeException e) {
-                // 拉取循环故障就地隔离：退出循环避免空转打爆 CPU（监听器异常已在 dispatch 内单独隔离）
+                // 拉取循环故障就地隔离：退出循环避免空转打爆 CPU（监听器异常已在派发内单独隔离）
                 return;
             }
         }
@@ -367,16 +311,16 @@ public class KafkaMessageBus implements MessageBus {
      * @param record 拉取到的记录
      */
     private void dispatch(ConsumerRecord<byte[], byte[]> record) {
-        subscriptions.dispatch(record.topic(), record.topic(), record.value());
+        dispatch(record.topic(), record.topic(), record.value());
     }
 
     /**
-     * 生成客户端标识：未配置 {@code client-id} 时使用，保证非空。
+     * 生成客户端标识：每次构造都生成新标识，使同一实例的多个总线在 broker 侧互相区分。
      *
      * @return 客户端标识
      */
     private static String generatedClientId() {
-        return KafkaProvider.TYPE + "-" + UUID.randomUUID();
+        return TYPE + "-" + UUID.randomUUID();
     }
 
     /**

@@ -19,14 +19,14 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 
 | 测试类 | 类型 | 覆盖 |
 | --- | --- | --- |
-| `ArchitectureBoundaryTest` | 架构门禁（6 例） | 包边界、公共面 8 类型、services 声明与 provider 类型一致 |
-| `MessageBusContractTest` | 契约基类（abstract） | `MessageBus` 的**共同底线**；提供异步轮询等待钩子；含 10 个共同底线用例（不单独执行，由各后端子类继承） |
-| `MqConfigTest` | 单元 | 配置默认值、类型白名单、实例前缀与后端键读取、命名实例解析与校验 |
+| `ArchitectureBoundaryTest` | 架构门禁（7 例） | 包边界、公共面 6 类型、`MqBusFactory.types()` 与 7 个实现包互相锁定、实现包复用 `AbstractMessageBus` 底线 |
+| `MessageBusContractTest` | 契约基类（abstract） | `AbstractMessageBus` 的**共同底线**；提供异步轮询等待钩子；含 10 个共同底线用例（不单独执行，由各后端子类继承） |
+| `MqConfigTest` | 单元 | 配置默认值、类型白名单、实例前缀与后端键读取（含取值区间校验）、命名实例解析与校验、已删调优键不再被主源码读取 |
 | `MessageTest` / `SendResultTest` | 单元 | 值对象校验、防御性拷贝、值语义 |
 | `MqValidatorTest` | 单元 | 参数校验规则与异常类型 |
 | `MqInstanceManagerTest` | 单元 | 多实例登记 / 按名取用 / 清除，取用期异常顺序 |
-| `ProducerKitTest` / `ConsumerKitTest` | 单元 | 未启动状态异常、`use(name)` 校验顺序、静态短写转发 |
-| `internal.MqProviderManagerTest` | 单元 | 按 `type()` 建索引、同类型重复实现报错、类型缺失报错且不泄露配置取值 |
+| `MqKitTest` | 单元 | 未启动状态异常、`use(name)` 校验顺序、5 个静态镜像转发 |
+| `internal.MqBusFactoryTest` | 单元 | `types()` 7 项与顺序稳定且不可修改、按类型分派到各自后端、未知类型报错且不泄露配置取值 |
 | `MemoryMessageBusContractTest` | 契约实现 | 内存后端继承共同底线 + 内存专有用例（单主题 FIFO、多订阅者顺序、`messageId` 递增、同一消息对象、取消末个监听器后保留空列表等） |
 | `MqPluginTest` | 单元（装配） | 装配生命周期、多实例隔离、幂等、未注册后端 / 非法实例名 / 命名实例失败 / 框架桥失败均不留半装配 |
 | `XxxMessageBusContractTest`（6 个） | 契约实现（集成） | 各后端继承共同底线；**默认关闭**；差异断言不入基类 |
@@ -34,16 +34,16 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 
 ### 实测计数
 
-`mvn clean verify` → **`Tests run: 152 / Failures: 0 / Errors: 0 / Skipped: 60`**：执行 **92**（门禁 6 + 单元 76 + 配置校验 10）+ 跳过 **60**（6 个集成契约类各 10）；6 个后端子类继承的 10 例与基类 `MessageBusContractTest` 的 10 个方法为同一批代码（`MemoryMessageBusContractTest` 另继承一次，故该批在默认构建中只执行 1 份）。
+`mvn clean verify` → **`Tests run: 149 / Failures: 0 / Errors: 0 / Skipped: 60`**：执行 **89**（门禁 7 + 单元 72 + 配置校验 10）+ 跳过 **60**（6 个集成契约类各 10）；6 个后端子类继承的 10 例与基类 `MessageBusContractTest` 的 10 个方法为同一批代码（`MemoryMessageBusContractTest` 另继承一次，故该批在默认构建中只执行 1 份）。
 
 ## 架构门禁
 
-`ArchitectureBoundaryTest`（6 例）在模块根执行，按源码文本断言，**不得放宽或绕过**：
-① `thirdPartyOnlyInImplementationPackage`；② `frameworkOnlyInBridgePackage`；③ `noSqlReference`；④ `aifeiBridgePackageExists`；⑤ `publicSurfaceExact`（精确 8 类型）；⑥ `providerDeclarationsMatchTypes`（services 恰 7 行、与 `type()` 集合一致）。
+`ArchitectureBoundaryTest`（7 例）在模块根执行，按源码文本断言，**不得放宽或绕过**：
+① `thirdPartyOnlyInImplementationPackage`；② `frameworkOnlyInBridgePackage`；③ `noSqlReference`；④ `aifeiBridgePackageExists`；⑤ `publicSurfaceExact`（精确 6 类型）；⑥ `backendTypesMatchImplementationPackages`（实现包目录集合 == `MqBusFactory.types()` == 7 个后端，每包恰 1 个 `.java` 且 `TYPE` 常量与包同名）；⑦ `implementationPackagesReuseSharedBaseline`（实现包必须 `extends AbstractMessageBus` 且不得声明 `subscribe` / `unsubscribe` 方法——防共同底线被复制）。
 
 ## 契约测试约定
 
-`MessageBusContractTest` 以抽象工厂 `protected abstract MessageBus newBus();` 承载契约，新增后端只需新增子类实现 `newBus()`。基类**只断言跨后端共同底线**；后端专有行为（投递模型、线程模型、有序性、投递保证与重复、持久化、无订阅者时的消息去留、`messageId` 格式、消费位点 / 消费组、取消的尽力语义）**不得写入基类**。
+`MessageBusContractTest` 以抽象工厂 `protected abstract AbstractMessageBus newBus();` 承载契约，并用 `client(bus)` 取 `BusClient` 视图；新增后端只需新增子类实现 `newBus()`。基类**只断言跨后端共同底线**；后端专有行为（投递模型、线程模型、有序性、投递保证与重复、持久化、无订阅者时的消息去留、`messageId` 格式、消费位点 / 消费组、取消的尽力语义）**不得写入基类**。
 
 - **异步后端适配**：真实后端投递异步，基类提供轮询等待钩子，投递类断言一律「等待条件成立（带超时）」；断言使用的容器须线程安全。
 - **投递强度**：真实后端为 at-least-once，基类只断言「至少收到且内容正确」，**不得断言「恰好一次」**；「恰好一次」是内存后端特性，落 `MemoryMessageBusContractTest`。

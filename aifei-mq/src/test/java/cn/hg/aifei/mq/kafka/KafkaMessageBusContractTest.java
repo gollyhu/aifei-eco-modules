@@ -7,9 +7,9 @@
 package cn.hg.aifei.mq.kafka;
 
 import cn.hg.aifei.mq.MessageBusContractTest;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.After;
@@ -25,9 +25,9 @@ import org.junit.Before;
  * 不报错，故障延迟到首个 {@code send} / {@code subscribe} 处以 {@code MqException} 使用例失败——不得把
  * 「建总线未报错」当作「后端可达」（与 RocketMQ 同构）。</p>
  *
- * <p>隔离：每个用例各自新建总线，故各持有<b>随机消费组 {@code group-id}</b>、<b>随机 {@code client-id}</b>
- * 与 {@link #topic(String)} 派生的<b>随机主题前缀</b>，避免与历史残留消息、位点、并行实例互相干扰；
- * {@link #closeBus()} 兜底关闭总线（基类用例内已关闭，关闭幂等）。</p>
+ * <p>隔离：每个用例各自新建总线，故各持有<b>随机消费组 {@code group-id}</b> 与 {@link #topic(String)} 派生的
+ * <b>随机主题前缀</b>，避免与历史残留消息、位点、并行实例互相干扰；{@link #closeBus()} 兜底关闭总线
+ * （基类用例内已关闭，关闭幂等）。</p>
  *
  * <p>本类<b>只</b>继承运行共同底线用例，不写任何后端差异断言（投递模型、有序性、投递保证、
  * {@code messageId} 语义、消费位点 / 消费组、取消订阅的尽力语义等差异
@@ -57,14 +57,14 @@ public class KafkaMessageBusContractTest extends MessageBusContractTest {
     private static final String TOPIC_PREFIX = "aifeimq_";
 
     /**
-     * 消费组、客户端标识与主题前缀共用的随机后缀；每个用例一个新实例，故互不相同。
+     * 消费组与主题前缀共用的随机后缀；每个用例一个新实例，故互不相同。
      */
     private final String instanceId = UUID.randomUUID().toString().replace("-", "");
 
     /**
      * 最近创建的总线，供 {@link #closeBus()} 兜底关闭。
      */
-    private MessageBus bus;
+    private AbstractMessageBus bus;
 
     /**
      * 未开启集成测试时跳过整类；开启后不提供任何「连不上即通过」的退路。
@@ -102,22 +102,21 @@ public class KafkaMessageBusContractTest extends MessageBusContractTest {
     }
 
     /**
-     * 以随机消费组 / 客户端标识与指定 broker 地址创建 Kafka 总线；客户端懒连接，构造不校验 broker 连通性，
+     * 以随机消费组与指定 broker 地址创建 Kafka 总线；客户端懒连接，构造不校验 broker 连通性，
      * 不可达通常延迟到首个 {@code send} / {@code subscribe} 才失败。
      *
      * @return 新的 Kafka 总线
      */
     @Override
-    protected MessageBus newBus() {
+    protected AbstractMessageBus newBus() {
         Properties properties = new Properties();
-        properties.setProperty(MqConfig.TYPE_KEY, KafkaProvider.TYPE);
-        // 键名与实现包内的后端专有键一致：bootstrap-servers / group-id / client-id
+        properties.setProperty(MqConfig.TYPE_KEY, KafkaMessageBus.TYPE);
+        // 键名与实现包内的后端专有键一致：bootstrap-servers / group-id
         properties.setProperty("mq.kafka.bootstrap-servers", BOOTSTRAP_SERVERS);
         properties.setProperty("mq.kafka.group-id", "aifeimq_group_" + instanceId);
-        properties.setProperty("mq.kafka.client-id", TOPIC_PREFIX + instanceId);
 
-        MessageBus created = new KafkaMessageBus(MqConfig.parse(properties,
-                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
+        AbstractMessageBus created = new KafkaMessageBus(MqConfig.parse(properties,
+                MqBusFactory.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

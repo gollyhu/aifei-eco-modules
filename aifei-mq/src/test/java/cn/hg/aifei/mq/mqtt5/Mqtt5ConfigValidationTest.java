@@ -10,8 +10,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.mq.MqException;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.Set;
 import org.junit.Test;
@@ -26,16 +26,16 @@ import org.junit.Test;
 public class Mqtt5ConfigValidationTest {
 
     /**
-     * 已注册类型集合，取真实注册表，保证断言与实现同步。
+     * 已注册类型集合，取真实工厂的类型集合，保证断言与实现同步。
      */
-    private static final Set<String> REGISTERED = MqProviderManager.types();
+    private static final Set<String> REGISTERED = MqBusFactory.types();
 
     /**
      * MQTT v5.0：缺 {@code broker-url} 时构造立即抛 {@link MqException}（在建连之前）。
      */
     @Test
     public void shouldFailFastWhenBrokerUrlMissing() {
-        MqConfig config = configOf(Mqtt5Provider.TYPE);
+        MqConfig config = configOf(Mqtt5MessageBus.TYPE);
 
         MqException failure = assertThrows(MqException.class, () -> new Mqtt5MessageBus(config));
         assertTrue("异常消息应指明缺失的必填键 broker-url，实际为：" + failure.getMessage(),

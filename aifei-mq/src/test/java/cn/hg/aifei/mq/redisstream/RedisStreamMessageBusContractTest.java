@@ -7,9 +7,9 @@
 package cn.hg.aifei.mq.redisstream;
 
 import cn.hg.aifei.mq.MessageBusContractTest;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.After;
@@ -68,7 +68,7 @@ public class RedisStreamMessageBusContractTest extends MessageBusContractTest {
     /**
      * 最近创建的总线，供 {@link #closeBus()} 兜底关闭。
      */
-    private MessageBus bus;
+    private AbstractMessageBus bus;
 
     /**
      * 未开启集成测试时跳过整类；开启后不提供任何「连不上即通过」的退路。
@@ -112,17 +112,17 @@ public class RedisStreamMessageBusContractTest extends MessageBusContractTest {
      * @return 新的 Redis Streams 总线
      */
     @Override
-    protected MessageBus newBus() {
+    protected AbstractMessageBus newBus() {
         Properties properties = new Properties();
-        properties.setProperty(MqConfig.TYPE_KEY, RedisStreamProvider.TYPE);
+        properties.setProperty(MqConfig.TYPE_KEY, RedisStreamMessageBus.TYPE);
         // 键名与实现包内的后端专有键一致：host / port / group / consumer-name
         properties.setProperty("mq.redisstream.host", HOST);
         properties.setProperty("mq.redisstream.port", PORT);
         properties.setProperty("mq.redisstream.group", "aifeimq_group_" + instanceId);
         properties.setProperty("mq.redisstream.consumer-name", "aifeimq_consumer_" + instanceId);
 
-        MessageBus created = new RedisStreamMessageBus(MqConfig.parse(properties,
-                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
+        AbstractMessageBus created = new RedisStreamMessageBus(MqConfig.parse(properties,
+                MqBusFactory.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

@@ -6,13 +6,11 @@
 
 package cn.hg.aifei.mq.internal;
 
-import cn.hg.aifei.mq.Consumer;
 import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
-import cn.hg.aifei.mq.Producer;
 
 /**
- * 消息接口参数的共用校验：主题、载荷、文本、消息、消息标识、监听器、生产者与消费者。
+ * 消息接口参数的共用校验：主题、载荷、文本、消息、消息标识与监听器。
  *
  * <p>校验规则与异常类型只在本类定义，实现类不得复制。违规一律抛 {@link IllegalArgumentException}。</p>
  */
@@ -93,30 +91,6 @@ public final class MqValidator {
     public static void requireListener(MessageListener listener) {
         if (listener == null) {
             throw new IllegalArgumentException("listener can not be null");
-        }
-    }
-
-    /**
-     * 校验生产者非 {@code null}。
-     *
-     * @param producer 生产者
-     * @throws IllegalArgumentException {@code producer} 为 {@code null}
-     */
-    public static void requireProducer(Producer producer) {
-        if (producer == null) {
-            throw new IllegalArgumentException("producer can not be null");
-        }
-    }
-
-    /**
-     * 校验消费者非 {@code null}。
-     *
-     * @param consumer 消费者
-     * @throws IllegalArgumentException {@code consumer} 为 {@code null}
-     */
-    public static void requireConsumer(Consumer consumer) {
-        if (consumer == null) {
-            throw new IllegalArgumentException("consumer can not be null");
         }
     }
 }

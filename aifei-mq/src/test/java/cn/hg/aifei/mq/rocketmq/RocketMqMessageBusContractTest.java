@@ -7,9 +7,9 @@
 package cn.hg.aifei.mq.rocketmq;
 
 import cn.hg.aifei.mq.MessageBusContractTest;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.After;
@@ -61,7 +61,7 @@ public class RocketMqMessageBusContractTest extends MessageBusContractTest {
     /**
      * 最近创建的总线，供 {@link #closeBus()} 兜底关闭。
      */
-    private MessageBus bus;
+    private AbstractMessageBus bus;
 
     /**
      * 未开启集成测试时跳过整类；开启后不提供任何「连不上即通过」的退路。
@@ -105,16 +105,16 @@ public class RocketMqMessageBusContractTest extends MessageBusContractTest {
      * @return 新的 RocketMQ 总线
      */
     @Override
-    protected MessageBus newBus() {
+    protected AbstractMessageBus newBus() {
         Properties properties = new Properties();
-        properties.setProperty(MqConfig.TYPE_KEY, RocketMqProvider.TYPE);
+        properties.setProperty(MqConfig.TYPE_KEY, RocketMqMessageBus.TYPE);
         // 键名与实现包内的后端专有键一致：namesrv-addr / producer-group / consumer-group
         properties.setProperty("mq.rocketmq.namesrv-addr", NAMESRV_ADDR);
         properties.setProperty("mq.rocketmq.producer-group", "aifeimq_producer_" + instanceId);
         properties.setProperty("mq.rocketmq.consumer-group", "aifeimq_consumer_" + instanceId);
 
-        MessageBus created = new RocketMqMessageBus(MqConfig.parse(properties,
-                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
+        AbstractMessageBus created = new RocketMqMessageBus(MqConfig.parse(properties,
+                MqBusFactory.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

@@ -7,17 +7,18 @@
 package cn.hg.aifei.mq.internal;
 
 import cn.hg.aifei.mq.Message;
-import cn.hg.aifei.mq.Producer;
+import cn.hg.aifei.mq.MessageListener;
+import cn.hg.aifei.mq.MqClient;
 import cn.hg.aifei.mq.SendResult;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 生产者视图：校验参数后把消息委托给所属总线投递，本身不持有订阅登记。
+ * 消息客户端视图：校验参数后把收发委托给所属总线，本身不持有订阅登记。
  *
- * <p>全部后端共用这一实现，后端只需实现 {@link MessageBus#publish(Message)}。文本载荷的 UTF-8 编码规则
- * 也只在本类定义。非承诺 API：仅供装配与后端实现使用，不属于公共契约面。</p>
+ * <p>全部后端共用这一实现。文本载荷的 UTF-8 编码规则只在本类定义。非承诺 API：仅供装配与后端实现使用，
+ * 不属于公共契约面。</p>
  */
-public final class BusProducer implements Producer {
+public final class BusClient implements MqClient {
 
     /**
      * 所属总线。
@@ -25,12 +26,12 @@ public final class BusProducer implements Producer {
     private final MessageBus bus;
 
     /**
-     * 创建生产者视图。
+     * 创建消息客户端视图。
      *
      * @param bus 所属总线
      * @throws IllegalArgumentException {@code bus} 为 {@code null}
      */
-    public BusProducer(MessageBus bus) {
+    public BusClient(MessageBus bus) {
         if (bus == null) {
             throw new IllegalArgumentException("bus can not be null");
         }
@@ -62,5 +63,25 @@ public final class BusProducer implements Producer {
         MqValidator.requireText(text);
         // 文本载荷的 UTF-8 编码：全模块唯一定义点
         return send(Message.of(topic, text.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void subscribe(String topic, MessageListener listener) {
+        MqValidator.requireTopic(topic);
+        MqValidator.requireListener(listener);
+        bus.subscribe(topic, listener);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void unsubscribe(String topic, MessageListener listener) {
+        MqValidator.requireTopic(topic);
+        MqValidator.requireListener(listener);
+        bus.unsubscribe(topic, listener);
     }
 }

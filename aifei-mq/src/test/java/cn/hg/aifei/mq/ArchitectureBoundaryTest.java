@@ -10,8 +10,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import cn.hg.aifei.mq.internal.MqProvider;
-import cn.hg.aifei.mq.internal.MqProviderManager;
+import cn.hg.aifei.mq.internal.MqBusFactory;
+import cn.hg.aifei.mq.internal.MqConfig;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,19 +22,21 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.Test;
 
 /**
- * 架构门禁：以源码文本扫描断言包边界与公共面大小，不得为兼容错误用法而放宽。
+ * 架构门禁：以源码文本扫描断言包边界、公共面大小与后端结构，不得为兼容错误用法而放宽。
  *
  * <pre>
  * ① 第三方 / 其它模块 import 只允许出现在实现包（根包 / internal / aifei 包均禁止）
  * ② import cn.aifei.*（除 cn.hg.aifei.mq.*）只允许出现在接入包 cn.hg.aifei.mq.aifei
  * ③ 全模块禁止 import java.sql.
  * ④ 接入包存在且含 MqPlugin.java
- * ⑤ 根包公共类型精确 8 个，且文件名集合精确等于那 8 个
- * ⑥ ServiceLoader 声明恰覆盖 7 个后端，且每个 provider 的 type() 与其实现包同名
+ * ⑤ 根包公共类型精确 6 个，且文件名集合精确等于那 6 个
+ * ⑥ 实现包目录与 MqBusFactory.types() 精确一致（7 个后端），且每个实现包恰有一个总线类、其类型常量与包同名
+ * ⑦ 实现包内的类必须继承 AbstractMessageBus，且不得自行声明 subscribe / unsubscribe 方法
  * </pre>
  *
  * <p>扫描对象为 {@code src/main/java} 下全部 {@code .java}，因此本测试必须在模块根目录（{@code aifei-mq}）
@@ -58,29 +60,41 @@ public class ArchitectureBoundaryTest {
     private static final String BRIDGE_PACKAGE = "cn/hg/aifei/mq/aifei/";
 
     /**
-     * ServiceLoader 声明文件路径，相对模块根。
-     */
-    private static final Path PROVIDER_DECLARATION = Paths.get(
-            "src/main/resources/META-INF/services/cn.hg.aifei.mq.internal.MqProvider");
-
-    /**
      * 根包公共类型的期望个数。
      */
-    private static final int EXPECTED_PUBLIC_TYPES = 8;
+    private static final int EXPECTED_PUBLIC_TYPES = 6;
 
     /**
      * 根包公共类型的期望文件名集合（唯一事实来源，防同名替换）。
      */
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
             "Message.java",
-            "Producer.java",
-            "Consumer.java",
+            "MqClient.java",
             "MessageListener.java",
             "SendResult.java",
             "MqException.java",
-            "ProducerKit.java",
-            "ConsumerKit.java"
+            "MqKit.java"
     ));
+
+    /**
+     * 实现包的期望目录名集合，同时也是后端类型集合。
+     */
+    private static final Set<String> EXPECTED_BACKEND_TYPES = new LinkedHashSet<>(Arrays.asList(
+            "memory",
+            "rocketmq",
+            "rabbitmq",
+            "mqtt",
+            "mqtt5",
+            "kafka",
+            "redisstream"
+    ));
+
+    /**
+     * 方法声明形态的订阅 / 取订方法：类型名以空白分隔、方法名后紧跟左括号（{@code client.subscribe(} 这类调用
+     * 不匹配，因为名称前是 {@code .} 而不是空白）。
+     */
+    private static final Pattern DECLARES_SUBSCRIPTION_METHOD = Pattern.compile(
+            "(?:^|[\\s;{}])(?:[A-Za-z_$][\\w$<>\\[\\],.?]*\\s+)+(?:subscribe|unsubscribe)\\s*\\(");
 
     /**
      * 门禁①：第三方 / 其它模块 import 只允许出现在实现包。
@@ -155,7 +169,7 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁⑤：根包公共类型精确 8 个，且文件名集合精确相等。
+     * 门禁⑤：根包公共类型精确 6 个，且文件名集合精确相等。
      *
      * @throws IOException 遍历目录失败
      */
@@ -175,38 +189,56 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁⑥：ServiceLoader 声明恰覆盖 7 个后端，且每个 provider 的 type() 与其实现包同名。
+     * 门禁⑥：实现包目录与 {@link MqBusFactory#types()} 精确一致（7 个后端），且每个实现包恰有一个总线类、
+     * 其类型常量与该包的目录名同名（内存后端引用配置域的默认类型常量）。
      *
-     * <p>只反射实例化 provider，不调用 {@code createBus}，故不建连、不触碰网络。</p>
-     *
-     * @throws IOException                  读取声明文件失败
-     * @throws ReflectiveOperationException provider 不可无参实例化
+     * @throws IOException 遍历目录失败
      */
     @Test
-    public void providerDeclarationsMatchTypes() throws IOException, ReflectiveOperationException {
-        assertTrue("声明文件不存在：" + PROVIDER_DECLARATION.toAbsolutePath(),
-                Files.isRegularFile(PROVIDER_DECLARATION));
+    public void backendTypesMatchImplementationPackages() throws IOException {
+        Set<String> packages = implementationPackageNames();
+        assertEquals("实现包目录应为那 7 个后端，实际为 " + packages, EXPECTED_BACKEND_TYPES, packages);
 
-        List<String> declared = new ArrayList<>();
-        for (String raw : read(PROVIDER_DECLARATION).split("\n")) {
-            String line = raw.trim();
-            if (!line.isEmpty()) {
-                declared.add(line);
+        Set<String> types = new LinkedHashSet<>(MqBusFactory.types());
+        assertEquals("MqBusFactory.types() 应精确为 7 个，实际为 " + types, 7, MqBusFactory.types().size());
+        assertEquals("MqBusFactory.types() 应与实现包目录精确一致，实际为 " + types,
+                EXPECTED_BACKEND_TYPES, types);
+
+        for (String packageName : packages) {
+            List<String> files = filesOfPackage(packageName);
+            assertEquals("实现包 " + packageName + " 应恰有一个总线类，实际为 " + files, 1, files.size());
+            String code = read(SOURCE_ROOT.resolve(files.get(0)));
+            assertTrue("实现包 " + packageName + " 的类型常量应等于包名：" + files,
+                    declaresOwnType(packageName, code));
+        }
+    }
+
+    /**
+     * 门禁⑦：实现包内的类必须继承 {@code AbstractMessageBus}，且不得自行声明 {@code subscribe} /
+     * {@code unsubscribe} 方法——订阅登记、按实例身份取消、顺序派发、监听器异常隔离与关闭状态校验只允许
+     * 在共用基类定义，后端不得复制一套底线。
+     *
+     * @throws IOException 读取源码失败
+     */
+    @Test
+    public void implementationPackagesReuseSharedBaseline() throws IOException {
+        List<String> offenders = new ArrayList<>();
+        for (Path file : javaFiles()) {
+            String path = normalize(file);
+            if (!inImplementationPackage(path)) {
+                continue;
+            }
+            String code = stripComments(read(file));
+            if (!code.contains("extends AbstractMessageBus")) {
+                offenders.add(path + " 未继承 AbstractMessageBus");
+                continue;
+            }
+            if (DECLARES_SUBSCRIPTION_METHOD.matcher(code).find()) {
+                offenders.add(path + " 自行声明了 subscribe / unsubscribe 方法");
             }
         }
-        assertEquals("声明应覆盖 7 个后端，实际：" + declared, 7, declared.size());
-        assertEquals("声明不得重复，实际：" + declared, declared.size(), new LinkedHashSet<>(declared).size());
-
-        Set<String> declaredTypes = new LinkedHashSet<>();
-        for (String fqn : declared) {
-            MqProvider provider = (MqProvider) Class.forName(fqn).getDeclaredConstructor().newInstance();
-            String packageName = provider.getClass().getPackage().getName();
-            assertEquals("provider 包名末段应与 type() 一致：" + fqn,
-                    packageName.substring(packageName.lastIndexOf('.') + 1), provider.type());
-            declaredTypes.add(provider.type());
-        }
-        assertEquals("声明类型集合应与注册表发现结果一致",
-                new LinkedHashSet<>(MqProviderManager.types()), declaredTypes);
+        assertTrue("实现包必须复用 AbstractMessageBus 的订阅底线（extends AbstractMessageBus 且不得自行声明 "
+                + "subscribe / unsubscribe），违规文件：" + offenders, offenders.isEmpty());
     }
 
     /**
@@ -225,6 +257,74 @@ public class ArchitectureBoundaryTest {
         }
         assertFalse("未扫描到任何 Java 源码", files.isEmpty());
         return files;
+    }
+
+    /**
+     * 收集实现包目录名：根包直接子目录中除 {@code internal} 与 {@code aifei} 之外的包即实现包。
+     *
+     * @return 实现包目录名集合
+     * @throws IOException 遍历目录失败
+     */
+    private static Set<String> implementationPackageNames() throws IOException {
+        Path packageRoot = SOURCE_ROOT.resolve(ROOT_PACKAGE);
+        Set<String> names = new LinkedHashSet<>();
+        try (Stream<Path> stream = Files.walk(packageRoot, 1)) {
+            stream.filter(Files::isDirectory)
+                    .filter(path -> !path.equals(packageRoot))
+                    .forEach(path -> {
+                        String name = path.getFileName().toString();
+                        if (!"internal".equals(name) && !"aifei".equals(name)) {
+                            names.add(name);
+                        }
+                    });
+        }
+        return names;
+    }
+
+    /**
+     * 收集某个实现包内的 Java 文件（归一化后的路径）。
+     *
+     * @param packageName 实现包目录名
+     * @return Java 文件路径列表
+     * @throws IOException 遍历目录失败
+     */
+    private static List<String> filesOfPackage(String packageName) throws IOException {
+        List<String> files = new ArrayList<>();
+        String prefix = ROOT_PACKAGE + packageName + "/";
+        for (Path file : javaFiles()) {
+            String path = normalize(file);
+            int index = path.lastIndexOf(prefix);
+            if (index >= 0) {
+                files.add(path.substring(index));
+            }
+        }
+        return files;
+    }
+
+    /**
+     * 判断实现包的基线类是否声明了与包名同名的类型常量；内存后端引用配置域的默认类型常量。
+     *
+     * @param packageName 实现包目录名
+     * @param code 源码全文
+     * @return 命中时 {@code true}
+     */
+    private static boolean declaresOwnType(String packageName, String code) {
+        if (code.contains("public static final String TYPE = \"" + packageName + "\";")) {
+            return true;
+        }
+        return MqConfig.DEFAULT_TYPE.equals(packageName)
+                && code.contains("public static final String TYPE = MqConfig.DEFAULT_TYPE;");
+    }
+
+    /**
+     * 去除块注释与行注释，避免注释文本干扰方法声明的文本匹配。
+     *
+     * @param content 源码全文
+     * @return 去掉注释后的文本
+     */
+    private static String stripComments(String content) {
+        String withoutBlockComments = content.replaceAll("(?s)/\\*.*?\\*/", " ");
+        return withoutBlockComments.replaceAll("(?m)//.*$", " ");
     }
 
     /**

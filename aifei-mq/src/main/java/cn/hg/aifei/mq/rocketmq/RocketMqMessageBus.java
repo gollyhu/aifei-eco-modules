@@ -7,11 +7,9 @@
 package cn.hg.aifei.mq.rocketmq;
 
 import cn.hg.aifei.mq.Message;
-import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
-import cn.hg.aifei.mq.internal.LocalSubscriptions;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.util.HashSet;
 import java.util.List;
@@ -38,7 +36,10 @@ import org.apache.rocketmq.remoting.exception.RemotingException;
  * 启动。{@code unsubscribe} 只解除本地绑定，不调 broker 侧 {@code unsubscribe}，以免影响同主题其它监听器与
  * 消费组一致性。以上为各后端共同底线，差异在允许范围内。</p>
  */
-public class RocketMqMessageBus implements MessageBus {
+public class RocketMqMessageBus extends AbstractMessageBus {
+
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
+    public static final String TYPE = "rocketmq";
 
     /** nameserver 地址配置键：形如 {@code host:port}，多个以 {@code ;} 分隔。 */
     private static final String KEY_NAMESRV_ADDR = "namesrv-addr";
@@ -55,8 +56,6 @@ public class RocketMqMessageBus implements MessageBus {
     private static final String DEFAULT_CONSUMER_GROUP = "DEFAULT_CONSUMER";
 
     private static final String DEFAULT_TAG_EXPRESSION = "*";
-
-    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已向消费者登记订阅的主题；由 {@link #consumerLock} 保护。 */
     private final Set<String> subscribedTopics = new HashSet<>();
@@ -109,10 +108,7 @@ public class RocketMqMessageBus implements MessageBus {
 
     /** {@inheritDoc} */
     @Override
-    public void close() {
-        if (!subscriptions.close()) {
-            return;
-        }
+    protected void closeResources() {
         // 两段各自兜住关闭期故障：生产者关闭失败不能牵连消费者，两段资源都要尝试释放
         try {
             producerClient.shutdown();
@@ -141,7 +137,7 @@ public class RocketMqMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        subscriptions.requireOpen();
+        requireOpen();
         org.apache.rocketmq.common.message.Message rocketMessage =
                 new org.apache.rocketmq.common.message.Message(message.topic(), message.payload());
         try {
@@ -171,18 +167,14 @@ public class RocketMqMessageBus implements MessageBus {
     }
 
     /**
-     * 登记监听器：首次调用为消费者订阅主题并启动，此后仅追加本地登记。
+     * 首次订阅某主题时为消费者订阅并启动，此后同一主题只追加本地登记。
      *
      * @param topic 主题
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
      * @throws MqException 消费者订阅主题或启动失败
      */
     @Override
-    public void subscribe(String topic, MessageListener listener) {
-        subscriptions.requireOpen();
+    protected void onSubscribe(String topic) {
         synchronized (consumerLock) {
-            subscriptions.requireOpen();
             if (subscribedTopics.add(topic)) {
                 try {
                     consumerClient.subscribe(topic, DEFAULT_TAG_EXPRESSION);
@@ -191,7 +183,6 @@ public class RocketMqMessageBus implements MessageBus {
                     throw new MqException("failed to subscribe rocketmq topic: " + topic, e);
                 }
             }
-            subscriptions.subscribe(topic, listener);
             if (!consumerStarted) {
                 try {
                     consumerClient.start();
@@ -201,18 +192,6 @@ public class RocketMqMessageBus implements MessageBus {
                 }
             }
         }
-    }
-
-    /**
-     * 按<b>实例身份</b>移除该监听器，只解除本进程的本地绑定（尽力语义）；目标不存在时静默返回。
-     *
-     * @param topic 主题
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
-     */
-    @Override
-    public void unsubscribe(String topic, MessageListener listener) {
-        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -231,7 +210,7 @@ public class RocketMqMessageBus implements MessageBus {
         public ConsumeConcurrentlyStatus consumeMessage(List<MessageExt> messages,
                 ConsumeConcurrentlyContext context) {
             for (MessageExt ext : messages) {
-                subscriptions.dispatch(ext.getTopic(), ext.getTopic(), ext.getBody());
+                dispatch(ext.getTopic(), ext.getTopic(), ext.getBody());
             }
             return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
         }

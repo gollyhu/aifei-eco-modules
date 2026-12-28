@@ -8,12 +8,10 @@ package cn.hg.aifei.mq.demo.mq;
 
 import cn.aifei.eco.arch.Out;
 import cn.aifei.eco.arch.OutCode;
-import cn.hg.aifei.mq.Consumer;
-import cn.hg.aifei.mq.ConsumerKit;
-import cn.hg.aifei.mq.Producer;
-import cn.hg.aifei.mq.ProducerKit;
+import cn.hg.aifei.mq.MqClient;
+import cn.hg.aifei.mq.MqKit;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -23,7 +21,7 @@ import java.util.Properties;
  *
  * <p>实例清单 = 主实例 {@code __MAIN__}（恒在首位，配置走根级 {@code mq.*}）+ {@code mq.names} 声明的命名实例
  * （配置走 {@code mq.<name>.*}，按声明顺序）。清单来源是 {@code MqPlugin} 的私有逻辑，这里按同一套规则重解析
- * 配置：{@link MqConfig} 与 {@link MqProviderManager} 属<b>同厂 internal 依赖</b>，只允许出现在本类，不扩散为
+ * 配置：{@link MqConfig} 与 {@link MqBusFactory} 属<b>同厂 internal 依赖</b>，只允许出现在本类，不扩散为
  * 公共契约。</p>
  *
  * <p>错误码与文案也只在本类定义：参数非法（空白 / 含 {@code .}、{@code =}、{@code :}、空白字符 / 保留名 /
@@ -155,13 +153,11 @@ public final class MqInstanceCatalog {
         Instance instance = new Instance(name);
         instance.type = typeOf(name);
         try {
-            instance.producer = ProducerKit.use(name);
-            instance.consumer = ConsumerKit.use(name);
+            instance.client = MqKit.use(name);
         } catch (RuntimeException e) {
-            instance.producer = null;
-            instance.consumer = null;
+            instance.client = null;
         }
-        instance.ready = instance.producer != null && instance.consumer != null;
+        instance.ready = instance.client != null;
         return instance;
     }
 
@@ -191,7 +187,7 @@ public final class MqInstanceCatalog {
             return MqConfig.DEFAULT_TYPE;
         }
         try {
-            return MqConfig.parse(props, MqProviderManager.types(), name).type();
+            return MqConfig.parse(props, MqBusFactory.types(), name).type();
         } catch (RuntimeException e) {
             return null;
         }
@@ -221,7 +217,7 @@ public final class MqInstanceCatalog {
     }
 
     /**
-     * 单个实例的明细：实例名、配置前缀、后端类型、就绪状态与已装配的生产者 / 消费者。
+     * 单个实例的明细：实例名、配置前缀、后端类型、就绪状态与已装配的消息客户端。
      *
      * <p>失败时携带错误码与文案，由 {@link #toOut()} 直接转成端点响应，避免每个端点各写一套校验与文案。</p>
      */
@@ -237,9 +233,8 @@ public final class MqInstanceCatalog {
 
         private boolean ready;
 
-        private Producer producer;
+        private MqClient client;
 
-        private Consumer consumer;
 
         private int errorCode;
 
@@ -288,7 +283,7 @@ public final class MqInstanceCatalog {
         }
 
         /**
-         * 是否已装配（生产者与消费者都已就绪）。
+         * 是否已装配（消息客户端可取用）。
          *
          * @return 已装配返回 {@code true}
          */
@@ -297,23 +292,15 @@ public final class MqInstanceCatalog {
         }
 
         /**
-         * 返回该实例的生产者。
+         * 返回该实例的消息客户端。
          *
-         * @return 生产者；未装配时为 {@code null}
+         * @return 消息客户端；未装配时为 {@code null}
          */
-        public Producer producer() {
-            return producer;
+        public MqClient client() {
+            return client;
         }
 
         /**
-         * 返回该实例的消费者。
-         *
-         * @return 消费者；未装配时为 {@code null}
-         */
-        public Consumer consumer() {
-            return consumer;
-        }
-
         /**
          * 返回错误码。
          *

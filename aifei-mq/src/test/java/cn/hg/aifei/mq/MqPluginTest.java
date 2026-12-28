@@ -87,16 +87,14 @@ public class MqPluginTest {
         plugin.start();
 
         List<String> received = new ArrayList<>();
-        ConsumerKit.subscribe("orders", message -> received.add(text(message)));
-        SendResult result = ProducerKit.send("orders", "A1001");
+        MqKit.subscribe("orders", message -> received.add(text(message)));
+        SendResult result = MqKit.send("orders", "A1001");
 
         assertEquals("orders", result.topic());
         assertEquals(1, received.size());
         assertEquals("A1001", received.get(0));
-        assertSame(ProducerKit.use(), ProducerKit.use());
-        assertSame(ConsumerKit.use(), ConsumerKit.use());
-        assertSame(Aop.get(Producer.class), ProducerKit.use());
-        assertSame(Aop.get(Consumer.class), ConsumerKit.use());
+        assertSame(MqKit.use(), MqKit.use());
+        assertSame(Aop.get(MqClient.class), MqKit.use());
     }
 
     /**
@@ -107,7 +105,7 @@ public class MqPluginTest {
         plugin = new MqPlugin(prop());
         plugin.start();
 
-        SendResult result = ProducerKit.send("t", "x");
+        SendResult result = MqKit.send("t", "x");
 
         assertEquals("t", result.topic());
     }
@@ -119,13 +117,13 @@ public class MqPluginTest {
     public void shouldBeIdempotentOnStart() {
         plugin = new MqPlugin(prop("mq.names", ORDERS));
         plugin.start();
-        Producer main = ProducerKit.use();
-        Producer orders = ProducerKit.use(ORDERS);
+        MqClient main = MqKit.use();
+        MqClient orders = MqKit.use(ORDERS);
 
         plugin.start();
 
-        assertSame(main, ProducerKit.use());
-        assertSame(orders, ProducerKit.use(ORDERS));
+        assertSame(main, MqKit.use());
+        assertSame(orders, MqKit.use(ORDERS));
     }
 
     /**
@@ -138,10 +136,8 @@ public class MqPluginTest {
 
         plugin.stop();
 
-        assertThrows(IllegalStateException.class, ProducerKit::use);
-        assertThrows(IllegalStateException.class, ConsumerKit::use);
-        assertThrows(IllegalStateException.class, () -> ProducerKit.use(ORDERS));
-        assertThrows(IllegalStateException.class, () -> ConsumerKit.use(ORDERS));
+        assertThrows(IllegalStateException.class, MqKit::use);
+        assertThrows(IllegalStateException.class, () -> MqKit.use(ORDERS));
         plugin.stop();
     }
 
@@ -154,7 +150,7 @@ public class MqPluginTest {
 
         plugin.stop();
 
-        assertThrows(IllegalStateException.class, ProducerKit::use);
+        assertThrows(IllegalStateException.class, MqKit::use);
     }
 
     /**
@@ -166,8 +162,7 @@ public class MqPluginTest {
 
         assertThrows(MqException.class, plugin::start);
 
-        assertThrows(IllegalStateException.class, ProducerKit::use);
-        assertThrows(IllegalStateException.class, ConsumerKit::use);
+        assertThrows(IllegalStateException.class, MqKit::use);
     }
 
     /**
@@ -178,23 +173,23 @@ public class MqPluginTest {
         plugin = new MqPlugin(prop("mq.names", ORDERS + ",payments"));
         plugin.start();
 
-        Producer orders = ProducerKit.use(ORDERS);
-        assertNotSame(ProducerKit.use(), orders);
-        assertNotSame(orders, ProducerKit.use("payments"));
-        assertSame(orders, ProducerKit.use(ORDERS));
+        MqClient orders = MqKit.use(ORDERS);
+        assertNotSame(MqKit.use(), orders);
+        assertNotSame(orders, MqKit.use("payments"));
+        assertSame(orders, MqKit.use(ORDERS));
 
         List<String> mainReceived = new ArrayList<>();
         List<String> ordersReceived = new ArrayList<>();
-        ConsumerKit.subscribe("t", message -> mainReceived.add(text(message)));
-        ConsumerKit.use(ORDERS).subscribe("t", message -> ordersReceived.add(text(message)));
+        MqKit.subscribe("t", message -> mainReceived.add(text(message)));
+        MqKit.use(ORDERS).subscribe("t", message -> ordersReceived.add(text(message)));
 
-        ProducerKit.use(ORDERS).send("t", "for-orders");
+        MqKit.use(ORDERS).send("t", "for-orders");
 
         assertEquals(1, ordersReceived.size());
         assertEquals("for-orders", ordersReceived.get(0));
         assertTrue("命名实例的消息不得投递给主实例的订阅者", mainReceived.isEmpty());
 
-        ProducerKit.send("t", "for-main");
+        MqKit.send("t", "for-main");
 
         assertEquals(1, mainReceived.size());
         assertEquals("for-main", mainReceived.get(0));
@@ -210,8 +205,8 @@ public class MqPluginTest {
 
         assertThrows(IllegalArgumentException.class, plugin::start);
 
-        assertThrows(IllegalStateException.class, ProducerKit::use);
-        assertThrows(IllegalStateException.class, () -> ProducerKit.use(ORDERS));
+        assertThrows(IllegalStateException.class, MqKit::use);
+        assertThrows(IllegalStateException.class, () -> MqKit.use(ORDERS));
     }
 
     /**
@@ -223,15 +218,15 @@ public class MqPluginTest {
 
         assertThrows(MqException.class, plugin::start);
 
-        assertThrows(IllegalStateException.class, ProducerKit::use);
-        assertThrows(IllegalStateException.class, () -> ProducerKit.use(ORDERS));
+        assertThrows(IllegalStateException.class, MqKit::use);
+        assertThrows(IllegalStateException.class, () -> MqKit.use(ORDERS));
     }
 
     /**
      * 装配中途失败回滚时，失败前已建成的主实例总线必须已被 {@code close()}。
      *
      * <p>场景：主实例先建成并登记，随后 {@code orders} 实例的类型未注册而中止。用例在
-     * {@code orders} 的配置解析处（此刻主实例仍在登记中）抓住主实例的生产视图，装配失败后直接观测该视图
+     * {@code orders} 的配置解析处（此刻主实例仍在登记中）抓住主实例的客户端视图，装配失败后直接观测该视图
      * 的可观测行为——已建总线若已关闭，则再次 {@code send} 抛 {@link IllegalStateException}。若回滚中省去
      * {@code close()}，总线仍可用、{@code send} 正常返回，本用例即失败。</p>
      */
@@ -244,10 +239,10 @@ public class MqPluginTest {
 
         assertThrows(MqException.class, plugin::start);
 
-        Producer assembled = capturingProp.assembledProducer();
-        assertNotNull("失败前主实例总线已建成并登记，应能捕获其生产视图", assembled);
+        MqClient assembled = capturingProp.assembledClient();
+        assertNotNull("失败前主实例总线已建成并登记，应能捕获其客户端视图", assembled);
         assertThrows(
-                "回滚必须关闭已建总线：已关闭总线的生产视图再次 send 应抛 IllegalStateException",
+                "回滚必须关闭已建总线：已关闭总线的客户端再次 send 应抛 IllegalStateException",
                 IllegalStateException.class,
                 () -> assembled.send("t", "x")
         );
@@ -258,14 +253,14 @@ public class MqPluginTest {
      */
     @Test
     public void shouldClearInstancesWhenFrameworkBridgeFails() {
-        AopKit.get().addSingletonObject(Producer.class, new StubProducer());
+        AopKit.get().addSingletonObject(MqClient.class, new StubClient());
 
         plugin = new MqPlugin(prop("mq.names", ORDERS));
 
         assertThrows(RuntimeException.class, plugin::start);
 
-        assertThrows(IllegalStateException.class, ProducerKit::use);
-        assertThrows(IllegalStateException.class, () -> ProducerKit.use(ORDERS));
+        assertThrows(IllegalStateException.class, MqKit::use);
+        assertThrows(IllegalStateException.class, () -> MqKit.use(ORDERS));
     }
 
     /**
@@ -293,9 +288,9 @@ public class MqPluginTest {
     }
 
     /**
-     * 仅用于占用 {@code @Inject} 单例槽位的生产者。
+     * 仅用于占用 {@code @Inject} 单例槽位的消息客户端。
      */
-    private static final class StubProducer implements Producer {
+    private static final class StubClient implements MqClient {
 
         @Override
         public SendResult send(Message message) {
@@ -311,10 +306,18 @@ public class MqPluginTest {
         public SendResult send(String topic, String text) {
             return null;
         }
+
+        @Override
+        public void subscribe(String topic, MessageListener listener) {
+        }
+
+        @Override
+        public void unsubscribe(String topic, MessageListener listener) {
+        }
     }
 
     /**
-     * 在读取指定配置键的那一刻捕获当前主实例生产视图的配置源。
+     * 在读取指定配置键的那一刻捕获当前主实例客户端视图的配置源。
      *
      * <p>捕获发生在 {@code MqConfig.parse} 读取该键时，此刻主实例已登记在 {@code MqInstanceManager} 中；只捕获一次。
      * 借此可在装配失败、登记被清除之后仍持有「失败前已建总线」的视图，用于直接观测其是否已关闭。</p>
@@ -344,17 +347,17 @@ public class MqPluginTest {
         }
 
         /**
-         * 返回捕获到的主实例生产视图；未触发捕获时为 {@code null}。
+         * 返回捕获到的主实例客户端视图；未触发捕获时为 {@code null}。
          *
-         * @return 主实例生产视图
+         * @return 主实例客户端视图
          */
-        private Producer assembledProducer() {
-            return capturingProperties.assembledProducer;
+        private MqClient assembledClient() {
+            return capturingProperties.assembledClient;
         }
     }
 
     /**
-     * 配置项容器：读取触发键时从 {@code MqInstanceManager} 抓取当前主实例生产视图，只抓取一次。
+     * 配置项容器：读取触发键时从 {@code MqInstanceManager} 抓取当前主实例客户端视图，只抓取一次。
      */
     private static final class CapturingProperties extends Properties {
 
@@ -366,9 +369,9 @@ public class MqPluginTest {
         private final String triggerKey;
 
         /**
-         * 已捕获的主实例生产视图。
+         * 已捕获的主实例客户端视图。
          */
-        private Producer assembledProducer;
+        private MqClient assembledClient;
 
         /**
          * 创建容器。
@@ -384,8 +387,8 @@ public class MqPluginTest {
          */
         @Override
         public synchronized String getProperty(String key) {
-            if (assembledProducer == null && triggerKey.equals(key)) {
-                assembledProducer = ProducerKit.use();
+            if (assembledClient == null && triggerKey.equals(key)) {
+                assembledClient = MqKit.use();
             }
             return super.getProperty(key);
         }

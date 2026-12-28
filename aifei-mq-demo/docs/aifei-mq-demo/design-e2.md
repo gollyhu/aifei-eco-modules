@@ -55,7 +55,7 @@ classDiagram
     MqDemoService ..> Instance : producer().send(domain, payload)
 ```
 
-> `DemoEventTopics.decode` 返回 `Event{type, bizId}`（`type` 无法解析时为 `null`）；`Instance.producer()/consumer()` 返回 `aifei-mq` 只读类型 `Producer`（`send(topic, text)`）/ `Consumer`（`subscribe(topic, listener)`），demo 不包装它们。
+> `DemoEventTopics.decode` 返回 `Event{type, bizId}`（`type` 无法解析时为 `null`）；`Instance.client()` 返回 `aifei-mq` 只读类型 `MqClient`（`send(topic, text)` / `subscribe(topic, listener)`），demo 不包装它。
 
 ## 4. 时序图（发送事件 → 分发 → 计数）
 
@@ -65,7 +65,7 @@ sequenceDiagram
     participant B as 浏览器(E2 卡)
     participant S as MqDemoService
     participant T as DemoEventTopics
-    participant P as Producer(该实例)
+    participant P as MqClient(该实例)
     participant EL as DemoEventListener
     participant DT as DemoEventDispatchTable(该实例)
     B->>S: GET /mq/demo/event/send?instance=demoA&domain=order-events&type=paid&bizId=A1001
@@ -144,7 +144,7 @@ sequenceDiagram
 
 ### 8.1 装配期订阅范围
 装配期订阅分两类：**自由 demo 主题（`aifei.mq.demo.topic`）仅覆盖 `__MAIN__`**（使 `demoA` / `demoB` 消息流从 0 起算，两套演示不互相污染）；**E2 域 topic 覆盖每个已就绪实例**（否则命名实例上 `/event/send` 恒 `delivered=0`、命中表恒 0）。二者均登记为 `startup` 槽，页面一律不可取消。
-- 遍历 `MqInstanceCatalog.list()`（内含 `ready` 判定）；`if (!it.ready()) { 打印一行原因; continue; }`；对每个就绪实例用 `it.consumer()`（不可用 `ConsumerKit.use()` 无参，那恒指主实例）逐 `DemoEventTopics.all()` 域 topic 调 `subscribe(topic, new DemoEventListener(name))`，随后 `DemoSubscriptions.registerStartup(name, topic, DemoEventListener.NAME)`。订阅异常不吞（启动期明确失败优于静默无订阅）。
+- 遍历 `MqInstanceCatalog.list()`（内含 `ready` 判定）；`if (!it.ready()) { 打印一行原因; continue; }`；对每个就绪实例用 `it.client()`（不可用 `MqKit.use()` 无参，那恒指主实例）逐 `DemoEventTopics.all()` 域 topic 调 `subscribe(topic, new DemoEventListener(name))`，随后 `DemoSubscriptions.registerStartup(name, topic, DemoEventListener.NAME)`。订阅异常不吞（启动期明确失败优于静默无订阅）。
 - 可观测结果：`demoA` / `demoB` 的「已订阅主题」为 2 个 `startup` chip（无 `×`），对其调 `unsubscribe` 返回 `10001 未登记该主题的页面订阅`；入口页 `subscribedTopicCount` 同步为 2。
 
 ### 8.2 类职责切分

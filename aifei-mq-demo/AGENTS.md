@@ -4,7 +4,7 @@
 
 ## 专属硬约束
 
-- **只演示公共面**：只用 `aifei-mq` 公共类型与 `MqPlugin`，不引入其后端内部实现；`@Inject Producer` / `@Inject Consumer` 与 `ConsumerKit.use().subscribe(...)` 两种取用同页演示，不造第三种封装。
+- **只演示公共面**：只用 `aifei-mq` 公共类型与 `MqPlugin`，不引入其后端内部实现；`@Inject MqClient` 与 `MqKit.use().subscribe(...)` 两种取用同页演示，不造第三种封装。
 - **官方同步件**：`cn/aifei/eco/arch/**` 为官方 `jfinal/aifei-eco` 同步件，逐字照抄（版权块、缩进与注释不改写），唯一允许且必须做的改写是包名本地化为 `cn.aifei.eco.arch`；不得改写同步件迁就示例。
 - **入口与启停**：根路径经 `RootPageService`（`@Path("/")` 返回 `Out.of().view("/demo/redirect.html")`）与 `webapp/view/demo/redirect.html` 的 meta refresh 进入演示页，不用服务端 302；启停脚本 `start-demo.bat` / `stop-demo.bat`（Windows）与 `start-demo.sh` / `stop-demo.sh`（Linux、macOS）。
 - **离线可跑**：默认走内存实例离线可跑；外部后端依赖与离线精简写法以 `README.md` 说明为准；前端本地 Vue，零 CDN、零构建工具。

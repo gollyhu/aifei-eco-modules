@@ -147,7 +147,7 @@ graph TD
 | `aifei-oss` ↔ `aifei-excel` | excel 已交付，oss 独立 | 导入源 / 导出落盘的组合关系，两者无代码依赖 |
 | `aifei-http` ↔ `aifei-weixin` | 技术路线一致（非运行时依赖） | 同为纯 JDK `HttpURLConnection` 路线，http 参考 weixin 的实现经验 |
 
-另有架构同构关系：`aifei-mq` / `aifei-websocket` / `aifei-cache` 共享「Provider 扩展点 + 静态注册表 + 命名实例」范式（http / excel 不设 provider）；`aifei-sentinel` / `aifei-sa-token` 都通过 `cn.aifei.aop.Interceptor` 挂接横切逻辑。这些是模式复用而非代码依赖，由 `ArchitectureBoundaryTest` / `KernelBindingTest` 守护边界。
+另有架构同构关系：`aifei-websocket` / `aifei-cache` 共享「后端扩展点 + 静态注册表 + 命名实例」范式，`aifei-mq` 保留「静态门面 + 工厂表 + 命名实例」范式但不设 SPI / `ServiceLoader`（http / excel 不设扩展点）；`aifei-sentinel` / `aifei-sa-token` 都通过 `cn.aifei.aop.Interceptor` 挂接横切逻辑。这些是模式复用而非代码依赖，由 `ArchitectureBoundaryTest` / `KernelBindingTest` 守护边界。
 
 ### 4.4 依赖形成与约束判断
 

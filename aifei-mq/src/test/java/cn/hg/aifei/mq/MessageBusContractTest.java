@@ -12,9 +12,8 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import cn.hg.aifei.mq.internal.BusConsumer;
-import cn.hg.aifei.mq.internal.BusProducer;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
+import cn.hg.aifei.mq.internal.BusClient;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -23,7 +22,7 @@ import java.util.function.BooleanSupplier;
 import org.junit.Test;
 
 /**
- * {@link MessageBus} 的行为契约基类：由各后端实现继承运行，只覆盖跨后端的<b>共同底线</b>——生产订阅闭环、
+ * 消息总线的行为契约基类：由各后端实现继承运行，只覆盖跨后端的<b>共同底线</b>——生产订阅闭环、
  * 无订阅者时 {@code send} 仍成功返回 {@link SendResult}、关闭语义、监听器异常隔离与订阅取消。
  *
  * <p>真实后端投递异步，故投递类断言一律经 {@link #awaitTrue(BooleanSupplier)} 等待条件成立（带超时），
@@ -48,7 +47,7 @@ public abstract class MessageBusContractTest {
      *
      * @return 一个新的消息总线
      */
-    protected abstract MessageBus newBus();
+    protected abstract AbstractMessageBus newBus();
 
     /**
      * 等待上限钩子：默认 10 秒；真实后端子类可放宽（建连、rebalance 与消费线程调度更慢）。
@@ -70,23 +69,13 @@ public abstract class MessageBusContractTest {
     }
 
     /**
-     * 在指定总线上取生产者视图；视图层的参数校验与委托是各后端共用的同一实现。
+     * 在指定总线上取消息客户端视图；视图层的参数校验与委托是各后端共用的同一实现。
      *
      * @param bus 被测总线
-     * @return 生产者
+     * @return 消息客户端
      */
-    protected final Producer producer(MessageBus bus) {
-        return new BusProducer(bus);
-    }
-
-    /**
-     * 在指定总线上取消费者视图；视图层的参数校验与委托是各后端共用的同一实现。
-     *
-     * @param bus 被测总线
-     * @return 消费者
-     */
-    protected final Consumer consumer(MessageBus bus) {
-        return new BusConsumer(bus);
+    protected final MqClient client(AbstractMessageBus bus) {
+        return new BusClient(bus);
     }
 
     /**
@@ -132,12 +121,12 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldDeliverToSubscriber() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         try {
             String topic = topic("orders");
             List<Message> received = new CopyOnWriteArrayList<>();
-            consumer(bus).subscribe(topic, received::add);
-            SendResult result = producer(bus).send(topic, "A1001");
+            client(bus).subscribe(topic, received::add);
+            SendResult result = client(bus).send(topic, "A1001");
 
             assertTrue("订阅者应在超时内至少收到该主题、该载荷的消息",
                     awaitTrue(() -> received.stream()
@@ -157,10 +146,10 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldSucceedWithoutSubscribers() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         try {
             String topic = topic("none");
-            SendResult result = producer(bus).send(topic, "x");
+            SendResult result = client(bus).send(topic, "x");
 
             assertEquals(topic, result.topic());
             assertNotNull(result.messageId());
@@ -174,11 +163,11 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldCloseIdempotently() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         bus.close();
         bus.close();
 
-        assertThrows(IllegalStateException.class, () -> producer(bus).send(topic("t"), "x"));
+        assertThrows(IllegalStateException.class, () -> client(bus).send(topic("t"), "x"));
     }
 
     /**
@@ -186,10 +175,10 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldRejectSendAfterClose() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         bus.close();
 
-        assertThrows(IllegalStateException.class, () -> producer(bus).send(topic("t"), "x"));
+        assertThrows(IllegalStateException.class, () -> client(bus).send(topic("t"), "x"));
     }
 
     /**
@@ -197,10 +186,10 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldRejectSubscribeAfterClose() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         bus.close();
 
-        assertThrows(IllegalStateException.class, () -> consumer(bus).subscribe(topic("t"), message -> {
+        assertThrows(IllegalStateException.class, () -> client(bus).subscribe(topic("t"), message -> {
         }));
     }
 
@@ -209,16 +198,16 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldIsolateListenerException() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         try {
             String topic = topic("t");
             List<String> received = new CopyOnWriteArrayList<>();
-            consumer(bus).subscribe(topic, message -> {
+            client(bus).subscribe(topic, message -> {
                 throw new IllegalStateException("boom");
             });
-            consumer(bus).subscribe(topic, message -> received.add("ok"));
+            client(bus).subscribe(topic, message -> received.add("ok"));
 
-            producer(bus).send(topic, "x");
+            client(bus).send(topic, "x");
 
             assertTrue("其余订阅者应在超时内至少收到该载荷的消息", awaitTrue(() -> received.contains("ok")));
         } finally {
@@ -231,17 +220,17 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldStopDeliveringAfterUnsubscribe() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         try {
             String topic = topic("t");
             List<String> first = new CopyOnWriteArrayList<>();
             List<String> second = new CopyOnWriteArrayList<>();
             MessageListener firstListener = message -> first.add("hit");
-            consumer(bus).subscribe(topic, firstListener);
-            consumer(bus).subscribe(topic, message -> second.add("hit"));
+            client(bus).subscribe(topic, firstListener);
+            client(bus).subscribe(topic, message -> second.add("hit"));
 
-            consumer(bus).unsubscribe(topic, firstListener);
-            producer(bus).send(topic, "x");
+            client(bus).unsubscribe(topic, firstListener);
+            client(bus).send(topic, "x");
 
             assertTrue("未取消的订阅者应在超时内至少收到该载荷的消息", awaitTrue(() -> second.contains("hit")));
             assertTrue("已取消的监听器不应再收到消息", first.isEmpty());
@@ -255,19 +244,19 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldUnsubscribeIdempotently() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         try {
             String topic = topic("t");
             MessageListener listener = message -> {
             };
-            consumer(bus).subscribe(topic, listener);
+            client(bus).subscribe(topic, listener);
 
             // 任一调用若抛异常，用例即失败
-            consumer(bus).unsubscribe(topic, listener);
-            consumer(bus).unsubscribe(topic, listener);
-            consumer(bus).unsubscribe(topic, message -> {
+            client(bus).unsubscribe(topic, listener);
+            client(bus).unsubscribe(topic, listener);
+            client(bus).unsubscribe(topic, message -> {
             });
-            consumer(bus).unsubscribe(topic("never"), listener);
+            client(bus).unsubscribe(topic("never"), listener);
         } finally {
             bus.close();
         }
@@ -278,10 +267,10 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldRejectUnsubscribeAfterClose() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         bus.close();
 
-        assertThrows(IllegalStateException.class, () -> consumer(bus).unsubscribe(topic("t"), message -> {
+        assertThrows(IllegalStateException.class, () -> client(bus).unsubscribe(topic("t"), message -> {
         }));
     }
 
@@ -296,7 +285,7 @@ public abstract class MessageBusContractTest {
      */
     @Test
     public void shouldRemoveByInstanceIdentityNotEquals() {
-        MessageBus bus = newBus();
+        AbstractMessageBus bus = newBus();
         try {
             String topic = topic("t");
             List<String> received = new CopyOnWriteArrayList<>();
@@ -308,11 +297,11 @@ public abstract class MessageBusContractTest {
             assertNotSame(listenerA, listenerB);
 
             // 先登记 B、再登记 A，使「按 equals 移除首个」的实现也会移除 B（而非 A）
-            consumer(bus).subscribe(topic, listenerB);
-            consumer(bus).subscribe(topic, listenerA);
+            client(bus).subscribe(topic, listenerB);
+            client(bus).subscribe(topic, listenerA);
 
-            consumer(bus).unsubscribe(topic, listenerA);
-            producer(bus).send(topic, "x");
+            client(bus).unsubscribe(topic, listenerA);
+            client(bus).send(topic, "x");
 
             // 仅 A 被移除、B 仍在；按 equals 移除时两者皆无，此断言即失败
             assertTrue("未被取消的实例应在超时内至少收到消息", awaitTrue(() -> received.contains("B")));

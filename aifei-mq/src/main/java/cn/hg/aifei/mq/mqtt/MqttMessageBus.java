@@ -7,11 +7,9 @@
 package cn.hg.aifei.mq.mqtt;
 
 import cn.hg.aifei.mq.Message;
-import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
-import cn.hg.aifei.mq.internal.LocalSubscriptions;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,10 +30,16 @@ import org.eclipse.paho.client.mqttv3.MqttMessage;
  *
  * <p>broker 不回标识，故 {@code messageId} 由适配器<b>本地生成</b>，格式 {@code mqtt:<生效 client-id>:<序号>}
  * （序号自 1 起递增）；<b>不得</b>以 QoS packet identifier 充当 {@code messageId}。投递保证取决于 {@code qos}
- * （0 = at-most-once，1/2 = at-least-once），重连重投下监听器需幂等；重连由客户端原生 {@code auto-reconnect}
- * 承担。以上为各后端共同底线，差异在允许范围内。</p>
+ * （0 = at-most-once，1/2 = at-least-once），重连重投下监听器需幂等；重连由客户端原生自动重连承担。以上为各后端
+ * 共同底线，差异在允许范围内。</p>
+ *
+ * <p>心跳固定 60 秒、连接超时固定 30 秒、原生自动重连恒开且重连退避上限固定 30 秒：这些属客户端调优，
+ * 不由配置项表达。</p>
  */
-public class MqttMessageBus implements MessageBus {
+public class MqttMessageBus extends AbstractMessageBus {
+
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
+    public static final String TYPE = "mqtt";
 
     /** broker 地址配置键：客户端口径 server URI，形如 {@code tcp://host:1883}。 */
     private static final String KEY_BROKER_URL = "broker-url";
@@ -58,40 +62,26 @@ public class MqttMessageBus implements MessageBus {
     /** 认证口令配置键；只进配置域。 */
     private static final String KEY_PASSWORD = "password";
 
-    /** 心跳间隔（秒）配置键。 */
-    private static final String KEY_KEEP_ALIVE_SECONDS = "keep-alive-seconds";
-
-    /** 连接超时（秒）配置键。 */
-    private static final String KEY_CONNECTION_TIMEOUT_SECONDS = "connection-timeout-seconds";
-
-    /** 是否启用客户端原生自动重连的配置键。 */
-    private static final String KEY_AUTO_RECONNECT = "auto-reconnect";
-
-    /** 重连退避<b>上限</b>（毫秒）配置键。 */
-    private static final String KEY_RECONNECT_DELAY_MAX_MILLIS = "reconnect-delay-max-millis";
-
-    // 默认值与上方键名逐一对应（clean-session / qos / retain / keep-alive-seconds /
-    // connection-timeout-seconds / auto-reconnect / reconnect-delay-max-millis）
+    // 默认值与上方键名逐一对应（clean-session / qos / retain）
     private static final boolean DEFAULT_CLEAN_SESSION = true;
 
     private static final int DEFAULT_QOS = 0;
 
     private static final boolean DEFAULT_RETAIN = false;
 
-    private static final int DEFAULT_KEEP_ALIVE_SECONDS = 60;
+    /** 心跳间隔（秒）：客户端的保活周期，不作配置项。 */
+    private static final int KEEP_ALIVE_SECONDS = 60;
 
-    private static final int DEFAULT_CONNECTION_TIMEOUT_SECONDS = 30;
+    /** 连接超时（秒）：建连失败的上限，不作配置项。 */
+    private static final int CONNECTION_TIMEOUT_SECONDS = 30;
 
-    private static final boolean DEFAULT_AUTO_RECONNECT = true;
-
-    private static final int DEFAULT_RECONNECT_DELAY_MAX_MILLIS = 30000;
+    /** 重连退避上限（毫秒）：客户端原生自动重连的退避上限，不作配置项。 */
+    private static final int RECONNECT_DELAY_MAX_MILLIS = 30000;
 
     // QoS 合法区间
     private static final int MIN_QOS = 0;
 
     private static final int MAX_QOS = 2;
-
-    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已向客户端登记订阅的过滤器：同一过滤器只登记一次，避免重复派发。 */
     private final Set<String> registeredFilters = ConcurrentHashMap.newKeySet();
@@ -112,7 +102,7 @@ public class MqttMessageBus implements MessageBus {
      * 读取配置、创建唯一客户端并<b>立即建连</b>：配置错误与 broker 不可达都在构造期失败，不留半装配。
      *
      * @param config 配置对象
-     * @throws IllegalArgumentException {@code config} 为 {@code null}，或数值键取值非法
+     * @throws IllegalArgumentException {@code config} 为 {@code null}，或数值键取值非法 / 越界
      * @throws MqException 未配置 broker 地址，或客户端创建 / 建连失败（broker 不可达）
      */
     public MqttMessageBus(MqConfig config) {
@@ -126,32 +116,17 @@ public class MqttMessageBus implements MessageBus {
         }
         String clientId = config.textValue(KEY_CLIENT_ID);
         boolean cleanSession = config.booleanValue(KEY_CLEAN_SESSION, DEFAULT_CLEAN_SESSION);
-        int qosValue = config.intValue(KEY_QOS, DEFAULT_QOS);
-        if (qosValue < MIN_QOS || qosValue > MAX_QOS) {
-            throw new IllegalArgumentException("mqtt config value must be " + MIN_QOS + ", 1 or " + MAX_QOS
-                    + ": " + KEY_QOS + "=" + qosValue);
-        }
+        int qosValue = config.intValue(KEY_QOS, DEFAULT_QOS, MIN_QOS, MAX_QOS);
         boolean retainValue = config.booleanValue(KEY_RETAIN, DEFAULT_RETAIN);
         String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
-        int keepAliveSeconds = config.intValue(KEY_KEEP_ALIVE_SECONDS, DEFAULT_KEEP_ALIVE_SECONDS);
-        int connectionTimeoutSeconds = config.intValue(KEY_CONNECTION_TIMEOUT_SECONDS,
-                DEFAULT_CONNECTION_TIMEOUT_SECONDS);
-        boolean autoReconnect = config.booleanValue(KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
-        int reconnectDelayMaxMillis = config.intValue(KEY_RECONNECT_DELAY_MAX_MILLIS,
-                DEFAULT_RECONNECT_DELAY_MAX_MILLIS);
-        config.requireNonNegative(KEY_KEEP_ALIVE_SECONDS, keepAliveSeconds);
-        config.requireNonNegative(KEY_CONNECTION_TIMEOUT_SECONDS, connectionTimeoutSeconds);
-        config.requireNonNegative(KEY_RECONNECT_DELAY_MAX_MILLIS, reconnectDelayMaxMillis);
 
         MqttConnectOptions options = new MqttConnectOptions();
         options.setCleanSession(cleanSession);
-        options.setKeepAliveInterval(keepAliveSeconds);
-        options.setConnectionTimeout(connectionTimeoutSeconds);
-        options.setAutomaticReconnect(autoReconnect);
-        if (autoReconnect) {
-            options.setMaxReconnectDelay(reconnectDelayMaxMillis);
-        }
+        options.setKeepAliveInterval(KEEP_ALIVE_SECONDS);
+        options.setConnectionTimeout(CONNECTION_TIMEOUT_SECONDS);
+        options.setAutomaticReconnect(true);
+        options.setMaxReconnectDelay(RECONNECT_DELAY_MAX_MILLIS);
         if (username != null) {
             options.setUserName(username);
         }
@@ -178,15 +153,12 @@ public class MqttMessageBus implements MessageBus {
         this.client = createdClient;
         this.qos = qosValue;
         this.retain = retainValue;
-        this.messageIdPrefix = MqttProvider.TYPE + ":" + createdClient.getClientId() + ":";
+        this.messageIdPrefix = TYPE + ":" + createdClient.getClientId() + ":";
     }
 
     /** {@inheritDoc} */
     @Override
-    public void close() {
-        if (!subscriptions.close()) {
-            return;
-        }
+    protected void closeResources() {
         try {
             if (client.isConnected()) {
                 client.disconnect();
@@ -212,7 +184,7 @@ public class MqttMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        subscriptions.requireOpen();
+        requireOpen();
         try {
             client.publish(message.topic(), message.payload(), qos, retain);
             String messageId = messageIdPrefix + messageSeq.incrementAndGet();
@@ -227,16 +199,13 @@ public class MqttMessageBus implements MessageBus {
     }
 
     /**
-     * 登记监听器：先做本地登记，再向客户端登记该 topic 过滤器（同过滤器只登记一次，避免重复派发）。
+     * 向客户端登记该 topic 过滤器（同过滤器只登记一次，避免重复派发）。
      *
      * @param topic 主题过滤器，支持 {@code +} / {@code #} 通配
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
      * @throws MqException 向客户端登记订阅失败
      */
     @Override
-    public void subscribe(String topic, MessageListener listener) {
-        subscriptions.subscribe(topic, listener);
+    protected void onSubscribe(String topic) {
         if (registeredFilters.add(topic)) {
             try {
                 client.subscribe(topic, qos, new MqttDeliveryListener(topic));
@@ -245,19 +214,6 @@ public class MqttMessageBus implements MessageBus {
                 throw new MqException("failed to subscribe mqtt topic: " + topic, e);
             }
         }
-    }
-
-    /**
-     * 按<b>实例身份</b>移除该监听器，只解除本进程本地绑定（尽力语义，不向 broker 发送取消订阅）；
-     * 目标不存在时静默返回。
-     *
-     * @param topic 主题过滤器
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
-     */
-    @Override
-    public void unsubscribe(String topic, MessageListener listener) {
-        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -283,7 +239,7 @@ public class MqttMessageBus implements MessageBus {
          */
         @Override
         public void messageArrived(String topic, MqttMessage message) {
-            subscriptions.dispatch(topicFilter, topic, message.getPayload());
+            dispatch(topicFilter, topic, message.getPayload());
         }
     }
 }

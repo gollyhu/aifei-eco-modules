@@ -3,7 +3,7 @@
 `aifei-mq` 的多后端演示工程（**示例工程，不发布**）：在同一个进程内装配**多个**消息实例（主实例 `memory` + 三个命名实例），用 HTTP 端点与两个浏览器页面演示 **装配 → 发送 → 订阅消费** 的完整闭环，并以固定 topic + payload 内 `type` 路由键的方式演示「事件类型由消费侧分发」。
 
 - 结构对齐 `aifei-sentinel-demo` / `aifei-websocket-demo`：`DemoApp` → `Aifei.start(DemoAppConfig)`，HIO 逐字同步自官方 `jfinal/aifei-eco`（包名本地化为 `cn.aifei.eco.arch`，版权块保留）+ 两个 Just Service（`service` 包）。
-- 生产者 / 消费者由 `MqPlugin` 注册为 `@Inject` 单例，Service 里 `@Inject Producer` / `@Inject Consumer` 取用；订阅则用静态门面 `ConsumerKit.use().subscribe(...)` —— 两种取用方式都被演示。
+- 消息客户端由 `MqPlugin` 注册为 `@Inject` 单例，Service 里 `@Inject MqClient` 取用；订阅则用静态门面 `MqKit.use().subscribe(...)` —— 两种取用方式都被演示。
 - 页面为 Aifei 静态层（`src/main/webapp/`，原生 HTML/CSS/JS + 本地全局 Vue，无构建工具）：实例入口页按 `mq.type` / `mq.names` 列出全部实例，点击实例卡在**新标签页**打开该实例的演示页（同一实例复用同一个标签页）。
 
 ## 目录
@@ -151,8 +151,8 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 
 后端专有键的完整形态是 `mq.<实例名>.<type>.<relativeKey>`（主实例为 `mq.<type>.<relativeKey>`），由 `MqConfig.get(relativeKey)` 拼装读取；`memory` 无任何专有键。配置文件里：
 
-- **已放开**：`memory` / `mqtt` / `mqtt5` / `redisstream`（mqtt 11 项、mqtt5 13 项、redisstream 15 项）。
-- **未放开**：`rabbitmq` / `kafka` / `rocketmq`，共 31 项以注释形式给出全量模板；启用时改 `type`、把键前缀换成目标实例、再去掉行首 `#`。其中 `rabbitmq` 构造期立即建连，`kafka` / `rocketmq` 懒连接。
+- **已放开**：`memory` / `mqtt` / `mqtt5` / `redisstream`（mqtt 7 项、mqtt5 8 项、redisstream 11 项）。
+- **未放开**：`rabbitmq` / `kafka` / `rocketmq`，共 23 项以注释形式给出全量模板；启用时改 `type`、把键前缀换成目标实例、再去掉行首 `#`。其中 `rabbitmq` 构造期立即建连，`kafka` / `rocketmq` 懒连接。
 
 `demoA`（MQTT v3）与 `demoC`（MQTT v5）连的是**不同的公共 broker**（emqx / hivemq）：两者订阅登记互相独立、`mqtt` 与 `mqtt5` 的键域也互不相通。
 
@@ -198,7 +198,7 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 ## 极简设计
 
 - **只演示公共面**：只依赖 `aifei-mq` 的公共类型与 `MqPlugin`，不引入其后端实现，也不为 demo 修改库。
-- **一次展示两种取用**：`@Inject Producer/Consumer` 与 `ConsumerKit.use().subscribe(...)` 都在同一工程演示，不造第三种封装。
+- **一次展示两种取用**：`@Inject MqClient` 与 `MqKit.use().subscribe(...)` 都在同一工程演示，不造第三种封装。
 - **最小装配**：默认同时装配内存主实例与若干命名实例，演示自由 topic 与 E2 事件两种 topic 用法，二者各自独立计数、互不叠加。
 - **离线前端**：本地全局 Vue + 原生 HTML/CSS/JS，无构建工具、零 CDN；默认外部后端依赖与离线精简写法已在 README 说明。
 - **示例专用状态最小**：事件流、落点计数与分发表都是 demo 内的简单容器，不包装成通用框架。

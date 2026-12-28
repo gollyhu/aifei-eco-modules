@@ -17,7 +17,7 @@
 
 当前配置为 4 个实例：主实例 `__MAIN__`（`mq.type = memory`）与 `mq.names = demoA,demoB,demoC` 三个命名实例，后端分别为 `mqtt` / `redisstream` / `mqtt5`。`pom.xml` 已引入全部 7 个后端子模块，`mq.type` 可切到任一已注册类型。
 
-演示页提供「订阅 / 取消订阅」输入框与按钮，调用 `Consumer.subscribe(topic, listener)` / `Consumer.unsubscribe(topic, listener)`；UI **必须显式标注「影响所有浏览器会话（全局副作用）」**。实例由 `mq.names` 声明，入口页按声明列出实例卡：`__MAIN__`（主实例，走根级 `mq.*`）与每个命名实例（各走 `mq.<name>.*`）。
+演示页提供「订阅 / 取消订阅」输入框与按钮，调用 `MqClient.subscribe(topic, listener)` / `MqClient.unsubscribe(topic, listener)`；UI **必须显式标注「影响所有浏览器会话（全局副作用）」**。实例由 `mq.names` 声明，入口页按声明列出实例卡：`__MAIN__`（主实例，走根级 `mq.*`）与每个命名实例（各走 `mq.<name>.*`）。
 
 ## 2. 产品定义
 
@@ -93,7 +93,7 @@
 
 | Service 类 | 路由前缀 | 方法 | 参数 | 返回 | 变更 |
 | --- | --- | --- | --- | --- | --- |
-| `MqDemoService` | `/mq/demo` | `state` | — | `Out`（`mqType`/`subscribedTopics`/`subscribers`/`sentCount`/`receivedCount`/`messageLogSize`/`messageLogCapacity`/`producerInjected`/`consumerInjected`） | **扩展**：+ `instance` |
+| `MqDemoService` | `/mq/demo` | `state` | — | `Out`（`mqType`/`subscribedTopics`/`subscribers`/`sentCount`/`receivedCount`/`messageLogSize`/`messageLogCapacity`/`clientInjected`） | **扩展**：+ `instance` |
 | | | `send` | `topic`(默认 `DEMO_TOPIC`)、`text`(默认 `hello`) | `Out`（`topic`/`messageId`/`text`/`delivered`/`deliveredRefTopic`/`receivedCount`） | **扩展**：+ `instance` |
 | | | `sendMessage` (`/send/message`) | 同上 | `Out`（较上多 `payloadSize`） | **扩展**：+ `instance` |
 | | | `messages` | — | `Out`（`count`/`maxEntries`/`messages[]`；每条 `sequence`/`topic`/`subscriber`/`text`/`payloadSize`/`receivedAt`） | **扩展**：+ `instance` |
@@ -104,8 +104,8 @@
 | Service 类 | 路由前缀 | 方法 | 参数 | 返回类型 | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | `MqDemoService` | `/mq/demo` | `instances` | — | `Out` | 实例清单：`count` + `instances[]`（`instanceName`/`type`/`main`/`configPrefix`/`ready`/`subscribedTopicCount`/`messageLogSize`/`messageLogCapacity`）。顺序：`__MAIN__` 在首，其后按 `mq.names` 声明顺序 |
-| | | `subscribe` | `instance`(默认 `__MAIN__`)、`topic`（必填） | `Out` | 调 `Consumer.subscribe(topic, listener)`；返回最新订阅清单 `subscribedTopics[]`。`topic` 空白 → `10001`；实例未知 → `10001`；总线已停止 → `90000` |
-| | | `unsubscribe` | `instance`(默认 `__MAIN__`)、`topic`（必填） | `Out` | 调 `Consumer.unsubscribe(topic, listener)`；返回最新订阅清单。**约束**：`unsubscribe` 按**监听器实例身份**移除，必须用登记时同一个 `listener` 实例，否则是幂等静默 no-op（页面上看起来「点了取消没反应」）→ 需保留登记表。**装配期订阅不在该登记表内**（其 listener 由 `DemoAppConfig.onStart()` 创建），对装配期主题调用一律返回 `code=10001`「未登记该主题的页面订阅」，**不得**静默成功或提示「已取消」 |
+| | | `subscribe` | `instance`(默认 `__MAIN__`)、`topic`（必填） | `Out` | 调 `MqClient.subscribe(topic, listener)`；返回最新订阅清单 `subscribedTopics[]`。`topic` 空白 → `10001`；实例未知 → `10001`；总线已停止 → `90000` |
+| | | `unsubscribe` | `instance`(默认 `__MAIN__`)、`topic`（必填） | `Out` | 调 `MqClient.unsubscribe(topic, listener)`；返回最新订阅清单。**约束**：`unsubscribe` 按**监听器实例身份**移除，必须用登记时同一个 `listener` 实例，否则是幂等静默 no-op（页面上看起来「点了取消没反应」）→ 需保留登记表。**装配期订阅不在该登记表内**（其 listener 由 `DemoAppConfig.onStart()` 创建），对装配期主题调用一律返回 `code=10001`「未登记该主题的页面订阅」，**不得**静默成功或提示「已取消」 |
 | | | `page` | — | `String`（返回 **`/mq/demo.html`**——`@Path("/mq/demo")` 下返回值必须以 `/` 开头，否则会被 targetPath 前缀二次拼接成 `/mq/demo/mq/demo.html`；模板根即 `webapp/view`，故不带 `view/` 前缀） | 演示页视图。`?instance=` **仅由前端 JS 读取**，服务端不参与渲染 |
 | | | `event/send` | `instance`、`domain`（默认 `order-events`）、`type`、`bizId`（默认 `A1001`） | `Out` | 发送 E2 事件（固定域 topic + payload 内 `type` 路由键） |
 | | | `event/dispatch` | `instance` | `Out` | E2 分发命中统计（`domainTopics` / `typeOptions` / `defaultDomain` / `defaultType` / `totalReceived` / `unknownCount` / `rows`） |
@@ -146,10 +146,10 @@
 | `mq.names` 逗号分隔，逐项去空白；空项/非法字符/保留名（`type`、`names`）/重名即**启动失败** | `MqConfig.parseInstanceNames` | `demoA,demoB,demoC` 合法；配置错则应用起不来，页面无「部分实例」状态 |
 | 命名实例前缀为 `mq.<name>`，类型键 `mq.<name>.type`，未配置时默认为 `memory` | `MqConfig.parse` / `prefixOf` | 当前 `__MAIN__` = `memory`、`demoA` = `mqtt`、`demoB` = `redisstream`、`demoC` = `mqtt5`；类型显式写出便于演示 |
 | `MqPlugin` 的实例名清单方法 `instanceNames()` 是 **private**，`MqInstanceManager` **不提供枚举 API** | `MqPlugin` / `MqInstanceManager` | demo 侧要列实例，只能**自己重解析 `mq.names`**（`MqConfig.parseInstanceNames(p.getProperties(), MqConfig.NAMES_KEY)`）再拼 `__MAIN__` |
-| `ConsumerKit.use(name)` 按名取实例，未注册抛 `IllegalArgumentException`，未初始化抛 `IllegalStateException` | `ConsumerKit` / `MqInstanceManager.lookup` | `ready` 判定可直接以「能否取到 producer/consumer」为依据 |
+| `MqKit.use(name)` 按名取实例，未注册抛 `IllegalArgumentException`，未初始化抛 `IllegalStateException` | `MqKit` / `MqInstanceManager.lookup` | `ready` 判定可直接以「能否取到 client」为依据 |
 | 每实例独立 `MemoryMessageBus`（各自的 `subscriptions` 与 `messageId` 自增） | `MemoryMessageBus` / `MqPlugin.start` | 「按实例隔离」**在库层**成立（`start()` 内逐实例 `createBus`）；demo 侧 `DemoMessageLog` 已按实例分片（见 §4），记录/计数按实例隔离；订阅登记见 `DemoSubscriptions` |
 | `MessageBus` 只有 `producer()` / `consumer()` / `close()`，**无法枚举主题或订阅者** | `MessageBus` | 页面的「已订阅主题 chip 列表」**只能由 demo 侧自维护**（含装配期订阅），不能从库查 |
-| `Consumer.unsubscribe(topic, listener)` 需传 listener **实例身份**；重复取消/取消未登记订阅为静默 no-op | `Consumer` | 取消订阅端点必须能取回登记时的 listener 实例 |
+| `MqClient.unsubscribe(topic, listener)` 需传 listener **实例身份**；重复取消/取消未登记订阅为静默 no-op | `MqClient` | 取消订阅端点必须能取回登记时的 listener 实例 |
 | 接收侧 `Message` 只有 `topic()` + `payload()`，**没有 messageId**；`messageId` 只在 `SendResult` 上 | `Message` / `SendResult` | 日志区的接收行不能显示 messageId；发送行可显示 |
 
 ### 6.2 页面要素与本项目映射
@@ -179,7 +179,7 @@
 3. **同步投递**：`send` 在调用线程内回调完订阅者才返回，「发送后立刻查 messages 必能看到」；真实后端是异步生产+拉取消费，页面文案不得暗示异步确认。
 4. **页面不暴露 QoS / retain / 通配符 / 持久化 / 确认 / 重试 / 死信控件**。
 5. **无「连接态」**：只有「装配就绪 / 未装配」。
-6. **订阅的作用域是该实例的总线**：`MqPlugin.start()` 逐实例 `provider.createBus(config)`，每实例各建一条总线，故 demoA 的订阅/取消不影响 demoB；但同一实例内任一浏览器会话的订阅/取消，立即影响**访问该实例的所有浏览器会话**（UI 必须标注）。
+6. **订阅的作用域是该实例的总线**：`MqPlugin.start()` 逐实例 `MqBusFactory.create(config)`，每实例各建一条总线，故 demoA 的订阅/取消不影响 demoB；但同一实例内任一浏览器会话的订阅/取消，立即影响**访问该实例的所有浏览器会话**（UI 必须标注）。
 7. **同一实例的消息记录对所有会话共享**：同一实例的 `/messages` 对所有会话返回同一份记录，`/messages/clear` 同样对该实例全局生效（会导致「别人清空了我的日志」）。UI 需提示。
 8. **已订阅列表不可从库枚举**：只能依赖 demo 侧登记表；若登记表漏记（例如装配期订阅未登记），页面就会少显示 chip。
 9. **取消订阅按监听器实例身份**：登记表若丢失 listener 实例，取消会变成静默 no-op——页面表现为「点了没反应」。
@@ -187,5 +187,5 @@
 11. **无鉴权**：任何能访问 18100 的人都能发送、清空、取消订阅。
 12. **单实例单后端**：一个实例名只能指向一种 `mq.type`；当前 4 个实例分别为 memory / mqtt / redisstream / mqtt5，页面不提供切换后端的能力。
 13. **消息记录按实例分片**：`DemoMessageLog` 经 `SHARDS` 分片，每片独立记录与计数、`MAX_ENTRIES = 200` 为每片上限；不同实例记录互不可见。
-14. **装配期订阅无法从页面取消**：装配期 listener 由 `DemoAppConfig.onStart()` 创建（不在页面侧订阅登记表内），而 `Consumer.unsubscribe` 按 listener **实例身份**移除、未登记即幂等静默 no-op；因此页面上面向装配期订阅**不提供取消入口**（chip 无 `×`），对其调 `/mq/demo/unsubscribe` 返回 `code=10001`，UI **不得**提示「已取消」。
+14. **装配期订阅无法从页面取消**：装配期 listener 由 `DemoAppConfig.onStart()` 创建（不在页面侧订阅登记表内），而 `MqClient.unsubscribe` 按 listener **实例身份**移除、未登记即幂等静默 no-op；因此页面上面向装配期订阅**不提供取消入口**（chip 无 `×`），对其调 `/mq/demo/unsubscribe` 返回 `code=10001`，UI **不得**提示「已取消」。
 

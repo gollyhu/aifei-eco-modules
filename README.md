@@ -22,7 +22,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-sa-token](aifei-sa-token/README.md) | `io.github.gollyhu:aifei-sa-token:1.0.0-SNAPSHOT` | Sa-Token 认证鉴权接入 SDK：登录态、角色权限、注解鉴权 |
 | [aifei-websocket](aifei-websocket/README.md) | `io.github.gollyhu:aifei-websocket:1.0.0-SNAPSHOT` | WebSocket 双向能力：客户端出站连接 + 服务端接收连接，内建 JDK 自实现 RFC6455 |
 | [aifei-websocket-demo](aifei-websocket-demo/README.md) | （示例工程，不发布） | aifei-websocket 的完整接入示例：本地回环演示建连 / 收发 / 断线自动重连 |
-| [aifei-mq](aifei-mq/README.md) | `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT` | 异步消息能力：生产者发送 + 消费者订阅，内存后端开箱即用，真实 MQ 后端可扩展 |
+| [aifei-mq](aifei-mq/README.md) | `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT` | 异步消息能力：发送 + 订阅，内存后端开箱即用，真实 MQ 后端可扩展 |
 | [aifei-mq-demo](aifei-mq-demo/README.md) | （示例工程，不发布） | aifei-mq 的完整接入示例：发送 / 订阅消费闭环演示（默认同时启用 memory 主实例与 mqtt / mqtt5 / redisstream 命名实例，需公网 broker 与本机 Redis；离线时先精简 `mq.names`，详见 demo README） |
 | [aifei-oss](aifei-oss/README.md) | `io.github.gollyhu:aifei-oss:1.0.0-SNAPSHOT` | 多平台对象 / 文件存储能力：基于 X File Storage（覆盖 30+ 平台）二次封装，本模块类型白名单 20 项 |
 | [aifei-oss-demo](aifei-oss-demo/README.md) | （示例工程，不发布） | aifei-oss 的完整接入示例：本地存储的上传 / 下载 / 列举 / 复制 / 删除演示 |
@@ -105,10 +105,10 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 为 aifei 应用补齐框架未覆盖的异步消息能力（解耦、削峰）。业务代码只依赖公共接口，换 MQ 中间件只改配置、不改代码。
 
-- 公共面固定 8 个类型：`Message` / `Producer` / `Consumer` / `MessageListener` / `SendResult` / `MqException` / `ProducerKit` / `ConsumerKit`
+- 公共面固定 6 个类型：`Message` / `MqClient` / `MessageListener` / `SendResult` / `MqException` / `MqKit`（收发合一为 `MqClient`）
 - 同步投递、单主题 FIFO、多订阅者按登记顺序回调；无订阅者视为成功，监听器运行时异常就地隔离
-- 内置**内存后端**（零第三方运行依赖）与 6 个真实后端：`rocketmq` / `mqtt` / `mqtt5` / `rabbitmq` / `kafka` / `redisstream`（客户端均 `optional`，由消费方自带）；后端可经 provider 扩展点继续追加
-- 取用二选一：`@Inject Producer` / `@Inject Consumer`，或静态门面 `ProducerKit` / `ConsumerKit`（`use(name)` 取命名实例）
+- 内置**内存后端**（零第三方运行依赖）与 6 个真实后端：`rocketmq` / `mqtt` / `mqtt5` / `rabbitmq` / `kafka` / `redisstream`（客户端均 `optional`，由消费方自带）；7 个后端由内部工厂表内置，不引入 SPI / `ServiceLoader`
+- 取用二选一：`@Inject MqClient`，或静态门面 `MqKit`（`use(name)` 取命名实例）
 - 详细用法见 [aifei-mq/README.md](aifei-mq/README.md)，设计文档见 [docs/design.md](aifei-mq/docs/design.md)
 
 ### aifei-oss

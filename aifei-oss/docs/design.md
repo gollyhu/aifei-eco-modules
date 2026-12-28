@@ -119,7 +119,7 @@ public final class OssKit {
 }
 ```
 
-- 取用入口统一为 `use()` / `use(name)`（与 `CacheKit` / `ProducerKit` / `ConsumerKit` 同构）：无参取默认平台，带参按平台标识取命名平台。
+- 取用入口统一为 `use()` / `use(name)`（与 `CacheKit` / `MqKit` 同构）：无参取默认平台，带参按平台标识取命名平台。
 
 ### 5.3 `OssFileInfo` / `OssObject` / `OssPage`
 

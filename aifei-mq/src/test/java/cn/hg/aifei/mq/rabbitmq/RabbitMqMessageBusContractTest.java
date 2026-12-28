@@ -7,9 +7,9 @@
 package cn.hg.aifei.mq.rabbitmq;
 
 import cn.hg.aifei.mq.MessageBusContractTest;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
+import cn.hg.aifei.mq.internal.MqBusFactory;
 import cn.hg.aifei.mq.internal.MqConfig;
-import cn.hg.aifei.mq.internal.MqProviderManager;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.After;
@@ -67,7 +67,7 @@ public class RabbitMqMessageBusContractTest extends MessageBusContractTest {
     /**
      * 最近创建的总线，供 {@link #closeBus()} 兜底关闭。
      */
-    private MessageBus bus;
+    private AbstractMessageBus bus;
 
     /**
      * 未开启集成测试时跳过整类；开启后不提供任何「连不上即通过」的退路。
@@ -111,15 +111,15 @@ public class RabbitMqMessageBusContractTest extends MessageBusContractTest {
      * @return 新的 RabbitMQ 总线
      */
     @Override
-    protected MessageBus newBus() {
+    protected AbstractMessageBus newBus() {
         Properties properties = new Properties();
-        properties.setProperty(MqConfig.TYPE_KEY, RabbitMqProvider.TYPE);
+        properties.setProperty(MqConfig.TYPE_KEY, RabbitMqMessageBus.TYPE);
         // 键名与实现包内的后端专有键一致：host / port
         properties.setProperty("mq.rabbitmq.host", HOST);
         properties.setProperty("mq.rabbitmq.port", PORT);
 
-        MessageBus created = new RabbitMqMessageBus(MqConfig.parse(properties,
-                MqProviderManager.types(), MqConfig.MAIN_INSTANCE_NAME));
+        AbstractMessageBus created = new RabbitMqMessageBus(MqConfig.parse(properties,
+                MqBusFactory.types(), MqConfig.MAIN_INSTANCE_NAME));
         this.bus = created;
         return created;
     }

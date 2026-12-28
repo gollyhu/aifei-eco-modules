@@ -7,11 +7,9 @@
 package cn.hg.aifei.mq.redisstream;
 
 import cn.hg.aifei.mq.Message;
-import cn.hg.aifei.mq.MessageListener;
 import cn.hg.aifei.mq.MqException;
 import cn.hg.aifei.mq.SendResult;
-import cn.hg.aifei.mq.internal.LocalSubscriptions;
-import cn.hg.aifei.mq.internal.MessageBus;
+import cn.hg.aifei.mq.internal.AbstractMessageBus;
 import cn.hg.aifei.mq.internal.MqConfig;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -37,18 +35,24 @@ import redis.clients.jedis.resps.StreamEntryBinary;
 
 /**
  * Redis Streams 后端总线（实验性，未真机验证）：构造内创建 Jedis 连接池（<b>池懒建连</b>）；消费侧延迟到<b>首次
- * 订阅</b>才创建消费组并启动<b>拉取循环线程</b>（以 {@code block-ms} 阻塞读，{@code claim-enabled} 时空闲回收）。
+ * 订阅</b>才创建消费组并启动<b>拉取循环线程</b>（以固定上限阻塞读，{@code claim-enabled} 时空闲回收）。
  *
  * <p><b>懒连接</b>：池不校验连通性，故「启动成功」≠「Redis 可达」，故障延迟到首次收发才以 {@link MqException}
  * 暴露（与 RocketMQ / Kafka 同构）。<b>Jedis 直连</b>（不依赖 {@code aifei-cache}）：{@code topic} 即<b>流键</b>；
  * 发布 = 追加到流（{@code maxlen} 近似裁剪），{@code messageId} 取追加返回的<b>流条目 ID</b>（broker 生成）；
- * 消费 = 按 {@code count} 批量读取、逐条按本地登记顺序回调，确认后移出 pending。</p>
+ * 消费 = 批量读取、逐条按本地登记顺序回调，确认后移出 pending。</p>
  *
  * <p>投递保证 at-least-once：确认失败 / 断连使消息留在 pending，{@code start-mode=pending} 与空闲回收（{@code claim}）
  * 都会<b>扩大重复面</b>，故监听器必须幂等。{@code unsubscribe} 只解除本地登记（不删消费者、不删流 / 消费组）。
  * 以上为各后端共同底线，差异在允许范围内。</p>
+ *
+ * <p>每批读取条数固定 100、单次阻塞读取上限固定 2 秒、连接与读写超时固定 2 秒、连接池自愈恒开：这些属客户端
+ * 调优，不由配置项表达。</p>
  */
-public class RedisStreamMessageBus implements MessageBus {
+public class RedisStreamMessageBus extends AbstractMessageBus {
+
+    /** 后端类型标识，也是后端标识字面量的唯一定义点。 */
+    public static final String TYPE = "redisstream";
 
     /** Redis 主机配置键。 */
     private static final String KEY_HOST = "host";
@@ -80,23 +84,10 @@ public class RedisStreamMessageBus implements MessageBus {
     /** pending 空闲回收阈值（毫秒）配置键。 */
     private static final String KEY_CLAIM_IDLE_MILLIS = "claim-idle-millis";
 
-    /** 单次读取条数上限配置键。 */
-    private static final String KEY_COUNT = "count";
-
-    /** 单次阻塞读取上限（毫秒）配置键。 */
-    private static final String KEY_BLOCK_MS = "block-ms";
-
-    /** 流长度上限配置键；为空表示不裁剪。 */
+    /** 流长度上限配置键；未配置表示不裁剪。 */
     private static final String KEY_MAXLEN = "maxlen";
 
-    /** 连接 / 读写超时（毫秒）配置键。 */
-    private static final String KEY_TIMEOUT_MILLIS = "timeout-millis";
-
-    /** 是否启用连接池自愈的配置键。 */
-    private static final String KEY_AUTO_RECONNECT = "auto-reconnect";
-
-    // 默认值与上方键名逐一对应（port / database / group / start-mode / claim-enabled / claim-idle-millis /
-    // count / block-ms / timeout-millis / auto-reconnect）
+    // 默认值与上方键名逐一对应（port / database / group / start-mode / claim-enabled / claim-idle-millis）
     private static final int DEFAULT_PORT = 6379;
 
     // 端口合法区间
@@ -119,13 +110,14 @@ public class RedisStreamMessageBus implements MessageBus {
 
     private static final long DEFAULT_CLAIM_IDLE_MILLIS = 60000L;
 
-    private static final int DEFAULT_COUNT = 100;
+    /** 单次读取条数上限：兼作空闲回收的扫描上限，不作配置项。 */
+    private static final int READ_COUNT = 100;
 
-    private static final int DEFAULT_BLOCK_MS = 2000;
+    /** 单次阻塞读取上限（毫秒）：不作配置项。 */
+    private static final int BLOCK_MILLIS = 2000;
 
-    private static final int DEFAULT_TIMEOUT_MILLIS = 2000;
-
-    private static final boolean DEFAULT_AUTO_RECONNECT = true;
+    /** 连接与读写超时（毫秒）：不作配置项。 */
+    private static final int TIMEOUT_MILLIS = 2000;
 
     // 无流可读 / 读取出错后的循环停顿（毫秒），避免空转打爆 CPU
     private static final long IDLE_SLEEP_MILLIS = 200L;
@@ -139,8 +131,6 @@ public class RedisStreamMessageBus implements MessageBus {
     private static final StreamEntryID PENDING_START_ID = new StreamEntryID(0L, 0L);
 
     private static final byte[] CLAIM_START_TOKEN = utf8("0-0");
-
-    private final LocalSubscriptions subscriptions = new LocalSubscriptions();
 
     /** 已登记的流键；由 {@link #consumerLock} 保护。 */
     private final Set<String> subscribedStreams = new LinkedHashSet<>();
@@ -161,13 +151,8 @@ public class RedisStreamMessageBus implements MessageBus {
 
     private final long claimIdleMillis;
 
-    private final int count;
-
-    /** {@code 0} 表示不阻塞（不加 {@code BLOCK}）。 */
-    private final int blockMs;
-
-    /** {@code null} 表示不裁剪。 */
-    private final Long maxlen;
+    /** {@code 0} 表示不裁剪。 */
+    private final long maxlen;
 
     /** 关闭时等待拉取线程退出的超时（毫秒）：须覆盖一次最长阻塞读。 */
     private final long closeJoinMillis;
@@ -182,7 +167,8 @@ public class RedisStreamMessageBus implements MessageBus {
     private final Object consumerLock = new Object();
 
     /**
-     * 首次订阅时启动；由 {@link #consumerLock} 保护写入，{@link #close()} 在锁外读取，故声明为 {@code volatile}。
+     * 首次订阅时启动；由 {@link #consumerLock} 保护写入，{@link #closeResources()} 在锁外读取，故声明为
+     * {@code volatile}。
      */
     private volatile Thread pollThread;
 
@@ -207,41 +193,23 @@ public class RedisStreamMessageBus implements MessageBus {
             throw new MqException("redisstream host is required: "
                     + config.prefix() + "." + config.type() + "." + KEY_HOST);
         }
-        int port = config.intValue(KEY_PORT, DEFAULT_PORT);
-        if (port < MIN_PORT || port > MAX_PORT) {
-            throw new IllegalArgumentException("redisstream config value must be within " + MIN_PORT + "-" + MAX_PORT
-                    + ": " + KEY_PORT + "=" + port);
-        }
-        int database = config.intValue(KEY_DATABASE, DEFAULT_DATABASE);
-        config.requireNonNegative(KEY_DATABASE, database);
+        int port = config.intValue(KEY_PORT, DEFAULT_PORT, MIN_PORT, MAX_PORT);
+        int database = config.intValue(KEY_DATABASE, DEFAULT_DATABASE, 0, Integer.MAX_VALUE);
         String username = config.textValue(KEY_USERNAME);
         String password = config.get(KEY_PASSWORD);
         String groupValue = config.stringValue(KEY_GROUP, DEFAULT_GROUP);
         String consumerNameValue = config.stringValue(KEY_CONSUMER_NAME, generatedConsumerName());
         String startModeValue = normalizeStartMode(config.stringValue(KEY_START_MODE, DEFAULT_START_MODE));
         boolean claimEnabledValue = config.booleanValue(KEY_CLAIM_ENABLED, DEFAULT_CLAIM_ENABLED);
-        long claimIdleMillisValue = config.longValue(KEY_CLAIM_IDLE_MILLIS, DEFAULT_CLAIM_IDLE_MILLIS);
-        config.requireNonNegative(KEY_CLAIM_IDLE_MILLIS, claimIdleMillisValue);
-        int countValue = config.intValue(KEY_COUNT, DEFAULT_COUNT);
-        config.requirePositive(KEY_COUNT, countValue);
-        int blockMsValue = config.intValue(KEY_BLOCK_MS, DEFAULT_BLOCK_MS);
-        config.requireNonNegative(KEY_BLOCK_MS, blockMsValue);
-        Long maxlenValue = null;
-        String maxlenRaw = config.textValue(KEY_MAXLEN);
-        if (maxlenRaw != null) {
-            long parsed = config.parseLong(KEY_MAXLEN, maxlenRaw);
-            config.requirePositive(KEY_MAXLEN, parsed);
-            maxlenValue = Long.valueOf(parsed);
-        }
-        int timeoutMillis = config.intValue(KEY_TIMEOUT_MILLIS, DEFAULT_TIMEOUT_MILLIS);
-        config.requireNonNegative(KEY_TIMEOUT_MILLIS, timeoutMillis);
-        boolean autoReconnect = config.booleanValue(KEY_AUTO_RECONNECT, DEFAULT_AUTO_RECONNECT);
+        long claimIdleMillisValue = config.longValue(KEY_CLAIM_IDLE_MILLIS, DEFAULT_CLAIM_IDLE_MILLIS,
+                0L, Long.MAX_VALUE);
+        long maxlenValue = config.longValue(KEY_MAXLEN, 0L, 1L, Long.MAX_VALUE);
 
         DefaultJedisClientConfig.Builder clientConfigBuilder = DefaultJedisClientConfig.builder()
                 .database(database)
-                .connectionTimeoutMillis(timeoutMillis)
-                .socketTimeoutMillis(timeoutMillis)
-                .blockingSocketTimeoutMillis(timeoutMillis + blockMsValue);
+                .connectionTimeoutMillis(TIMEOUT_MILLIS)
+                .socketTimeoutMillis(TIMEOUT_MILLIS)
+                .blockingSocketTimeoutMillis(TIMEOUT_MILLIS + BLOCK_MILLIS);
         if (username != null) {
             clientConfigBuilder.user(username);
         }
@@ -249,28 +217,23 @@ public class RedisStreamMessageBus implements MessageBus {
             clientConfigBuilder.password(password);
         }
         JedisPoolConfig poolConfig = new JedisPoolConfig();
-        poolConfig.setTestOnBorrow(autoReconnect);
-        poolConfig.setTestWhileIdle(autoReconnect);
+        poolConfig.setTestOnBorrow(true);
+        poolConfig.setTestWhileIdle(true);
         this.pool = new JedisPool(poolConfig, new HostAndPort(host, port), clientConfigBuilder.build());
         this.group = groupValue;
         this.consumerName = consumerNameValue;
         this.startMode = startModeValue;
         this.claimEnabled = claimEnabledValue;
         this.claimIdleMillis = claimIdleMillisValue;
-        this.count = countValue;
-        this.blockMs = blockMsValue;
         this.maxlen = maxlenValue;
         this.groupBytes = utf8(groupValue);
         this.consumerBytes = utf8(consumerNameValue);
-        this.closeJoinMillis = (long) blockMsValue + (long) timeoutMillis + 1000L;
+        this.closeJoinMillis = (long) BLOCK_MILLIS + (long) TIMEOUT_MILLIS + 1000L;
     }
 
     /** {@inheritDoc} */
     @Override
-    public void close() {
-        if (!subscriptions.close()) {
-            return;
-        }
+    protected void closeResources() {
         Thread thread = pollThread;
         if (thread != null) {
             thread.interrupt();
@@ -297,13 +260,13 @@ public class RedisStreamMessageBus implements MessageBus {
      */
     @Override
     public SendResult publish(Message message) {
-        subscriptions.requireOpen();
+        requireOpen();
         try (Jedis jedis = pool.getResource()) {
             Map<byte[], byte[]> hash = new LinkedHashMap<>();
             hash.put(PAYLOAD_FIELD, message.payload());
             XAddParams params = XAddParams.xAddParams();
-            if (maxlen != null) {
-                params.maxLen(maxlen.longValue()).approximateTrimming();
+            if (maxlen > 0L) {
+                params.maxLen(maxlen).approximateTrimming();
             }
             byte[] entryId = jedis.xadd(utf8(message.topic()), params, hash);
             if (entryId == null) {
@@ -319,19 +282,14 @@ public class RedisStreamMessageBus implements MessageBus {
     }
 
     /**
-     * 登记监听器：首次调用为当前全部流创建消费组并启动拉取循环线程，此后新增流只补建其消费组。
+     * 首次调用为当前全部流创建消费组并启动拉取循环线程，此后新增流只补建其消费组。
      *
      * @param topic 主题，即流键
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
      * @throws MqException 消费组创建失败
      */
     @Override
-    public void subscribe(String topic, MessageListener listener) {
-        subscriptions.requireOpen();
+    protected void onSubscribe(String topic) {
         synchronized (consumerLock) {
-            subscriptions.requireOpen();
-            subscriptions.subscribe(topic, listener);
             boolean newStream = subscribedStreams.add(topic);
             if (newStream) {
                 streamSnapshot = new ArrayList<>(subscribedStreams);
@@ -349,19 +307,6 @@ public class RedisStreamMessageBus implements MessageBus {
                 ensureGroup(topic);
             }
         }
-    }
-
-    /**
-     * 按<b>实例身份</b>移除该监听器，只解除本地登记（尽力语义：不删消费者、不删流 / 消费组）；目标不存在时
-     * 静默返回。
-     *
-     * @param topic 主题，即流键
-     * @param listener 监听器
-     * @throws IllegalStateException 总线已关闭
-     */
-    @Override
-    public void unsubscribe(String topic, MessageListener listener) {
-        subscriptions.unsubscribe(topic, listener);
     }
 
     /**
@@ -388,10 +333,10 @@ public class RedisStreamMessageBus implements MessageBus {
     }
 
     /**
-     * 拉取循环：以 {@code block-ms} 阻塞批量读取，逐条按本地登记顺序派发并确认；{@code claim-enabled} 时空闲回收。
+     * 拉取循环：以固定上限阻塞批量读取，逐条按本地登记顺序派发并确认；{@code claim-enabled} 时空闲回收。
      */
     private void pollLoop() {
-        while (!subscriptions.isClosed()) {
+        while (!isClosed()) {
             List<String> streams = streamSnapshot;
             if (streams.isEmpty()) {
                 sleepQuietly(IDLE_SLEEP_MILLIS);
@@ -419,10 +364,7 @@ public class RedisStreamMessageBus implements MessageBus {
         for (String stream : streams) {
             readMap.put(utf8(stream), readId);
         }
-        XReadGroupParams params = XReadGroupParams.xReadGroupParams().count(count);
-        if (blockMs > 0) {
-            params.block(blockMs);
-        }
+        XReadGroupParams params = XReadGroupParams.xReadGroupParams().count(READ_COUNT).block(BLOCK_MILLIS);
         List<Map.Entry<byte[], List<StreamEntryBinary>>> results =
                 jedis.xreadGroupBinary(groupBytes, consumerBytes, params, readMap);
         boolean anyDelivered = false;
@@ -455,7 +397,7 @@ public class RedisStreamMessageBus implements MessageBus {
      * @param streams 当前已登记的流键
      */
     private void claimPending(Jedis jedis, List<String> streams) {
-        XAutoClaimParams params = XAutoClaimParams.xAutoClaimParams().count(count);
+        XAutoClaimParams params = XAutoClaimParams.xAutoClaimParams().count(READ_COUNT);
         for (String stream : streams) {
             List<Object> raw = jedis.xautoclaim(utf8(stream), groupBytes, consumerBytes,
                     claimIdleMillis, CLAIM_START_TOKEN, params);
@@ -488,7 +430,7 @@ public class RedisStreamMessageBus implements MessageBus {
      * @param fields 流条目的字段映射
      */
     private void dispatch(String stream, Map<byte[], byte[]> fields) {
-        subscriptions.dispatch(stream, stream, payloadOf(fields));
+        dispatch(stream, stream, payloadOf(fields));
     }
 
     /**
@@ -523,7 +465,7 @@ public class RedisStreamMessageBus implements MessageBus {
     /**
      * 把 Redis 侧文本（流键、字段名、消费组 / 消费者名、条目 ID）编码为 UTF-8 字节。
      *
-     * <p>仅用于 Redis 协议的文本参数；消息文本载荷的编码只在 {@code BusProducer} 定义。</p>
+     * <p>仅用于 Redis 协议的文本参数；消息文本载荷的编码只在 {@code BusClient} 定义。</p>
      *
      * @param text 文本
      * @return UTF-8 字节
@@ -578,7 +520,7 @@ public class RedisStreamMessageBus implements MessageBus {
      * @return 消费者名
      */
     private static String generatedConsumerName() {
-        return RedisStreamProvider.TYPE + "-" + UUID.randomUUID();
+        return TYPE + "-" + UUID.randomUUID();
     }
 
     /**

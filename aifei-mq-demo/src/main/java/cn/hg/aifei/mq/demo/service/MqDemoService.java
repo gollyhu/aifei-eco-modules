@@ -11,10 +11,9 @@ import cn.aifei.core.Para;
 import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
 import cn.aifei.eco.arch.OutCode;
-import cn.hg.aifei.mq.Consumer;
 import cn.hg.aifei.mq.Message;
 import cn.hg.aifei.mq.MessageListener;
-import cn.hg.aifei.mq.Producer;
+import cn.hg.aifei.mq.MqClient;
 import cn.hg.aifei.mq.SendResult;
 import cn.hg.aifei.mq.demo.DemoAppConfig;
 import cn.hg.aifei.mq.demo.mq.DemoMessageLog;
@@ -36,8 +35,8 @@ import java.util.Map;
  * {@code instance} 参数缺省即主实例 {@code __MAIN__}，故不传参的旧调用行为不变；参数校验、错误码与文案
  * 统一由 {@link MqInstanceCatalog#resolve(String)} 给出，本类只写「校验 → 取数 → 组装」。</p>
  *
- * <p>两个注入字段仅作主实例的装配证据（{@code @Inject} 只覆盖主实例）；多实例操作一律经
- * {@link MqInstanceCatalog.Instance 实例明细} 取生产者 / 消费者，不在此长期持有命名实例的对象。</p>
+ * <p>注入字段仅作主实例的装配证据（{@code @Inject} 只覆盖主实例）；多实例操作一律经
+ * {@link MqInstanceCatalog.Instance 实例明细} 取消息客户端，不在此长期持有命名实例的对象。</p>
  *
  * <p>本模块为同步投递：{@code send} 在生产者调用线程内直接完成回调后才返回，故「发送后立刻查询消息」必定
  * 能看到刚发的那条（这是 {@code delivered} 计数成立的前提）。主题上没有订阅者时视为成功、消息被丢弃但仍
@@ -47,16 +46,10 @@ import java.util.Map;
 public class MqDemoService {
 
     /**
-     * 装配入口注册的生产者单例（主实例）。
+     * 装配入口注册的消息客户端单例（主实例）；本字段既是 {@code @Inject} 的装配证据，也用于主实例现场收发。
      */
     @Inject
-    Producer producer;
-
-    /**
-     * 装配入口注册的消费者单例（主实例）；此处仅用于验证装配生效。
-     */
-    @Inject
-    Consumer consumer;
+    MqClient mqClient;
 
     /**
      * 现场验证主入口：返回该实例的后端类型、已订阅主题与订阅者、发送 / 接收计数与记录容量。
@@ -81,8 +74,7 @@ public class MqDemoService {
             data.put("receivedCount", log.receivedCount());
             data.put("messageLogSize", log.size());
             data.put("messageLogCapacity", log.capacity());
-            data.put("producerInjected", producer != null);
-            data.put("consumerInjected", consumer != null);
+            data.put("clientInjected", mqClient != null);
             return Out.ok().data(data);
         } catch (RuntimeException e) {
             return Out.fail("读取状态失败: " + describe(e));
@@ -234,7 +226,7 @@ public class MqDemoService {
         long before = table.totalReceived();
         SendResult result;
         try {
-            result = it.producer().send(domainName, payload);
+            result = it.client().send(domainName, payload);
         } catch (RuntimeException e) {
             return Out.fail("发送事件失败: " + describe(e));
         }
@@ -364,7 +356,7 @@ public class MqDemoService {
         }
         MessageListener listener = new DemoPageListener(instanceName);
         try {
-            it.consumer().subscribe(topic, listener);
+            it.client().subscribe(topic, listener);
         } catch (RuntimeException e) {
             return Out.fail("订阅失败: " + describe(e));
         }
@@ -401,7 +393,7 @@ public class MqDemoService {
             return Out.fail(OutCode.INVALID_PARAM).msg("未登记该主题的页面订阅: " + topic);
         }
         try {
-            it.consumer().unsubscribe(topic, listener);
+            it.client().unsubscribe(topic, listener);
         } catch (RuntimeException e) {
             return Out.fail("取消订阅失败: " + describe(e));
         }
@@ -449,7 +441,7 @@ public class MqDemoService {
         long before = log.receivedCount();
         SendResult result;
         try {
-            result = message != null ? it.producer().send(message) : it.producer().send(topic, text);
+            result = message != null ? it.client().send(message) : it.client().send(topic, text);
         } catch (RuntimeException e) {
             return Out.fail("发送失败: " + describe(e));
         }

@@ -13,8 +13,9 @@ import cn.hg.aifei.mq.SendResult;
 /**
  * 后端统一内部消息总线契约：一条总线同时承担投递与订阅登记，并承担生命周期。
  *
- * <p>面向应用的 {@code Producer} / {@code Consumer} 视图由 {@link BusProducer} / {@link BusConsumer} 在本
- * 总线之上薄封装，后端实现只需提供投递与登记。非承诺 API，仅供装配与实现使用。</p>
+ * <p>跨后端的共同底线（订阅登记表、按实例身份取消、顺序派发、监听器异常隔离、关闭状态校验与清理）只在
+ * {@link AbstractMessageBus} 定义，实现包只提供 {@link #publish(Message)} 与协议资源对接。面向应用的
+ * {@code MqClient} 视图由 {@link BusClient} 在本总线之上薄封装。非承诺 API，仅供装配与实现使用。</p>
  */
 public interface MessageBus extends AutoCloseable {
 

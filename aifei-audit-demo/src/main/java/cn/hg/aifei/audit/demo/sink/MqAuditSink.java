@@ -11,7 +11,7 @@ import cn.hg.aifei.audit.AuditSink;
 import cn.hg.aifei.audit.demo.feed.EventFeed;
 import cn.hg.aifei.audit.demo.feed.SinkCounters;
 import cn.hg.aifei.audit.demo.mq.AuditMqSubscription;
-import cn.hg.aifei.mq.ProducerKit;
+import cn.hg.aifei.mq.MqKit;
 
 /**
  * mq 落点：经 aifei-mq（内存后端）投递一行事件文本，由 demo 侧订阅端计数。
@@ -22,6 +22,6 @@ public final class MqAuditSink implements AuditSink {
     public void accept(AuditEvent event) {
         SinkCounters.get().markMq();
         EventFeed.get().append(event);
-        ProducerKit.send(AuditMqSubscription.TOPIC, event.toString());
+        MqKit.send(AuditMqSubscription.TOPIC, event.toString());
     }
 }
