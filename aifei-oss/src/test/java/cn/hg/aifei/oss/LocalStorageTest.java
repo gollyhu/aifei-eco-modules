@@ -15,13 +15,13 @@ import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.oss.internal.OssConfig;
 import cn.hg.aifei.oss.internal.OssStorageFactory;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.Rule;
 import org.junit.Test;
@@ -38,44 +38,38 @@ public class LocalStorageTest {
     public final TemporaryFolder tempFolder = new TemporaryFolder();
 
     @Test
-    public void uploadDownloadDeleteExists() throws IOException {
+    public void uploadDownloadDelete() throws IOException {
         OssClient client = localClient(tempFolder.newFolder().toPath());
         String path = "upload/demo/a.txt";
         byte[] content = "hello aifei-oss".getBytes(StandardCharsets.UTF_8);
 
-        OssFileInfo info = client.upload(content, path, "text/plain");
+        OssFileInfo info = client.upload(new ByteArrayInputStream(content), path, "text/plain");
         assertNotNull(info);
-        assertEquals("local-1", info.getPlatform());
         assertEquals(path, info.getPath());
-
-        assertTrue("对象应存在", client.exists(path));
+        assertEquals("local-1", info.getPlatform());
+        assertEquals("text/plain", info.getContentType());
+        assertEquals("对象大小应与上传字节数一致", content.length, info.getSize());
+        assertNotNull(info.getUrl());
+        assertNotNull(info.getMetadata());
 
         OssObject object = client.download(path);
         assertNotNull(object);
         assertArrayEquals(content, object.bytes());
-
-        OssFileInfo loaded = client.getFileInfo(path);
-        assertEquals(path, loaded.getPath());
-        assertEquals("对象大小应与上传字节数一致", content.length, loaded.getSize());
         assertTrue("下载对象大小应为 -1 或实际字节数", object.getSize() == -1L || object.getSize() == content.length);
 
         assertTrue("删除应成功", client.delete(path));
-        assertFalse("删除后应不存在", client.exists(path));
     }
 
     @Test
-    public void copyAndListFiles() throws IOException {
+    public void uploadOverwritesExistingPath() throws IOException {
         OssClient client = localClient(tempFolder.newFolder().toPath());
-        byte[] content = "copy me".getBytes(StandardCharsets.UTF_8);
-        client.upload(content, "upload/demo/a.txt", "text/plain");
+        byte[] first = "first".getBytes(StandardCharsets.UTF_8);
+        byte[] second = "second".getBytes(StandardCharsets.UTF_8);
 
-        List<OssFileInfo> files = client.listFiles("upload/demo");
-        assertNotNull(files);
-        assertFalse("local-plus 应支持列举", files.isEmpty());
+        client.upload(new ByteArrayInputStream(first), "keep/a.txt", "text/plain");
+        client.upload(new ByteArrayInputStream(second), "keep/a.txt", "text/plain");
 
-        assertTrue("复制应成功", client.copy("upload/demo/a.txt", "upload/demo/b.txt"));
-        assertTrue("目标对象应存在", client.exists("upload/demo/b.txt"));
-        assertArrayEquals(content, client.download("upload/demo/b.txt").bytes());
+        assertArrayEquals("同路径再次上传应覆盖既有内容", second, client.download("keep/a.txt").bytes());
     }
 
     @Test
@@ -84,7 +78,6 @@ public class LocalStorageTest {
         // Downloader 为惰性：download 本身不读流，读取内容时才真正访问存储
         assertThrows(OssException.class, () -> client.download("nope/missing.txt").bytes());
         assertTrue("删除为幂等：对象不存在也返回 true", client.delete("nope/missing.txt"));
-        assertTrue("列举空目录应返回空列表", client.listFiles("nope/empty").isEmpty());
     }
 
     @Test
@@ -95,56 +88,43 @@ public class LocalStorageTest {
     }
 
     @Test
-    public void uploadIfAbsentDoesNotOverwrite() throws IOException {
+    public void uploadFailureTranslatesToOssException() throws IOException {
         OssClient client = localClient(tempFolder.newFolder().toPath());
-        byte[] first = "first".getBytes(StandardCharsets.UTF_8);
-        byte[] second = "second".getBytes(StandardCharsets.UTF_8);
-
-        client.uploadIfAbsent(first, "keep/a.txt", "text/plain");
-        client.uploadIfAbsent(second, "keep/a.txt", "text/plain");
-
-        assertArrayEquals("已存在时不应覆盖", first, client.download("keep/a.txt").bytes());
+        OssException failure = assertThrows(OssException.class,
+                () -> client.upload(null, "bad/a.txt", "text/plain"));
+        assertNoThirdPartyTypeName(failure);
     }
 
     @Test
-    public void pagedListFilesReturnsPage() throws IOException {
+    public void writeToMissingObjectThrowsOssException() throws IOException {
         OssClient client = localClient(tempFolder.newFolder().toPath());
-        for (int i = 0; i < 3; i++) {
-            client.upload(("v" + i).getBytes(StandardCharsets.UTF_8), "p/" + i + ".txt", "text/plain");
-        }
-        OssPage page = client.listFiles("p", 2, null);
-        assertNotNull(page);
-        assertFalse("分页列举应返回对象", page.getFiles().isEmpty());
-        assertNotNull("子目录列表不应为 null", page.getDirectories());
+        OssObject object = client.download("nope/missing.txt");
+        assertFalse("惰性下载对象无需关闭", object instanceof AutoCloseable);
+        OssException failure = assertThrows(OssException.class,
+                () -> object.writeTo(new ByteArrayOutputStream()));
+        assertNoThirdPartyTypeName(failure);
     }
 
-    /**
-     * 跨平台复制：参数序为「源对象路径、目标平台标识、目标对象路径」，与同平台 copy 的源→目标顺序一致。
-     */
     @Test
-    public void copyToCrossPlatformUsesSourceThenDestPlatformOrder() throws IOException {
-        Path sourceDir = tempFolder.newFolder().toPath();
-        Path destDir = tempFolder.newFolder().toPath();
-        Map<String, String> sourceOptions = new LinkedHashMap<String, String>();
-        sourceOptions.put("base-path", sourceDir.toAbsolutePath().toString());
-        sourceOptions.put("domain", "http://localhost/files/");
-        Map<String, String> destOptions = new LinkedHashMap<String, String>();
-        destOptions.put("base-path", destDir.toAbsolutePath().toString());
-        destOptions.put("domain", "http://localhost/files/");
-        List<OssConfig> configs = Arrays.asList(
-                new OssConfig("src-1", "local-plus", sourceOptions),
-                new OssConfig("dst-2", "local-plus", destOptions));
-        Map<String, OssClient> clients = OssStorageFactory.buildClients("src-1", configs);
-        OssClient source = clients.get("src-1");
-        OssClient target = clients.get("dst-2");
-        byte[] content = "cross copy".getBytes(StandardCharsets.UTF_8);
-        source.upload(content, "upload/src/a.txt", "text/plain");
+    public void deleteFailureNotSwallowed() throws IOException {
+        OssClient client = localClient(tempFolder.newFolder().toPath());
+        assertNoThirdPartyTypeName(assertThrows(OssException.class, () -> client.delete(null)));
+        assertNoThirdPartyTypeName(assertThrows(OssException.class, () -> client.delete("dir/")));
+    }
 
-        assertTrue("跨平台复制应成功", source.copyTo("upload/src/a.txt", "dst-2", "upload/dst/b.txt"));
-        assertTrue("目标平台应存在目标对象", target.exists("upload/dst/b.txt"));
-        assertArrayEquals(content, target.download("upload/dst/b.txt").bytes());
-        assertEquals("目标对象大小应与源内容一致", content.length,
-                target.getFileInfo("upload/dst/b.txt").getSize());
+    @Test
+    public void presignedUrlUnsupportedPlatformThrowsOssException() throws IOException {
+        OssClient client = localClient(tempFolder.newFolder().toPath());
+        OssException failure = assertThrows(OssException.class,
+                () -> client.generatePresignedUrl("upload/demo/a.txt", 60));
+        assertNoThirdPartyTypeName(failure);
+    }
+
+    private static void assertNoThirdPartyTypeName(OssException failure) {
+        String message = failure.getMessage();
+        assertNotNull(message);
+        assertFalse("异常消息不得含第三方类型名: " + message,
+                message.contains("org.dromara") || message.contains("Exception") || message.contains("Error"));
     }
 
     private static OssClient localClient(Path baseDir) {

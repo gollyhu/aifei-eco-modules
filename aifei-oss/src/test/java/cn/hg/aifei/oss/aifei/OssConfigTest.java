@@ -7,10 +7,12 @@
 package cn.hg.aifei.oss.aifei;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 import cn.aifei.util.Prop;
 import cn.hg.aifei.oss.OssException;
 import cn.hg.aifei.oss.internal.OssConfig;
+import java.util.Collections;
 import java.util.List;
 import org.junit.Test;
 
@@ -71,6 +73,15 @@ public class OssConfigTest {
         List<OssConfig> configs = OssConfigLoader.load(prop);
         assertEquals("/tmp/files", configs.get(0).options().get("base-path"));
         assertEquals("http://localhost/files/", configs.get(0).options().get("domain"));
+    }
+
+    @Test
+    public void toStringDoesNotExposeSecrets() {
+        OssConfig config = new OssConfig("obs-1", "huawei-obs",
+                Collections.singletonMap("secret-key", "SUPER_SECRET_VALUE"));
+        String description = config.toString();
+        assertFalse("toString 不得泄露 secret-key 取值", description.contains("SUPER_SECRET_VALUE"));
+        assertFalse("toString 不得输出配置项", description.contains("secret-key") || description.contains("options"));
     }
 
     private static Prop prop(String... keyValues) {

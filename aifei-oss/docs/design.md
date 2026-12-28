@@ -67,7 +67,7 @@
 
 | 包 | 性质 | 内容 |
 | --- | --- | --- |
-| `cn.hg.aifei.oss` | **公共 API** | `OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssPage` / `OssException`（6 个） |
+| `cn.hg.aifei.oss` | **公共 API** | `OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssException`（5 个） |
 | `cn.hg.aifei.oss.internal` | **非承诺 API** | `OssConfig` / `OssStorageFactory` / `OssMappers` / `OssPaths` / `OssErrors` / `OssClientManager` / `XfsOssClient` / `XfsOssObject` |
 | `cn.hg.aifei.oss.aifei` | **接入层** | `OssPlugin` / `OssConfigLoader`（包内可见，仅 `OssPlugin` 调用） |
 
@@ -80,29 +80,20 @@
 | `org.dromara.x.file.storage.*` | **仅** `cn.hg.aifei.oss.internal` | `xfsOnlyInAdapterPackage` |
 | `cn.aifei.*` | **仅** `cn.hg.aifei.oss.aifei` | `frameworkOnlyInBridgePackage` |
 | `java.sql.*` / `io.undertow.*` | **全模块禁止** | `noSqlOrUndertowReference` |
-| 根包公共类型数量 | **精确 6 个** | `publicSurfaceExact` |
+| 根包公共类型数量 | **精确 5 个** | `publicSurfaceExact` |
 
 ## 5. 公共接口契约
 
-根包公共类型**固定 6 个**：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssPage` / `OssException`。
+根包公共类型**固定 5 个**：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssException`。
 
 ### 5.1 `OssClient`
 
 ```java
 public interface OssClient {
-    OssFileInfo upload(InputStream in, String path, String contentType);
-    OssFileInfo upload(byte[] data, String path, String contentType);
-    OssFileInfo uploadIfAbsent(InputStream in, String path, String contentType); // 非原子
-    OssFileInfo uploadIfAbsent(byte[] data, String path, String contentType);    // 非原子
-    OssObject download(String path);                                            // 惰性
-    boolean delete(String path);                                                // 幂等
-    boolean exists(String path);
-    OssFileInfo getFileInfo(String path);
-    List<OssFileInfo> listFiles(String path);                                   // 一次性
-    OssPage listFiles(String path, int maxFiles, String marker);                // 分页
+    OssFileInfo upload(InputStream in, String path, String contentType); // 固定覆盖
+    OssObject download(String path);                                    // 惰性
+    boolean delete(String path);                                        // 幂等
     String generatePresignedUrl(String path, long ttlSeconds);
-    boolean copy(String sourcePath, String destPath);                           // 同平台
-    boolean copyTo(String sourcePath, String destPlatform, String destPath);    // 跨平台，源→目标
 }
 ```
 
@@ -121,12 +112,11 @@ public final class OssKit {
 
 - 取用入口统一为 `use()` / `use(name)`（与 `CacheKit` / `MqKit` 同构）：无参取默认平台，带参按平台标识取命名平台。
 
-### 5.3 `OssFileInfo` / `OssObject` / `OssPage`
+### 5.3 `OssFileInfo` / `OssObject`
 
 - `OssFileInfo`：`path`、`size`、`contentType`、`url`、`platform`、`metadata`（不可变）。
 - `OssObject`：`getPath()`、`getSize()`、`getContentType()`、`byte[] bytes()`、`void writeTo(OutputStream)`；惰性，无需关闭；`getSize()` 与 `OssFileInfo.getSize()` 同名同义（未知为 `-1`）。
-- `OssPage`：`getFiles()`（对象列表）、`getDirectories()`（子目录路径）、`getNextMarker()`、`isTruncated()`；不可变。
-- **访问器风格**：本模块公共值对象（`OssFileInfo` / `OssPage` / `OssObject`）沿用 JavaBean 风格 `getXxx()` / `isXxx()` 与公有构造。
+- **访问器风格**：本模块公共值对象（`OssFileInfo` / `OssObject`）沿用 JavaBean 风格 `getXxx()` 与公有构造。
 
 ### 5.4 `OssException`
 
@@ -144,20 +134,16 @@ public final class OssKit {
 
 ## 7. 行为契约
 
-- **上传**：失败抛 `OssException`；同名路径跟随底层默认覆盖语义。
-- **if-absent 上传**：对象已存在时**不覆盖**并返回既有元数据；**非原子**（并发下可能被后写覆盖）。
+- **上传**：仅输入流入口，失败抛 `OssException`；同名路径跟随底层默认覆盖语义。
 - **下载**：返回惰性 `OssObject`；读取内容（`bytes()` / `writeTo()`）时若不存在抛 `OssException`；无需关闭。
 - **删除**：**幂等**（不存在也返回 `true`，不抛异常）。
-- **存在性**：不存在返回 `false`。
-- **列举**：`listFiles(path)` 一次性返回；`listFiles(path, maxFiles, marker)` 分页返回 `OssPage`（含对象、子目录、下一页游标、是否截断）；平台不支持列举时抛 `OssException`。
-- **复制**：`copy(sourcePath, destPath)` 同平台（`CopyMode.AUTO`：服务端复制优先、不支持时降级下载+上传）；`copyTo(sourcePath, destPlatform, destPath)` 跨平台（`CopyMode.CROSS`：下载源再上传到目标平台），参数序同为「源在前、目标在后」。
 - **签名 URL**：可用性取决于平台能力；`ttlSeconds` 必须大于 0，非正或平台不支持时抛 `OssException`。
 - **装配失败即启动失败**：未配置平台、类型未知、必填项缺失或云 SDK 缺失，均使应用启动失败并回滚。
 
 ## 8. 测试与验收
 
 - **判据**：`mvn clean verify` 必须 0 failure / 0 error。
-- **单元 / 契约**：本地存储（`local-plus`）覆盖上传 / if-absent / 下载 / 存在性 / 元数据 / 删除 / 同平台 `copy` 与跨平台 `copyTo` / 列举（一次性 + 分页）/ 缺失对象语义 / 签名 URL 参数校验（`LocalStorageTest`）。
+- **单元 / 契约**：本地存储（`local-plus`）覆盖上传（含固定覆盖）/ 下载 / 删除幂等 / 缺失对象语义 / 签名 URL 参数校验（`LocalStorageTest`）。
 - **配置契约**：字段校验、平台推导、默认平台规则（`OssConfigTest`）。
 - **门禁**：`ArchitectureBoundaryTest` 四组断言。
 - **字节码**：主 JAR 全部 class major = 52（`ClassFileVersionTest`）。
@@ -167,16 +153,22 @@ public final class OssKit {
 
 ## 9. 后续演进
 
-1. `uploadIfAbsent` 的原子化（依赖平台条件写能力）。
-2. 递归列举（当前不递归；可用 `OssPage.getDirectories()` 逐层下探）。
-3. 批量操作（批量删除 / 批量下载）。
+1. 批量操作（批量删除 / 批量下载）。
 
 ## 极简设计取舍
 
-- 薄门面：公共面固定 6 类型，把 20 个白名单平台差异收敛为同一组文件操作；不自实现存储协议，核心能力交给 X File Storage。
-- 对象定位统一为对象路径字符串（内部换算为底层 `FileInfo`），不暴露底层「文件记录器 + URL 字符串」模型；复制策略分为同平台 `copy` 与跨平台 `copyTo`，降级路径固定在内部。
+- 薄门面：公共面固定 5 类型，把 20 个白名单平台差异收敛为同一组文件操作；不自实现存储协议，核心能力交给 X File Storage。
+- 对象定位统一为对象路径字符串（内部换算为底层 `FileInfo`），不暴露底层「文件记录器 + URL 字符串」模型；上传为输入流固定覆盖，下载为按次读取的惰性对象。
 - 不新增 SPI / provider / 平台抽象，不暴露 x-file-storage 与云厂商类型；平台 SDK 由消费方自带，仅本地时零云 SDK。
 - 多平台共用一份底层服务、每平台一个 `OssClient`：默认平台经 `@Inject`、命名平台经 `OssKit.use(name)` 取用，不新增公共注册表类型。
 - 配置与校验规则、平台类型白名单、错误收敛集中在唯一定义点；`x-file-storage-core` 是唯一 `compile` 例外，不扩大传递范围。
 
 完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。
+
+## 定档结果
+
+最终选定：A1=A、A2=A、A3=A、A4=C、A5=A、D1=A、D2=A、D3=A、D4=A、D5=A。
+
+- 继续以 `x-file-storage-core:2.3.0` 为 `compile` 实现内核；保留 20 项平台白名单、`oss.*` 配置键与 `new OssPlugin(prop)` 装配方式。
+- 允许破坏性收敛：根包公共面为 5 个类型，`OssClient` 仅保留上传（输入流、固定覆盖，返回 6 字段 `OssFileInfo`）、下载（惰性 `OssObject`）、删除（幂等）、签名 URL 四动作。
+- 不可选硬约束：Java 8（major = 52）、公共面零第三方 / 框架类型、装配失败即启动失败、架构门禁不可放宽。

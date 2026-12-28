@@ -9,17 +9,11 @@ package cn.hg.aifei.oss.internal;
 import cn.hg.aifei.oss.OssException;
 import cn.hg.aifei.oss.OssFileInfo;
 import cn.hg.aifei.oss.OssObject;
-import cn.hg.aifei.oss.OssPage;
-import java.util.ArrayList;
-import java.util.List;
 import org.dromara.x.file.storage.core.Downloader;
 import org.dromara.x.file.storage.core.FileInfo;
-import org.dromara.x.file.storage.core.get.ListFilesResult;
-import org.dromara.x.file.storage.core.get.RemoteDirInfo;
-import org.dromara.x.file.storage.core.get.RemoteFileInfo;
 
 /**
- * {@link FileInfo} 到公共类型 {@link OssFileInfo} / {@link OssObject} / {@link OssPage} 的映射<b>唯一定义点</b>。
+ * {@link FileInfo} 到公共类型 {@link OssFileInfo} / {@link OssObject} 的映射<b>唯一定义点</b>。
  */
 public final class OssMappers {
 
@@ -82,33 +76,5 @@ public final class OssMappers {
             throw new OssException("downloader can not be null");
         }
         return new XfsOssObject(fileInfo, downloader);
-    }
-
-    /**
-     * 把底层分页列举结果映射为公共分页对象。
-     *
-     * @param result 底层列举结果，可为 {@code null}
-     * @return 公共分页对象
-     */
-    public static OssPage toPage(ListFilesResult result) {
-        List<OssFileInfo> files = new ArrayList<>();
-        List<String> directories = new ArrayList<>();
-        if (result != null) {
-            List<RemoteFileInfo> remoteFiles = result.getFileList();
-            if (remoteFiles != null) {
-                for (RemoteFileInfo file : remoteFiles) {
-                    files.add(toOssFileInfo(file.toFileInfo()));
-                }
-            }
-            List<RemoteDirInfo> remoteDirs = result.getDirList();
-            if (remoteDirs != null) {
-                for (RemoteDirInfo dir : remoteDirs) {
-                    directories.add(OssPaths.join(dir.getPath(), dir.getName()));
-                }
-            }
-        }
-        boolean truncated = result != null && Boolean.TRUE.equals(result.getIsTruncated());
-        String nextMarker = result == null ? null : result.getNextMarker();
-        return new OssPage(files, directories, nextMarker, truncated);
     }
 }

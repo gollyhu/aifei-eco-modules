@@ -4,7 +4,7 @@
 
 ## 专属硬约束
 
-- **只演示公共 API**：上传 / 下载 / 列举 / 复制 / 删除均经 `OssClient` / `OssKit`，不改 `aifei-oss`，不依赖云厂商 SDK；切换平台只改配置。
+- **只演示公共 API**：上传 / 下载 / 删除 / 签名 URL 均经 `OssClient` / `OssKit`，不改 `aifei-oss`，不依赖云厂商 SDK；切换平台只改配置。
 - **官方同步件**：`cn/aifei/eco/arch/**` 为官方 `jfinal/aifei-eco` 同步件，逐字照抄（版权块、缩进与注释不改写），唯一允许且必须做的改写是包名本地化为 `cn.aifei.eco.arch`；不得改写同步件迁就示例。
 - **入口与启停**：根路径经 `RootPageService`（`@Path("/")` 返回 `Out.of().view("/demo/redirect.html")`）与 `webapp/view/demo/redirect.html` 的 meta refresh 进入演示页，不用服务端 302；启停脚本 `start-demo.bat` / `stop-demo.bat`（Windows）与 `start-demo.sh` / `stop-demo.sh`（Linux、macOS）。
 - **离线可跑**：默认本地平台离线可跑，不强制任何云账号或外部存储服务；零 CDN、零前端构建工具。

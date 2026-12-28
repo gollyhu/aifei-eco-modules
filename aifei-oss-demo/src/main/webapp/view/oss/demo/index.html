@@ -36,43 +36,10 @@
         </div>
     </section>
 
-    <div class="layout">
-        <section class="panel browser-panel">
-            <header class="panel-head">
-                <h2>对象浏览</h2>
-                <span class="panel-note">来自 <code>/list</code> 与 <code>/listPage</code></span>
-            </header>
-            <div class="form-row wrap">
-                <label class="field">
-                    <span>目录 path</span>
-                    <input id="listPath" type="text" value="demo" autocomplete="off">
-                </label>
-                <label class="field field-sm">
-                    <span>每页 maxFiles</span>
-                    <input id="maxFiles" type="number" min="1" value="2">
-                </label>
-                <button id="listBtn" type="button" class="btn btn-primary">一次性列举</button>
-                <button id="pageBtn" type="button" class="btn">分页列举</button>
-                <button id="nextBtn" type="button" class="btn" disabled>下一页</button>
-                <button id="resetPageBtn" type="button" class="btn btn-ghost">重置游标</button>
-            </div>
-            <p id="pageHint" class="hint">尚未列举；分页游标为空。</p>
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                        <tr><th>对象路径</th><th>大小</th><th>URL</th><th>操作</th></tr>
-                    </thead>
-                    <tbody id="fileRows">
-                        <tr><td colspan="4" class="empty">点击「一次性列举」查看对象</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <section class="panel ops-panel">
+    <section class="panel ops-panel">
             <header class="panel-head">
                 <h2>操作面板</h2>
-                <span class="panel-note">上传 / 下载 / 复制 / 删除 / 签名 URL</span>
+                <span class="panel-note">上传 / 下载 / 删除 / 签名 URL</span>
             </header>
 
             <article class="op-card">
@@ -80,36 +47,22 @@
                 <p class="op-desc">演示文本写入；当前端点不是 multipart 文件上传。</p>
                 <label class="field"><span>path</span><input id="uploadPath" type="text" value="demo/hello.txt"></label>
                 <label class="field"><span>text</span><textarea id="uploadText" rows="2">hello aifei-oss</textarea></label>
-                <div class="btn-row">
-                    <button id="uploadBtn" type="button" class="btn btn-primary">上传（覆盖）</button>
-                    <button id="uploadIfAbsentBtn" type="button" class="btn">仅不存在时上传</button>
-                </div>
+                <button id="uploadBtn" type="button" class="btn btn-primary">上传（覆盖）</button>
             </article>
 
             <article class="op-card">
-                <h3>内容查看 / 存在性</h3>
+                <h3>内容查看</h3>
                 <label class="field"><span>path</span><input id="viewPath" type="text" value="demo/hello.txt"></label>
                 <div class="btn-row">
                     <button id="downloadBtn" type="button" class="btn btn-primary">下载文本</button>
-                    <button id="existsBtn" type="button" class="btn">检查存在</button>
                     <button id="copyContentBtn" type="button" class="btn btn-ghost">复制内容</button>
                 </div>
-                <span id="existsResult" class="inline-result">未检查</span>
                 <textarea id="contentResult" class="result-area" rows="4" readonly placeholder="下载后的文本内容显示在这里"></textarea>
             </article>
 
             <article class="op-card">
-                <h3>复制对象</h3>
-                <div class="two-fields">
-                    <label class="field"><span>源 path</span><input id="copySrc" type="text" value="demo/hello.txt"></label>
-                    <label class="field"><span>目标 path</span><input id="copyDest" type="text" value="demo/hello-copy.txt"></label>
-                </div>
-                <button id="copyBtn" type="button" class="btn btn-primary">复制</button>
-            </article>
-
-            <article class="op-card">
                 <h3>删除对象</h3>
-                <label class="field"><span>path</span><input id="deletePath" type="text" value="demo/hello-copy.txt"></label>
+                <label class="field"><span>path</span><input id="deletePath" type="text" value="demo/hello.txt"></label>
                 <button id="deleteBtn" type="button" class="btn btn-danger">删除（需确认）</button>
             </article>
 
@@ -122,8 +75,7 @@
                 <button id="urlBtn" type="button" class="btn">生成 URL</button>
                 <div id="urlResult" class="url-result">未生成</div>
             </article>
-        </section>
-    </div>
+    </section>
 
     <section class="panel log-panel">
         <header class="panel-head">

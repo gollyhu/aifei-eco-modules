@@ -7,17 +7,15 @@
 package cn.hg.aifei.oss;
 
 import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import cn.hg.aifei.oss.internal.OssConfig;
 import cn.hg.aifei.oss.internal.OssStorageFactory;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.Test;
 
@@ -37,7 +35,7 @@ import org.junit.Test;
 public class MinioIntegrationTest {
 
     @Test
-    public void uploadDownloadListCopyDelete() {
+    public void uploadDownloadDelete() {
         assumeTrue("默认关闭：需 -Doss.integration=true 开启", Boolean.getBoolean("oss.integration"));
 
         String endpoint = System.getProperty("oss.minio.endpoint", "http://127.0.0.1:9000");
@@ -56,21 +54,10 @@ public class MinioIntegrationTest {
                 OssStorageFactory.buildClients("minio-1", Collections.singletonList(config));
         OssClient client = clients.get("minio-1");
         String path = "upload/it/" + System.currentTimeMillis() + ".txt";
-        String copyPath = path + ".copy";
         byte[] content = "minio integration".getBytes(StandardCharsets.UTF_8);
 
-        client.upload(content, path, "text/plain");
-        assertTrue("对象应存在", client.exists(path));
+        client.upload(new ByteArrayInputStream(content), path, "text/plain");
         assertArrayEquals(content, client.download(path).bytes());
-
-        List<OssFileInfo> files = client.listFiles("upload/it");
-        assertNotNull(files);
-        assertFalse("MinIO 平台应支持列举", files.isEmpty());
-
-        assertTrue("复制应成功", client.copy(path, copyPath));
-        assertArrayEquals(content, client.download(copyPath).bytes());
-
         assertTrue(client.delete(path));
-        assertTrue(client.delete(copyPath));
     }
 }

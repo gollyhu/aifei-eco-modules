@@ -6,12 +6,12 @@
 
 | 层 | 覆盖对象 | 是否联网 | 所在用例 |
 | --- | --- | --- | --- |
-| 单元 / 契约 | 公共门面到本地存储平台全链路（上传 / if-absent / 下载 / 存在性 / 元数据 / 删除 / 复制（同平台 `copy` + 跨平台 `copyTo`）/ 列举 / 缺失对象 / 签名 URL 参数校验） | 否 | `LocalStorageTest` |
+| 单元 / 契约 | 公共门面到本地存储平台全链路（上传含固定覆盖 / 下载 / 删除幂等 / 缺失对象 / 签名 URL 参数校验） | 否 | `LocalStorageTest` |
 | 配置契约 | 字段校验、平台推导、默认平台规则（`cn.hg.aifei.oss.aifei` 包，与包内可见的 `OssConfigLoader` 同包） | 否 | `OssConfigTest` |
 | 架构门禁 | 源码文本的分层边界与公共面收敛 | 否 | `ArchitectureBoundaryTest` |
 | 字节码约束 | 主 JAR 内全部 class 的 major version = 52 | 否 | `ClassFileVersionTest` |
 | 装配契约（默认关闭） | 云厂商 SDK 缺失时装配期失败 | 否 | `CloudSdkMissingTest` |
-| 集成（默认关闭） | 真实对象存储（MinIO）上传 / 下载 / 列举 / 复制 / 删除 | 是 | `MinioIntegrationTest` |
+| 集成（默认关闭） | 真实对象存储（MinIO）上传 / 下载 / 删除 | 是 | `MinioIntegrationTest` |
 
 ## 2. 用例清单
 
@@ -22,26 +22,27 @@
 | `xfsOnlyInAdapterPackage` | `org.dromara.x.file.storage.*` 只出现在 `cn.hg.aifei.oss.internal` |
 | `frameworkOnlyInBridgePackage` | `cn.aifei.*` 只出现在 `cn.hg.aifei.oss.aifei` |
 | `noSqlOrUndertowReference` | 全模块无 `java.sql.*` / `io.undertow.*` |
-| `publicSurfaceExact` | 根包公共类型精确 6 个 |
+| `publicSurfaceExact` | 根包公共类型精确 5 个 |
 
 ### 2.2 `ClassFileVersionTest`（1 项）
 
 - `mainClassesAreJava8`：`target/classes` 下全部 `.class` 的 major version 必须为 52。
 
-### 2.3 `LocalStorageTest`（7 项，默认运行，`local-plus` 平台）
+### 2.3 `LocalStorageTest`（8 项，默认运行，`local-plus` 平台）
 
-- `uploadDownloadDeleteExists`：`upload → exists → download → getFileInfo → delete → !exists`；同时断言 `OssObject#getSize()` 与 `OssFileInfo#getSize()` 为实际字节数（对象未知大小允许 `-1`）。
-- `copyToCrossPlatformUsesSourceThenDestPlatformOrder`：两个 `local-plus` 平台（`src-1` / `dst-2`）间 `copyTo(sourcePath, "dst-2", destPath)`，验证参数序「源在前、目标在后」、目标对象字节一致、`getFileInfo(...).getSize()` 等于源字节数。
-- `copyAndListFiles`：复制成功，且 `listFiles` 非空（`local-plus` 支持列举）。
-- `missingObjectSemantics`：下载不存在对象（读取时）抛 `OssException`；删除幂等；空目录列举为空。
+- `uploadDownloadDelete`：流上传 → `OssFileInfo` 六字段断言 → 下载读取字节 → 删除；同时断言 `OssObject#getSize()` 为实际字节数或 `-1`。
+- `uploadOverwritesExistingPath`：同路径再次上传固定覆盖既有内容。
+- `missingObjectSemantics`：下载不存在对象（读取时）抛 `OssException`；删除幂等（不存在也返回 `true`）。
 - `presignedUrlRejectsNonPositiveTtl`：`generatePresignedUrl` 的 `ttlSeconds` 为 0 或负数时抛 `OssException`。
-- `uploadIfAbsentDoesNotOverwrite`：重复 `uploadIfAbsent` 不覆盖既有内容。
-- `pagedListFilesReturnsPage`：`listFiles(path, maxFiles, marker)` 返回非空页且子目录列表非 `null`。
+- `uploadFailureTranslatesToOssException`：上传失败翻译为 `OssException`，消息不含第三方类型名。
+- `writeToMissingObjectThrowsOssException`：`OssObject` 非 `AutoCloseable`（无需关闭），`writeTo` 读取缺失对象抛 `OssException` 且消息不含第三方类型名。
+- `deleteFailureNotSwallowed`：非法对象路径在删除时不吞异常，翻译为 `OssException` 且消息不含第三方类型名。
+- `presignedUrlUnsupportedPlatformThrowsOssException`：本地平台不支持签名 URL 时抛 `OssException` 且消息不含第三方类型名。
 
-### 2.4 `OssConfigTest`（7 项，默认运行，`cn.hg.aifei.oss.aifei` 包）
+### 2.4 `OssConfigTest`（8 项，默认运行，`cn.hg.aifei.oss.aifei` 包）
 
 - 平台标识 / 类型空白被拒；无平台配置、多平台缺默认平台、默认平台指向未声明平台均抛 `OssException`。
-- 单平台缺省即自身；配置项按 kebab-case 原样保留。
+- 单平台缺省即自身；配置项按 kebab-case 原样保留；`toString` 不输出 `options` 与敏感项。
 
 ### 2.5 `CloudSdkMissingTest`（1 项，默认关闭）
 
@@ -49,7 +50,7 @@
 
 ### 2.6 `MinioIntegrationTest`（1 项，默认关闭）
 
-- `uploadDownloadListCopyDelete`：真实 MinIO 的上传 / 下载 / 列举 / 复制 / 删除；开启后连不上必须失败。
+- `uploadDownloadDelete`：真实 MinIO 的上传 / 下载 / 删除；开启后连不上必须失败。
 
 ## 3. 运行
 
@@ -58,7 +59,7 @@
 ```bash
 cd aifei-oss && mvn clean verify          # 必须 0 failure / 0 error
 mvn test -Dtest=ArchitectureBoundaryTest  # 单跑门禁
-mvn test -Dtest=LocalStorageTest#uploadDownloadDeleteExists
+mvn test -Dtest=LocalStorageTest#uploadDownloadDelete
 ```
 
 开启集成 / 装配契约测试（默认关闭）：

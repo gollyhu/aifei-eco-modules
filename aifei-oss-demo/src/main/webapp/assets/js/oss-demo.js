@@ -3,8 +3,6 @@
 
     var BASE = '/oss/demo';
     var logs = [];
-    var nextMarker = '';
-    var hasMore = false;
 
     function $(id) { return document.getElementById(id); }
 
@@ -17,13 +15,6 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
-    }
-
-    function fmtSize(value) {
-        if (typeof value !== 'number' || !isFinite(value)) return '-';
-        if (value < 1024) return value + ' B';
-        if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
-        return (value / (1024 * 1024)).toFixed(1) + ' MB';
     }
 
     function now() {
@@ -104,40 +95,6 @@
             });
     }
 
-    function updatePageState(marker, truncated, directories) {
-        nextMarker = marker || '';
-        hasMore = !!truncated;
-        $('nextBtn').disabled = !hasMore;
-        var dirs = directories && directories.length ? directories.join('、') : '无';
-        $('pageHint').textContent = '游标：' + (nextMarker || '空') + ' · ' +
-            (hasMore ? '仍有下一页' : '已到末页') + ' · 子目录：' + dirs;
-    }
-
-    function renderFiles(files) {
-        var tbody = $('fileRows');
-        if (!files || !files.length) {
-            tbody.innerHTML = '<tr><td colspan="4" class="empty">当前目录下没有对象</td></tr>';
-            return;
-        }
-        tbody.innerHTML = files.map(function (file) {
-            var path = esc(file.path || '');
-            var url = file.url
-                ? '<a href="' + esc(file.url) + '" target="_blank" rel="noopener">打开</a>'
-                : '-';
-            return '<tr>' +
-                '<td class="path-cell">' + path + '</td>' +
-                '<td>' + esc(fmtSize(file.size)) + '</td>' +
-                '<td class="url-cell">' + url + '</td>' +
-                '<td>' +
-                    '<button type="button" class="btn btn-small" data-act="view" data-path="' + path + '">查看</button> ' +
-                    '<button type="button" class="btn btn-small" data-act="copy" data-path="' + path + '">复制</button> ' +
-                    '<button type="button" class="btn btn-small" data-act="url" data-path="' + path + '">URL</button> ' +
-                    '<button type="button" class="btn btn-small btn-danger" data-act="delete" data-path="' + path + '">删除</button>' +
-                '</td>' +
-            '</tr>';
-        }).join('');
-    }
-
     function loadState() {
         return call('state', {}).then(function (res) {
             if (!ok(res)) {
@@ -152,35 +109,10 @@
         });
     }
 
-    function loadList() {
-        return call('list', { path: $('listPath').value }).then(function (res) {
-            if (!ok(res)) return;
-            renderFiles(res.data);
-            updatePageState('', false, []);
-        });
-    }
-
-    function loadPage() {
-        var maxFiles = parseInt($('maxFiles').value, 10);
-        if (!maxFiles || maxFiles < 1) maxFiles = 2;
-        return call('page', {
-            path: $('listPath').value,
-            maxFiles: maxFiles,
-            marker: nextMarker
-        }).then(function (res) {
-            if (!ok(res)) return;
-            var data = res.data || {};
-            renderFiles(data.files);
-            updatePageState(data.nextMarker, data.truncated, data.directories);
-        });
-    }
-
-    function upload(endpoint) {
-        return call(endpoint, {
+    function upload() {
+        return call('upload', {
             path: $('uploadPath').value,
             text: $('uploadText').value
-        }).then(function (res) {
-            if (ok(res)) loadList();
         });
     }
 
@@ -190,23 +122,10 @@
         });
     }
 
-    function checkExists() {
-        return call('exists', { path: $('viewPath').value }).then(function (res) {
-            if (!ok(res)) return;
-            $('existsResult').textContent = res.data === true ? '状态：存在' : '状态：不存在';
-        });
-    }
-
-    function copyObject() {
-        return call('copy', { src: $('copySrc').value, dest: $('copyDest').value })
-            .then(function (res) { if (ok(res)) loadList(); });
-    }
-
     function deleteObject() {
         var path = $('deletePath').value;
         if (!window.confirm('确认删除对象：' + path + '？')) return Promise.resolve(null);
-        return call('delete', { path: path })
-            .then(function (res) { if (ok(res)) loadList(); });
+        return call('delete', { path: path });
     }
 
     function generateUrl() {
@@ -223,19 +142,8 @@
     }
 
     $('refreshStateBtn').addEventListener('click', loadState);
-    $('listBtn').addEventListener('click', loadList);
-    $('pageBtn').addEventListener('click', function () {
-        updatePageState('', false, []);
-        loadPage();
-    });
-    $('nextBtn').addEventListener('click', loadPage);
-    $('resetPageBtn').addEventListener('click', function () {
-        updatePageState('', false, []);
-    });
-    $('uploadBtn').addEventListener('click', function () { upload('upload'); });
-    $('uploadIfAbsentBtn').addEventListener('click', function () { upload('upload-if-absent'); });
+    $('uploadBtn').addEventListener('click', upload);
     $('downloadBtn').addEventListener('click', download);
-    $('existsBtn').addEventListener('click', checkExists);
     $('copyContentBtn').addEventListener('click', function () {
         var text = $('contentResult').value;
         if (!text) return;
@@ -248,7 +156,6 @@
         $('contentResult').select();
         document.execCommand('copy');
     });
-    $('copyBtn').addEventListener('click', copyObject);
     $('deleteBtn').addEventListener('click', deleteObject);
     $('urlBtn').addEventListener('click', generateUrl);
     $('clearLogsBtn').addEventListener('click', function () {
@@ -256,25 +163,5 @@
         renderLogs();
     });
 
-    $('fileRows').addEventListener('click', function (event) {
-        var button = event.target.closest('button[data-act]');
-        if (!button) return;
-        var path = button.getAttribute('data-path');
-        var action = button.getAttribute('data-act');
-        if (action === 'view') {
-            $('viewPath').value = path;
-            download();
-        } else if (action === 'copy') {
-            $('copySrc').value = path;
-        } else if (action === 'url') {
-            $('urlPath').value = path;
-            generateUrl();
-        } else if (action === 'delete') {
-            $('deletePath').value = path;
-            deleteObject();
-        }
-    });
-
     loadState();
-    loadList();
 }());

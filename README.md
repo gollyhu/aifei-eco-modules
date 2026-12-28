@@ -25,7 +25,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-mq](aifei-mq/README.md) | `io.github.gollyhu:aifei-mq:1.0.0-SNAPSHOT` | 异步消息能力：发送 + 订阅，内存后端开箱即用，真实 MQ 后端可扩展 |
 | [aifei-mq-demo](aifei-mq-demo/README.md) | （示例工程，不发布） | aifei-mq 的完整接入示例：发送 / 订阅消费闭环演示（默认同时启用 memory 主实例与 mqtt / mqtt5 / redisstream 命名实例，需公网 broker 与本机 Redis；离线时先精简 `mq.names`，详见 demo README） |
 | [aifei-oss](aifei-oss/README.md) | `io.github.gollyhu:aifei-oss:1.0.0-SNAPSHOT` | 多平台对象 / 文件存储能力：基于 X File Storage（覆盖 30+ 平台）二次封装，本模块类型白名单 20 项 |
-| [aifei-oss-demo](aifei-oss-demo/README.md) | （示例工程，不发布） | aifei-oss 的完整接入示例：本地存储的上传 / 下载 / 列举 / 复制 / 删除演示 |
+| [aifei-oss-demo](aifei-oss-demo/README.md) | （示例工程，不发布） | aifei-oss 的完整接入示例：本地存储的上传 / 下载 / 删除 / 签名 URL 演示 |
 | [aifei-lock](aifei-lock/README.md) | `io.github.gollyhu:aifei-lock:1.0.0-SNAPSHOT` | 分布式锁：基于共享缓存的原子加锁、CAS 释放与 CAS 续期 |
 | [aifei-job](aifei-job/README.md) | `io.github.gollyhu:aifei-job:1.0.0-SNAPSHOT` | 应用内定时任务：cron / 固定频率 / 固定延迟，单飞自续排、拒绝记账、优雅停机 |
 | [aifei-job-demo](aifei-job-demo/README.md) | （示例工程，不发布） | aifei-job 的完整接入示例：任务列表 / 到点触发 / 跳过 / 异常隔离 / 停机收敛演示（端口 18110） |
@@ -115,10 +115,10 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 为 aifei 应用补齐多平台对象 / 文件存储能力，基于 X File Storage 二次封装；业务代码只依赖统一接口，换存储平台不改代码。
 
-- 公共面固定 6 个类型：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssPage` / `OssException`，不暴露底层与云厂商 SDK 类型
+- 公共面固定 5 个类型：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssException`，不暴露底层与云厂商 SDK 类型
 - 一行配置切换本地磁盘、FTP / SFTP 及阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等平台（`oss.<name>.type` 合法值共 20 项）
 - 多平台共存：`@Inject OssClient` 用默认平台，`OssKit.use(name)` 按平台标识取用
-- 定位一律自行构造文件信息（禁用依赖文件记录器的 String url 一族 API）；同平台 `copy` 走服务端复制（`CopyMode.AUTO`），平台不支持时自动降级为「下载 + 上传」；跨平台复制用 `copyTo`（`CopyMode.CROSS`）
+- 对象一律按对象路径定位（内部自行构造文件信息，禁用依赖文件记录器的 String url 一族 API）；上传固定覆盖，下载返回惰性 `OssObject`，删除幂等，签名 URL 的有效期须为正且平台不支持时抛 `OssException`
 - 各云厂商 SDK 由消费方按需自带，仅用本地存储时无需任何云 SDK
 - 详细用法见 [aifei-oss/README.md](aifei-oss/README.md)，设计文档见 [docs/design.md](aifei-oss/docs/design.md)
 

@@ -37,19 +37,6 @@ final class OssPaths {
     }
 
     /**
-     * 把目录路径规范化为带结尾 {@code /} 的形式（用于列举）。
-     *
-     * @param path 目录路径，可为 {@code null}
-     * @return 规范化目录；{@code path} 为 {@code null} 或空串时返回空串
-     */
-    static String asDirectory(String path) {
-        if (path == null || path.isEmpty()) {
-            return "";
-        }
-        return path.endsWith("/") ? path : path + "/";
-    }
-
-    /**
      * @param path 完整对象路径
      * @return 文件名部分
      * @throws OssException 路径缺少文件名时抛出

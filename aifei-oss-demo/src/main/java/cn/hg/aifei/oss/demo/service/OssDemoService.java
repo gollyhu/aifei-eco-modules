@@ -13,15 +13,14 @@ import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.oss.OssClient;
 import cn.hg.aifei.oss.OssFileInfo;
 import cn.hg.aifei.oss.OssKit;
-import cn.hg.aifei.oss.OssPage;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
- * 演示 Service：现场演示 aifei-oss 的上传 / if-absent / 下载 / 列举 / 复制 / 删除。
+ * 演示 Service：现场演示 aifei-oss 的上传 / 下载 / 删除 / 签名 URL。
  *
  * <p>所有端点均为 GET，返回 {@link Out}（HTTP 恒 200，业务状态由 {@code code} 承载）。
  * {@code OssClient} 由装配入口注册，此处按接口类型 {@code @Inject} 取用，即本模块的标准用法。</p>
@@ -68,28 +67,11 @@ public class OssDemoService {
     public Out upload(@Para(name = "path", defaultValue = "demo/hello.txt") String path,
                       @Para(name = "text", defaultValue = "hello aifei-oss") String text) {
         try {
-            OssFileInfo info = client.upload(text.getBytes(StandardCharsets.UTF_8), path, "text/plain");
+            OssFileInfo info = client.upload(
+                    new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), path, "text/plain");
             return Out.ok("上传成功").data(describe(info));
         } catch (RuntimeException e) {
             return Out.fail("上传失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 仅当对象不存在时上传（已存在则不覆盖）。
-     *
-     * @param path 对象路径
-     * @param text 文本内容
-     * @return 上传结果与元数据
-     */
-    @Path("upload-if-absent")
-    public Out uploadIfAbsent(@Para(name = "path", defaultValue = "demo/hello.txt") String path,
-                              @Para(name = "text", defaultValue = "hello aifei-oss") String text) {
-        try {
-            OssFileInfo info = client.uploadIfAbsent(text.getBytes(StandardCharsets.UTF_8), path, "text/plain");
-            return Out.ok("已存在则不覆盖").data(describe(info));
-        } catch (RuntimeException e) {
-            return Out.fail("if-absent 上传失败: " + e.getMessage());
         }
     }
 
@@ -106,86 +88,6 @@ public class OssDemoService {
             return Out.ok().data(new String(bytes, StandardCharsets.UTF_8));
         } catch (RuntimeException e) {
             return Out.fail("下载失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 判断对象是否存在。
-     *
-     * @param path 对象路径
-     * @return 存在性
-     */
-    @Path("exists")
-    public Out exists(@Para(name = "path", defaultValue = "demo/hello.txt") String path) {
-        try {
-            return Out.ok().data(client.exists(path));
-        } catch (RuntimeException e) {
-            return Out.fail("判断失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 列举目录下的对象（一次性）。
-     *
-     * @param path 目录路径
-     * @return 对象列表
-     */
-    @Path("list")
-    public Out list(@Para(name = "path", defaultValue = "demo") String path) {
-        try {
-            List<Map<String, Object>> data = new ArrayList<Map<String, Object>>();
-            for (OssFileInfo file : client.listFiles(path)) {
-                data.add(describe(file));
-            }
-            return Out.ok().data(data);
-        } catch (RuntimeException e) {
-            return Out.fail("列举失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 分页列举目录下的对象与子目录。
-     *
-     * @param path     目录路径
-     * @param maxFiles 本页最多对象数
-     * @param marker   上一页游标
-     * @return 分页结果
-     */
-    @Path("listPage")
-    public Out listPage(@Para(name = "path", defaultValue = "demo") String path,
-                        @Para(name = "maxFiles", defaultValue = "2") int maxFiles,
-                        @Para(name = "marker", defaultValue = "") String marker) {
-        try {
-            OssPage page = client.listFiles(path, maxFiles, marker.isEmpty() ? null : marker);
-            List<Map<String, Object>> files = new ArrayList<Map<String, Object>>();
-            for (OssFileInfo file : page.getFiles()) {
-                files.add(describe(file));
-            }
-            Map<String, Object> data = new LinkedHashMap<String, Object>();
-            data.put("files", files);
-            data.put("directories", page.getDirectories());
-            data.put("nextMarker", page.getNextMarker());
-            data.put("truncated", page.isTruncated());
-            return Out.ok().data(data);
-        } catch (RuntimeException e) {
-            return Out.fail("分页列举失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 同平台内复制（服务端复制优先，不支持时降级下载+上传）。
-     *
-     * @param src  源路径
-     * @param dest 目标路径
-     * @return 复制结果
-     */
-    @Path("copy")
-    public Out copy(@Para(name = "src", defaultValue = "demo/hello.txt") String src,
-                    @Para(name = "dest", defaultValue = "demo/hello-copy.txt") String dest) {
-        try {
-            return Out.ok("复制成功").data(client.copy(src, dest));
-        } catch (RuntimeException e) {
-            return Out.fail("复制失败: " + e.getMessage());
         }
     }
 

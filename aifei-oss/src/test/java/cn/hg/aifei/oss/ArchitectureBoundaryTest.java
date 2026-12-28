@@ -71,7 +71,7 @@ public class ArchitectureBoundaryTest {
     @Test
     public void publicSurfaceExact() throws IOException {
         List<Path> rootFiles = rootPackageFiles();
-        assertEquals("根包公共类型必须精确为 6 个", 6, rootFiles.size());
+        assertEquals("根包公共类型必须精确为 5 个", 5, rootFiles.size());
 
         List<String> names = new ArrayList<String>();
         for (Path file : rootFiles) {
@@ -84,7 +84,7 @@ public class ArchitectureBoundaryTest {
         Collections.sort(names);
         assertEquals("根包公共类型文件名集合必须精确相等",
                 Arrays.asList("OssClient.java", "OssException.java", "OssFileInfo.java",
-                        "OssKit.java", "OssObject.java", "OssPage.java"),
+                        "OssKit.java", "OssObject.java"),
                 names);
     }
 

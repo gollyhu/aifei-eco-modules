@@ -10,15 +10,10 @@ import cn.hg.aifei.oss.OssClient;
 import cn.hg.aifei.oss.OssException;
 import cn.hg.aifei.oss.OssFileInfo;
 import cn.hg.aifei.oss.OssObject;
-import cn.hg.aifei.oss.OssPage;
 import java.io.InputStream;
 import java.util.Date;
-import java.util.List;
 import org.dromara.x.file.storage.core.FileInfo;
 import org.dromara.x.file.storage.core.FileStorageService;
-import org.dromara.x.file.storage.core.constant.Constant;
-import org.dromara.x.file.storage.core.get.ListFilesPretreatment;
-import org.dromara.x.file.storage.core.get.ListFilesResult;
 
 /**
  * {@link OssClient} 的底层实现：把门面调用翻译为 FileStorageService 调用。
@@ -46,27 +41,8 @@ public class XfsOssClient implements OssClient {
 
     @Override
     public OssFileInfo upload(InputStream in, String path, String contentType) {
-        return uploadSource(in, path, contentType);
-    }
-
-    @Override
-    public OssFileInfo upload(byte[] data, String path, String contentType) {
-        return uploadSource(data, path, contentType);
-    }
-
-    /**
-     * 两种上传来源（输入流 / 字节数组）共用的上传实现。
-     *
-     * <p>{@code service.of(Object)} 是两种来源的唯一入口，故这里只保留一份装配、上传与异常翻译。</p>
-     *
-     * @param source      上传来源：输入流或字节数组
-     * @param path        对象路径
-     * @param contentType 内容类型，可为 {@code null}
-     * @return 上传结果
-     */
-    private OssFileInfo uploadSource(Object source, String path, String contentType) {
         try {
-            FileInfo info = service.of(source)
+            FileInfo info = service.of(in)
                     .setPlatform(platform)
                     .setPath(OssPaths.directory(path))
                     .setSaveFilename(OssPaths.filename(path))
@@ -76,22 +52,6 @@ public class XfsOssClient implements OssClient {
         } catch (RuntimeException e) {
             throw OssErrors.translate("upload", platform, path, e);
         }
-    }
-
-    @Override
-    public OssFileInfo uploadIfAbsent(InputStream in, String path, String contentType) {
-        if (exists(path)) {
-            return getFileInfo(path);
-        }
-        return upload(in, path, contentType);
-    }
-
-    @Override
-    public OssFileInfo uploadIfAbsent(byte[] data, String path, String contentType) {
-        if (exists(path)) {
-            return getFileInfo(path);
-        }
-        return upload(data, path, contentType);
     }
 
     @Override
@@ -114,49 +74,6 @@ public class XfsOssClient implements OssClient {
     }
 
     @Override
-    public boolean exists(String path) {
-        try {
-            return service.exists(OssPaths.toFileInfo(platform, basePath, path));
-        } catch (RuntimeException e) {
-            throw OssErrors.translate("exists", platform, path, e);
-        }
-    }
-
-    @Override
-    public OssFileInfo getFileInfo(String path) {
-        try {
-            FileInfo info = service.getFile(OssPaths.toFileInfo(platform, basePath, path)).toFileInfo();
-            return OssMappers.toOssFileInfo(info);
-        } catch (RuntimeException e) {
-            throw OssErrors.translate("get file info", platform, path, e);
-        }
-    }
-
-    @Override
-    public List<OssFileInfo> listFiles(String path) {
-        return listFiles(path, 0, null).getFiles();
-    }
-
-    @Override
-    public OssPage listFiles(String path, int maxFiles, String marker) {
-        try {
-            ListFilesPretreatment pretreatment = service.listFiles()
-                    .setPlatform(true, platform)
-                    .setPath(true, OssPaths.asDirectory(path));
-            if (maxFiles > 0) {
-                pretreatment.setMaxFiles(true, maxFiles);
-            }
-            if (marker != null && !marker.isEmpty()) {
-                pretreatment.setMarker(true, marker);
-            }
-            ListFilesResult result = pretreatment.listFiles();
-            return OssMappers.toPage(result);
-        } catch (RuntimeException e) {
-            throw OssErrors.translate("list files", platform, path, e);
-        }
-    }
-
-    @Override
     public String generatePresignedUrl(String path, long ttlSeconds) {
         if (ttlSeconds <= 0) {
             throw new OssException("ttl seconds must be positive: " + ttlSeconds);
@@ -167,39 +84,6 @@ public class XfsOssClient implements OssClient {
             return service.generatePresignedUrl(info, expiration);
         } catch (RuntimeException e) {
             throw OssErrors.translate("generate presigned url", platform, path, e);
-        }
-    }
-
-    @Override
-    public boolean copy(String sourcePath, String destPath) {
-        try {
-            FileInfo source = OssPaths.toFileInfo(platform, basePath, sourcePath);
-            FileInfo copied = service.copy(source)
-                    .setCopyMode(true, Constant.CopyMode.AUTO)
-                    .setPlatform(true, platform)
-                    .setPath(true, OssPaths.directory(destPath))
-                    .setFilename(true, OssPaths.filename(destPath))
-                    .copy();
-            return copied != null;
-        } catch (RuntimeException e) {
-            throw OssErrors.translate("copy", platform, sourcePath + " -> " + destPath, e);
-        }
-    }
-
-    @Override
-    public boolean copyTo(String sourcePath, String destPlatform, String destPath) {
-        try {
-            FileInfo source = OssPaths.toFileInfo(platform, basePath, sourcePath);
-            FileInfo copied = service.copy(source)
-                    .setCopyMode(true, Constant.CopyMode.CROSS)
-                    .setPlatform(true, destPlatform)
-                    .setPath(true, OssPaths.directory(destPath))
-                    .setFilename(true, OssPaths.filename(destPath))
-                    .copy();
-            return copied != null;
-        } catch (RuntimeException e) {
-            throw OssErrors.translate("copy cross platform", platform,
-                    sourcePath + " -> " + destPlatform + ":" + destPath, e);
         }
     }
 }
