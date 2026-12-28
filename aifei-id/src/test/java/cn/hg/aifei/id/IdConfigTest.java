@@ -15,7 +15,7 @@ import java.util.Properties;
 import org.junit.Test;
 
 /**
- * 配置域单元测试：8 个配置键的默认值、生效范围、边界值与全部非法取值的消息逐字断言。
+ * 配置域单元测试：6 个配置键的默认值、生效范围、边界值与全部非法取值的消息逐字断言。
  *
  * <p>覆盖配置缺失 / 越界 / 非整数（parse 层）以及与生效策略无关的键
  * 不读、不校验。装配层的「启动期拒绝且不留半装配」属装配入口职责。</p>
@@ -28,23 +28,21 @@ public class IdConfigTest {
     // ─────────── 默认值与生效范围 ───────────
 
     /**
-     * 雪花策略：只配必填的 workerId，其余取默认值，号段键即使存在也不生效。
+     * 雪花策略：配置整体缺失时全部取默认值，workerId 来源默认为 cache，号段键不生效。
      */
     @Test
     public void snowflakeDefaults() {
-        IdConfig config = IdConfig.parse(props("id.workerId", "10"));
+        IdConfig config = IdConfig.parse(null);
         assertEquals("snowflake", config.strategy());
-        assertEquals("config", config.workerSource());
-        assertEquals(10, config.workerId());
+        assertEquals("cache", config.workerSource());
         assertEquals(30000L, config.workerLeaseMillis());
         assertEquals(1000, config.segmentStep());
         assertEquals("default", config.segmentKey());
-        assertEquals("cache", config.segmentStore());
         assertEquals(31536000000L, config.stateTtlMillis());
     }
 
     /**
-     * 号段策略：workerId 键不再必填，号段键取默认值。
+     * 号段策略：号段键取默认值，workerId 来源与租约键不生效。
      */
     @Test
     public void segmentDefaults() {
@@ -52,130 +50,77 @@ public class IdConfigTest {
         assertEquals("segment", config.strategy());
         assertEquals(1000, config.segmentStep());
         assertEquals("default", config.segmentKey());
-        assertEquals("cache", config.segmentStore());
         assertEquals(31536000000L, config.stateTtlMillis());
-        assertEquals("config", config.workerSource());
-        assertEquals(0, config.workerId());
+        assertEquals("cache", config.workerSource());
         assertEquals(30000L, config.workerLeaseMillis());
     }
 
     /**
-     * 场景 16：配置整体缺失时，默认策略的必填键先于其它校验失败。
-     */
-    @Test
-    public void nullPropertiesRejected() {
-        assertEquals("id.workerId is required when id.worker.source=config", messageOf(null));
-    }
-
-    /**
-     * 场景 16：必填键配成空白等同缺失（去空白后为空串）。
-     */
-    @Test
-    public void blankValuesTreatedAsMissing() {
-        assertEquals("id.workerId is required when id.worker.source=config",
-                messageOf(props("id.workerId", "   ")));
-    }
-
-    /**
-     * 取值两端空白被剥离，剥离后正常解析。
+     * 取值两端空白被剥离；配成空白等同未配置，回退默认值。
      */
     @Test
     public void valuesAreTrimmed() {
-        assertEquals(42, IdConfig.parse(props("id.workerId", " 42 ")).workerId());
+        assertEquals(60000L, IdConfig.parse(props("id.worker.source", "lock",
+                "id.worker.leaseMillis", " 60000 ")).workerLeaseMillis());
+        assertEquals("cache", IdConfig.parse(props("id.worker.source", "   ")).workerSource());
     }
 
     // ─────────── 枚举键 ───────────
 
     /**
-     * 场景 16：策略取值不在允许集合内。
+     * 策略取值不在允许集合内。
      */
     @Test
     public void invalidStrategyRejected() {
         assertEquals("id.strategy must be one of [snowflake, segment], but was: snow",
-                messageOf(props("id.workerId", "1", "id.strategy", "snow")));
+                messageOf(props("id.strategy", "snow")));
     }
 
     /**
-     * 场景 16：workerId 来源取值不在允许集合内。
+     * workerId 来源取值不在允许集合内。
      */
     @Test
     public void invalidWorkerSourceRejected() {
-        assertEquals("id.worker.source must be one of [config, cache, lock], but was: redis",
-                messageOf(props("id.workerId", "1", "id.worker.source", "redis")));
+        assertEquals("id.worker.source must be one of [cache, lock], but was: redis",
+                messageOf(props("id.worker.source", "redis")));
     }
 
     /**
-     * 场景 16：号段存储取值不在允许集合内。
+     * 已移除的 config 来源被明确拒绝，枚举候选仅含 [cache, lock]。
      */
     @Test
-    public void invalidSegmentStoreRejected() {
-        assertEquals("id.segment.store must be one of [cache, local], but was: redis",
-                messageOf(props("id.strategy", "segment", "id.segment.store", "redis")));
-    }
-
-    // ─────────── workerId ───────────
-
-    /**
-     * 场景 16：{@code source=config} 时 workerId 必填。
-     */
-    @Test
-    public void missingWorkerIdRejected() {
-        assertEquals("id.workerId is required when id.worker.source=config",
+    public void configWorkerSourceRejected() {
+        assertEquals("id.worker.source must be one of [cache, lock], but was: config",
                 messageOf(props("id.worker.source", "config")));
-    }
-
-    /**
-     * 场景 16：workerId 越界（上界 1023 的相邻值）。
-     */
-    @Test
-    public void workerIdOutOfRangeRejected() {
-        assertEquals("id.workerId must be in [0, 1023], but was: 1024",
-                messageOf(props("id.workerId", "1024")));
-        assertEquals("id.workerId must be in [0, 1023], but was: -1",
-                messageOf(props("id.workerId", "-1")));
-    }
-
-    /**
-     * workerId 的闭区间两端取值合法。
-     */
-    @Test
-    public void workerIdBoundariesAccepted() {
-        assertEquals(0, IdConfig.parse(props("id.workerId", "0")).workerId());
-        assertEquals(1023, IdConfig.parse(props("id.workerId", "1023")).workerId());
-    }
-
-    /**
-     * 场景 16：workerId 不是整数。
-     */
-    @Test
-    public void workerIdNotIntegerRejected() {
-        assertEquals("id.workerId must be an integer, but was: abc",
-                messageOf(props("id.workerId", "abc")));
     }
 
     // ─────────── 租约时长 ───────────
 
     /**
-     * 场景 16：租约时长低于下界 1000ms。
+     * 租约时长超出闭区间 [1000, 2147483647]。
      */
     @Test
-    public void leaseBelowMinimumRejected() {
-        assertEquals("id.worker.leaseMillis must be at least 1000, but was: 999",
+    public void leaseOutOfRangeRejected() {
+        assertEquals("id.worker.leaseMillis must be in [1000, 2147483647], but was: 999",
                 messageOf(props("id.worker.source", "lock", "id.worker.leaseMillis", "999")));
+        assertEquals("id.worker.leaseMillis must be in [1000, 2147483647], but was: 2147483648",
+                messageOf(props("id.worker.source", "lock", "id.worker.leaseMillis", "2147483648")));
     }
 
     /**
-     * 租约下界合法，缺省取默认值；{@code source=lock} 时 workerId 不再是必填键。
+     * 租约闭区间两端合法，缺省取默认值。
      */
     @Test
     public void leaseBoundaryAccepted() {
         assertEquals(1000L, IdConfig.parse(props("id.worker.source", "lock",
                 "id.worker.leaseMillis", "1000")).workerLeaseMillis());
+        assertEquals(2147483647L, IdConfig.parse(props("id.worker.source", "lock",
+                "id.worker.leaseMillis", "2147483647")).workerLeaseMillis());
         assertEquals(30000L, IdConfig.parse(props("id.worker.source", "lock")).workerLeaseMillis());
     }
 
     /**
-     * 场景 16：租约时长不是整数。
+     * 租约时长不是整数。
      */
     @Test
     public void leaseNotIntegerRejected() {
@@ -186,7 +131,7 @@ public class IdConfigTest {
     // ─────────── 号段长度 ───────────
 
     /**
-     * 场景 16：号段长度越界（闭区间外）。
+     * 号段长度越界被拒，闭区间两端取值合法。
      */
     @Test
     public void segmentStepOutOfRangeRejected() {
@@ -194,13 +139,6 @@ public class IdConfigTest {
                 messageOf(props("id.strategy", "segment", "id.segment.step", "0")));
         assertEquals("id.segment.step must be in [1, 1000000], but was: 1000001",
                 messageOf(props("id.strategy", "segment", "id.segment.step", "1000001")));
-    }
-
-    /**
-     * 号段长度的闭区间两端取值合法。
-     */
-    @Test
-    public void segmentStepBoundariesAccepted() {
         assertEquals(1, IdConfig.parse(props("id.strategy", "segment",
                 "id.segment.step", "1")).segmentStep());
         assertEquals(1000000, IdConfig.parse(props("id.strategy", "segment",
@@ -219,40 +157,26 @@ public class IdConfigTest {
     // ─────────── 号段键名 ───────────
 
     /**
-     * 场景 16：号段键名超过 64 字符上限。
+     * 号段键名超过 64 字符上限或含空白字符均被拒绝。
      */
     @Test
-    public void segmentKeyTooLongRejected() {
+    public void segmentKeyInvalidRejected() {
         String longKey = repeat('k', 65);
         assertEquals("id.segment.key must be non-blank, without whitespace and no longer than "
                 + "64 chars, but was: " + longKey,
                 messageOf(props("id.strategy", "segment", "id.segment.key", longKey)));
-    }
-
-    /**
-     * 场景 16：号段键名含空白字符（会成为计数器键的一部分，必须拒绝）。
-     */
-    @Test
-    public void segmentKeyWithWhitespaceRejected() {
         assertEquals("id.segment.key must be non-blank, without whitespace and no longer than "
                 + "64 chars, but was: order id",
                 messageOf(props("id.strategy", "segment", "id.segment.key", "order id")));
     }
 
     /**
-     * 号段键名配成空白等同未配，回退默认值。
+     * 号段键名配成空白回退默认值，长度上限本身合法。
      */
     @Test
     public void segmentKeyBlankFallsBackToDefault() {
         assertEquals("default", IdConfig.parse(props("id.strategy", "segment",
                 "id.segment.key", "   ")).segmentKey());
-    }
-
-    /**
-     * 号段键名的长度上限本身合法。
-     */
-    @Test
-    public void segmentKeyMaxLengthAccepted() {
         String maxKey = repeat('k', 64);
         assertEquals(maxKey, IdConfig.parse(props("id.strategy", "segment",
                 "id.segment.key", maxKey)).segmentKey());
@@ -261,7 +185,7 @@ public class IdConfigTest {
     // ─────────── 状态有效期 ───────────
 
     /**
-     * 场景 16：状态有效期越界（下界 60000、上界 2147483647000 的相邻值）。
+     * 状态有效期越界被拒，闭区间两端取值合法。
      */
     @Test
     public void stateTtlOutOfRangeRejected() {
@@ -269,13 +193,6 @@ public class IdConfigTest {
                 messageOf(props("id.strategy", "segment", "id.state.ttlMillis", "59999")));
         assertEquals("id.state.ttlMillis must be in [60000, 2147483647000], but was: 2147483647001",
                 messageOf(props("id.strategy", "segment", "id.state.ttlMillis", "2147483647001")));
-    }
-
-    /**
-     * 状态有效期的闭区间两端取值合法。
-     */
-    @Test
-    public void stateTtlBoundariesAccepted() {
         assertEquals(60000L, IdConfig.parse(props("id.strategy", "segment",
                 "id.state.ttlMillis", "60000")).stateTtlMillis());
         assertEquals(2147483647000L, IdConfig.parse(props("id.strategy", "segment",
@@ -299,48 +216,43 @@ public class IdConfigTest {
         IdConfig config = IdConfig.parse(props("id.worker.source", "cache",
                 "id.state.ttlMillis", "120000"));
         assertEquals(120000L, config.stateTtlMillis());
-        assertEquals(0, config.workerId());
         assertEquals("id.state.ttlMillis must be in [60000, 2147483647000], but was: 1",
                 messageOf(props("id.worker.source", "cache", "id.state.ttlMillis", "1")));
     }
 
     /**
-     * 场景 22 的等价情形：状态有效期在「雪花 + config」下不生效，非法取值也不校验。
+     * 状态有效期在「雪花 + lock」下不生效，非法取值也不校验。
      */
     @Test
     public void stateTtlIgnoredWhenNotEffective() {
-        IdConfig config = IdConfig.parse(props("id.workerId", "5", "id.state.ttlMillis", "1"));
+        IdConfig config = IdConfig.parse(props("id.worker.source", "lock", "id.state.ttlMillis", "1"));
         assertEquals(31536000000L, config.stateTtlMillis());
     }
 
-    // ─────────── 场景 21 / 22：无关键忽略 ───────────
+    // ─────────── 无关键忽略 ───────────
 
     /**
-     * 场景 21：号段策略下 {@code id.worker.*} 与 {@code id.workerId} 不读、不校验。
+     * 号段策略下 {@code id.worker.*} 不读、不校验。
      */
     @Test
     public void workerKeysIgnoredUnderSegment() {
         IdConfig config = IdConfig.parse(props("id.strategy", "segment",
-                "id.worker.source", "bogus", "id.workerId", "99999",
-                "id.worker.leaseMillis", "1"));
+                "id.worker.source", "bogus", "id.worker.leaseMillis", "1"));
         assertEquals("segment", config.strategy());
-        assertEquals("config", config.workerSource());
-        assertEquals(0, config.workerId());
+        assertEquals("cache", config.workerSource());
         assertEquals(30000L, config.workerLeaseMillis());
     }
 
     /**
-     * 场景 22：雪花策略下 {@code id.segment.*} 不读、不校验。
+     * 雪花策略下 {@code id.segment.*} 不读、不校验。
      */
     @Test
     public void segmentKeysIgnoredUnderSnowflake() {
-        IdConfig config = IdConfig.parse(props("id.workerId", "3",
-                "id.segment.step", "0", "id.segment.key", "order id",
-                "id.segment.store", "bogus"));
+        IdConfig config = IdConfig.parse(props("id.segment.step", "0",
+                "id.segment.key", "order id"));
         assertEquals("snowflake", config.strategy());
         assertEquals(1000, config.segmentStep());
         assertEquals("default", config.segmentKey());
-        assertEquals("cache", config.segmentStore());
     }
 
     // ─────────── 工具 ───────────

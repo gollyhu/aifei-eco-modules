@@ -89,7 +89,7 @@
 
         <!--
             可选协同模块：optional 阻断传递。号段取段与 cache 模式 workerId 需要它，
-            id.segment.store=cache 或 id.worker.source=cache 时若缺失，启动期由 internal.IdDeps 报可读错误。
+            id.strategy=segment 或 id.worker.source=cache 时若缺失，启动期由 internal.IdDeps 报可读错误。
         -->
         <dependency>
             <groupId>io.github.gollyhu</groupId>

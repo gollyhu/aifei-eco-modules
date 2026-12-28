@@ -3,7 +3,8 @@ setlocal
 cd /d "%~dp0"
 
 rem aifei-id demo (snowflake): HTTP on 18140, loopback only (see app-config.txt)
-rem Config: app-config.txt -> id.strategy=snowflake, id.worker.source=config, id.workerId=1
+rem Requires Redis at 127.0.0.1:6379 online; CachePlugin starts before IdPlugin
+rem Config: app-config.txt -> id.strategy=snowflake, id.worker.source=cache, cache.type=jedis
 rem Endpoints: /id/demo/page  /id/demo/state  /id/demo/next
 rem            /id/demo/batch?size=2000  /id/demo/segment?size=450
 rem NOTICE: same port as start-demo-segment.bat -- the two scripts must not run at the same time.

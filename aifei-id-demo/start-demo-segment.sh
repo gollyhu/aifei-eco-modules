@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# aifei-id demo (segment + local store): HTTP on 18140, loopback only (config: app-config-segment.txt)
-# id.strategy=segment, id.segment.step=200, id.segment.store=local
+# aifei-id demo (segment): HTTP on 18140, loopback only (config: app-config-segment.txt)
+# Requires Redis at 127.0.0.1:6379 online; CachePlugin starts before IdPlugin
+# id.strategy=segment, id.segment.step=200, cache.type=jedis
 # Page: http://localhost:18140/
 # Same port as start-demo.sh: the two must not run at the same time.
 set -euo pipefail
@@ -18,7 +19,7 @@ case "$(uname -s)" in
     *) SEP=':' ;;
 esac
 
-echo "[2/3] Starting demo (segment, local store), HTTP 18140, press Ctrl+C to stop..."
+echo "[2/3] Starting demo (segment), HTTP 18140, press Ctrl+C to stop..."
 echo "[3/3] Verify: http://localhost:18140/"
 echo
 exec java -Ddemo.config=app-config-segment.txt -Dundertow.port=18140 -Dundertow.host=127.0.0.1 -cp "target/classes${SEP}${CP}" cn.hg.aifei.id.demo.DemoApp

@@ -8,6 +8,8 @@ package cn.hg.aifei.id.support;
 
 import cn.hg.aifei.cache.Counter;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +29,12 @@ public final class FakeCounter implements Counter {
      * 计数值，键为「名称 + {@code /} + 键」。
      */
     private final Map<String, Long> counters = new LinkedHashMap<>();
+
+    /** 编排的绝对段末端队列；用尽后按步长累计。 */
+    private final Deque<Long> script = new ArrayDeque<>();
+
+    /** 自增调用次数。 */
+    private int calls;
 
     /**
      * 注入的故障；非 {@code null} 时直接抛出。
@@ -65,6 +73,17 @@ public final class FakeCounter implements Counter {
     }
 
     /**
+     * 编排下一次自增返回的绝对末端值；脚本用尽后恢复按步长累计。
+     *
+     * @param end 段末端（含）
+     * @return 本对象，便于链式编排
+     */
+    public FakeCounter scriptEnd(long end) {
+        script.addLast(Long.valueOf(end));
+        return this;
+    }
+
+    /**
      * 原子增加计数值并记录调用参数。
      *
      * @param counterName 计数名称
@@ -79,14 +98,26 @@ public final class FakeCounter implements Counter {
         lastKey = key;
         lastStep = step;
         lastTtl = ttl;
+        calls++;
         if (failure != null) {
             throw failure;
         }
         String compositeKey = counterName + "/" + key;
         Long previous = counters.get(compositeKey);
-        long updated = (previous == null ? 0L : previous.longValue()) + step;
+        long before = previous == null ? 0L : previous.longValue();
+        Long target = script.pollFirst();
+        long updated = target == null ? before + step : target.longValue();
         counters.put(compositeKey, Long.valueOf(updated));
         return updated;
+    }
+
+    /**
+     * 返回自增调用次数。
+     *
+     * @return 调用次数
+     */
+    public synchronized int calls() {
+        return calls;
     }
 
     /**

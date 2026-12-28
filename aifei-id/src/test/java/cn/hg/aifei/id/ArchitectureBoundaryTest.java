@@ -118,6 +118,13 @@ public class ArchitectureBoundaryTest {
             "IdPlugin.java"));
 
     /**
+     * 配置键集合的期望值（唯一事实来源，防配置键增减或改名）。
+     */
+    private static final Set<String> EXPECTED_CONFIG_KEYS = new LinkedHashSet<>(Arrays.asList(
+            "id.strategy", "id.worker.source", "id.worker.leaseMillis",
+            "id.segment.step", "id.segment.key", "id.state.ttlMillis"));
+
+    /**
      * 时刻采样与纪元字面量的唯一定义点（相对 {@code src/main/java}）。
      */
     private static final String SNOWFLAKE_FILE = INTERNAL_PACKAGE + "SnowflakeIdGenerator.java";
@@ -285,7 +292,7 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁④：根包直接子文件精确 3 个、装配包直接子文件精确 1 个，文件名集合均精确相等。
+     * 门禁④：根包直接子文件精确 3 个、装配包直接子文件精确 1 个，文件名集合均精确相等；公共面精确 3+1 主动保留，不随内部实现收敛而变动。
      *
      * @throws IOException 遍历目录失败
      */
@@ -493,7 +500,7 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁⑬：配置键前缀字面量只允许出现在 {@code internal/IdConfig.java}，防止配置键硬编码散落。
+     * 门禁⑬：配置键前缀字面量只允许出现在 {@code internal/IdConfig.java}，且声明的配置键集合精确为 6 个。
      *
      * @throws IOException 读取源码失败
      */
@@ -511,6 +518,15 @@ public class ArchitectureBoundaryTest {
         }
         assertTrue("配置键前缀字面量只允许出现在 " + ID_CONFIG_FILE + "，违规：" + offenders,
                 offenders.isEmpty());
+
+        Matcher matcher = Pattern.compile("public static final String KEY_[A-Z_]+ = \"(id\\.[a-zA-Z.]+)\";")
+                .matcher(stripComments(read(Paths.get(SOURCE_ROOT.toString(), ID_CONFIG_FILE))));
+        Set<String> keys = new LinkedHashSet<>();
+        while (matcher.find()) {
+            keys.add(matcher.group(1));
+        }
+        assertEquals("配置键集合应精确为 " + EXPECTED_CONFIG_KEYS + "，实际为 " + keys,
+                EXPECTED_CONFIG_KEYS, keys);
     }
 
     /**

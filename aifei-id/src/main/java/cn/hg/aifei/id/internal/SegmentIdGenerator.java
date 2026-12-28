@@ -29,7 +29,7 @@ public final class SegmentIdGenerator implements IdGenerator {
     /**
      * 号段存储。
      */
-    private final SegmentStore store;
+    private final CacheSegmentStore store;
 
     /**
      * 号段键，决定唯一性域（不同 key 的序列互不相干）。
@@ -64,12 +64,12 @@ public final class SegmentIdGenerator implements IdGenerator {
     /**
      * 构造号段生成器；首次 {@link #nextId()} 即触发取段。
      *
-     * @param store 号段存储，非空
+     * @param store 共享号段存储，非空
      * @param key 号段键，非空
      * @param step 号段长度，{@code 1..1000000}
      * @param ttlMillis 号段计数器有效期（毫秒）
      */
-    public SegmentIdGenerator(SegmentStore store, String key, int step, long ttlMillis) {
+    public SegmentIdGenerator(CacheSegmentStore store, String key, int step, long ttlMillis) {
         this.store = store;
         this.key = key;
         this.step = step;

@@ -14,14 +14,11 @@ import cn.hg.aifei.id.IdException;
 import cn.hg.aifei.id.IdGenerator;
 import cn.hg.aifei.id.internal.CacheSegmentStore;
 import cn.hg.aifei.id.internal.CacheWorkerIdSource;
-import cn.hg.aifei.id.internal.ConfigWorkerIdSource;
 import cn.hg.aifei.id.internal.IdConfig;
 import cn.hg.aifei.id.internal.IdDeps;
 import cn.hg.aifei.id.internal.IdHolder;
-import cn.hg.aifei.id.internal.LocalSegmentStore;
 import cn.hg.aifei.id.internal.LockWorkerIdSource;
 import cn.hg.aifei.id.internal.SegmentIdGenerator;
-import cn.hg.aifei.id.internal.SegmentStore;
 import cn.hg.aifei.id.internal.SnowflakeIdGenerator;
 import cn.hg.aifei.id.internal.WorkerIdSource;
 import java.time.Duration;
@@ -30,16 +27,16 @@ import java.time.Duration;
  * 把分布式 ID 生成能力装配进 aifei：启动期一次性解析校验配置、装配生成器并注册单例，停机期释放
  * workerId 租约。
  *
- * <p>使用方式：在 {@code config(Plugins plugins)} 里 {@code plugins.add(new IdPlugin(prop))}；装配后
- * 业务用 {@code IdKit.nextId()} 取号，或用 {@code @Inject IdGenerator} 注入（本插件把生成器注册为
+ * <p>在 {@code config(Plugins plugins)} 里 {@code plugins.add(new IdPlugin(prop))}；装配后业务用
+ * {@code IdKit.nextId()} 取号，或用 {@code @Inject IdGenerator} 注入（本插件把生成器注册为
  * {@link IdGenerator} 的单例对象）。</p>
  *
- * <p>构造期只持有配置引用，不解析、不校验、不取 workerId、不建线程；全部动作发生在 {@link #start()}。
- * 任一环节失败即回滚（关闭已创建的 workerId 来源、清空持有器），不留半装配。</p>
+ * <p>构造期只持有配置引用，不解析、不校验、不取 workerId、不建线程；全部动作发生在 {@link #start()}，
+ * 任一环节失败即回滚，不留半装配。</p>
  *
  * <p>装配顺序：{@code id.worker.source=cache} 必须晚于 {@code CachePlugin}，{@code =lock} 必须晚于
- * {@code CachePlugin} 与 {@code LockPlugin}，否则依赖模块尚未就绪，本插件抛出携带原因的
- * {@code IdException}。不支持命名实例（一个进程只应有一个 workerId）。</p>
+ * {@code CachePlugin} 与 {@code LockPlugin}；依赖未就绪即抛携带原因的 {@code IdException}。不支持命名实例
+ * （一个进程只应有一个 workerId）。</p>
  *
  * <p>停机后不从 AOP 容器注销（框架无注销 API，与 {@code CachePlugin} 一致）：已注入的
  * {@link IdGenerator} 引用仍留在容器中，但 {@code IdKit} 会抛 {@code IllegalStateException}。</p>
@@ -48,19 +45,13 @@ import java.time.Duration;
  */
 public class IdPlugin implements Plugin {
 
-    /**
-     * 构造期保留的配置引用，解析发生在 {@link #start()}。
-     */
+    /** 构造期保留的配置引用，解析发生在 {@link #start()}。 */
     private final Prop prop;
 
-    /**
-     * 本次装配创建的 workerId 来源，{@link #stop()} 与失败回滚时据此释放租约；号段策略下为 {@code null}。
-     */
+    /** 本次装配创建的 workerId 来源，停机与失败回滚时据此释放租约；号段策略下为 {@code null}。 */
     private WorkerIdSource workerSource;
 
-    /**
-     * 是否已完成装配；{@link #start()} 与 {@link #stop()} 据此保持幂等。
-     */
+    /** 是否已完成装配，保证 {@link #start()} 与 {@link #stop()} 幂等。 */
     private volatile boolean started = false;
 
     /**
@@ -127,22 +118,15 @@ public class IdPlugin implements Plugin {
         }
     }
 
-    // ─────────── 装配分支 ───────────
-
     /**
-     * 装配号段生成器：{@code local} 为显式本地退化，{@code cache} 要求共享后端。
+     * 装配号段生成器：共享计数器提供原子取段，要求缓存后端为共享存储。
      *
      * @param config 已校验的配置
      * @return 号段生成器
      */
     private static IdGenerator buildSegmentGenerator(IdConfig config) {
-        SegmentStore store;
-        if (IdConfig.SEGMENT_STORE_LOCAL.equals(config.segmentStore())) {
-            store = new LocalSegmentStore();
-        } else {
-            IdDeps.requireCache();
-            store = new CacheSegmentStore(IdDeps.requireSharedCounter());
-        }
+        IdDeps.requireCache();
+        CacheSegmentStore store = new CacheSegmentStore(IdDeps.requireSharedCounter());
         return new SegmentIdGenerator(store, config.segmentKey(), config.segmentStep(),
                 config.stateTtlMillis());
     }
@@ -159,16 +143,13 @@ public class IdPlugin implements Plugin {
             IdDeps.requireCache();
             return new CacheWorkerIdSource(IdDeps.requireSharedCounter(), config.stateTtlMillis());
         }
-        if (IdConfig.WORKER_SOURCE_LOCK.equals(workerSource)) {
-            IdDeps.requireLock();
-            IdDeps.requireCache();
-            return LockWorkerIdSource.open(Duration.ofMillis(config.workerLeaseMillis()));
-        }
-        return new ConfigWorkerIdSource(config.workerId());
+        IdDeps.requireLock();
+        IdDeps.requireCache();
+        return LockWorkerIdSource.open(Duration.ofMillis(config.workerLeaseMillis()));
     }
 
     /**
-     * 记录一条装配结果日志（策略 + workerId）：运维定位生效策略的唯一出口。
+     * 记录一条装配结果日志（策略 + workerId / 号段参数）：运维定位生效策略的唯一出口。
      *
      * <p>日志门面未装配时跳过记录——可观测性让位于可用性，记录失败不应导致装配失败。</p>
      *
@@ -179,7 +160,6 @@ public class IdPlugin implements Plugin {
         String message;
         if (source == null) {
             message = "aifei-id started, strategy: " + config.strategy()
-                    + ", segmentStore: " + config.segmentStore()
                     + ", segmentKey: " + config.segmentKey()
                     + ", step: " + config.segmentStep();
         } else {

@@ -112,8 +112,7 @@ public final class SnowflakeIdGenerator implements IdGenerator {
         this.clock = clock;
         int acquired = source.acquire();
         if (acquired < IdNames.MIN_WORKER_ID || acquired > IdNames.MAX_WORKER_ID) {
-            throw IdErrors.configInvalidOutOfRange(IdConfig.KEY_WORKER_ID, String.valueOf(acquired),
-                    IdNames.MIN_WORKER_ID, IdNames.MAX_WORKER_ID);
+            throw IdErrors.workerIdOutOfRange(acquired);
         }
         this.workerId = acquired;
     }

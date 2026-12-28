@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>场景④ {@code /id/demo/state}：装配状态（{@code installed} 由 {@code IdKit} 探测，其余取 demo 自身配置）</li>
  * </ul>
  *
- * <p><b>边界</b>：workerId / 段边界 / 策略等展示值一律由 demo <b>自算或取自自身配置</b>，
+ * <p><b>边界</b>：段边界 / 策略等展示值一律由 demo <b>自算或取自自身配置</b>，
  * 不是模块能力（aifei-id 无状态查询 API）。</p>
  */
 @Path("/id/demo")
@@ -224,10 +224,10 @@ public class IdDemoService {
      * 场景④：装配状态。
      *
      * <p>{@code installed} 用「调用 {@code IdKit.nextId()} 是否抛 {@code IllegalStateException}」探测
-     * （未装配或已停机即 false）；策略、workerId 等取 demo 自身配置 —— aifei-id 不提供状态查询 API，
+     * （未装配或已停机即 false）；策略与号段长度取 demo 自身配置 —— aifei-id 不提供状态查询 API，
      * 这些值不是模块能力。</p>
      *
-     * @return {@code data} 为 {@code { installed, strategy, workerSource, workerId, segmentStore, step }}
+     * @return {@code data} 为 {@code { installed, strategy, step }}
      */
     @Path("state")
     public Out state() {
@@ -238,15 +238,9 @@ public class IdDemoService {
             installed = false;
         }
 
-        // workerId / workerSource 只对雪花策略有意义；号段策略下模块不读这两个键，故置 null（JSON 中省略该键）
-        boolean snowflake = "snowflake".equals(DemoRuntimeConfig.strategy());
-
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("installed", installed);
         data.put("strategy", DemoRuntimeConfig.strategy());
-        data.put("workerSource", snowflake ? DemoRuntimeConfig.workerSource() : null);
-        data.put("workerId", snowflake ? DemoRuntimeConfig.workerId() : null);
-        data.put("segmentStore", DemoRuntimeConfig.segmentStore());
         data.put("step", DemoRuntimeConfig.segmentStep());
         return Out.ok().data(data);
     }

@@ -27,7 +27,7 @@
         <strong>模块未装配</strong>：<code>/id/demo/state</code> 返回 <code>installed = false</code>，
         即 <code>IdKit.nextId()</code> 会抛 <code>IllegalStateException</code>（消息 O）。
         请确认 <code>DemoAppConfig.config(Plugins)</code> 中已 <code>plugins.add(new IdPlugin(prop))</code>，
-        且 <code>app-config.txt</code> 的 <code>id.*</code> 键装配成功（启动日志会打印生效策略与 workerId）。
+        且 <code>app-config.txt</code> 与本机 Redis 后端就绪、<code>IdPlugin</code> 装配成功（启动日志会打印生效策略与 workerId）。
     </p>
 
     <p class="alert-bar alert-page alert-err" v-if="stateError" role="alert" aria-live="assertive">
@@ -42,9 +42,6 @@
                 <h1 class="page-title">aifei-id 分布式 ID 演示</h1>
                 <span class="chip" :class="installedChipCls" aria-live="polite">{{ installedChipText }}</span>
                 <span class="chip chip-ghost" v-if="state">策略 {{ state.strategy }}</span>
-                <span class="chip chip-ghost" v-if="state && state.workerId !== null && state.workerId !== undefined">
-                    workerId {{ state.workerId }}
-                </span>
                 <span class="chip chip-ghost">端口 18140</span>
             </div>
             <div class="controls">
@@ -395,27 +392,24 @@
                     「段已填满」= 该段 <code>count == step</code>，说明这一段已耗尽、进程已向存储取了下一段；
                     「正在使用中」= 当前段 <code>count &lt; step</code>，下一次发号会从这里继续；
                     「历史段（本批未填满）」= 本批从段中间开始（上一次请求已用掉该段前几个号），不是异常。
-                    号段策略下若 <code>start-demo-segment.bat</code> 使用 <code>id.segment.store=local</code>，
-                    重启进程会从 <code>step</code> 重新开始（设计文档 §7.4 的显式退化，重启重号）。
                 </p>
             </div>
             <p class="kv-empty" v-else>尚未执行段分布生成。</p>
         </section>
     </div>
 
-    <!-- 功能块④ workerId 来源与状态 -->
+    <!-- 功能块④ 装配状态 -->
     <div class="panel-wrap">
         <section class="card" aria-labelledby="block4-title">
             <div class="card-head">
-                <h2 class="card-title" id="block4-title">④ workerId 来源与当前状态</h2>
+                <h2 class="card-title" id="block4-title">④ 装配状态</h2>
                 <span class="head-note">端点 <code>/id/demo/state</code> · demo 自身配置 + <code>IdKit</code> 可用性探测</span>
             </div>
 
             <p class="hint">
                 <code>installed</code> 由「调用 <code>IdKit.nextId()</code> 是否抛 <code>IllegalStateException</code>」判定；
-                <code>strategy</code> / <code>workerSource</code> / <code>workerId</code> / <code>segmentStore</code> / <code>step</code>
-                取自 <strong>demo 自身配置</strong> —— 模块不提供状态查询 API（设计文档 §2 D1），
-                故这些值不是模块能力，只反映本进程启动时的配置。
+                <code>strategy</code> / <code>step</code> 取自 <strong>demo 自身配置</strong> ——
+                模块不提供状态查询 API（设计文档 §2 D1），故这些值不是模块能力，只反映本进程启动时的配置。
             </p>
 
             <div class="controls">
@@ -435,31 +429,15 @@
                         <span class="metric-v mono">{{ stateText('strategy') }}</span>
                     </span>
                     <span class="metric metric-tight">
-                        <span class="metric-k">workerSource</span>
-                        <span class="metric-v mono">{{ stateText('workerSource') }}</span>
-                    </span>
-                    <span class="metric metric-tight">
-                        <span class="metric-k">workerId</span>
-                        <span class="metric-v mono">{{ stateText('workerId') }}</span>
-                    </span>
-                    <span class="metric metric-tight">
-                        <span class="metric-k">segmentStore</span>
-                        <span class="metric-v mono">{{ stateText('segmentStore') }}</span>
-                    </span>
-                    <span class="metric metric-tight">
                         <span class="metric-k">step</span>
                         <span class="metric-v mono">{{ stateText('step') }}</span>
                     </span>
                 </div>
 
-                <p class="alert-bar" :class="workerHintCls" role="status" aria-live="polite">
-                    {{ workerHintText }}
-                </p>
-
-                <p class="hint">
-                    雪花位布局里 workerId 占 <strong>10 位</strong>（取值 0..1023），同一时刻全局不得重复。
-                    <code>id.strategy=segment</code> 时 <code>id.worker.*</code> 键<strong>不读、不校验</strong>
-                    （设计文档 §7.5 场景 21），因此 <code>workerId</code> 显示为 <code>—</code> 属正常。
+                <p class="alert-bar alert-info" role="status" aria-live="polite">
+                    两种策略均通过 <code>CachePlugin</code> 接入本机 Redis 共享后端；
+                    <code>IdPlugin</code> 排在 <code>CachePlugin</code> 之后，启动期校验后端支持 CAS。
+                    生效策略与 workerId 见 <code>IdPlugin</code> 启动日志。
                 </p>
             </div>
             <p class="kv-empty" v-else-if="!stateLoading">

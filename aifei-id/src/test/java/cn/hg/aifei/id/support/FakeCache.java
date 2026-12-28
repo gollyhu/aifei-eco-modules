@@ -17,7 +17,7 @@ import java.lang.reflect.Proxy;
  * 单测用缓存替身：只提供装配校验需要的两项声明——{@code supportsCas()} 的取值（由用例选定）与一个同源
  * 计数器，其余方法一律抛 {@link UnsupportedOperationException}。
  *
- * <p>用途：{@code id.worker.source=cache} 与 {@code id.segment.store=cache} 的装配分支要求
+ * <p>用途：{@code id.worker.source=cache} 与 {@code id.strategy=segment} 的装配分支要求
  * {@code CacheKit.use()} 可取到实例且后端支持条件操作。用例把本替身注册进 {@code CacheManager}，等价于
  * 「{@code CachePlugin} 已启动且接入共享后端」，于是取模与取段路径可以在零外部服务下走真实的装配代码；
  * {@link #notShared(Counter)} 则等价于「{@code CachePlugin} 已启动但后端只是本地缓存」，用于验证共享后端

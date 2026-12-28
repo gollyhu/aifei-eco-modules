@@ -219,38 +219,6 @@
             },
             segments: function () {
                 return (this.segData && this.segData.segments) ? this.segData.segments : [];
-            },
-            workerHintText: function () {
-                if (!this.stateLoaded) {
-                    return '';
-                }
-                if (this.isSegment) {
-                    return '当前为号段策略（segment）：不涉及 workerId，唯一性靠 id.segment.key 域内的共享计数器保证；'
-                        + '跨不同 key 的号段序列互不相干，跨域不保证唯一。';
-                }
-                var source = this.state.workerSource;
-                if (source === 'config') {
-                    return 'workerId 来源 = config（默认、零外部依赖）：取自 id.workerId 静态配置。'
-                        + '多实例部署必须配不同 workerId —— 模块在 config 模式无共享状态，重复 workerId 必然重号且启动期检测不到。';
-                }
-                if (source === 'cache') {
-                    return 'workerId 来源 = cache：经 Counter 原子自增后取模 1024 取得。无续期、无后台线程；'
-                        + '累计冷启动超过 1024 次会与存活实例撞号（TTL 365 天窗口内的取模回绕风险），需运维关注。';
-                }
-                if (source === 'lock') {
-                    return 'workerId 来源 = lock：按 0..1023 升序 tryLock 抢占租约并长期持有，'
-                        + '后台线程 aifei-id-worker-lease 周期续期；续期丢失即置 healthy=false 并停止发号（不可自愈，避免重号）。'
-                        + '该模式依赖 aifei-lock + aifei-cache 两个模块。';
-                }
-                return '未识别的 workerSource：'
-                    + (source === null || source === undefined ? '（后端未返回）' : String(source));
-            },
-            workerHintCls: function () {
-                if (this.isSegment) {
-                    return 'alert-info';
-                }
-                var source = this.stateLoaded ? this.state.workerSource : '';
-                return (source === 'config' || source === 'cache') ? 'alert-warn' : 'alert-info';
             }
         },
 

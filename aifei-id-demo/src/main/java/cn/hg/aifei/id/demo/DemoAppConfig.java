@@ -13,6 +13,7 @@ import cn.aifei.config.Settings;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.Prop;
 import cn.aifei.util.PropKit;
+import cn.hg.aifei.cache.CachePlugin;
 import cn.hg.aifei.id.aifei.IdPlugin;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.IoDispatcher;
@@ -29,11 +30,11 @@ import cn.hg.aifei.id.demo.console.ConsoleLogFactory;
  * 不留半装配状态。</p>
  *
  * <p>策略是<b>进程级</b>、不可运行期切换，因此本 demo 提供两份配置：{@code app-config.txt}（雪花）与
- * {@code app-config-segment.txt}（号段 + {@code local} 存储），用 {@code -Ddemo.config=...} 选择，
- * 对应 {@code start-demo.bat} / {@code start-demo-segment.bat} 两个脚本。</p>
+ * {@code app-config-segment.txt}（号段），两者均须接入支持 CAS 的共享缓存后端（如 Redis）；
+ * 用 {@code -Ddemo.config=...} 选择，对应 {@code start-demo.bat} / {@code start-demo-segment.bat} 两个脚本。</p>
  *
  * <p>{@code id.*} 的只读镜像由 {@link DemoRuntimeConfig} 承载（{@link DemoRuntimeConfig#init(Prop)}）：
- * 页面要展示的 strategy / workerSource / workerId / segmentStore / step 均取自 <b>demo 自身的配置</b>，
+ * 页面要展示的 strategy / step 均取自 <b>demo 自身的配置</b>，
  * <b>不是</b>模块提供的状态 API（aifei-id 无状态查询 API）。</p>
  */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
@@ -49,7 +50,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     public static final String DEFAULT_CONFIG = "app-config.txt";
 
     /**
-     * 号段策略配置文件（{@code id.segment.store=local}，离线可跑）。
+     * 号段策略配置文件（号段唯一落共享缓存，须先启动共享缓存后端）。
      */
     public static final String SEGMENT_CONFIG = "app-config-segment.txt";
 
@@ -87,14 +88,15 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     }
 
     /**
-     * 插件配置：装配 aifei-id（由此获得 {@code IdKit} 与可 {@code @Inject} 的 {@code IdGenerator}）。
+     * 插件配置：先装配 {@code CachePlugin} 接入共享缓存后端，再装配 aifei-id
+     * （由此获得 {@code IdKit} 与可 {@code @Inject} 的 {@code IdGenerator}）。
      *
      * @param plugins 插件注册入口
      */
     @Override
     public void config(Plugins plugins) {
-        // 顺序纪律：本 demo 用 id.worker.source=config 与 id.segment.store=local，无 cache / lock 依赖，
-        // 故无需在 CachePlugin / LockPlugin 之后登记；改用 cache / lock 时必须排在其后。
+        // 顺序纪律：CachePlugin 必须先于 IdPlugin；共享后端须在线且支持 CAS（如 Redis）
+        plugins.add(new CachePlugin(p));
         plugins.add(new IdPlugin(p));
     }
 
@@ -104,12 +106,9 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void onStart() {
         System.out.println("[aifei-id-demo] 配置文件: " + System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
-        Integer configuredWorkerId = DemoRuntimeConfig.workerId();
         System.out.println("[aifei-id-demo] strategy=" + DemoRuntimeConfig.strategy()
-                + "，worker.source=" + DemoRuntimeConfig.workerSource()
-                + "，workerId=" + (configuredWorkerId == null ? "—" : configuredWorkerId)
-                + "，segment.store=" + DemoRuntimeConfig.segmentStore()
-                + "，segment.step=" + DemoRuntimeConfig.segmentStep());
+                + "，segment.step=" + DemoRuntimeConfig.segmentStep()
+                + "，cache=jedis（共享后端须在线，workerId 见 IdPlugin 启动日志）");
         System.out.println("[aifei-id-demo] 验证地址: http://localhost:18140/id/demo/page"
                 + "（JSON: /id/demo/state /id/demo/next /id/demo/batch?size=2000 /id/demo/segment?size=450）");
     }

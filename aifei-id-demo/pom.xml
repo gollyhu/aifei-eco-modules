@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>aifei-id-demo</name>
-    <description>示例工程：验证 aifei-id 两代发号策略（雪花 1+41+10+12 / 号段），端口 18140，全程离线零外部服务</description>
+    <description>示例工程：验证 aifei-id 两代发号策略（雪花 1+41+10+12 / 号段），端口 18140，依赖共享缓存后端</description>
 
     <properties>
         <maven.compiler.source>1.8</maven.compiler.source>
@@ -63,6 +63,22 @@
         <dependency>
             <groupId>io.github.gollyhu</groupId>
             <artifactId>aifei-id</artifactId>
+        </dependency>
+
+        <!-- 共享缓存后端：cache 来源与号段取段均要求支持 CAS 的共享存储（redis） -->
+        <dependency>
+            <groupId>io.github.gollyhu</groupId>
+            <artifactId>aifei-cache</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>redis.clients</groupId>
+            <artifactId>jedis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.fury</groupId>
+            <artifactId>fury-core</artifactId>
         </dependency>
 
         <dependency>

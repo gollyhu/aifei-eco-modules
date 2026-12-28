@@ -13,18 +13,11 @@ import cn.hg.aifei.id.IdException;
  * {@code throw IdErrors.xxx(...)}。
  *
  * <p>每个方法<b>返回</b>异常对象而不是直接抛出，便于调用方决定是否附带 {@code cause}，也让「构造异常」
- * 与「在何处失败」两件事分离。消息文本用英文，与仓库其它模块一致，并逐字对齐统一的异常消息表。</p>
- *
- * <p>消息由「参数（配置键名 / 原值 / 时间戳 / 键名）+ 措辞片段」拼装：配置键名、分区名与 workerId 范围
- * 一律取 {@link IdConfig} / {@link IdNames} 的常量，因此定位信息不会因实现改动而与唯一定义点脱节。</p>
- *
- * <p>非承诺 API。</p>
+ * 与「在何处失败」两件事分离。消息文本用英文，配置键名、分区名与 workerId 范围一律取 {@link IdConfig} /
+ * {@link IdNames} 的常量。非承诺 API。</p>
  */
 public final class IdErrors {
 
-    /**
-     * 禁止创建工具类实例。
-     */
     private IdErrors() {
     }
 
@@ -43,17 +36,6 @@ public final class IdErrors {
     }
 
     /**
-     * 条件必填配置缺失。
-     *
-     * @param key 配置键名
-     * @param condition 触发必填的条件描述，如「某键=某取值」
-     * @return 异常对象，由调用方抛出
-     */
-    public static IdException configInvalidRequired(String key, String condition) {
-        return new IdException(key + " is required when " + condition);
-    }
-
-    /**
      * 数值型配置越界。
      *
      * @param key 配置键名
@@ -64,18 +46,6 @@ public final class IdErrors {
      */
     public static IdException configInvalidOutOfRange(String key, String raw, long min, long max) {
         return new IdException(key + " must be in [" + min + ", " + max + "], but was: " + raw);
-    }
-
-    /**
-     * 数值型配置低于下界。
-     *
-     * @param key 配置键名
-     * @param raw 配置原值
-     * @param min 下界（含）
-     * @return 异常对象，由调用方抛出
-     */
-    public static IdException configInvalidBelowMinimum(String key, String raw, long min) {
-        return new IdException(key + " must be at least " + min + ", but was: " + raw);
     }
 
     /**
@@ -100,6 +70,17 @@ public final class IdErrors {
     public static IdException configInvalidSegmentKey(String key, String raw, int maxLength) {
         return new IdException(key + " must be non-blank, without whitespace and no longer than "
                 + maxLength + " chars, but was: " + raw);
+    }
+
+    /**
+     * 来源取得的 workerId 不在合法范围内。
+     *
+     * @param workerId 取得的 workerId
+     * @return 异常对象，由调用方抛出
+     */
+    public static IdException workerIdOutOfRange(int workerId) {
+        return new IdException("worker id must be in [" + IdNames.MIN_WORKER_ID + ", "
+                + IdNames.MAX_WORKER_ID + "], but was: " + workerId);
     }
 
     // ─────────── 启动期：依赖与装配 ───────────

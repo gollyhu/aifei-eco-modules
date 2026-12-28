@@ -221,7 +221,7 @@ public class SnowflakeIdGeneratorTest {
     }
 
     /**
-     * workerId 越界在构造期即被拒绝（10 位字段装不下），消息复用配置越界措辞。
+     * workerId 越界在构造期即被拒绝（10 位字段装不下），给出通用越界消息。
      */
     @Test
     public void workerIdOutOfRangeRejected() {
@@ -229,7 +229,7 @@ public class SnowflakeIdGeneratorTest {
             new SnowflakeIdGenerator(new FakeWorkerIdSource(1024), new FakeClock(T0));
             fail("workerId 越界应在构造期抛出 IdException");
         } catch (IdException e) {
-            assertEquals("id.workerId must be in [0, 1023], but was: 1024", e.getMessage());
+            assertEquals("worker id must be in [0, 1023], but was: 1024", e.getMessage());
         }
     }
 

@@ -15,8 +15,12 @@ import cn.aifei.aop.AopFactory;
 import cn.aifei.aop.AopKit;
 import cn.aifei.log.LogKit;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.cache.internal.CacheManager;
+import cn.hg.aifei.cache.internal.Config;
 import cn.hg.aifei.id.aifei.IdPlugin;
 import cn.hg.aifei.id.internal.IdHolder;
+import cn.hg.aifei.id.support.FakeCache;
+import cn.hg.aifei.id.support.FakeCounter;
 import cn.hg.aifei.id.support.FakeIdGenerator;
 import cn.hg.aifei.id.support.NoopLogFactory;
 import org.junit.After;
@@ -30,8 +34,8 @@ import org.junit.Test;
  * <p>覆盖未装配 / 已停机调用、重复启动幂等、重复或未启动停机幂等，以及门面转发与字符串形态；
  * 装配入口入参校验（{@code new IdPlugin(null)}）与依赖缺失、租约释放等装配层用例由装配测试承担。</p>
  *
- * <p>「已停机」这一状态只能由真实装配入口产生，因此本类用 {@link IdPlugin} 装配一个 {@code config} 来源的
- * 雪花生成器——这也是模块默认、零外部依赖的路径。</p>
+ * <p>「已停机」这一状态只能由真实装配入口产生，因此本类用 {@link IdPlugin} 装配默认 {@code cache} 来源的
+ * 雪花生成器，缓存替身使该路径在零外部服务下真实执行。</p>
  */
 public class IdKitTest {
 
@@ -70,6 +74,8 @@ public class IdKitTest {
     public void resetState() {
         IdHolder.clear();
         AopKit.get().setAopFactory(new AopFactory());
+        CacheManager.clear();
+        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(new FakeCounter()));
     }
 
     /**
@@ -82,6 +88,7 @@ public class IdKitTest {
             plugin = null;
         }
         IdHolder.clear();
+        CacheManager.clear();
     }
 
     // ─────────── 场景 17：未装配 ───────────
@@ -124,11 +131,11 @@ public class IdKitTest {
      */
     @Test
     public void pluginStartMakesFacadeAvailable() {
-        plugin = new IdPlugin(prop("id.workerId", "7"));
+        plugin = new IdPlugin(prop());
         plugin.start();
         long id = IdKit.nextId();
         assertTrue("ID 必须恒正", id > 0L);
-        assertEquals(7L, (id >> 12) & 0x3FFL);
+        assertEquals(0L, (id >> 12) & 0x3FFL);
         assertTrue("字符串形态必须是可直接转回 long 的十进制表示",
                 Long.parseLong(IdKit.nextIdStr()) > 0L);
     }
@@ -138,7 +145,7 @@ public class IdKitTest {
      */
     @Test
     public void pluginStartIsIdempotent() {
-        plugin = new IdPlugin(prop("id.workerId", "1"));
+        plugin = new IdPlugin(prop());
         plugin.start();
         IdGenerator installed = IdHolder.snapshot();
         long first = IdKit.nextId();
@@ -152,7 +159,7 @@ public class IdKitTest {
      */
     @Test
     public void pluginStopIsIdempotent() {
-        plugin = new IdPlugin(prop("id.workerId", "2"));
+        plugin = new IdPlugin(prop());
         plugin.start();
         assertTrue(IdKit.nextId() > 0L);
         plugin.stop();
@@ -164,7 +171,7 @@ public class IdKitTest {
         }
         plugin.stop();
 
-        IdPlugin neverStarted = new IdPlugin(prop("id.workerId", "3"));
+        IdPlugin neverStarted = new IdPlugin(prop());
         neverStarted.stop();
         try {
             IdKit.nextId();

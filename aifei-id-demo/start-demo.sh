@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # aifei-id demo (snowflake): HTTP on 18140, loopback only (config: app-config.txt)
-# id.strategy=snowflake, id.worker.source=config, id.workerId=1
+# Requires Redis at 127.0.0.1:6379 online; CachePlugin starts before IdPlugin
+# id.strategy=snowflake, id.worker.source=cache, cache.type=jedis
 # Page: http://localhost:18140/
 # Same port as start-demo-segment.sh: the two must not run at the same time.
 set -euo pipefail

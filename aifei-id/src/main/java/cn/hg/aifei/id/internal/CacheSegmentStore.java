@@ -22,7 +22,7 @@ import java.time.Duration;
  *
  * <p>非承诺 API。</p>
  */
-public final class CacheSegmentStore implements SegmentStore {
+public final class CacheSegmentStore {
 
     /**
      * 主缓存派生出的计数器，要求后端为共享存储。
@@ -46,7 +46,6 @@ public final class CacheSegmentStore implements SegmentStore {
      * @param ttl 号段计数器的有效期，本次取段即续期
      * @return 新号段末端（含），号段即 {@code [返回值 - step + 1, 返回值]}
      */
-    @Override
     public long nextSegment(String key, int step, Duration ttl) {
         return counter.increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.segmentKey(key), step, ttl);
     }

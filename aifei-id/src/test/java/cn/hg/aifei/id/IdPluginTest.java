@@ -19,7 +19,7 @@ import cn.aifei.log.NoLogFactory;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.CounterKit;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.CacheConfig;
+import cn.hg.aifei.cache.internal.Config;
 import cn.hg.aifei.id.aifei.IdPlugin;
 import cn.hg.aifei.id.internal.IdHolder;
 import cn.hg.aifei.id.internal.IdNames;
@@ -42,7 +42,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 装配入口单元测试：生命周期（幂等、失败回滚、停机收敛）、workerId 三来源的装配分支，以及可选依赖缺失 /
+ * 装配入口单元测试：生命周期（幂等、失败回滚、停机收敛）、workerId 两来源的装配分支，以及可选依赖缺失 /
  * 协同模块未装配两类启动期失败。
  *
  * <p>覆盖装配入口、发号、配置与停机等场景。全部用例
@@ -89,16 +89,6 @@ public class IdPluginTest {
      */
     private static final String MESSAGE_H = "aifei-cache backend is not a shared store (supportsCas=false), "
             + "aifei-id requires a shared backend such as redis";
-
-    /**
-     * 消息 N：{@code id.workerId} 超出上界。
-     */
-    private static final String MESSAGE_N_ABOVE = "id.workerId must be in [0, 1023], but was: 1024";
-
-    /**
-     * 消息 N：{@code id.workerId} 低于下界。
-     */
-    private static final String MESSAGE_N_BELOW = "id.workerId must be in [0, 1023], but was: -1";
 
     /**
      * 消息 O：未装配（停机后同样命中）。
@@ -191,7 +181,7 @@ public class IdPluginTest {
     @Test
     public void startIsIdempotentWithoutReacquiringWorkerId() {
         FakeCounter counter = new FakeCounter();
-        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
 
         plugin = new IdPlugin(prop("id.worker.source", "cache", "id.state.ttlMillis", "60000"));
         plugin.start();
@@ -211,7 +201,8 @@ public class IdPluginTest {
      */
     @Test
     public void stopIsIdempotentAndClearsHolder() {
-        plugin = new IdPlugin(prop("id.workerId", "5"));
+        registerSharedCache(new FakeCounter());
+        plugin = new IdPlugin(prop());
         plugin.start();
         assertTrue(IdKit.nextId() > 0L);
 
@@ -220,7 +211,7 @@ public class IdPluginTest {
         plugin.stop();
         assertNotInstalled();
 
-        IdPlugin neverStarted = new IdPlugin(prop("id.workerId", "6"));
+        IdPlugin neverStarted = new IdPlugin(prop());
         neverStarted.stop();
         assertNotInstalled();
     }
@@ -229,7 +220,7 @@ public class IdPluginTest {
      * 失败回滚：装配在「workerId 来源已创建、生成器已安装」之后中断（框架同类型单例已存在）时，
      * 必须清空持有器并关闭已创建的来源（释放租约），不留半装配。
      *
-     * <p>用 {@code lock} 来源而非 {@code config}：只有租约来源有可观测的释放动作，能证明回滚确实执行了
+     * <p>用 {@code lock} 来源：只有租约来源有可观测的释放动作，能证明回滚确实执行了
      * {@code close()}，而不是只清了一个字段。</p>
      */
     @Test
@@ -252,19 +243,25 @@ public class IdPluginTest {
                 Arrays.asList(IdNames.workerLockName(5)), store.released());
     }
 
-    // ─────────── workerId 三来源 ───────────
+    // ─────────── workerId 两来源 ───────────
 
     /**
-     * 场景 16 / 消息 N：{@code source=config} 时 {@code id.workerId} 必须落在 {@code 0..1023}，越界拒绝
-     * 装配且不留半装配。
+     * 默认 workerId 来源为 cache：共享计数器自增后取模得到编号，无需额外配置。
      */
     @Test
-    public void configWorkerIdOutOfRangeRejected() {
-        assertStartFailsWith(prop("id.workerId", "1024"), MESSAGE_N_ABOVE);
-        assertNotInstalled();
+    public void defaultWorkerSourceIsCache() {
+        FakeCounter counter = new FakeCounter();
+        counter.increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.WORKER_COUNTER_KEY, 1025L,
+                Duration.ofMillis(60000L));
+        registerSharedCache(counter);
 
-        assertStartFailsWith(prop("id.workerId", "-1"), MESSAGE_N_BELOW);
-        assertNotInstalled();
+        plugin = new IdPlugin(prop());
+        plugin.start();
+
+        long id = IdKit.nextId();
+        assertEquals("计数 1026 必须取模为 1", 1L, (id >> 12) & 0x3FFL);
+        assertEquals(IdNames.CACHE_NAME, counter.lastCounterName());
+        assertEquals(IdNames.WORKER_COUNTER_KEY, counter.lastKey());
     }
 
     /**
@@ -278,7 +275,7 @@ public class IdPluginTest {
         FakeCounter counter = new FakeCounter();
         counter.increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.WORKER_COUNTER_KEY, 1025L,
                 Duration.ofMillis(ttlMillis));
-        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
 
         plugin = new IdPlugin(prop("id.worker.source", "cache",
                 "id.state.ttlMillis", String.valueOf(ttlMillis)));
@@ -401,7 +398,7 @@ public class IdPluginTest {
         assertStartFailsWithHiddenClass(MESSAGE_J, "cn.hg.aifei.cache.CounterKit",
                 "id.strategy", "snowflake", "id.worker.source", "cache");
         assertStartFailsWithHiddenClass(MESSAGE_J, "cn.hg.aifei.cache.CounterKit",
-                "id.strategy", "segment", "id.segment.store", "cache");
+                "id.strategy", "segment");
     }
 
     /**
@@ -445,26 +442,28 @@ public class IdPluginTest {
      */
     @Test
     public void notSharedBackendFailsWithMessageH() {
-        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.notShared(new FakeCounter()));
+        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.notShared(new FakeCounter()));
 
         assertStartFailsWith(prop("id.worker.source", "cache"), MESSAGE_H);
         assertNotInstalled();
 
-        assertStartFailsWith(prop("id.strategy", "segment", "id.segment.store", "cache"), MESSAGE_H);
+        assertStartFailsWith(prop("id.strategy", "segment"), MESSAGE_H);
         assertNotInstalled();
     }
 
     /**
-     * 场景 22 的装配侧证据：{@code id.strategy=snowflake} 下残留的号段键被忽略，不影响启动。
+     * 雪花策略下残留的号段键被忽略，不影响启动，默认 cache 来源取到 workerId 0。
      */
     @Test
     public void segmentKeysIgnoredUnderSnowflake() {
-        plugin = new IdPlugin(prop("id.workerId", "9", "id.segment.key", SEGMENT_KEY,
-                "id.segment.step", "8"));
+        FakeCounter counter = new FakeCounter();
+        registerSharedCache(counter);
+        plugin = new IdPlugin(prop("id.segment.key", SEGMENT_KEY, "id.segment.step", "8"));
         plugin.start();
         long id = IdKit.nextId();
         assertTrue(id > 0L);
-        assertEquals(9L, (id >> 12) & 0x3FFL);
+        assertEquals(0L, (id >> 12) & 0x3FFL);
+        assertEquals(1L, counter.valueOf(IdNames.CACHE_NAME, IdNames.WORKER_COUNTER_KEY));
     }
 
     // ─────────── 工具 ───────────
@@ -549,6 +548,15 @@ public class IdPluginTest {
         }
         fail("LockPlugin 未启动时 LockKit.tryLock 必须抛异常");
         return null;
+    }
+
+    /**
+     * 注册共享缓存替身，使 cache 来源与号段分支可离线装配。
+     *
+     * @param counter 同源计数器，非空
+     */
+    private static void registerSharedCache(FakeCounter counter) {
+        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
     }
 
     /**
