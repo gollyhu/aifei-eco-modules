@@ -15,7 +15,6 @@ import static org.junit.Assert.assertTrue;
 import cn.hg.aifei.job.internal.JobEvents;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
@@ -40,7 +39,7 @@ import org.junit.Test;
  * {@code JobWakeTask#run} 的 {@code catch} 里被消费——想直接捕获它，必须反射替换执行层的拒绝策略或包装执行层，
  * 那会<b>改变被测行为</b>。故本类用四条<b>实现侧无法绕开</b>的间接证据锁定这条路径：</p>
  * <ol>
- *   <li><b>任务体一次都没执行</b>（{@code runs() == 0}）却已有 {@code SKIPPED} 记账——{@code JobRunner} 的
+ *   <li><b>任务体一次都没执行</b>（{@code runs() == 0}）却已有 {@code SKIPPED} 事件——{@code JobRunner} 的
  *       {@code SKIPPED} 必须先跑完任务体才产生，因此该事件只能来自「提交被拒」这一处；</li>
  *   <li>该 {@code SKIPPED} 的<b>回调线程是唤醒层的单一线程</b>：多次拒绝的回调线程同一个实例，且与执行层线程不同
  *       （比对 {@link Thread} 引用，<b>不依赖线程名</b>）；</li>
@@ -135,15 +134,14 @@ public class RejectionRescheduleTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("不得有未捕获异常，实际收到：" + uncaught, uncaught.isEmpty());
     }
 
-    // ------------------------------------------------------------------ 拒绝 + 记账 + 唤醒线程不阻塞 + 就地重排
+    // ------------------------------------------------------------------ 拒绝 + 事件分发 + 唤醒线程不阻塞 + 就地重排
 
     /**
-     * 队列占满：被拒任务<b>一次都没执行</b>却记了 {@code SKIPPED}；唤醒线程未被阻塞（拒绝持续按节拍发生）；
+     * 队列占满：被拒任务<b>一次都没执行</b>却分发了 {@code SKIPPED}；唤醒线程未被阻塞（拒绝持续按节拍发生）；
      * 队列腾空后该任务<b>下一周期仍被触发</b>（证明显式就地重排，未永久停摆）。
      */
     @Test
@@ -160,7 +158,7 @@ public class RejectionRescheduleTest {
         JobTask victimTask = TestJobs.fixedRate(victim, "gamma", PERIOD, 0L);
         start(blockerTask, fillerTask, victimTask);
 
-        assertTrue("被拒任务应记 SKIPPED（证明提交被拒且已记账）",
+        assertTrue("被拒任务应分发 SKIPPED（证明提交被拒）",
                 probe.awaitPhase(victimTask.name(), JobEvent.Phase.SKIPPED, 1, TestJobs.TIMEOUT_MILLIS));
 
         assertEquals("被拒任务的任务体不得执行（SKIPPED 只能来自提交被拒）", 0, victim.runs());
@@ -176,7 +174,7 @@ public class RejectionRescheduleTest {
                 blocker.awaitFirstEntry(TestJobs.TIMEOUT_MILLIS));
         List<JobEvent> skipped = phaseEvents(victimTask.name(), JobEvent.Phase.SKIPPED);
         Thread wakeThread = callbackThreadOf(victimTask.name(), skipped.get(skipped.size() - 1));
-        assertNotSame("拒绝记账必须发生在唤醒层，而不是执行任务体的执行层线程", blocker.bodyThread(), wakeThread);
+        assertNotSame("拒绝事件必须由唤醒层分发，而不是执行任务体的执行层线程", blocker.bodyThread(), wakeThread);
         for (JobEvent event : skipped) {
             assertSame("同一任务的全部拒绝事件应来自唤醒层同一线程（全局仅 1 个唤醒线程）" + event, wakeThread,
                     callbackThreadOf(victimTask.name(), event));
@@ -192,7 +190,7 @@ public class RejectionRescheduleTest {
     // ------------------------------------------------------------------ 事件时间口径
 
     /**
-     * {@code SKIPPED} 的事件时间是<b>原计划触发时刻</b>，不是「提交 / 记账时刻」。
+     * {@code SKIPPED} 的事件时间是<b>原计划触发时刻</b>，不是「提交 / 分发时刻」。
      *
      * <p>放大手法：监听器在首个 {@code SKIPPED} 回调内阻塞唤醒线程 {@link #WAKE_PAUSE_MILLIS}ms，
      * 于是「暂停之后才轮到投递的那个任务」的提交被推迟到计划时刻之后约 400ms 才发生。
@@ -231,7 +229,7 @@ public class RejectionRescheduleTest {
         JobEvent event = skipped.get(0);
         assertTrue("事件时间应是原计划触发时刻（≈ start 时刻 " + startMillis + "），实际 " + event.triggerTime(),
                 Math.abs(event.triggerTime() - startMillis) <= PLANNED_TIME_TOLERANCE_MILLIS);
-        assertTrue("事件时间必须明显早于提交 / 记账时刻（唤醒线程被阻塞了 " + WAKE_PAUSE_MILLIS + "ms），实际差值 "
+        assertTrue("事件时间必须明显早于提交 / 分发时刻（唤醒线程被阻塞了 " + WAKE_PAUSE_MILLIS + "ms），实际差值 "
                         + (observedAt - event.triggerTime()),
                 observedAt - event.triggerTime() >= STALE_THRESHOLD_MILLIS);
     }
@@ -254,10 +252,8 @@ public class RejectionRescheduleTest {
      * @param tasks 任务定义
      */
     private void start(JobListener listener, JobTask... tasks) {
-        JobStore store = TestJobs.store(tasks);
-        JobStore.install(store);
-        scheduler = new JobScheduler(TestJobs.config(1, 1, 500L), store, new JobEvents(listener),
-                new JobSchedule(new QuartzCronCalculator()));
+        scheduler = new JobScheduler(TestJobs.config(1, 1), TestJobs.registry(tasks), new JobEvents(listener),
+                new JobSchedule(new QuartzCronCalculator()), 500L);
         scheduler.start();
     }
 
@@ -295,7 +291,7 @@ public class RejectionRescheduleTest {
     }
 
     /**
-     * 在首个 {@code SKIPPED} 回调内<b>阻塞唤醒线程</b>的监听器：先把事件交给探针记账，再一次性阻塞。
+     * 在首个 {@code SKIPPED} 回调内<b>阻塞唤醒线程</b>的监听器：先把事件交给探针记录，再一次性阻塞。
      *
      * <p>它只用于把「计划时刻与提交时刻的差值」放大；监听器同步回调于产生事件的线程（此处即唤醒线程）。</p>
      */

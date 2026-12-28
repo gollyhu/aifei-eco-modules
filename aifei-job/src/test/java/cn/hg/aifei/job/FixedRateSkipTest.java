@@ -12,7 +12,6 @@ import static org.junit.Assert.assertTrue;
 import cn.hg.aifei.job.internal.JobEvents;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
@@ -111,7 +110,6 @@ public class FixedRateSkipTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("不得有未捕获异常，实际收到：" + uncaught, uncaught.isEmpty());
     }
@@ -119,7 +117,7 @@ public class FixedRateSkipTest {
     // ------------------------------------------------------------------ 事件时间口径
 
     /**
-     * {@code SKIPPED} 已记账，且事件时间 = 原计划触发时刻（{@code lastStart + period}），<b>不等于</b>当前时刻。
+     * {@code SKIPPED} 已分发，且事件时间 = 原计划触发时刻（{@code lastStart + period}），<b>不等于</b>当前时刻。
      *
      * <p>任务体耗时 400ms、{@code period} 20ms：本次执行结束时的「当前时刻」与计划点相差约 380ms，
      * 因此「事件时间 ≤ 终态事件时间 − 2 个 period」只有取原计划触发时刻才能成立。</p>
@@ -219,10 +217,8 @@ public class FixedRateSkipTest {
      * @param task 任务定义
      */
     private void start(JobTask task) {
-        JobStore store = TestJobs.store(task);
-        JobStore.install(store);
-        scheduler = new JobScheduler(TestJobs.config(2, 4, 500L), store, new JobEvents(probe),
-                new JobSchedule(new QuartzCronCalculator()));
+        scheduler = new JobScheduler(TestJobs.config(2, 4), TestJobs.registry(task), new JobEvents(probe),
+                new JobSchedule(new QuartzCronCalculator()), 500L);
         scheduler.start();
     }
 }

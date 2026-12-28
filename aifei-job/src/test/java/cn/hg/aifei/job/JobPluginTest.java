@@ -18,9 +18,7 @@ import cn.aifei.util.Prop;
 import cn.hg.aifei.job.aifei.AifeiJobContainer;
 import cn.hg.aifei.job.aifei.JobPlugin;
 import cn.hg.aifei.job.internal.JobConfig;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.support.TestLogs;
-import java.util.Collections;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -41,11 +39,6 @@ public class JobPluginTest {
     private static final String SCAN_PACKAGES = "cn.hg.aifei.job.support.plugin";
 
     /**
-     * 扫描出的唯一任务名。
-     */
-    private static final String TASK_NAME = "cn.hg.aifei.job.support.plugin.PluginTask#tick";
-
-    /**
      * 用例替换前的 AOP 工厂，结束后恢复，避免污染其它测试类。
      */
     private AopFactory previousFactory;
@@ -64,18 +57,17 @@ public class JobPluginTest {
     }
 
     /**
-     * 每个用例前清空观测面、换新 AOP 容器（默认值回到出厂态）。
+     * 每个用例前换新 AOP 容器（默认值回到出厂态）。
      */
     @Before
     public void isolateEnvironment() {
-        JobStore.clear();
         previousFactory = AopKit.get().getAopFactory();
         AopKit.get().setAopFactory(new AopFactory());
         plugin = null;
     }
 
     /**
-     * 收敛：停机（幂等）、清空观测面、还原 AOP 容器。
+     * 收敛：停机（幂等）、还原 AOP 容器。
      */
     @After
     public void restoreEnvironment() {
@@ -83,7 +75,6 @@ public class JobPluginTest {
             plugin.stop();
             plugin = null;
         }
-        JobStore.clear();
         AopKit.get().setAopFactory(previousFactory);
     }
 
@@ -105,25 +96,20 @@ public class JobPluginTest {
     // ------------------------------------------------------------------ 生命周期
 
     /**
-     * 重复 {@code start()} 不重复装配；重复 {@code stop()} 不报错；停机后观测面为空，可再次启动。
+     * 重复 {@code start()} 不重复装配、不抛；重复 {@code stop()} 不报错；停机后可再次启动。
      */
     @Test
     public void startAndStopAreIdempotent() {
         plugin = new JobPlugin(propWithScanPackages());
         plugin.start();
         plugin.start();
-        assertEquals("重复 start() 不应改变任务表", Collections.singleton(TASK_NAME), JobKit.names());
-        assertTrue("首次触发尚未到点，终态应为空", JobKit.state().isEmpty());
         plugin.stop();
         plugin.stop();
-        assertTrue("停机后任务名应清空", JobKit.names().isEmpty());
-        assertTrue("停机后终态应清空", JobKit.state().isEmpty());
         plugin.start();
-        assertEquals("停机后应可再次启动", Collections.singleton(TASK_NAME), JobKit.names());
     }
 
     /**
-     * 启动失败（缺 {@code job.scan.packages}）后观测面为空且不留半装配状态，补全配置后可再次启动成功。
+     * 启动失败（缺 {@code job.scan.packages}）不留半装配状态，补全配置后可再次启动成功。
      */
     @Test
     public void failedStartLeavesNothingAndCanRetry() {
@@ -131,16 +117,13 @@ public class JobPluginTest {
         plugin = new JobPlugin(prop);
         try {
             plugin.start();
-            fail("缺少 job.scan.packages 应抛 JobException");
-        } catch (JobException e) {
+            fail("缺少 job.scan.packages 应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含配置键 " + JobConfig.SCAN_PACKAGES_KEY + "，实际：" + e.getMessage(),
                     e.getMessage().contains(JobConfig.SCAN_PACKAGES_KEY));
         }
-        assertTrue("启动失败后任务名应为空", JobKit.names().isEmpty());
-        assertTrue("启动失败后终态应为空", JobKit.state().isEmpty());
         prop.getProperties().setProperty(JobConfig.SCAN_PACKAGES_KEY, SCAN_PACKAGES);
         plugin.start();
-        assertEquals("补全配置后应可启动", Collections.singleton(TASK_NAME), JobKit.names());
     }
 
     // ------------------------------------------------------------------ 容器语义

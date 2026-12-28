@@ -22,10 +22,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>唤醒层 {@link ScheduledThreadPoolExecutor} 固定 1 线程、只做提交（微秒级返回）；执行层
  * {@link ThreadPoolExecutor} 用 {@code job.pool.size} 线程 + {@code job.pool.queue} 有界队列跑任务体，拒绝策略
  * 固定 {@link ThreadPoolExecutor.AbortPolicy}（禁用 {@code CallerRunsPolicy}、静默丢弃 handler 与阻塞提交），
- * 拒绝由 {@link JobWakeTask} 就地记账并重排。本类不保存任何任务的上次开始 / 结束时刻（它们随每次运行在
- * {@link JobRunner} 内传递），故无跨运行的可变节拍状态。</p>
+ * 拒绝由 {@link JobWakeTask} 就地分发 {@code SKIPPED} 并重排。本类不保存任何任务的上次开始 / 结束时刻（它们随每次
+ * 运行在 {@link JobRunner} 内传递），故无跨运行的可变节拍状态。</p>
  */
 public final class JobScheduler {
+
+    /** 停机等待上限，单位毫秒：等执行层在途任务结束的时长上限，超时即 {@code shutdownNow()} 中断。 */
+    public static final long DEFAULT_SHUTDOWN_TIMEOUT_MILLIS = 10000L;
 
     /** 唤醒线程名：固定 1 个线程，故不带序号。 */
     private static final String WAKE_THREAD_NAME = "aifei-job-wake";
@@ -33,13 +36,14 @@ public final class JobScheduler {
     /** 执行层线程名前缀，后缀为从 1 开始的序号。 */
     private static final String WORKER_THREAD_NAME_PREFIX = "aifei-job-worker-";
 
-    private final JobConfig config;
-
-    private final JobStore store;
+    private final JobRegistry registry;
 
     private final JobEvents events;
 
     private final JobSchedule schedule;
+
+    /** 停机等待上限，单位毫秒；{@code 0} 表示不等待、直接中断。 */
+    private final long shutdownTimeoutMillis;
 
     private final Log log;
 
@@ -53,15 +57,28 @@ public final class JobScheduler {
     /** 是否已排过首批待触发实例，保证 {@link #start()} 幂等（重复排期会破坏「同一任务恒至多一个待触发实例」）。 */
     private boolean started;
 
-    /** 装配两层线程池；构造期不建线程（首次提交才建），也不解析配置、不排期。 */
-    public JobScheduler(JobConfig config, JobStore store, JobEvents events, JobSchedule schedule) {
-        if (config == null || store == null || events == null || schedule == null) {
-            throw new NullPointerException("config, store, events and schedule must not be null");
+    /**
+     * 装配两层线程池；构造期不建线程（首次提交才建），也不解析配置、不排期。
+     *
+     * @param config 已校验的配置
+     * @param registry 运行期任务表
+     * @param events 事件分发入口
+     * @param schedule 节拍计算纯函数
+     * @param shutdownTimeoutMillis 停机等待上限，单位毫秒，{@code >= 0}
+     * @throws IllegalArgumentException {@code shutdownTimeoutMillis} 为负
+     */
+    public JobScheduler(JobConfig config, JobRegistry registry, JobEvents events, JobSchedule schedule,
+            long shutdownTimeoutMillis) {
+        if (config == null || registry == null || events == null || schedule == null) {
+            throw new NullPointerException("config, registry, events and schedule must not be null");
         }
-        this.config = config;
-        this.store = store;
+        if (shutdownTimeoutMillis < 0L) {
+            throw new IllegalArgumentException("shutdownTimeoutMillis must be >= 0");
+        }
+        this.registry = registry;
         this.events = events;
         this.schedule = schedule;
+        this.shutdownTimeoutMillis = shutdownTimeoutMillis;
         this.log = Log.get(JobScheduler.class);
         this.wake = newWakeExecutor();
         this.pool = new ThreadPoolExecutor(config.poolSize(), config.poolSize(), 0L, TimeUnit.MILLISECONDS,
@@ -80,7 +97,7 @@ public final class JobScheduler {
         }
         started = true;
         long now = System.currentTimeMillis();
-        for (JobTask task : store.tasks()) {
+        for (JobTask task : registry.tasks()) {
             long delay = schedule.nextDelay(task, 0L, 0L, now, true);
             if (delay == JobSchedule.NONE) {
                 warnNoNextTrigger(task.name());
@@ -91,12 +108,12 @@ public final class JobScheduler {
     }
 
     /**
-     * 停机收敛；重复调用直接返回，完成后以 {@code JobStore.clear()} 清除观测面。
+     * 停机收敛；重复调用直接返回。
      *
      * <p>顺序固定：{@code stopping = true} → 唤醒层置「不执行已排队延迟任务」策略后 {@code shutdown()} → 执行层
      * {@code shutdown()}（已提交任务继续执行）→ {@code awaitTermination} → 超时则 {@code shutdownNow()} 并把返回的
-     * 未执行任务记 {@code SKIPPED}（事件时间取其原计划触发时刻）→ 唤醒层 {@code shutdownNow()} 兜底。唤醒层里
-     * <b>未到点</b>的待触发实例直接丢弃、不记账（其计划点尚未发生，属「停机期间错过」）。</p>
+     * 未执行任务分发 {@code SKIPPED}（事件时间取其原计划触发时刻）→ 唤醒层 {@code shutdownNow()} 兜底。唤醒层里
+     * <b>未到点</b>的待触发实例直接丢弃、不分发事件（其计划点尚未发生，属「停机期间错过」）。</p>
      */
     public synchronized void stop() {
         if (stopping) {
@@ -113,11 +130,10 @@ public final class JobScheduler {
         if (!terminated) {
             List<Runnable> dropped = pool.shutdownNow();
             skipDropped(dropped);
-            log.warn("job pool did not terminate within " + config.shutdownTimeoutMillis() + " ms, "
+            log.warn("job pool did not terminate within " + shutdownTimeoutMillis + " ms, "
                     + dropped.size() + " pending task(s) skipped");
         }
         wake.shutdownNow();
-        JobStore.clear();
     }
 
     /**
@@ -127,7 +143,7 @@ public final class JobScheduler {
      * {@code true}。
      *
      * @throws java.util.concurrent.RejectedExecutionException 已停机（唤醒层 {@code shutdown()}）；由调用方就地静默
-     *         终止并记「停机续排终止」，不新增记账点
+     *         终止并记「停机续排终止」
      */
     public boolean reschedule(JobTask task, long delay) {
         // 停机后不在此处直接放弃：唤醒层已 shutdown()，投递必然抛 RejectedExecutionException，
@@ -142,17 +158,12 @@ public final class JobScheduler {
     }
 
     /**
-     * 提交执行单元（恒为 {@link JobRunner}）；拒绝向上抛，由 {@link JobWakeTask} 记账并重排。
+     * 提交执行单元（恒为 {@link JobRunner}）；拒绝向上抛，由 {@link JobWakeTask} 分发 {@code SKIPPED} 并重排。
      *
      * @throws java.util.concurrent.RejectedExecutionException 执行层队列已满或已 {@code shutdown()}
      */
     void execute(Runnable command) {
         pool.execute(command);
-    }
-
-    /** @return 运行期任务表，供两个 Runnable 记终态 */
-    JobStore store() {
-        return store;
     }
 
     /** @return 事件装配与分发入口，供两个 Runnable 同步回调监听器 */
@@ -187,11 +198,11 @@ public final class JobScheduler {
     /**
      * 等待在途任务结束；被中断时恢复中断位并视为「未在时限内结束」。
      *
-     * @return {@code true} 表示在 {@code job.shutdown.timeoutMillis} 内全部结束
+     * @return {@code true} 表示在停机等待上限内全部结束
      */
     private boolean awaitPool() {
         try {
-            return pool.awaitTermination(config.shutdownTimeoutMillis(), TimeUnit.MILLISECONDS);
+            return pool.awaitTermination(shutdownTimeoutMillis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
@@ -199,7 +210,7 @@ public final class JobScheduler {
     }
 
     /**
-     * 把 {@code shutdownNow()} 返回的未执行单元逐个记 {@code SKIPPED}，事件时间取<b>原计划触发时刻</b>（这些单元
+     * 把 {@code shutdownNow()} 返回的未执行单元逐个分发 {@code SKIPPED}，事件时间取<b>原计划触发时刻</b>（这些单元
      * 的计划点已经到过，取当前时刻会让事件时间晚于停机基准、破坏倒挂防护）；取不到时回落到当前时刻。
      */
     private void skipDropped(List<Runnable> pending) {
@@ -211,9 +222,7 @@ public final class JobScheduler {
             JobRunner runner = (JobRunner) dropped;
             long plannedTime = runner.plannedTime();
             long eventTime = plannedTime > 0L ? plannedTime : System.currentTimeMillis();
-            JobEvent event = JobEvent.of(runner.task().name(), eventTime, JobEvent.Phase.SKIPPED, null);
-            store.record(event);
-            events.dispatch(event);
+            events.dispatch(JobEvent.of(runner.task().name(), eventTime, JobEvent.Phase.SKIPPED, null));
         }
     }
 

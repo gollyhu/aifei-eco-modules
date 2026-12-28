@@ -4,7 +4,7 @@
 「到点触发 / 跳过 / 异常隔离 / 停机收敛」四类语义直接摊开给人看。
 
 - **示例工程，不发布**：不在 `aifei-job` 的发布件里，坐标仅供本地运行（`io.github.gollyhu:aifei-job-demo:1.0.0-SNAPSHOT`）。
-- **不改模块**：本工程只消费 `aifei-job` 的公共面（`JobPlugin` / 3 个触发注解 / `JobKit` / `JobListener` / `JobEvent`），
+- **不改模块**：本工程只消费 `aifei-job` 的公共面（`JobPlugin` / `@Job` / `JobListener` / `JobEvent`），
   不引用其 `internal` 包，也不为 demo 反向要求模块新增 API。
 - 技术基线：Java 8、Maven、Aifei + Undertow、自写 HIO（`cn.aifei.eco.arch`，与 `aifei-mq-demo` 同源；根路径跳转由 `RootPageService` + `redirect.html` 提供）。
 
@@ -70,31 +70,33 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | 端点 | 入参 | `data` 内容 | 数据来源 |
 | --- | --- | --- | --- |
 | `/job/demo/page` | — | HTML（Enjoy 渲染 `view/job/demo.html`） | 静态层 |
-| `/job/demo/names` | — | 已注册任务名数组（按任务名排序） | `JobKit.names()` |
-| `/job/demo/state` | — | 任务名 → `{ phase, triggerTime, triggerAt, error }` | `JobKit.state()` |
 | `/job/demo/events` | — | 事件数组（环形缓冲 240 条，最新在前）：`{ seq, taskName, phase, triggerTime, triggerAt, threadName, error }` | demo 监听器 |
 | `/job/demo/events/clear` | — | `{ cleared, remaining, capacity }` | demo 监听器缓冲 |
-| `/job/demo/tasks` | — | 任务数组：`{ name, biz, mode, trigger, rhythm, expression, period, delay, initialDelay, registered, lastPhase, lastTriggerTime, lastTriggerAt, running, nextFireTime, nextFireAt }` | demo 自算 + 事件流 |
-| `/job/demo/shutdown` | — | `{ applying, timeoutMillis, poolSize, queueCapacity, steps[], inFlight[], runningTotal, skippedTotal, note }` | demo 自算 + 事件流 |
+| `/job/demo/tasks` | — | 任务数组：`{ name, biz, mode, trigger, rhythm, expression, period, delay, initialDelay, lastPhase, lastTriggerTime, lastTriggerAt, running, nextFireTime, nextFireAt }` | demo 自算 + 事件流 |
+| `/job/demo/shutdown` | — | `{ applying, poolSize, queueCapacity, steps[], inFlight[], runningTotal, skippedTotal, note }` | demo 自算 + 事件流 |
 
 字段口径：
 
 - `phase` 取值 `STARTED` / `SUCCESS` / `FAILED` / `SKIPPED`；`error` 仅 `FAILED` 出现。
 - `triggerTime` 为 epoch 毫秒，`triggerAt` 为 `HH:mm:ss.SSS`；`SKIPPED` 的触发时间是**原计划触发时刻**。
 - `mode` 取值 `CRON` / `FIXED_RATE` / `FIXED_DELAY`；`period` / `delay` / `expression` 只在对应模式下出现。
+- `lastPhase` / `lastTriggerTime` / `lastTriggerAt` 取该任务**事件流最近一条事件**；`running` 表示最近一条事件是 `STARTED`。
 - `nextFireTime` **由 demo 自算**（见 §6），不是模块能力。
+- 模块**不提供公共观测面**（没有任务名清单 / 最近终态之类的端点），观测全由 `/job/demo/events` 承载。
 - `/job/demo/shutdown` 为**只读展示**：demo 不会调用 `JobPlugin.stop()`，`applying` 恒为 `false`。
 
 ## 4. 演示任务
 
 | 任务名（`类全名#方法名`） | 触发方式 | 演示目的 |
 | --- | --- | --- |
-| `…job.DemoCronJob#tick` | `@Cron("0/5 * * * * ?")` | 到点触发（每 5 秒）；方法签名取 `(JobEvent)` 形式 |
-| `…job.DemoFixedRateJob#refreshStatus` | `@FixedRate(period = 3000, initialDelay = 2000)` | `initialDelay` 只影响首次 |
-| `…job.DemoFixedDelayJob#flushPending` | `@FixedDelay(delay = 5000)` | 以上次**结束**为基准（实际间隔 = 5 秒 + 任务体耗时） |
-| `…job.DemoFailingJob#failOnce` | `@FixedRate(period = 4000)` | 每轮必抛异常：观测就地隔离（`FAILED`） |
-| `…job.DemoSlowJob#runSlow` | `@FixedRate(period = 2000)`，任务体睡 4 秒 | fixedRate 超时跳过（`SKIPPED`，事件时间取原计划点） |
-| `…job.DemoShutdownJob#blockUntilInterrupted` | `@FixedDelay(delay = 3000)`，任务体最多阻塞 6 秒 | 停机收敛的「等待在途 / 超时中断」样本 |
+| `…job.DemoCronJob#tick` | `@Job(cron = "0/5 * * * * ?")` | 到点触发（每 5 秒） |
+| `…job.DemoFixedRateJob#refreshStatus` | `@Job(fixedRate = 3000, initialDelay = 2000)` | `initialDelay` 只影响首次 |
+| `…job.DemoFixedDelayJob#flushPending` | `@Job(fixedDelay = 5000)` | 以上次**结束**为基准（实际间隔 = 5 秒 + 任务体耗时） |
+| `…job.DemoFailingJob#failOnce` | `@Job(fixedRate = 4000)` | 每轮必抛异常：观测就地隔离（`FAILED`） |
+| `…job.DemoSlowJob#runSlow` | `@Job(fixedRate = 2000)`，任务体睡 4 秒 | fixedRate 超时跳过（`SKIPPED`，事件时间取原计划点） |
+| `…job.DemoShutdownJob#blockUntilInterrupted` | `@Job(fixedDelay = 3000)`，任务体最多阻塞 6 秒 | 停机收敛的「等待在途 / 超时中断」样本 |
+
+任务方法一律**无参**、`public`、非 `static`、返回 `void`；`@Job` 的 `cron` / `fixedRate` / `fixedDelay` 三选一。
 
 每个任务都是容器内的**单例**（`@Singleton(true)`），并在 `DemoAppConfig#config(Settings)` 里用
 `AopKit.get().addSingletonObject(...)` 显式注册——模块启动时按类型从容器取实例，取不到或多例都会启动失败。
@@ -110,13 +112,13 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | 4 | 异常隔离（一个任务 `FAILED`，其他任务照常推进） | `/job/demo/events`：`DemoFailingJob#failOnce` 为 `FAILED` 期间其余任务持续 `SUCCESS` |
 | 5 | 停机收敛（等待中在途数 / 已中断跳过数） | `/job/demo/shutdown` 的 `inFlight[]` / `runningTotal` / `skippedTotal` |
 
-`state()` 只承载**最近一次终态**：执行中的任务保留上一次终态、首次执行且尚无终态的任务不出现在 `state()` 里，
-因此「执行中」只能从事件流推导（`running` / `inFlight` 就是这么算的）。
+模块**不提供公共观测面、不保存任务终态**：阶段、最近触发时间、在途任务与跳过统计全部由监听器事件流推导
+（`lastPhase` / `running` / `inFlight` 就是这么算的）。
 
 ## 6. 硬边界：触发方式与「下次触发时间」由 demo 自算
 
-模块公共面只有 `JobKit.names()` 与 `JobKit.state()`，`JobEvent` 没有 `period` / `cron` / `nextFireTime`。
-这两个字段由 `DemoJobCatalog` 按**自身注解常量**计算：
+模块公共面只有 `JobEvent`（任务名 / 触发时间 / 阶段 / 异常），没有 `period` / `cron` / `nextFireTime`。
+任务元数据与下次触发时间由 `DemoJobCatalog` 按**自身注解常量**提供并计算：
 
 - `CRON`：`0/5 * * * * ?` 的触发点是秒数被 5 整除的时刻 → 取下一个 5 秒对齐点（不依赖 Quartz）；
 - `FIXED_RATE`：以上次**开始**为基准；已越过计划点则按「当前时刻 + 节拍」重排（对应一次 `SKIPPED`）；
@@ -130,8 +132,9 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | --- | --- | --- |
 | `job.scan.packages` | `cn.hg.aifei.job.demo.job` | 唯一必填键；只扫任务包 |
 | `job.pool.size` | `4` | 执行层线程数（缺省 = CPU 核数） |
-| `job.pool.queue` | `64` | 执行层有界队列（缺省 256），队满即拒绝并记 `SKIPPED` |
-| `job.shutdown.timeoutMillis` | `1000` | 停机等待上限（缺省 10000），取小值便于观察超时中断 |
+| `job.pool.queue` | `64` | 执行层有界队列（缺省 256），队满即拒绝并分发 `SKIPPED` |
+
+停机等待上限**不是配置键**：固定为模块常量 10 秒（超时即 `shutdownNow()` 中断在途任务）。
 
 非 `job.*` 的演示开关：`enjoyDevMode = true`（模板热加载）、`printAction = false`（打印 action 便于排查路由）。
 HTTP 端口不在配置文件里，由 `start-demo.bat`（Windows）/ `start-demo.sh`（Linux、macOS）的 `-Dundertow.port=18110` 传入。
@@ -144,7 +147,7 @@ aifei-job-demo/
 ├── start-demo.bat / start-demo.sh / stop-demo.bat / stop-demo.sh   # 端口 18110
 ├── README.md
 └── src/main/
-    ├── resources/app-config.txt             # job.* 四个键 + 演示开关
+    ├── resources/app-config.txt             # job.* 三个键 + 演示开关
     ├── webapp/                              # 前端负责，勿在后端任务里改动
     │   ├── view/job/demo.html
     │   └── assets/{css,js,lib}
@@ -153,7 +156,7 @@ aifei-job-demo/
         └── cn/hg/aifei/job/demo/
             ├── DemoApp.java                 # 入口：Aifei.start(new DemoAppConfig(), args)
             ├── DemoAppConfig.java           # 装配中心（HIO + JobPlugin + 单例注册）
-            ├── DemoRuntimeConfig.java       # 三个 job.* 参数的展示镜像
+            ├── DemoRuntimeConfig.java       # 两个 job.* 参数的展示镜像
             ├── service/JobDemoService.java  # @Path("/job/demo")，全部 GET
             └── job/
                 ├── DemoCronJob / DemoFixedRateJob / DemoFixedDelayJob
@@ -175,7 +178,7 @@ aifei-job-demo/
 1. **页面由前端负责**：`src/main/webapp/**` 是前端资产，后端任务不修改它；`/job/demo/page` 只负责把
    `view/job/demo.html` 交给 Enjoy 渲染。
 2. **不真的停机**：`/job/demo/shutdown` 是只读信息页；要观察真实停机请停进程，或自行在代码里调用
-   `Plugin#stop()`（模块语义：停止新触发 → 等待在途至 `job.shutdown.timeoutMillis` → 超时 `shutdownNow()`）。
+   `Plugin#stop()`（模块语义：停止新触发 → 等待在途至固定 10 秒上限 → 超时 `shutdownNow()`）。
 3. **任务必须可中断**：`DemoSlowJob` / `DemoShutdownJob` 用切片睡眠 + 检查中断实现，符合「模块只发中断信号、
    不保证强制终止」的约定。
 4. **单实例语义**：v1 不做多实例互斥，多实例部署时同一任务在每个实例上都会各跑一次，业务任务须自行幂等。
@@ -184,8 +187,8 @@ aifei-job-demo/
 
 ## 极简设计
 
-- **只消费公共面**：6 个演示任务 + 1 个事件监听器，只使用 `JobPlugin`、3 个触发注解、`JobKit`、`JobListener` / `JobEvent`，不引用 `internal`。
-- **不为 demo 改库**：需要观测的触发时间与下次触发时间由 demo 自行计算，不要求模块新增 API。
+- **只消费公共面**：6 个演示任务 + 1 个事件监听器，只使用 `JobPlugin`、`@Job`、`JobListener` / `JobEvent`，不引用 `internal`。
+- **不为 demo 改库**：任务元数据、触发方式与下次触发时间由 demo 自行提供与计算，不要求模块新增 API；观测全由事件流承载。
 - **一眼看懂**：页面把到点触发、跳过、异常隔离、停机收敛直接摊开；单页 + 原生本地 Vue，零 CDN、零构建工具。
 - **最小自写**：沿用官方同步 HIO + `RootPageService` 跳转页，只保留演示观测所需的最小代码。
 

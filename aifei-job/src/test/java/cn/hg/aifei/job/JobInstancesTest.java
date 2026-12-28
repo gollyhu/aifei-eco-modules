@@ -62,8 +62,8 @@ public class JobInstancesTest {
     public void requireSingleMissingInstanceFails() {
         try {
             JobInstances.requireSingle(new TestJobContainer(), TaskBean.class, TASK);
-            fail("取不到任务实例应抛 JobException");
-        } catch (JobException e) {
+            fail("取不到任务实例应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含类全名 " + TaskBean.class.getName() + "，实际：" + e.getMessage(),
                     e.getMessage().contains(TaskBean.class.getName()));
             assertTrue("消息应含任务名 " + TASK + "，实际：" + e.getMessage(), e.getMessage().contains(TASK));
@@ -78,8 +78,8 @@ public class JobInstancesTest {
     public void requireSingleContainerFailureIsMissing() {
         try {
             JobInstances.requireSingle(new TestJobContainer().failOnGet(), TaskBean.class, TASK);
-            fail("容器抛异常应转为 JobException");
-        } catch (JobException e) {
+            fail("容器抛异常应转为 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含任务名 " + TASK + "，实际：" + e.getMessage(), e.getMessage().contains(TASK));
             assertNotNull("容器抛出的异常应保留为 cause", e.getCause());
             assertTrue("cause 应是容器抛出的原始异常", e.getCause() instanceof IllegalStateException);
@@ -98,8 +98,8 @@ public class JobInstancesTest {
                 .prototype(TaskBean.class);
         try {
             JobInstances.requireSingle(container, TaskBean.class, TASK);
-            fail("多例 Bean 应抛 JobException");
-        } catch (JobException e) {
+            fail("多例 Bean 应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含任务名 " + TASK + "，实际：" + e.getMessage(), e.getMessage().contains(TASK));
             assertTrue("消息应含类全名，实际：" + e.getMessage(),
                     e.getMessage().contains(TaskBean.class.getName()));
@@ -150,8 +150,8 @@ public class JobInstancesTest {
                 .prototype(ListenerBean.class);
         try {
             JobInstances.optionalSingle(container, ListenerBean.class);
-            fail("多例监听器应抛 JobException");
-        } catch (JobException e) {
+            fail("多例监听器应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含监听器类全名，实际：" + e.getMessage(),
                     e.getMessage().contains(ListenerBean.class.getName()));
             assertTrue("消息应说明必须是单例，实际：" + e.getMessage(),

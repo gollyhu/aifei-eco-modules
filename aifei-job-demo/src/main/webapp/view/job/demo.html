@@ -15,9 +15,9 @@
         <span class="semantic-tag">真实数据</span>
         <span class="semantic-text">
             本页数据全部来自<strong>本进程运行中的 aifei-job 实例</strong>（<code>/job/demo/</code> 下的 GET 端点，每秒轮询一次）。
-            <code>JobKit.names()</code> 给出已注册任务名；<code>JobKit.state()</code> <strong>只有最近一次终态</strong>，
-            执行中 / 在途只能由监听器事件流推导；「触发方式」与「下次触发时间」由 demo 端按自身注解常量自算，
-            <strong>不是模块能力</strong>。停机区块同样只读：本页不会真的停掉应用。
+            模块<strong>不提供公共观测面</strong>，执行情况（到点触发 / 跳过 / 异常 / 执行中）全部来自监听器事件流；
+            任务清单、触发方式与下次触发时间由 demo 端按自身注解常量自算，<strong>不是模块能力</strong>。
+            停机区块同样只读：本页不会真的停掉应用。
         </span>
     </p>
 
@@ -26,7 +26,7 @@
         <strong>后端不可达</strong>：{{ backendMsg }}——页面保留上一次成功拉取的数据，恢复后自动继续轮询。
     </p>
     <p class="alert-bar alert-page alert-info" v-else-if="!firstLoaded" role="status" aria-live="polite">
-        正在连接本进程端点 <code>/job/demo/names</code>、<code>/state</code>、<code>/events</code>、<code>/tasks</code>、<code>/shutdown</code> …
+        正在连接本进程端点 <code>/job/demo/events</code>、<code>/tasks</code>、<code>/shutdown</code> …
     </p>
 
     <!-- ① 顶部：状态 + 控制 + 指标 -->
@@ -54,8 +54,8 @@
 
         <div class="metrics">
             <span class="metric">
-                <span class="metric-k">已注册任务</span>
-                <span class="metric-v">{{ names.length }}</span>
+                <span class="metric-k">任务数</span>
+                <span class="metric-v">{{ rows.length }}</span>
             </span>
             <span class="metric">
                 <span class="metric-k">执行层</span>
@@ -107,7 +107,7 @@
                 <h2 class="card-title">停机收敛（只读展示）</h2>
                 <span class="head-note mono">
                     applying = {{ shutdown.applying ? 'true' : 'false' }} ·
-                    job.shutdown.timeoutMillis = {{ shutdown.timeoutMillis }} ms
+                    等待上限固定 10 秒（模块常量）
                 </span>
             </div>
 
@@ -141,8 +141,8 @@
             </div>
 
             <p class="hint">
-                模块口径：停机只向在途任务发中断信号，<strong>不保证强制终止</strong>；等待超过 timeoutMillis 即
-                <code>shutdownNow()</code>，未执行的单元逐个记 SKIPPED（事件时间取其原计划触发时刻）；停机期间错过的计划点不补跑。
+                模块口径：停机只向在途任务发中断信号，<strong>不保证强制终止</strong>；等待超过固定 10 秒上限即
+                <code>shutdownNow()</code>，未执行的单元逐个分发 SKIPPED（事件时间取其原计划触发时刻）；停机期间错过的计划点不补跑。
                 执行层规模 {{ shutdown.poolSize }} 线程 / 队列 {{ shutdown.queueCapacity }}。
             </p>
             <p class="hint" v-if="shutdown.note">后端说明：{{ shutdown.note }}</p>
@@ -156,7 +156,7 @@
             <section class="card card-tasks">
                 <div class="card-head">
                     <h2 class="card-title">任务列表</h2>
-                    <span class="head-note">任务名 = 「类全名&num;方法名」· 阶段取 <code>state()</code> 最近终态 · 执行中取事件流</span>
+                    <span class="head-note">任务名 = 「类全名&num;方法名」· 阶段取事件流最近事件</span>
                 </div>
 
                 <div class="table-wrap">
@@ -175,11 +175,10 @@
                         </thead>
                         <tbody>
                         <tr v-for="row in rows" :key="row.name"
-                            :class="{ 'is-firing': row.firing, 'row-failed': row.statePhase === 'FAILED' }">
+                            :class="{ 'is-firing': row.firing, 'row-failed': row.lastPhase === 'FAILED' }">
                             <th scope="row" class="cell-task">
                                 <span class="task-name mono">{{ row.name }}</span>
                                 <span class="task-biz">{{ row.biz }}</span>
-                                <span class="task-biz" v-if="!row.registered">未出现在 <code>names()</code> 中</span>
                             </th>
                             <td class="cell-trigger">
                                 <span class="trigger-expr mono">{{ row.triggerText }}</span>
@@ -187,14 +186,14 @@
                             </td>
                             <td class="cell-phase">
                                 <span class="phase-chip"
-                                      :class="row.statePhase ? 'ph-' + row.statePhase.toLowerCase() : 'ph-idle'">{{ row.statePhase || '尚无终态' }}</span>
+                                      :class="row.lastPhase ? 'ph-' + row.lastPhase.toLowerCase() : 'ph-idle'">{{ row.lastPhase || '尚无事件' }}</span>
                                 <span class="phase-note">{{ row.phaseNote }}</span>
                                 <span class="run-note" v-if="row.running">执行中：事件流最新事件为 STARTED（{{ row.runThread }}）</span>
-                                <span class="fail-note" v-if="row.statePhase === 'FAILED'">异常就地隔离：其他任务节拍照常推进</span>
+                                <span class="fail-note" v-if="row.lastPhase === 'FAILED'">异常就地隔离：其他任务节拍照常推进</span>
                             </td>
                             <td class="cell-time mono">
                                 {{ row.lastTriggerAt }}
-                                <span class="cell-sub">state 终态：{{ row.stateTriggerAt }}</span>
+                                <span class="cell-sub">事件流最近事件</span>
                             </td>
                             <td class="cell-time mono">
                                 {{ row.nextFireAt }}
@@ -220,49 +219,8 @@
                     fixedDelay 以上次结束为基准，均由 demo 自算；倒计时按浏览器时钟与该时间戳的差值估算。
                 </p>
                 <p class="hint">
-                    FAILED 只终止本任务本轮，续排在 <code>finally</code> 中完成，所以 <code>DemoFailingJob&num;boom</code> 周期失败时，
+                    FAILED 只终止本任务本轮，续排在 <code>finally</code> 中完成，所以 <code>DemoFailingJob&num;failOnce</code> 周期失败时，
                     其他任务的触发时间点照常推进（对照「异常隔离」指标里的两条计数即可看到）。
-                </p>
-            </section>
-
-            <!-- 只读观测面：模块真正的公共面 -->
-            <section class="card card-state">
-                <div class="card-head">
-                    <h2 class="card-title">只读观测面（<code>JobKit.names()</code> / <code>JobKit.state()</code>）</h2>
-                    <span class="head-note">state() 只承载最近终态，不承载运行态</span>
-                </div>
-
-                <p class="names-line"><span class="names-k">names()</span><span class="mono names-v">{{ namesText }}</span></p>
-
-                <div class="table-wrap">
-                    <table class="state-table">
-                        <caption class="sr-only">JobKit.state() 的真实观测结果</caption>
-                        <thead>
-                        <tr>
-                            <th scope="col">任务名（key）</th>
-                            <th scope="col">最近终态</th>
-                            <th scope="col">触发时间</th>
-                            <th scope="col">异常</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <tr v-for="r in stateRows" :key="r.name">
-                            <td class="mono">{{ r.name }}</td>
-                            <td>
-                                <span class="phase-chip" :class="r.phase ? 'ph-' + r.phase.toLowerCase() : 'ph-idle'">{{ r.phase || '—' }}</span>
-                            </td>
-                            <td class="mono">{{ r.triggerAt }}</td>
-                            <td class="mono err-cell">{{ r.error || '—' }}</td>
-                        </tr>
-                        <tr v-if="stateRows.length === 0">
-                            <td colspan="4" class="ev-empty">尚无终态：从未执行过、或首次执行中的任务都不出现在 state()。</td>
-                        </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <p class="hint">
-                    STARTED 既不记账也不清除记录：任务再次执行期间这里仍保留上一次终态——所以「执行中 / 在途」只能由监听器事件流提供。
                 </p>
             </section>
         </div>

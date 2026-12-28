@@ -19,17 +19,17 @@ import cn.aifei.log.log4j.Log4jLogFactory;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.Prop;
 import cn.aifei.util.PropKit;
-import cn.hg.aifei.job.JobKit;
 import cn.hg.aifei.job.JobListener;
 import cn.hg.aifei.job.aifei.JobPlugin;
 import cn.hg.aifei.job.demo.job.DemoCronJob;
 import cn.hg.aifei.job.demo.job.DemoFailingJob;
 import cn.hg.aifei.job.demo.job.DemoFixedDelayJob;
 import cn.hg.aifei.job.demo.job.DemoFixedRateJob;
+import cn.hg.aifei.job.demo.job.DemoJobCatalog;
 import cn.hg.aifei.job.demo.job.DemoJobListener;
 import cn.hg.aifei.job.demo.job.DemoShutdownJob;
 import cn.hg.aifei.job.demo.job.DemoSlowJob;
-import java.util.Set;
+import java.util.List;
 
 /**
  * 装配中心：自写 HIO + aifei-job 的装配入口（单个 {@link JobPlugin}）。
@@ -69,7 +69,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     public void config(Settings<In, Out> settings) {
         // 用 -Ddemo.config=xxx.txt 可切换配置文件；端口由 -Dundertow.port 决定
         p = PropKit.use(System.getProperty(CONFIG_KEY, DEFAULT_CONFIG));
-        // 展示用的三个 job.* 参数在装配早期镜像一份（解析与校验仍由 JobPlugin.start() 负责）
+        // 展示用的两个 job.* 参数在装配早期镜像一份（解析与校验仍由 JobPlugin.start() 负责）
         DemoRuntimeConfig.init(p);
         settings.setLogFactory(new Log4jLogFactory());
         settings.setServer(new UndertowServer(), new IoDispatcher());
@@ -90,7 +90,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     }
 
     /**
-     * 插件配置：装配 aifei-job（由此获得任务扫描、调度内核与 {@code JobKit} 观测面）。
+     * 插件配置：装配 aifei-job（任务扫描与调度内核）。
      *
      * @param plugins 插件注册入口
      */
@@ -100,15 +100,15 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     }
 
     /**
-     * 启动完成后打印已注册任务与页面地址；{@code JobKit} 此刻已可用。
+     * 启动完成后打印 demo 任务清单与页面地址。
      */
     @Override
     public void onStart() {
-        Set<String> names = JobKit.names();
-        System.out.println("[aifei-job-demo] 已注册任务(" + names.size() + "): " + names);
+        List<String> names = DemoJobCatalog.taskNames();
+        System.out.println("[aifei-job-demo] demo 任务清单(" + names.size() + "): " + names);
         System.out.println("[aifei-job-demo] 执行层: pool.size=" + DemoRuntimeConfig.poolSize()
                 + "，pool.queue=" + DemoRuntimeConfig.queueCapacity()
-                + "，shutdown.timeoutMillis=" + DemoRuntimeConfig.shutdownTimeoutMillis());
+                + "，停机等待上限固定 10 秒");
         System.out.println("[aifei-job-demo] 演示页: http://localhost:18110/job/demo/page"
                 + "（静态地址: /view/job/demo.html）");
     }

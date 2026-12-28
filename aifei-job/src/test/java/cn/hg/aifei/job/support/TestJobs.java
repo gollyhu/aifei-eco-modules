@@ -6,11 +6,10 @@
 
 package cn.hg.aifei.job.support;
 
-import cn.hg.aifei.job.FixedDelay;
-import cn.hg.aifei.job.FixedRate;
+import cn.hg.aifei.job.Job;
 import cn.hg.aifei.job.internal.JobConfig;
-import cn.hg.aifei.job.internal.JobNames;
-import cn.hg.aifei.job.internal.JobStore;
+import cn.hg.aifei.job.internal.JobRegistry;
+import cn.hg.aifei.job.internal.JobScanner;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import java.lang.reflect.Method;
@@ -24,19 +23,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 语义用例的任务类集合与装配辅助：一个{@link Task}类提供<b>计数、可阻塞、可定时阻塞、可抛异常、可响应中断</b>
- * 五类行为注入，并以 {@code @FixedRate} / {@code @FixedDelay} 两种注解各暴露无参 {@code public void} 方法。
+ * 五类行为注入，并以 {@code @Job} 的固定频率 / 固定延迟属性各暴露无参 {@code public void} 方法。
  *
- * <p><b>为什么一个类多个方法</b>：任务名 = {@code 类全名#方法名}（{@link JobNames#of(Method)}），同一类的不同方法天然
+ * <p><b>为什么一个类多个方法</b>：任务名 = {@code 类全名#方法名}（{@link JobScanner#taskNameOf(Method)}），同一类的不同方法天然
  * 得到不同任务名，且<b>注册表按任务名排序</b>——于是「谁先占住执行层唯一工作线程、谁占满队列、谁被拒」可以由方法名
  * （{@code alpha} → {@code beta} → {@code gamma} → {@code delta}）<b>确定性</b>地表达，不必依赖装配顺序这种易碎前提。
- * 反过来，若拆成多个子类共享同一父类方法，{@link JobNames#of(Method)} 取的是<b>声明类</b>，任务名会全部相同并被判重，
+ * 反过来，若拆成多个子类共享同一父类方法，{@link JobScanner#taskNameOf(Method)} 取的是<b>声明类</b>，任务名会全部相同并被判重，
  * 反而造不出多任务场景。</p>
  *
  * <p><b>阻塞一律用 {@link Semaphore}</b>：{@link #block()} 的无限阻塞用于「占住唯一工作线程」「停机中断」；
  * {@link #slow(long)} 的定时阻塞用于「任务耗时超过 period」。两者都是<b>任务体自身的耗时</b>，不是用例的等待，
  * 因此用例侧无需任何 {@code Thread.sleep}，也不需要断言「第 N 次触发在 X 毫秒内」。</p>
  *
- * <p>装配辅助（{@link #config(int, int, long)} / {@link #store(JobTask...)} / 两个任务工厂）放在本类，是为了让多个
+ * <p>装配辅助（{@link #config(int, int)} / {@link #registry(JobTask...)} / 两个任务工厂）放在本类，是为了让多个
  * 语义用例共用同一份配置解析与任务名口径，避免各写一遍 {@code Properties} 拼装与反射取方法。</p>
  */
 public final class TestJobs {
@@ -69,15 +68,13 @@ public final class TestJobs {
      *
      * @param poolSize 执行层线程数
      * @param poolQueue 执行层有界队列容量
-     * @param shutdownTimeoutMillis 停机等待上限，单位毫秒
      * @return 配置值对象
      */
-    public static JobConfig config(int poolSize, int poolQueue, long shutdownTimeoutMillis) {
+    public static JobConfig config(int poolSize, int poolQueue) {
         Properties props = new Properties();
         props.setProperty(JobConfig.SCAN_PACKAGES_KEY, SCAN_PACKAGES);
         props.setProperty(JobConfig.POOL_SIZE_KEY, Integer.toString(poolSize));
         props.setProperty(JobConfig.POOL_QUEUE_KEY, Integer.toString(poolQueue));
-        props.setProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, Long.toString(shutdownTimeoutMillis));
         return JobConfig.parse(props);
     }
 
@@ -85,8 +82,8 @@ public final class TestJobs {
      * @param tasks 任务定义
      * @return 运行期任务表
      */
-    public static JobStore store(JobTask... tasks) {
-        return new JobStore(Arrays.asList(tasks));
+    public static JobRegistry registry(JobTask... tasks) {
+        return new JobRegistry(Arrays.asList(tasks));
     }
 
     /**
@@ -115,7 +112,7 @@ public final class TestJobs {
      */
     public static JobTask fixedRate(Object instance, String methodName, long period, long initialDelay) {
         Method method = method(instance, methodName);
-        String taskName = JobNames.of(method);
+        String taskName = JobScanner.taskNameOf(method);
         return new JobTask(taskName, instance, method, JobTrigger.fixedRate(period, initialDelay, taskName));
     }
 
@@ -130,7 +127,7 @@ public final class TestJobs {
      */
     public static JobTask fixedDelay(Object instance, String methodName, long delay, long initialDelay) {
         Method method = method(instance, methodName);
-        String taskName = JobNames.of(method);
+        String taskName = JobScanner.taskNameOf(method);
         return new JobTask(taskName, instance, method, JobTrigger.fixedDelay(delay, initialDelay, taskName));
     }
 
@@ -155,8 +152,8 @@ public final class TestJobs {
     /**
      * 可注入行为的任务体：计数、并发峰值、开始时刻序列、可选阻塞 / 定时阻塞、可选抛异常、中断响应。
      *
-     * <p>五个无参 {@code public void} 方法分别挂两种触发注解：{@code alpha} / {@code beta} / {@code gamma} /
-     * {@code delta} 为固定频率，{@code epsilon} 为固定延迟。注解属性只是「可扫描的默认形态」，
+     * <p>五个无参 {@code public void} 方法各挂 {@code @Job}：{@code alpha} / {@code beta} / {@code gamma} /
+     * {@code delta} 取固定频率属性，{@code epsilon} 取固定延迟属性。注解属性只是「可扫描的默认形态」，
      * 用例真正生效的 {@code period} / {@code initialDelay} 由 {@link JobTrigger} 显式给出——这样同一任务体可以按用例
      * 取 20ms 级数值，而不必为每个时长新建一个类。</p>
      */
@@ -237,7 +234,7 @@ public final class TestJobs {
         /**
          * 固定频率任务体（排序最前，用于「占住唯一工作线程」）。
          */
-        @FixedRate(period = 20)
+        @Job(fixedRate = 20)
         public void alpha() {
             body();
         }
@@ -245,7 +242,7 @@ public final class TestJobs {
         /**
          * 固定频率任务体（排序第二，用于「占满队列」）。
          */
-        @FixedRate(period = 20)
+        @Job(fixedRate = 20)
         public void beta() {
             body();
         }
@@ -253,7 +250,7 @@ public final class TestJobs {
         /**
          * 固定频率任务体（排序第三，用于「提交被拒」）。
          */
-        @FixedRate(period = 20)
+        @Job(fixedRate = 20)
         public void gamma() {
             body();
         }
@@ -261,7 +258,7 @@ public final class TestJobs {
         /**
          * 固定频率任务体（排序第四，第二个「提交被拒」任务）。
          */
-        @FixedRate(period = 20)
+        @Job(fixedRate = 20)
         public void delta() {
             body();
         }
@@ -269,7 +266,7 @@ public final class TestJobs {
         /**
          * 固定延迟任务体。
          */
-        @FixedDelay(delay = 20)
+        @Job(fixedDelay = 20)
         public void epsilon() {
             body();
         }
@@ -297,7 +294,7 @@ public final class TestJobs {
                     permits.tryAcquire(holdMillis, TimeUnit.MILLISECONDS);
                 }
             } catch (InterruptedException e) {
-                // 停机中断：记录后恢复中断位并正常返回，让终态记账与续排（被拒）都照常走一遍。
+                // 停机中断：记录后恢复中断位并正常返回，让结果事件与续排（被拒）都照常走一遍。
                 interruptedLatch.countDown();
                 Thread.currentThread().interrupt();
             } finally {

@@ -13,7 +13,7 @@ import java.util.Properties;
 
 /**
  * 配置域与默认值的唯一定义点：键名常量、默认值、{@link #parse(Properties)} 的解析与校验都在本类，其它类不得
- * 硬编码 {@code "job.pool.size"} 之类的字面量；解析的全部失败路径都以 {@link cn.hg.aifei.job.JobException} 抛出
+ * 硬编码 {@code "job.pool.size"} 之类的字面量；解析的全部失败路径都以 {@link IllegalArgumentException} 抛出
  * 并携带键名与原值。
  */
 public final class JobConfig {
@@ -27,14 +27,8 @@ public final class JobConfig {
     /** 执行层有界队列容量配置键，可选，{@code >= 1}。 */
     public static final String POOL_QUEUE_KEY = "job.pool.queue";
 
-    /** 停机等待上限配置键，可选，{@code >= 0}（{@code 0} 表示不等待，直接中断）。 */
-    public static final String SHUTDOWN_TIMEOUT_MILLIS_KEY = "job.shutdown.timeoutMillis";
-
     /** 队列容量默认值；只适合开发 / 低负载环境，正式环境须按「任务数 × 单批堆积量」评估后取更大值。 */
     private static final int DEFAULT_POOL_QUEUE = 256;
-
-    /** 停机等待上限默认值，单位毫秒。 */
-    private static final long DEFAULT_SHUTDOWN_TIMEOUT_MILLIS = 10000L;
 
     /** 扫描包，保持声明顺序且每项已去空白。 */
     private final List<String> scanPackages;
@@ -43,21 +37,18 @@ public final class JobConfig {
 
     private final int poolQueueSize;
 
-    private final long shutdownTimeoutMillis;
-
     /** 禁止外部构造，只能经 {@link #parse(Properties)} 创建。 */
-    private JobConfig(List<String> scanPackages, int poolSize, int poolQueueSize, long shutdownTimeoutMillis) {
+    private JobConfig(List<String> scanPackages, int poolSize, int poolQueueSize) {
         this.scanPackages = Collections.unmodifiableList(new ArrayList<>(scanPackages));
         this.poolSize = poolSize;
         this.poolQueueSize = poolQueueSize;
-        this.shutdownTimeoutMillis = shutdownTimeoutMillis;
     }
 
     /**
      * 解析并校验全部配置项；{@code properties} 为 {@code null} 视为空配置集合（随后因缺必填键而失败）。
      *
      * @return 校验通过的配置值对象
-     * @throws cn.hg.aifei.job.JobException 必填键缺失、扫描包含空项、取值越界或数值无法解析
+     * @throws IllegalArgumentException 必填键缺失、扫描包含空项、取值越界或数值无法解析
      */
     public static JobConfig parse(Properties properties) {
         Properties props = properties == null ? new Properties() : properties;
@@ -70,12 +61,7 @@ public final class JobConfig {
         if (poolQueue < 1) {
             throw JobErrors.configInvalid(POOL_QUEUE_KEY, poolQueue, ">= 1");
         }
-        long shutdownTimeoutMillis = parseLong(props, SHUTDOWN_TIMEOUT_MILLIS_KEY,
-                DEFAULT_SHUTDOWN_TIMEOUT_MILLIS);
-        if (shutdownTimeoutMillis < 0L) {
-            throw JobErrors.configInvalid(SHUTDOWN_TIMEOUT_MILLIS_KEY, shutdownTimeoutMillis, ">= 0");
-        }
-        return new JobConfig(scanPackages, poolSize, poolQueue, shutdownTimeoutMillis);
+        return new JobConfig(scanPackages, poolSize, poolQueue);
     }
 
     /** @return 不可变的扫描包列表（按声明顺序，每项已去空白） */
@@ -91,11 +77,6 @@ public final class JobConfig {
     /** @return 执行层有界队列容量 */
     public int poolQueueSize() {
         return poolQueueSize;
-    }
-
-    /** @return 停机等待上限，单位毫秒 */
-    public long shutdownTimeoutMillis() {
-        return shutdownTimeoutMillis;
     }
 
     /** 解析扫描包：逗号分隔、逐项去空白，缺键、空值或含空项即失败。 */
@@ -126,20 +107,6 @@ public final class JobConfig {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
             throw JobErrors.configInvalid(key, value, "an integer", e);
-        }
-    }
-
-    /** 解析长整型配置项：缺键或空白取默认值，非整数失败并保留解析异常。 */
-    private static long parseLong(Properties props, String key, long defaultValue) {
-        String raw = props.getProperty(key);
-        if (raw == null || raw.trim().isEmpty()) {
-            return defaultValue;
-        }
-        String value = raw.trim();
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            throw JobErrors.configInvalid(key, value, "a long integer", e);
         }
     }
 

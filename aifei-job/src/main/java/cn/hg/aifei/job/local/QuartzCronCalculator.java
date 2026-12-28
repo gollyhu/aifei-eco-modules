@@ -28,7 +28,7 @@ public final class QuartzCronCalculator implements CronCalculator {
     /** 归一化表达式到已解析对象的缓存，只增不改。 */
     private final Map<String, CronExpression> cache = new ConcurrentHashMap<>();
 
-    /** 校验表达式：能构造出 {@link CronExpression} 即合法，否则抛 {@code JobException}。 */
+    /** 校验表达式：能构造出 {@link CronExpression} 即合法，否则抛 {@code IllegalArgumentException}。 */
     @Override
     public void validate(String expression, String taskName) {
         compile(expression, taskName);
@@ -45,7 +45,7 @@ public final class QuartzCronCalculator implements CronCalculator {
      * 取已解析对象：命中缓存直接返回，否则构造、缓存并返回。缓存键取 {@code trim()} 后的表达式（带两侧空白与
      * 已归一的同一表达式只占一个条目）；判空保留，因本类是契约的直接实现，不假设入参已由 {@code JobTrigger} 归一。
      *
-     * @throws cn.hg.aifei.job.JobException 表达式为 {@code null}、空白或无法解析
+     * @throws IllegalArgumentException 表达式为 {@code null}、空白或无法解析
      */
     private CronExpression compile(String expression, String taskName) {
         if (expression == null || expression.trim().isEmpty()) {

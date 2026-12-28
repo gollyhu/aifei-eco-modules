@@ -13,7 +13,6 @@ import static org.junit.Assert.assertTrue;
 import cn.hg.aifei.job.internal.JobEvents;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
@@ -104,7 +103,6 @@ public class LongTaskDoesNotBlockWakeupTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("不得有未捕获异常，实际收到：" + uncaught, uncaught.isEmpty());
     }
@@ -142,10 +140,8 @@ public class LongTaskDoesNotBlockWakeupTest {
      * @param tasks 任务定义
      */
     private void start(JobTask... tasks) {
-        JobStore store = TestJobs.store(tasks);
-        JobStore.install(store);
-        scheduler = new JobScheduler(TestJobs.config(2, 4, 500L), store, new JobEvents(probe),
-                new JobSchedule(new QuartzCronCalculator()));
+        scheduler = new JobScheduler(TestJobs.config(2, 4), TestJobs.registry(tasks), new JobEvents(probe),
+                new JobSchedule(new QuartzCronCalculator()), 500L);
         scheduler.start();
     }
 }

@@ -4,7 +4,7 @@
 
 ## 专属硬约束
 
-- **只消费公共面**：只用 `JobPlugin`、3 个触发注解、`JobKit`、`JobListener` / `JobEvent`，不引用 `internal` 包；需要观测的触发时间由 demo 自行计算，不要求模块新增 API。
+- **只消费公共面**：只用 `JobPlugin`、`@Job`、`JobListener` / `JobEvent`，不引用 `internal` 包；任务元数据、触发方式与下次触发时间由 demo 自行提供与计算，不要求模块新增 API。
 - **官方同步件**：`cn/aifei/eco/arch/**` 为官方 `jfinal/aifei-eco` 同步件，逐字照抄（版权块、缩进与注释不改写），唯一允许且必须做的改写是包名本地化为 `cn.aifei.eco.arch`；不得改写同步件迁就示例。
 - **入口与启停**：根路径经 `RootPageService`（`@Path("/")` 返回 `Out.of().view("/demo/redirect.html")`）与 `webapp/view/demo/redirect.html` 的 meta refresh 进入演示页，不用服务端 302；启停脚本 `start-demo.bat` / `stop-demo.bat`（Windows）与 `start-demo.sh` / `stop-demo.sh`（Linux、macOS）。
 - **离线可跑**：离线可跑；单页 + 本地 Vue，零 CDN、零前端构建工具。

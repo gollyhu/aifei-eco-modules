@@ -16,9 +16,9 @@ import java.util.concurrent.RejectedExecutionException;
  * <p>同一任务恒至多一个待触发实例：下一个实例只在「上一个执行结束」（{@link JobRunner} 的 {@code finally}）或
  * 「上一个提交被拒」（本类的 {@code catch}）时投递，故不重叠、不排队、不堆叠是<b>结构属性</b>；到点后
  * <b>不比较时间</b>（唤起延迟属延迟执行、不是补跑，节拍由执行层采样的 {@code lastStart} 随之后移）。
- * <b>拒绝记账的唯一入口</b>是本类 {@link #run()} 的 {@code catch (RejectedExecutionException)}：被拒任务进不了
+ * <b>被拒分发的唯一入口</b>是本类 {@link #run()} 的 {@code catch (RejectedExecutionException)}：被拒任务进不了
  * 执行层，{@link JobRunner} 的 {@code finally} 永不会执行，不在同一处就地重排该任务将永久停摆；模块不另设自定义
- * {@code RejectedExecutionHandler} 再记一次账。</p>
+ * {@code RejectedExecutionHandler} 再分发一次事件。</p>
  */
 final class JobWakeTask implements Runnable {
 
@@ -27,7 +27,7 @@ final class JobWakeTask implements Runnable {
     /** 计划触发时刻，epoch 毫秒；同时是本实例被拒时 {@code SKIPPED} 事件的<b>事件时间</b>。 */
     private final long plannedTime;
 
-    /** 调度内核：提交执行层、记账 / 分发、求下次延迟、续排投递都经它。 */
+    /** 调度内核：提交执行层、事件分发、求下次延迟、续排投递都经它。 */
     private final JobScheduler scheduler;
 
     private final Log log = Log.get(JobWakeTask.class);
@@ -40,17 +40,18 @@ final class JobWakeTask implements Runnable {
     }
 
     /**
-     * 到点：提交执行层；被拒时就地记账并重排。被拒路径口径固定：① 记 {@code SKIPPED}，事件时间取<b>本次原计划
-     * 触发时刻</b>；② 采样一次 {@code now}，{@code lastStart} / {@code lastEnd} / {@code scheduleNow} 同置该值；
-     * ③ {@code isFirst} 写死 {@code false}（不重复消费 {@code initialDelay}）；④ 经 {@link JobScheduler#reschedule}
-     * 就地重排。停机竞态下重排本身也可能被拒：同一处静默终止并记 {@code warn}，不新增记账点、不外抛。
+     * 到点：提交执行层；被拒时就地分发 {@code SKIPPED} 并重排。被拒路径口径固定：① 分发 {@code SKIPPED}，事件时间
+     * 取<b>本次原计划触发时刻</b>；② 采样一次 {@code now}，{@code lastStart} / {@code lastEnd} / {@code scheduleNow}
+     * 同置该值；③ {@code isFirst} 写死 {@code false}（不重复消费 {@code initialDelay}）；④ 经
+     * {@link JobScheduler#reschedule} 就地重排。停机竞态下重排本身也可能被拒：同一处静默终止并记 {@code warn}，
+     * 不新增事件分发点、不外抛。
      */
     @Override
     public void run() {
         try {
             scheduler.execute(new JobRunner(task, plannedTime, scheduler));
         } catch (RejectedExecutionException e) {
-            recordSkipped();
+            dispatchSkipped();
             long now = System.currentTimeMillis();
             long delay = scheduler.schedule().nextDelay(task, now, now, now, false);
             try {
@@ -61,10 +62,8 @@ final class JobWakeTask implements Runnable {
         }
     }
 
-    /** 记一条「提交被拒」的 {@code SKIPPED}：事件时间取原计划触发时刻，先记账再回调。 */
-    private void recordSkipped() {
-        JobEvent event = JobEvent.of(task.name(), plannedTime, JobEvent.Phase.SKIPPED, null);
-        scheduler.store().record(event);
-        scheduler.events().dispatch(event);
+    /** 分发一条「提交被拒」的 {@code SKIPPED}：事件时间取原计划触发时刻。 */
+    private void dispatchSkipped() {
+        scheduler.events().dispatch(JobEvent.of(task.name(), plannedTime, JobEvent.Phase.SKIPPED, null));
     }
 }

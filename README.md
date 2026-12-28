@@ -137,7 +137,7 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 为 aifei 应用补齐**应用内**定时任务能力：业务只写一个方法 + 一个注解，调度、并发控制、异常隔离与停机收敛由模块统一负责。
 
-- 公共面固定 7 个类型：`JobKit` / `JobEvent` / `JobListener` / `JobException` + `@Cron` / `@FixedRate` / `@FixedDelay`，零第三方类型、零框架类型
+- 公共面固定 3 个类型：`@Job` / `JobEvent` / `JobListener`，零第三方类型、零框架类型；不提供公共观测面，观测只经 `JobListener` 事件流
 - 调度内核为 JDK `ScheduledThreadPoolExecutor` 上的**单飞自续排**：每任务恒至多一个待触发实例，不重叠、不堆叠、不补跑是结构属性；唤醒层固定 1 线程只做提交，执行层有界队列 + `AbortPolicy`，被拒就地重排并记 `SKIPPED`
 - cron 解析委托 Quartz `CronExpression`（唯一用途，不启动调度器、不建表、不连库）；Quartz 2.3.2 为 `compile`，**会向消费方传递**
 - `aifei` 为 `provided`，**消费方须自带**；不引入任何日志绑定，模块记录经 `cn.aifei.log.Log`

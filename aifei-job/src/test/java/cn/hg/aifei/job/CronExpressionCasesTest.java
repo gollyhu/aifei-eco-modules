@@ -326,8 +326,8 @@ public class CronExpressionCasesTest {
     public void illegalExpressionFailsOnNextAfterToo() {
         try {
             cron.nextAfter("0 70 * * * ?", at("2021-03-01 10:00:00"), TASK_NAME);
-            fail("非法表达式计算下次触发时应抛 JobException");
-        } catch (JobException e) {
+            fail("非法表达式计算下次触发时应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含表达式原文，实际：" + e.getMessage(), e.getMessage().contains("0 70 * * * ?"));
             assertNotNull("底层解析异常应保留为 cause", e.getCause());
         }
@@ -348,7 +348,7 @@ public class CronExpressionCasesTest {
     }
 
     /**
-     * 断言表达式非法：抛 {@code JobException}，消息含任务名（定位）与表达式原文。
+     * 断言表达式非法：抛 {@code IllegalArgumentException}，消息含任务名（定位）与表达式原文。
      *
      * @param expression 表达式原文
      * @param expectCause 是否期望保留底层解析异常作为 cause
@@ -356,8 +356,8 @@ public class CronExpressionCasesTest {
     private static void assertIllegal(String expression, boolean expectCause) {
         try {
             cron.validate(expression, TASK_NAME);
-            fail("非法表达式应抛 JobException：" + expression);
-        } catch (JobException e) {
+            fail("非法表达式应抛 IllegalArgumentException：" + expression);
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含任务名定位 " + TASK_NAME + "，实际：" + e.getMessage(),
                     e.getMessage().contains(TASK_NAME));
             assertTrue("消息应含表达式原文 " + expression + "，实际：" + e.getMessage(),

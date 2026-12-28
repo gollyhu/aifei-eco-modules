@@ -63,7 +63,7 @@ public class JobEventsTest {
     // ------------------------------------------------------------------ 无监听器 / null 事件
 
     /**
-     * 没有监听器时 {@code dispatch} 静默返回（事件照常产生与记账，只是没有送达方）。
+     * 没有监听器时 {@code dispatch} 静默返回（事件照常产生，只是没有送达方）。
      */
     @Test
     public void dispatchWithoutListenerIsQuiet() {

@@ -15,10 +15,10 @@ import cn.hg.aifei.job.internal.JobConfig;
 import cn.hg.aifei.job.internal.JobContainer;
 import cn.hg.aifei.job.internal.JobEvents;
 import cn.hg.aifei.job.internal.JobInstances;
+import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
 import cn.hg.aifei.job.internal.JobScanner;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,13 +28,12 @@ import java.util.Set;
  * 定时任务能力的装配入口，也是本模块<b>唯一</b> import aifei 插件 / 容器 / 扫描器类型的类。
  *
  * <p>应用侧在 {@code AifeiConfig#config(Plugins)} 内 {@code plugins.add(new JobPlugin(prop))} 完成装配。构造函数只持有
- * {@link Prop} 引用：<b>不解析、不校验、不建线程池</b>；{@code job.*} 的 4 个键、扫描包、任务方法与注解属性全部在
- * {@link #start()} 内解析与校验，失败即抛 {@code JobException} 使应用启动失败。</p>
+ * {@link Prop} 引用：<b>不解析、不校验、不建线程池</b>；{@code job.*} 的 3 个键、扫描包、任务方法与注解属性全部在
+ * {@link #start()} 内解析与校验，失败即抛 {@link IllegalArgumentException} 使应用启动失败。</p>
  *
- * <p>装配链路：配置 → 扫包取候选类 → 注解识别与签名校验 → 任务名判重建表 → 监听器按类型取一次 → 装观测面 → 排首批
- * 待触发实例。任一环节失败都<b>先停掉已启动的调度</b>（观测面由该停机里的 {@code JobScheduler#stop()} 清除）<b>再抛
- * 原异常</b>，不留半装配状态。任务实例从容器按类型取，取不到或多例都属配置错误；监听器取不到属<b>正常</b>（观测为
- * 可选设施），多例仍属配置错误。</p>
+ * <p>装配链路：配置 → 扫包取候选类 → 注解识别与签名校验 → 任务名判重建表 → 监听器按类型取一次 → 排首批待触发实例。
+ * 任一环节失败都<b>先停掉已启动的调度再抛原异常</b>，不留半装配状态。任务实例从容器按类型取，取不到或多例都属
+ * 配置错误；监听器取不到属<b>正常</b>（监听为可选设施），多例仍属配置错误。</p>
  */
 public class JobPlugin implements Plugin {
 
@@ -62,9 +61,9 @@ public class JobPlugin implements Plugin {
     /**
      * 解析配置、扫描任务、装配调度内核并排首批待触发实例；重复启动不会重复装配。
      *
-     * @throws cn.hg.aifei.job.JobException 配置缺失或越界、扫描包为空或扫不到任务、注解与注解方法签名非法、
-     *         同一方法多个触发注解、cron 表达式非法、任务实例取不到或多例、同一任务名重复、监听器多例；
-     *         抛出即应用启动失败，且不留半装配状态
+     * @throws IllegalArgumentException 配置缺失或越界、扫描包为空或扫不到任务、注解与方法签名非法、任务方法未设置
+     *         或设置了多个触发属性、cron 表达式非法、任务实例取不到或多例、同一任务名重复、监听器多例；抛出即应用
+     *         启动失败，且不留半装配状态
      */
     @Override
     public synchronized void start() {
@@ -77,10 +76,10 @@ public class JobPlugin implements Plugin {
             CronCalculator cron = new QuartzCronCalculator();
             JobContainer container = new AifeiJobContainer();
             JobScanner scanner = new JobScanner(container, cron, config.scanPackages());
-            JobStore store = new JobStore(scanner.scan(scanCandidates(config.scanPackages())));
+            JobRegistry registry = new JobRegistry(scanner.scan(scanCandidates(config.scanPackages())));
             JobListener listener = JobInstances.optionalSingle(container, JobListener.class);
-            created = new JobScheduler(config, store, new JobEvents(listener), new JobSchedule(cron));
-            JobStore.install(store);
+            created = new JobScheduler(config, registry, new JobEvents(listener), new JobSchedule(cron),
+                    JobScheduler.DEFAULT_SHUTDOWN_TIMEOUT_MILLIS);
             created.start();
             this.scheduler = created;
             this.started = true;
@@ -91,9 +90,8 @@ public class JobPlugin implements Plugin {
     }
 
     /**
-     * 停止调度内核；此后 {@code JobKit} 取用返回空集合（观测面由 {@code JobScheduler#stop()} 在停机完成时清除，本类不
-     * 重复清除）。重复停止直接返回。监听器引用随调度内核一并释放（持链为 {@code JobScheduler} → {@code JobEvents} →
-     * {@code JobListener}），因此再次 {@link #start()} 会重新从容器取一次。
+     * 停止调度内核；重复停止直接返回。监听器引用随调度内核一并释放（持链为 {@code JobScheduler} → {@code JobEvents} →
+     * {@link JobListener}），因此再次 {@link #start()} 会重新从容器取一次。
      */
     @Override
     public synchronized void stop() {
@@ -111,8 +109,7 @@ public class JobPlugin implements Plugin {
     }
 
     /**
-     * 回滚半装配状态：已创建调度内核则停掉它（停机流程负责清除观测面；它自身抛出的异常挂到原始故障的抑制异常上，不
-     * 掩盖根因）；{@code created == null} 时观测面尚未 install，无需清理。
+     * 回滚半装配状态：已创建调度内核则停掉它（它自身抛出的异常挂到原始故障的抑制异常上，不掩盖根因）。
      *
      * @param created 已创建的调度内核；尚未创建时传 {@code null}
      * @param failure 原始故障

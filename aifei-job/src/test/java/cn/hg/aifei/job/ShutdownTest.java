@@ -7,13 +7,12 @@
 package cn.hg.aifei.job;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import cn.hg.aifei.job.internal.JobEvents;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
@@ -29,7 +28,7 @@ import org.junit.Test;
 
 /**
  * 优雅停机：{@code stop()} 后不再有新触发；在途任务的续排在唤醒层已
- * {@code shutdown()} 时被拒，<b>静默终止、不外抛、不留未捕获堆栈</b>；{@code stop()} 幂等；停机后观测面为空集合。
+ * {@code shutdown()} 时被拒，<b>静默终止、不外抛、不留未捕获堆栈</b>；{@code stop()} 幂等；超时后队列中未执行的任务分发 {@code SKIPPED}（事件时间取其计划触发时刻）。
  *
  * <p>「不外抛」用 {@link Thread#setDefaultUncaughtExceptionHandler} 收集器断言为空（执行层线程若带未处理异常结束，
  * 异常会经它送达）；「不再有新触发」用<b>稳定等待 200ms 后计数不变</b>表达，不断言精确时序。</p>
@@ -50,6 +49,11 @@ public class ShutdownTest {
      * 停机等待上限（超时路径：短到必然对阻塞任务超时），单位毫秒。
      */
     private static final long FORCED_TIMEOUT_MILLIS = 50L;
+
+    /**
+     * 原计划触发时刻与用例启动采样时刻的允许偏差，单位毫秒。
+     */
+    private static final long PLANNED_TIME_TOLERANCE_MILLIS = 200L;
 
     /**
      * 本类装配过的任务体。
@@ -100,7 +104,7 @@ public class ShutdownTest {
     }
 
     /**
-     * 释放任务体、停机（幂等）、清观测面、还原处理器，并断言无未捕获异常。
+     * 释放任务体、停机（幂等）、还原处理器，并断言无未捕获异常。
      */
     @After
     public void tearDown() {
@@ -110,7 +114,6 @@ public class ShutdownTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("停机不得外抛（含续排被拒的 RejectedExecutionException），实际收到：" + uncaught,
                 uncaught.isEmpty());
@@ -171,10 +174,76 @@ public class ShutdownTest {
                 probe.count(task.name(), JobEvent.Phase.FAILED));
     }
 
-    // ------------------------------------------------------------------ 幂等与观测面
+    // ------------------------------------------------------------------ 超时中断：队列剩余任务记 SKIPPED
 
     /**
-     * {@code stop()} 幂等：连续调用不抛、不重复记账、不改变事件总数。
+     * 停机超时：执行层队列中已到点、未执行的任务分发 {@code SKIPPED}，事件时间取<b>原计划触发时刻</b>（≈ 启动时刻），
+     * 且该任务的任务体始终未执行。
+     */
+    @Test
+    public void stopTimeoutSkipsQueuedTasksAtPlannedTime() {
+        TestJobs.Task blocker = new TestJobs.Task().block();
+        TestJobs.Task queued = new TestJobs.Task();
+        bodies.add(blocker);
+        bodies.add(queued);
+        // 任务名按方法名排序：alpha（占住唯一工作线程）→ beta（提交后留在容量 1 的队列里）
+        JobTask blockerTask = TestJobs.fixedRate(blocker, "alpha", PERIOD, 0L);
+        JobTask queuedTask = TestJobs.fixedRate(queued, "beta", PERIOD, 0L);
+        long startMillis = System.currentTimeMillis();
+        scheduler = new JobScheduler(TestJobs.config(1, 1), TestJobs.registry(blockerTask, queuedTask),
+                new JobEvents(probe), new JobSchedule(new QuartzCronCalculator()), FORCED_TIMEOUT_MILLIS);
+        scheduler.start();
+
+        assertTrue("阻塞任务应真正进入任务体", blocker.awaitFirstEntry(TestJobs.TIMEOUT_MILLIS));
+        // 稳定等待：排队任务提交进队列时不产生事件，故只能等「本应提交完成」的时间窗。
+        TestJobs.stableWait(2 * TestJobs.STABLE_WAIT_MILLIS);
+        assertEquals("排队任务的任务体不得执行", 0, queued.runs());
+        assertEquals("排队任务不得出现 STARTED", 0, probe.count(queuedTask.name(), JobEvent.Phase.STARTED));
+
+        scheduler.stop();
+
+        List<JobEvent> skipped = skippedEvents(queuedTask.name());
+        assertEquals("队列中未执行的任务应恰分发一条 SKIPPED", 1, skipped.size());
+        assertEquals("排队任务被弃后任务体仍不得执行", 0, queued.runs());
+        long delta = Math.abs(skipped.get(0).triggerTime() - startMillis);
+        assertTrue("SKIPPED 事件时间应为原计划触发时刻（≈ 启动时刻 " + startMillis + "），实际 "
+                + skipped.get(0).triggerTime() + "，差 " + delta, delta <= PLANNED_TIME_TOLERANCE_MILLIS);
+    }
+
+    /**
+     * 停机等待上限为负：构造期拒绝，消息指明参数名（生产路径固定传 10 秒常量，此分支只防误传）。
+     */
+    @Test
+    public void negativeShutdownTimeoutIsRejected() {
+        JobTask task = TestJobs.fixedRate(new TestJobs.Task(), "alpha", PERIOD, 0L);
+        try {
+            new JobScheduler(TestJobs.config(1, 1), TestJobs.registry(task), new JobEvents(probe),
+                    new JobSchedule(new QuartzCronCalculator()), -1L);
+            fail("负的停机等待上限应在构造期抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            assertTrue("消息应含参数名 shutdownTimeoutMillis，实际：" + e.getMessage(),
+                    e.getMessage().contains("shutdownTimeoutMillis"));
+        }
+    }
+
+    /**
+     * @param taskName 任务名
+     * @return 该任务的 SKIPPED 事件，按到达顺序
+     */
+    private List<JobEvent> skippedEvents(String taskName) {
+        List<JobEvent> matched = new ArrayList<>();
+        for (JobEvent event : probe.eventsOf(taskName)) {
+            if (event.phase() == JobEvent.Phase.SKIPPED) {
+                matched.add(event);
+            }
+        }
+        return matched;
+    }
+
+    // ------------------------------------------------------------------ 幂等
+
+    /**
+     * {@code stop()} 幂等：连续调用不抛、不重复分发事件、不改变事件总数。
      */
     @Test
     public void stopIsIdempotent() {
@@ -195,27 +264,6 @@ public class ShutdownTest {
         assertEquals("重复 stop() 不得再执行任务体", runsAfterFirstStop, body.runs());
     }
 
-    /**
-     * 停机后观测面返回空集合：{@code JobKit.names()} / {@code state()} 皆空且不抛。
-     */
-    @Test
-    public void observationIsEmptyAfterStop() {
-        TestJobs.Task body = new TestJobs.Task();
-        bodies.add(body);
-        JobTask task = TestJobs.fixedRate(body, "alpha", PERIOD, 0L);
-        start(GRACEFUL_TIMEOUT_MILLIS, task);
-
-        assertTrue("停机前应产生终态", probe.awaitPhase(task.name(), JobEvent.Phase.SUCCESS, 1,
-                TestJobs.TIMEOUT_MILLIS));
-        assertTrue("停机前 names() 应可见任务", JobKit.names().contains(task.name()));
-        assertFalse("停机前 state() 应有终态", JobKit.state().isEmpty());
-
-        scheduler.stop();
-
-        assertTrue("停机后 names() 应为空集合", JobKit.names().isEmpty());
-        assertTrue("停机后 state() 应为空集合", JobKit.state().isEmpty());
-    }
-
     // ------------------------------------------------------------------ 装配
 
     /**
@@ -225,10 +273,8 @@ public class ShutdownTest {
      * @param task 任务定义
      */
     private void start(long shutdownTimeoutMillis, JobTask task) {
-        JobStore store = TestJobs.store(task);
-        JobStore.install(store);
-        scheduler = new JobScheduler(TestJobs.config(2, 4, shutdownTimeoutMillis), store,
-                new JobEvents(probe), new JobSchedule(new QuartzCronCalculator()));
+        scheduler = new JobScheduler(TestJobs.config(2, 4), TestJobs.registry(task), new JobEvents(probe),
+                new JobSchedule(new QuartzCronCalculator()), shutdownTimeoutMillis);
         scheduler.start();
     }
 }

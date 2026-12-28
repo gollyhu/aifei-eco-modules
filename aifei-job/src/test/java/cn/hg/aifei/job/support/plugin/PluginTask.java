@@ -6,7 +6,7 @@
 
 package cn.hg.aifei.job.support.plugin;
 
-import cn.hg.aifei.job.FixedRate;
+import cn.hg.aifei.job.Job;
 
 /**
  * 装配入口用例的最小任务类：本包下只有这一个类与一个任务方法，使 {@code JobPlugin} 扫描本包时任务表精确只有一项。
@@ -16,7 +16,7 @@ import cn.hg.aifei.job.FixedRate;
 public final class PluginTask {
 
     /** 唯一任务方法：一小时延迟，用例期间不触发。 */
-    @FixedRate(period = 3600000L, initialDelay = 3600000L)
+    @Job(fixedRate = 3600000L, initialDelay = 3600000L)
     public void tick() {
     }
 }

@@ -14,8 +14,8 @@ import static org.junit.Assert.fail;
 
 import cn.hg.aifei.job.internal.JobConfig;
 import cn.hg.aifei.job.internal.JobInstances;
+import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobScanner;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
@@ -30,12 +30,11 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 启动期异常契约用例（汇总断言）：所有启动期失败一律是 {@link JobException}，
- * <b>不是</b> {@code IllegalArgumentException} / {@code IllegalStateException}，且消息必含定位信息。
+ * 启动期异常契约用例（汇总断言）：所有启动期失败一律是 {@link IllegalArgumentException}，且消息必含定位信息。
  *
  * <p>三类定位口径：<b>方法全名</b>（即任务名「类全名#方法名」）、<b>键名与原值</b>（配置与注解属性）、
- * <b>表达式原文</b>（cron）；底层异常（如表达式解析失败）保留在 {@link JobException#getCause()}。
- * 空白 cron 表达式属「未设置」而非「解析失败」，<b>无</b> cause 是预期行为，故此处不断言它的 cause。</p>
+ * <b>表达式原文</b>（cron）；底层异常（如表达式解析失败）保留在 {@link IllegalArgumentException#getCause()}。
+ * 空白 cron 属「未设置」而非「解析失败」，按「未设置任何触发属性」失败，<b>无</b> cause 是预期行为。</p>
  *
  * <p>本类不重复其它用例类的细节断言，只锁「异常类型 + 定位信息 + cause」这条统一契约。</p>
  */
@@ -72,75 +71,72 @@ public class StartupExceptionContractTest {
     // ------------------------------------------------------------------ 配置域
 
     /**
-     * 配置失败全部是 {@link JobException}，消息含键名与原值。
+     * 配置失败全部是 {@code IllegalArgumentException}，消息含键名与原值。
      */
     @Test
-    public void configFailuresAreJobException() {
-        JobException missing = expectJobException("缺失必填键",
+    public void configFailuresAreIllegalArgument() {
+        IllegalArgumentException missing = expectIllegalArgument("缺失必填键",
                 () -> JobConfig.parse(new Properties()));
         assertLocates(missing, JobConfig.SCAN_PACKAGES_KEY);
 
-        JobException blank = expectJobException("必填键为空串",
+        IllegalArgumentException blank = expectIllegalArgument("必填键为空串",
                 () -> JobConfig.parse(props(JobConfig.SCAN_PACKAGES_KEY, "  ")));
         assertLocates(blank, JobConfig.SCAN_PACKAGES_KEY);
 
-        JobException blankItem = expectJobException("扫描包含空项",
+        IllegalArgumentException blankItem = expectIllegalArgument("扫描包含空项",
                 () -> JobConfig.parse(props(JobConfig.SCAN_PACKAGES_KEY, "cn.acme.a,,cn.acme.b")));
         assertLocates(blankItem, JobConfig.SCAN_PACKAGES_KEY, "cn.acme.a,,cn.acme.b");
 
-        JobException poolSize = expectJobException("pool.size 越界",
+        IllegalArgumentException poolSize = expectIllegalArgument("pool.size 越界",
                 () -> JobConfig.parse(withProperty(JobConfig.POOL_SIZE_KEY, "0")));
         assertLocates(poolSize, JobConfig.POOL_SIZE_KEY, "0");
 
-        JobException poolQueue = expectJobException("pool.queue 越界",
+        IllegalArgumentException poolQueue = expectIllegalArgument("pool.queue 越界",
                 () -> JobConfig.parse(withProperty(JobConfig.POOL_QUEUE_KEY, "-1")));
         assertLocates(poolQueue, JobConfig.POOL_QUEUE_KEY, "-1");
-
-        JobException timeout = expectJobException("shutdown.timeoutMillis 为负",
-                () -> JobConfig.parse(withProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, "-1")));
-        assertLocates(timeout, JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, "-1");
     }
 
     /**
-     * 数值无法解析：同样是 {@link JobException}，键名与原值在消息里，解析异常在 cause。
+     * 数值无法解析：同样是 {@code IllegalArgumentException}，键名与原值在消息里，解析异常在 cause。
      */
     @Test
     public void nonNumericConfigKeepsCause() {
-        JobException e = expectJobException("pool.size 非整数",
+        IllegalArgumentException e = expectIllegalArgument("pool.size 非整数",
                 () -> JobConfig.parse(withProperty(JobConfig.POOL_SIZE_KEY, "abc")));
         assertLocates(e, JobConfig.POOL_SIZE_KEY, "abc");
         assertNotNull("数值解析失败应保留底层异常为 cause", e.getCause());
         assertTrue("cause 应是解析异常", e.getCause() instanceof NumberFormatException);
     }
 
-    // ------------------------------------------------------------------ 触发注解属性
+    // ------------------------------------------------------------------ 触发属性
 
     /**
-     * 注解属性越界全部是 {@link JobException}，消息含属性名与原值。
+     * 触发属性越界全部是 {@code IllegalArgumentException}，消息含属性名与原值。
      */
     @Test
-    public void triggerFailuresAreJobException() {
-        assertLocates(expectJobException("period 为 0（未设置）",
-                () -> JobTrigger.fixedRate(0L, 0L, TASK)), "period", "0");
-        assertLocates(expectJobException("period 为负",
-                () -> JobTrigger.fixedRate(-5L, 0L, TASK)), "period", "-5");
-        assertLocates(expectJobException("delay 为 0（未设置）",
-                () -> JobTrigger.fixedDelay(0L, 0L, TASK)), "delay", "0");
-        assertLocates(expectJobException("delay 为负",
-                () -> JobTrigger.fixedDelay(-7L, 0L, TASK)), "delay", "-7");
-        assertLocates(expectJobException("initialDelay 为负（固定频率）",
+    public void triggerFailuresAreIllegalArgument() {
+        assertLocates(expectIllegalArgument("fixedRate 为 0（未设置）",
+                () -> JobTrigger.fixedRate(0L, 0L, TASK)), "fixedRate", "0");
+        assertLocates(expectIllegalArgument("fixedRate 为负",
+                () -> JobTrigger.fixedRate(-5L, 0L, TASK)), "fixedRate", "-5");
+        assertLocates(expectIllegalArgument("fixedDelay 为 0（未设置）",
+                () -> JobTrigger.fixedDelay(0L, 0L, TASK)), "fixedDelay", "0");
+        assertLocates(expectIllegalArgument("fixedDelay 为负",
+                () -> JobTrigger.fixedDelay(-7L, 0L, TASK)), "fixedDelay", "-7");
+        assertLocates(expectIllegalArgument("initialDelay 为负（固定频率）",
                 () -> JobTrigger.fixedRate(1000L, -1L, TASK)), "initialDelay", "-1");
-        assertLocates(expectJobException("initialDelay 为负（固定延迟）",
+        assertLocates(expectIllegalArgument("initialDelay 为负（固定延迟）",
                 () -> JobTrigger.fixedDelay(1000L, -1L, TASK)), "initialDelay", "-1");
     }
 
     /**
-     * cron 表达式为空白：{@link JobException} + 任务名；<b>无</b> cause 属预期（未设置而非解析失败）。
+     * 空白 cron 按「未设置任何触发属性」失败：{@code IllegalArgumentException} + 任务名 + 三个属性名；
+     * <b>无</b> cause 属预期（未设置而非解析失败）。
      */
     @Test
-    public void blankCronFailureHasNoCause() {
-        JobException e = expectJobException("cron 表达式空白", () -> JobTrigger.cron("   ", TASK));
-        assertLocates(e, TASK);
+    public void blankCronIsNoTriggerWithoutCause() {
+        IllegalArgumentException e = expectIllegalArgument("cron 表达式空白", () -> scan(BlankCronJob.class));
+        assertLocates(e, name(BlankCronJob.class, "bad"), "cron, fixedRate, fixedDelay");
         assertNull("空白表达式是「未设置」，不应附带底层解析异常", e.getCause());
     }
 
@@ -152,7 +148,8 @@ public class StartupExceptionContractTest {
     @Test
     public void illegalCronKeepsCause() {
         QuartzCronCalculator cron = new QuartzCronCalculator();
-        JobException e = expectJobException("非法 cron 表达式", () -> cron.validate(ILLEGAL_CRON, TASK));
+        IllegalArgumentException e = expectIllegalArgument("非法 cron 表达式",
+                () -> cron.validate(ILLEGAL_CRON, TASK));
         assertLocates(e, TASK, ILLEGAL_CRON);
         assertNotNull("表达式解析失败应保留底层异常为 cause", e.getCause());
         assertTrue("cause 应是 Quartz 解析异常", e.getCause() instanceof java.text.ParseException);
@@ -161,34 +158,35 @@ public class StartupExceptionContractTest {
     // ------------------------------------------------------------------ 扫描域
 
     /**
-     * 签名非法与多触发注解：{@link JobException} + 方法全名。
+     * 签名非法与多触发属性：{@code IllegalArgumentException} + 方法全名。
      */
     @Test
-    public void signatureAndAnnotationFailuresAreJobException() {
-        assertLocates(expectJobException("static 方法", () -> scan(StaticJob.class)), name(StaticJob.class, "bad"));
-        assertLocates(expectJobException("有返回值方法", () -> scan(ReturnValueJob.class)),
+    public void signatureAndAttributeFailuresAreIllegalArgument() {
+        assertLocates(expectIllegalArgument("static 方法", () -> scan(StaticJob.class)),
+                name(StaticJob.class, "bad"));
+        assertLocates(expectIllegalArgument("有返回值方法", () -> scan(ReturnValueJob.class)),
                 name(ReturnValueJob.class, "bad"));
-        assertLocates(expectJobException("参数非法方法", () -> scan(StringParameterJob.class)),
+        assertLocates(expectIllegalArgument("有参数方法", () -> scan(StringParameterJob.class)),
                 name(StringParameterJob.class, "bad"));
-        assertLocates(expectJobException("多触发注解", () -> scan(MultipleTriggerJob.class)),
+        assertLocates(expectIllegalArgument("多触发属性", () -> scan(MultipleTriggerJob.class)),
                 name(MultipleTriggerJob.class, "bad"));
     }
 
     /**
-     * 扫不到任务：{@link JobException} + 扫描包列表（无方法可定位）。
+     * 扫不到任务：{@code IllegalArgumentException} + 扫描包列表（无方法可定位）。
      */
     @Test
-    public void noTaskFoundIsJobException() {
-        assertLocates(expectJobException("扫不到任务", () -> scan(NoAnnotationJob.class)), SCAN_PACKAGE);
+    public void noTaskFoundIsIllegalArgument() {
+        assertLocates(expectIllegalArgument("扫不到任务", () -> scan(NoAnnotationJob.class)), SCAN_PACKAGE);
     }
 
     /**
      * 扫描期表达式非法（真实 Quartz）：消息含方法全名与表达式原文，cause 为解析异常。
      */
     @Test
-    public void scanIllegalCronIsJobExceptionWithCause() {
+    public void scanIllegalCronIsIllegalArgumentWithCause() {
         TestJobContainer container = new TestJobContainer().register(IllegalCronJob.class, new IllegalCronJob());
-        JobException e = expectJobException("扫描到非法表达式", () -> new JobScanner(container,
+        IllegalArgumentException e = expectIllegalArgument("扫描到非法表达式", () -> new JobScanner(container,
                 new QuartzCronCalculator(), Collections.singletonList(SCAN_PACKAGE))
                 .scan(Collections.<Class<?>>singletonList(IllegalCronJob.class)));
         assertLocates(e, name(IllegalCronJob.class, "bad"), ILLEGAL_CRON);
@@ -198,49 +196,49 @@ public class StartupExceptionContractTest {
     // ------------------------------------------------------------------ 实例解析域
 
     /**
-     * 任务实例取不到：{@link JobException}，消息含类全名与任务名。
+     * 任务实例取不到：{@code IllegalArgumentException}，消息含类全名与任务名。
      */
     @Test
-    public void missingInstanceIsJobException() {
-        JobException e = expectJobException("任务实例取不到",
+    public void missingInstanceIsIllegalArgument() {
+        IllegalArgumentException e = expectIllegalArgument("任务实例取不到",
                 () -> JobInstances.requireSingle(new TestJobContainer(), TaskBean.class, TASK));
         assertLocates(e, TASK, TaskBean.class.getName());
         assertNull("容器直接返回 null 时无底层异常", e.getCause());
     }
 
     /**
-     * 容器抛异常：转为 {@link JobException} 且底层异常保留为 cause。
+     * 容器抛异常：转为 {@code IllegalArgumentException} 且底层异常保留为 cause。
      */
     @Test
-    public void containerFailureIsJobExceptionWithCause() {
-        JobException e = expectJobException("容器取实例抛异常",
+    public void containerFailureIsIllegalArgumentWithCause() {
+        IllegalArgumentException e = expectIllegalArgument("容器取实例抛异常",
                 () -> JobInstances.requireSingle(new TestJobContainer().failOnGet(), TaskBean.class, TASK));
         assertLocates(e, TASK, TaskBean.class.getName());
         assertNotNull("容器抛出的异常应保留为 cause", e.getCause());
     }
 
     /**
-     * 任务所在类是多例：{@link JobException} + 任务名 + 类全名 + 单例要求。
+     * 任务所在类是多例：{@code IllegalArgumentException} + 任务名 + 类全名 + 单例要求。
      */
     @Test
-    public void prototypeTaskBeanIsJobException() {
+    public void prototypeTaskBeanIsIllegalArgument() {
         TestJobContainer container = new TestJobContainer()
                 .register(TaskBean.class, new TaskBean())
                 .prototype(TaskBean.class);
-        JobException e = expectJobException("任务所在类为多例",
+        IllegalArgumentException e = expectIllegalArgument("任务所在类为多例",
                 () -> JobInstances.requireSingle(container, TaskBean.class, TASK));
         assertLocates(e, TASK, TaskBean.class.getName(), "singleton");
     }
 
     /**
-     * 监听器为多例：{@link JobException} + 监听器类全名 + 单例要求。
+     * 监听器为多例：{@code IllegalArgumentException} + 监听器类全名 + 单例要求。
      */
     @Test
-    public void prototypeListenerIsJobException() {
+    public void prototypeListenerIsIllegalArgument() {
         TestJobContainer container = new TestJobContainer()
                 .register(ListenerBean.class, new ListenerBean())
                 .prototype(ListenerBean.class);
-        JobException e = expectJobException("监听器为多例",
+        IllegalArgumentException e = expectIllegalArgument("监听器为多例",
                 () -> JobInstances.optionalSingle(container, ListenerBean.class));
         assertLocates(e, ListenerBean.class.getName(), "singleton");
     }
@@ -248,32 +246,33 @@ public class StartupExceptionContractTest {
     // ------------------------------------------------------------------ 运行期任务表域
 
     /**
-     * 同一任务名重复注册：{@link JobException} + 任务名。
+     * 同一任务名重复注册：{@code IllegalArgumentException} + 任务名。
      */
     @Test
-    public void duplicateTaskIsJobException() {
+    public void duplicateTaskIsIllegalArgument() {
         JobTask task = task(TASK);
-        JobException e = expectJobException("重复任务名",
-                () -> new JobStore(Arrays.asList(task, task)));
+        IllegalArgumentException e = expectIllegalArgument("重复任务名",
+                () -> new JobRegistry(Arrays.asList(task, task)));
         assertLocates(e, TASK);
     }
 
     // ------------------------------------------------------------------ 辅助方法
 
     /**
-     * 断言某个动作以 {@link JobException} 失败，并排除「其它异常类型伪装」的可能。
+     * 断言某个动作以 {@code IllegalArgumentException} 失败，并排除「其它异常类型伪装」的可能。
      *
      * @param scenario 场景描述，仅用于失败消息
      * @param action 触发失败的动作
      * @return 捕获到的启动期异常
      */
-    private static JobException expectJobException(String scenario, Action action) {
+    private static IllegalArgumentException expectIllegalArgument(String scenario, Action action) {
         try {
             action.run();
-            fail(scenario + " 应以 JobException 失败，实际正常返回");
+            fail(scenario + " 应以 IllegalArgumentException 失败，实际正常返回");
             return null;
-        } catch (JobException e) {
-            assertEquals(scenario + " 应抛唯一的 JobException 类型", JobException.class, e.getClass());
+        } catch (IllegalArgumentException e) {
+            assertEquals(scenario + " 应抛 IllegalArgumentException 类型",
+                    IllegalArgumentException.class, e.getClass());
             assertTrue(scenario + " 的消息不得为空", e.getMessage() != null && !e.getMessage().isEmpty());
             return e;
         }
@@ -285,7 +284,7 @@ public class StartupExceptionContractTest {
      * @param e 启动期异常
      * @param fragments 期望出现在消息中的片段
      */
-    private static void assertLocates(JobException e, String... fragments) {
+    private static void assertLocates(IllegalArgumentException e, String... fragments) {
         for (String fragment : fragments) {
             assertTrue("消息应含定位信息 " + fragment + "，实际：" + e.getMessage(),
                     e.getMessage().contains(fragment));
@@ -295,7 +294,7 @@ public class StartupExceptionContractTest {
     /**
      * 用扫描器扫一个候选类（表达式校验用替身）。
      *
-     * <p>容器刻意不注册任何实例：本类断言的失败都在「取实例」之前发生（注解 / 签名 / 表达式），
+     * <p>容器刻意不注册任何实例：本类断言的失败都在「取实例」之前发生（签名 / 属性 / 表达式），
      * 这样既不依赖测试类的可实例化性，也不会把「实例取不到」误当成本场景的失败原因。</p>
      *
      * @param type 候选类
@@ -392,7 +391,7 @@ public class StartupExceptionContractTest {
         /**
          * 违规：static。
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public static void bad() {
         }
     }
@@ -407,37 +406,49 @@ public class StartupExceptionContractTest {
          *
          * @return 恒 0
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public int bad() {
             return 0;
         }
     }
 
     /**
-     * 参数非法的任务方法。
+     * 有参数的任务方法。
      */
     private static final class StringParameterJob {
 
         /**
-         * 违规：参数既不是空也不是 JobEvent。
+         * 违规：有参数。
          *
          * @param ignored 参数
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public void bad(String ignored) {
         }
     }
 
     /**
-     * 同时声明两个触发注解的任务方法。
+     * 同时设置多个触发属性的任务方法。
      */
     private static final class MultipleTriggerJob {
 
         /**
-         * 违规：多触发注解。
+         * 违规：多触发属性。
          */
-        @Cron(VALID_CRON)
-        @FixedRate(period = 1000L)
+        @Job(cron = VALID_CRON, fixedRate = 1000L)
+        public void bad() {
+        }
+    }
+
+    /**
+     * {@code cron} 为空白的任务方法。
+     */
+    private static final class BlankCronJob {
+
+        /**
+         * 违规：空白表达式视为未设置，且其余属性也未设置。
+         */
+        @Job(cron = "   ")
         public void bad() {
         }
     }
@@ -450,13 +461,13 @@ public class StartupExceptionContractTest {
         /**
          * 违规：分钟越界。
          */
-        @Cron(ILLEGAL_CRON)
+        @Job(cron = ILLEGAL_CRON)
         public void bad() {
         }
     }
 
     /**
-     * 没有任何触发注解的类。
+     * 没有任何 {@code @Job} 注解的类。
      */
     private static final class NoAnnotationJob {
 

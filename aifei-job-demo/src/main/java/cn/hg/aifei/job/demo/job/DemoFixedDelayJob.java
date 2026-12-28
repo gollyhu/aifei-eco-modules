@@ -8,7 +8,7 @@ package cn.hg.aifei.job.demo.job;
 
 import cn.aifei.aop.Singleton;
 import cn.aifei.log.Log;
-import cn.hg.aifei.job.FixedDelay;
+import cn.hg.aifei.job.Job;
 
 /**
  * 固定延迟演示任务：上次<b>结束</b>后 5 秒再执行。
@@ -32,7 +32,7 @@ public class DemoFixedDelayJob {
     /**
      * 固定延迟任务体：睡 500 ms 模拟业务处理。
      */
-    @FixedDelay(delay = DemoJobCatalog.FIXED_DELAY_BEAT_MILLIS)
+    @Job(fixedDelay = DemoJobCatalog.FIXED_DELAY_BEAT_MILLIS)
     public void flushPending() {
         boolean interrupted = DemoWork.pause(WORK_MILLIS);
         log.info("DemoFixedDelayJob#flushPending 执行完成，耗时约 " + WORK_MILLIS + " ms"

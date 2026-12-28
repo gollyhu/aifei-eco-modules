@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 rem aifei-job demo: HTTP on 18110, 6 demo jobs + 1 listener (see app-config.txt)
-rem Endpoints: /job/demo/page | names | state | events | events/clear | tasks | shutdown
+rem Endpoints: /job/demo/page | events | events/clear | tasks | shutdown
 echo [1/3] Build demo and classpath...
 call mvn -q -f .\pom.xml compile dependency:build-classpath -Dmdep.outputFile=target\cp.txt
 if errorlevel 1 (

@@ -19,10 +19,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 配置域用例（4 个键）：缺失必填、空值、含空项、越界与默认值。
+ * 配置域用例（3 个键）：缺失必填、空值、含空项、越界与默认值。
  *
- * <p>启动期配置失败一律是 {@link JobException}（<b>不是</b> {@code IllegalArgumentException} /
- * {@code IllegalStateException}），且消息必须同时含<b>键名</b>与<b>原值</b>，便于定位写错的配置项。</p>
+ * <p>启动期配置失败一律是 {@link IllegalArgumentException}，且消息必须同时含<b>键名</b>与<b>原值</b>，便于定位写错
+ * 的配置项。</p>
  */
 public class JobConfigTest {
 
@@ -37,20 +37,19 @@ public class JobConfigTest {
     // ------------------------------------------------------------------ 键名常量
 
     /**
-     * 4 个配置键名字面量（对外契约，不得改动）。
+     * 3 个配置键名字面量（对外契约，不得改动）。
      */
     @Test
     public void configKeysAreContractual() {
         assertEquals("job.scan.packages", JobConfig.SCAN_PACKAGES_KEY);
         assertEquals("job.pool.size", JobConfig.POOL_SIZE_KEY);
         assertEquals("job.pool.queue", JobConfig.POOL_QUEUE_KEY);
-        assertEquals("job.shutdown.timeoutMillis", JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY);
     }
 
     // ------------------------------------------------------------------ 默认值
 
     /**
-     * 只给必填键时，其余三项取默认值：线程数 = 处理器核数、队列 = 256、停机等待 = 10000ms。
+     * 只给必填键时，其余两项取默认值：线程数 = 处理器核数、队列 = 256。
      */
     @Test
     public void optionalKeysFallBackToDefaults() {
@@ -58,7 +57,6 @@ public class JobConfigTest {
         assertEquals("pool.size 默认值应为处理器核数",
                 Runtime.getRuntime().availableProcessors(), config.poolSize());
         assertEquals("pool.queue 默认值应为 256", 256, config.poolQueueSize());
-        assertEquals("shutdown.timeoutMillis 默认值应为 10000", 10000L, config.shutdownTimeoutMillis());
     }
 
     /**
@@ -69,11 +67,9 @@ public class JobConfigTest {
         Properties props = props(JobConfig.SCAN_PACKAGES_KEY, "cn.acme.job");
         props.setProperty(JobConfig.POOL_SIZE_KEY, "   ");
         props.setProperty(JobConfig.POOL_QUEUE_KEY, "");
-        props.setProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, " ");
         JobConfig config = JobConfig.parse(props);
         assertEquals("空白值应按缺省处理", Runtime.getRuntime().availableProcessors(), config.poolSize());
         assertEquals("空白值应按缺省处理", 256, config.poolQueueSize());
-        assertEquals("空白值应按缺省处理", 10000L, config.shutdownTimeoutMillis());
     }
 
     /**
@@ -94,11 +90,9 @@ public class JobConfigTest {
         Properties props = props(JobConfig.SCAN_PACKAGES_KEY, "cn.acme.job");
         props.setProperty(JobConfig.POOL_SIZE_KEY, "4");
         props.setProperty(JobConfig.POOL_QUEUE_KEY, "64");
-        props.setProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, "0");
         JobConfig config = JobConfig.parse(props);
         assertEquals(4, config.poolSize());
         assertEquals(64, config.poolQueueSize());
-        assertEquals("shutdown.timeoutMillis 允许为 0（不等待）", 0L, config.shutdownTimeoutMillis());
     }
 
     // ------------------------------------------------------------------ 缺失 / 空值 / 含空项
@@ -162,21 +156,12 @@ public class JobConfigTest {
     }
 
     /**
-     * {@code job.shutdown.timeoutMillis} 越界（{@code >= 0}）。
-     */
-    @Test
-    public void shutdownTimeoutOutOfRangeFails() {
-        assertConfigInvalid(withShutdownTimeout("-1"), JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, "-1");
-    }
-
-    /**
-     * 数值键非整数：同样是 {@code JobException}，消息含键名与原值，底层解析异常保留为 cause。
+     * 数值键非整数：同样是 {@code IllegalArgumentException}，消息含键名与原值，底层解析异常保留为 cause。
      */
     @Test
     public void nonNumericValuesFailWithCause() {
         assertNonNumeric(withPoolSize("abc"), JobConfig.POOL_SIZE_KEY, "abc");
         assertNonNumeric(withPoolQueue("1.5"), JobConfig.POOL_QUEUE_KEY, "1.5");
-        assertNonNumeric(withShutdownTimeout("10s"), JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, "10s");
     }
 
     // ------------------------------------------------------------------ 辅助方法
@@ -215,17 +200,7 @@ public class JobConfigTest {
     }
 
     /**
-     * @param timeout 停机等待上限取值
-     * @return 只配了必填键与停机等待上限的配置集合
-     */
-    private static Properties withShutdownTimeout(String timeout) {
-        Properties props = props(JobConfig.SCAN_PACKAGES_KEY, "cn.acme.job");
-        props.setProperty(JobConfig.SHUTDOWN_TIMEOUT_MILLIS_KEY, timeout);
-        return props;
-    }
-
-    /**
-     * 断言配置解析失败为 {@code JobException}，消息含键名（与原值，如有）。
+     * 断言配置解析失败为 {@code IllegalArgumentException}，消息含键名（与原值，如有）。
      *
      * @param props 配置集合，{@code null} 表示空配置
      * @param key 期望出现在消息中的键名
@@ -234,8 +209,8 @@ public class JobConfigTest {
     private static void assertConfigInvalid(Properties props, String key, String rawValue) {
         try {
             JobConfig.parse(props);
-            fail("配置非法时应抛 JobException，键：" + key);
-        } catch (JobException e) {
+            fail("配置非法时应抛 IllegalArgumentException，键：" + key);
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含键名 " + key + "，实际：" + e.getMessage(), e.getMessage().contains(key));
             if (rawValue != null) {
                 assertTrue("消息应含原值 '" + rawValue + "'，实际：" + e.getMessage(),
@@ -245,7 +220,7 @@ public class JobConfigTest {
     }
 
     /**
-     * 断言「数值无法解析」的失败：{@code JobException} + 键名 + 原值 + 非空 cause。
+     * 断言「数值无法解析」的失败：{@code IllegalArgumentException} + 键名 + 原值 + 非空 cause。
      *
      * @param props 配置集合
      * @param key 期望出现在消息中的键名
@@ -254,8 +229,8 @@ public class JobConfigTest {
     private static void assertNonNumeric(Properties props, String key, String rawValue) {
         try {
             JobConfig.parse(props);
-            fail("非整数取值应抛 JobException，键：" + key);
-        } catch (JobException e) {
+            fail("非整数取值应抛 IllegalArgumentException，键：" + key);
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应含键名 " + key + "，实际：" + e.getMessage(), e.getMessage().contains(key));
             assertTrue("消息应含原值 " + rawValue + "，实际：" + e.getMessage(),
                     e.getMessage().contains(rawValue));

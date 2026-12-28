@@ -14,9 +14,9 @@ import java.util.List;
 /**
  * 演示任务目录：<b>demo 侧唯一的一份任务元数据</b>，含触发方式描述与「下次触发时间」的自算规则。
  *
- * <p>模块公共面只有 {@code JobKit.names()} 与 {@code JobKit.state()}，{@code JobEvent} 里也没有
- * {@code period} / {@code cron} / {@code nextFireTime}。因此「触发方式」与「下次触发时间」这两项由本类
- * 按 demo 自己的注解常量自算——<b>不是模块能力</b>，也不读模块内部类、不依赖 Quartz：</p>
+ * <p>模块不提供公共观测面，{@code JobEvent} 里也没有 {@code period} / {@code cron} / {@code nextFireTime}。
+ * 因此任务元数据（触发方式描述）与「下次触发时间」这两项由本类按 demo 自己的注解常量提供并自算——
+ * <b>不是模块能力</b>，也不读模块内部类、不依赖 Quartz：</p>
  *
  * <ul>
  *   <li>cron：表达式 {@code 0/5 * * * * ?} 的触发点是「秒数被 5 整除」的时刻，故按 5 秒对齐 epoch 求下一个点；</li>
@@ -283,36 +283,36 @@ public final class DemoJobCatalog {
         }
 
         /**
-         * @return {@code @FixedRate} 的 period；非 fixedRate 任务返回 {@code null}（页面显示用）
+         * @return {@code @Job(fixedRate = ...)} 的间隔；非 fixedRate 任务返回 {@code null}（页面显示用）
          */
         public Long periodOrNull() {
             return mode == Mode.FIXED_RATE ? Long.valueOf(beat) : null;
         }
 
         /**
-         * @return {@code @FixedDelay} 的 delay；非 fixedDelay 任务返回 {@code null}（页面显示用）
+         * @return {@code @Job(fixedDelay = ...)} 的延迟；非 fixedDelay 任务返回 {@code null}（页面显示用）
          */
         public Long delayOrNull() {
             return mode == Mode.FIXED_DELAY ? Long.valueOf(beat) : null;
         }
 
         /**
-         * 触发方式描述，形如 {@code @FixedRate(period = 3000, initialDelay = 2000)}。
+         * 触发方式描述，形如 {@code @Job(fixedRate = 3000, initialDelay = 2000)}。
          *
          * @return 注解形式的描述文本
          */
         public String triggerText() {
             if (mode == Mode.CRON) {
-                return "@Cron(\"" + expression + "\")";
+                return "@Job(cron = \"" + expression + "\")";
             }
             if (mode == Mode.FIXED_RATE) {
                 return initialDelay > 0L
-                        ? "@FixedRate(period = " + beat + ", initialDelay = " + initialDelay + ")"
-                        : "@FixedRate(period = " + beat + ")";
+                        ? "@Job(fixedRate = " + beat + ", initialDelay = " + initialDelay + ")"
+                        : "@Job(fixedRate = " + beat + ")";
             }
             return initialDelay > 0L
-                    ? "@FixedDelay(delay = " + beat + ", initialDelay = " + initialDelay + ")"
-                    : "@FixedDelay(delay = " + beat + ")";
+                    ? "@Job(fixedDelay = " + beat + ", initialDelay = " + initialDelay + ")"
+                    : "@Job(fixedDelay = " + beat + ")";
         }
 
         /**

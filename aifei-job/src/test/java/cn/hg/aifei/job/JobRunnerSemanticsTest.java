@@ -15,22 +15,24 @@ import static org.junit.Assert.assertTrue;
 import cn.hg.aifei.job.internal.JobEvents;
 import cn.hg.aifei.job.internal.JobSchedule;
 import cn.hg.aifei.job.internal.JobScheduler;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
+import cn.hg.aifei.job.internal.JobTrigger;
 import cn.hg.aifei.job.local.QuartzCronCalculator;
 import cn.hg.aifei.job.support.EventProbe;
 import cn.hg.aifei.job.support.TestJobs;
 import cn.hg.aifei.job.support.TestLogs;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 调度内核闭环语义：注册 → 触发 → 执行、同一任务不重叠、任务异常隔离且续排不断链、
+ * 调度内核闭环语义：注册 → 触发 → 执行、同一任务不重叠、任务异常（含 {@code Error}）隔离且续排不断链、
  * 任务体异常绝不外抛、固定延迟触发同样闭环。
  *
  * <p>全部等待为 {@code CountDownLatch} / 监视器 + <b>5s 宽松超时</b>；{@code period} 取 20ms 级以缩短用例时长；
@@ -107,7 +109,7 @@ public class JobRunnerSemanticsTest {
     }
 
     /**
-     * 解除全部阻塞、停机、清观测面、还原处理器，并断言全程无未捕获异常。
+     * 解除全部阻塞、停机、还原处理器，并断言全程无未捕获异常。
      */
     @After
     public void tearDown() {
@@ -117,7 +119,6 @@ public class JobRunnerSemanticsTest {
         if (scheduler != null) {
             scheduler.stop();
         }
-        JobStore.clear();
         Thread.setDefaultUncaughtExceptionHandler(previousHandler);
         assertTrue("任务体异常不得外抛，实际收到：" + uncaught, uncaught.isEmpty());
     }
@@ -125,8 +126,7 @@ public class JobRunnerSemanticsTest {
     // ------------------------------------------------------------------ 注册 → 触发 → 执行
 
     /**
-     * 闭环：已注册任务按 {@code initialDelay} 到点触发并跑完任务体，{@code STARTED → SUCCESS} 成对到达，
-     * 且 {@code names()} 可见该任务。
+     * 闭环：已注册任务按 {@code initialDelay} 到点触发并跑完任务体，{@code STARTED → SUCCESS} 成对到达。
      */
     @Test
     public void registeredTaskIsTriggeredAndExecuted() {
@@ -141,7 +141,6 @@ public class JobRunnerSemanticsTest {
                 TestJobs.TIMEOUT_MILLIS));
 
         assertTrue("任务体应至少执行两次，实际 " + body.runs(), body.runs() >= 2);
-        assertTrue("观测面应可见已注册任务", JobKit.names().contains(task.name()));
     }
 
     /**
@@ -200,7 +199,7 @@ public class JobRunnerSemanticsTest {
     }
 
     /**
-     * 任务体异常不外抛：{@code FAILED} 已记账且未捕获异常收集器为空（执行层线程不得带异常结束）。
+     * 任务体异常不外抛：{@code FAILED} 已分发且未捕获异常收集器为空（执行层线程不得带异常结束）。
      */
     @Test
     public void taskExceptionNeverEscapesExecutor() {
@@ -215,10 +214,32 @@ public class JobRunnerSemanticsTest {
         assertEquals("异常不外抛，故不应有 SUCCESS", 0, probe.count(task.name(), JobEvent.Phase.SUCCESS));
     }
 
+    // ------------------------------------------------------------------ Error 隔离
+
+    /**
+     * 任务体抛出 {@link Error} 同样就地隔离：分发 {@code FAILED}（原样解包、非反射包装）、该任务后续周期继续触发，
+     * 且执行层线程不得因 {@code Error} 结束（否则任务链断裂、未捕获异常收集器非空）。
+     */
+    @Test
+    public void taskErrorIsIsolatedAndChainContinues() throws NoSuchMethodException {
+        ErrorJob job = new ErrorJob();
+        Method method = ErrorJob.class.getDeclaredMethod("explode");
+        String name = "cn.hg.aifei.job.JobRunnerSemanticsTest$ErrorJob#explode";
+        JobTask task = new JobTask(name, job, method, JobTrigger.fixedRate(PERIOD, 0L, name));
+        start(POOL_SIZE, POOL_QUEUE, SHUTDOWN_TIMEOUT_MILLIS, task);
+
+        assertTrue("Error 任务应至少失败两次（续排不断链）",
+                probe.awaitPhase(name, JobEvent.Phase.FAILED, 2, TestJobs.TIMEOUT_MILLIS));
+        assertTrue("Error 任务应持续执行，实际 " + job.runs(), job.runs() >= 2);
+        JobEvent failed = firstFailed(probe.eventsOf(name));
+        assertSame("Error 应原样解包（不经反射包装）", ErrorJob.BOOM, failed.error());
+        assertTrue("Error 不得外抛，实际收到：" + uncaught, uncaught.isEmpty());
+    }
+
     // ------------------------------------------------------------------ 固定延迟闭环
 
     /**
-     * 固定延迟触发同样闭环：{@code @FixedDelay} 任务按「上次结束 + 延迟」触发至少两次。
+     * 固定延迟触发同样闭环：固定延迟任务按「上次结束 + 延迟」触发至少两次。
      */
     @Test
     public void fixedDelayTaskKeepsTriggering() {
@@ -231,6 +252,38 @@ public class JobRunnerSemanticsTest {
                 probe.awaitPhase(task.name(), JobEvent.Phase.STARTED, 2, TestJobs.TIMEOUT_MILLIS));
         assertTrue("应至少成功两次", probe.awaitPhase(task.name(), JobEvent.Phase.SUCCESS, 2,
                 TestJobs.TIMEOUT_MILLIS));
+    }
+
+    /**
+     * 必抛 {@link Error} 的任务类：验证 {@code catch Throwable} 的隔离口径（{@code Error} 不得杀死池线程）。
+     */
+    public static final class ErrorJob {
+
+        /**
+         * 每轮抛出的错误；同一实例便于断言解包后的对象身份。
+         */
+        private static final AssertionError BOOM = new AssertionError("boom-error");
+
+        /**
+         * 任务体被调用的次数。
+         */
+        private final AtomicInteger runs = new AtomicInteger();
+
+        /**
+         * 任务方法：必抛 {@link Error}。
+         */
+        @Job(fixedRate = 20)
+        public void explode() {
+            runs.incrementAndGet();
+            throw BOOM;
+        }
+
+        /**
+         * @return 任务体被调用的次数
+         */
+        int runs() {
+            return runs.get();
+        }
     }
 
     // ------------------------------------------------------------------ 装配
@@ -249,7 +302,7 @@ public class JobRunnerSemanticsTest {
     }
 
     /**
-     * 手工装配调度内核并启动；同时把运行期任务表安装到 {@link JobStore}，使 {@code JobKit} 可观测。
+     * 手工装配调度内核并启动。
      *
      * @param poolSize 执行层线程数
      * @param poolQueue 执行层队列容量
@@ -257,10 +310,8 @@ public class JobRunnerSemanticsTest {
      * @param tasks 任务定义
      */
     private void start(int poolSize, int poolQueue, long shutdownTimeoutMillis, JobTask... tasks) {
-        JobStore store = TestJobs.store(tasks);
-        JobStore.install(store);
-        scheduler = new JobScheduler(TestJobs.config(poolSize, poolQueue, shutdownTimeoutMillis), store,
-                new JobEvents(probe), new JobSchedule(new QuartzCronCalculator()));
+        scheduler = new JobScheduler(TestJobs.config(poolSize, poolQueue), TestJobs.registry(tasks),
+                new JobEvents(probe), new JobSchedule(new QuartzCronCalculator()), shutdownTimeoutMillis);
         scheduler.start();
     }
 }

@@ -8,7 +8,7 @@ package cn.hg.aifei.job.demo.job;
 
 import cn.aifei.aop.Singleton;
 import cn.aifei.log.Log;
-import cn.hg.aifei.job.FixedRate;
+import cn.hg.aifei.job.Job;
 
 /**
  * 固定频率演示任务：每 3 秒触发一次，首次延迟 2 秒。
@@ -32,7 +32,7 @@ public class DemoFixedRateJob {
     /**
      * 固定频率任务体：睡 300 ms 模拟业务处理。
      */
-    @FixedRate(period = DemoJobCatalog.FIXED_RATE_PERIOD_MILLIS,
+    @Job(fixedRate = DemoJobCatalog.FIXED_RATE_PERIOD_MILLIS,
             initialDelay = DemoJobCatalog.FIXED_RATE_INITIAL_DELAY_MILLIS)
     public void refreshStatus() {
         boolean interrupted = DemoWork.pause(WORK_MILLIS);

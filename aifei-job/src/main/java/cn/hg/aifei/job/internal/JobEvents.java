@@ -12,9 +12,9 @@ import cn.hg.aifei.job.JobListener;
 
 /**
  * 监听器分发的唯一定义点：同步回调、运行在产生该事件的线程上，回调抛出的任何 {@link Throwable} 都被就地捕获记录
- * 且<b>绝不上抛</b>（监听器属可选观测设施，不得影响任务执行、终态记账与后续触发）。事件装配的唯一入口是
+ * 且<b>绝不上抛</b>（监听器属可选观测设施，不得影响任务执行与后续触发）。事件装配的唯一入口是
  * {@link JobEvent#of(String, long, JobEvent.Phase, Throwable)}，本类与调度内核都不自行构造事件；无监听器时直接
- * 返回，事件照常产生与记账，只是没有送达方。
+ * 返回，事件照常产生，只是没有送达方。
  */
 public final class JobEvents {
 

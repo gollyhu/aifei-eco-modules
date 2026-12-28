@@ -4,14 +4,15 @@
  * 无构建工具、无外部依赖、零 CDN。
  *
  * 数据全部来自本进程运行中的 aifei-job 实例（全 GET，HTTP 恒 200，信封 { code, msg, data }，code=0 为成功）：
- * - /job/demo/names          JobKit.names()：已注册任务名
- * - /job/demo/state          JobKit.state()：任务名 → { phase, triggerTime, triggerAt, error }（只有最近终态）
  * - /job/demo/events         监听器环形缓冲（最新在前）：{ seq, taskName, phase, triggerTime, triggerAt, threadName, error }
- *                            —— 执行中 / 到点触发 / 跳过三类视图的唯一来源
+ *                            —— 执行情况（到点触发 / 跳过 / 异常 / 执行中）的唯一来源
  * - /job/demo/events/clear   清空事件流：{ cleared, remaining, capacity }
- * - /job/demo/tasks          任务清单：{ name, biz, mode, trigger, rhythm, registered, lastPhase, lastTriggerAt,
- *                            running, nextFireTime, nextFireAt }（触发方式与下次触发时间由 demo 自算，非模块能力）
+ * - /job/demo/tasks          任务清单：{ name, biz, mode, trigger, rhythm, expression, period, delay, initialDelay,
+ *                            lastPhase, lastTriggerTime, lastTriggerAt, running, nextFireTime, nextFireAt }
+ *                            （任务元数据与下次触发时间由 demo 自算，非模块能力；最近阶段取事件流）
  * - /job/demo/shutdown       停机三步 + 在途 / 跳过统计（只读，applying 恒 false，不真停应用）
+ *
+ * 模块不提供公共观测面（无任务状态查询类端点），页面也不调用这类端点。
  * ========================================================================== */
 
 (function () {
@@ -49,8 +50,6 @@
      * 端点地址：与 JobDemoService 的 @Path 一一对应。
      */
     var ENDPOINTS = {
-        names: "/job/demo/names",
-        state: "/job/demo/state",
         events: "/job/demo/events",
         eventsClear: "/job/demo/events/clear",
         tasks: "/job/demo/tasks",
@@ -160,12 +159,12 @@
      */
     function skipText(source) {
         if (source === "reject") {
-            return "提交被拒：执行队列已满，唤醒层就地记账 SKIPPED（事件时间为原计划触发时刻），节拍基准随之重置";
+            return "提交被拒：执行队列已满，唤醒层就地分发 SKIPPED（事件时间为原计划触发时刻），节拍基准随之重置";
         }
         if (source === "overrun") {
-            return "fixedRate 超时：本轮耗时越过下个计划点，执行层记 SKIPPED（事件时间为原计划触发时刻），节拍基准重置为当前时刻";
+            return "fixedRate 超时：本轮耗时越过下个计划点，执行层分发 SKIPPED（事件时间为原计划触发时刻），节拍基准重置为当前时刻";
         }
-        return "其他来源（如停机中断）：非唤醒 / 执行线程记账的 SKIPPED";
+        return "其他来源（如停机中断）：非唤醒 / 执行线程分发的 SKIPPED";
     }
 
     /**
@@ -176,7 +175,7 @@
      */
     function eventDesc(ev) {
         if (ev.phase === "STARTED") {
-            return "到点触发：已提交执行层执行（STARTED 不记账，state() 里仍保留上一次终态）";
+            return "到点触发：已提交执行层执行（STARTED 只表示开始，本轮结果随后的终态事件到达）";
         }
         if (ev.phase === "SUCCESS") {
             return "本轮执行完成：续排在 finally 中完成，节拍不受异常影响";
@@ -294,14 +293,11 @@
             var lastRefreshAt = Vue.ref("—");
 
             // ---- 数据（全部来自端点） ----
-            var names = Vue.ref([]);
             var rows = Vue.ref([]);
             var events = Vue.ref([]);
             var eventCapacity = Vue.ref(DEFAULT_EVENT_CAPACITY);
-            var stateMap = Vue.reactive({});
             var shutdown = Vue.reactive({
                 applying: false,
-                timeoutMillis: 0,
                 poolSize: 0,
                 queueCapacity: 0,
                 steps: [],
@@ -439,36 +435,10 @@
                 }
             }
 
-            /* ---------- JobKit.state() ---------- */
-
-            /**
-             * 落实 state()：整表替换，键为任务全名。
-             *
-             * @param {object} data 后端返回的 map
-             */
-            function applyState(data) {
-                var existing = Object.keys(stateMap);
-                for (var i = 0; i < existing.length; i++) {
-                    delete stateMap[existing[i]];
-                }
-                if (!data) {
-                    return;
-                }
-                var keys = Object.keys(data);
-                for (var k = 0; k < keys.length; k++) {
-                    var item = data[keys[k]] || {};
-                    stateMap[keys[k]] = {
-                        phase: item.phase || "",
-                        triggerAt: item.triggerAt || "—",
-                        error: item.error || ""
-                    };
-                }
-            }
-
             /* ---------- 任务清单 ---------- */
 
             /**
-             * 由 /tasks + /state + 事件流重建任务行；保留上一轮的高亮标记，避免闪烁被重置。
+             * 由 /tasks + 事件流重建任务行；保留上一轮的高亮标记，避免闪烁被重置。
              *
              * @param {Array} list 后端任务数组
              */
@@ -482,23 +452,21 @@
                     var task = list[i] || {};
                     var name = task.name || "";
                     var old = previous[name];
-                    var st = stateMap[name] || null;
                     var latest = latestByTask[name] || null;
                     var running = task.running === true;
+                    var lastPhase = task.lastPhase || "";
                     built.push({
                         name: name,
                         biz: task.biz || "",
                         triggerText: task.trigger || "—",
                         rhythmText: task.rhythm || "—",
-                        registered: task.registered === true,
                         running: running,
                         runThread: running && latest ? latest.threadName : "—",
                         lastTriggerAt: task.lastTriggerAt || "—",
                         nextFireAt: task.nextFireAt || "—",
                         countdownText: countdownText(numberOr(task.nextFireTime, 0)),
-                        statePhase: st && st.phase ? st.phase : "",
-                        stateTriggerAt: st && st.triggerAt ? st.triggerAt : "—",
-                        phaseNote: st && st.phase ? "state() 最近终态" : "从未产生终态（执行中的任务也不入 state()）",
+                        lastPhase: lastPhase,
+                        phaseNote: lastPhase ? "事件流最近事件" : "尚无事件",
                         firing: old ? old.firing === true : false
                     });
                 }
@@ -517,7 +485,6 @@
                     return;
                 }
                 shutdown.applying = data.applying === true;
-                shutdown.timeoutMillis = numberOr(data.timeoutMillis, 0);
                 shutdown.poolSize = numberOr(data.poolSize, 0);
                 shutdown.queueCapacity = numberOr(data.queueCapacity, 0);
                 shutdown.runningTotal = numberOr(data.runningTotal, 0);
@@ -531,7 +498,7 @@
                         key: "step-" + i,
                         text: steps[i],
                         badge: i === 0 ? "停机语义 · 立即"
-                            : (i === 1 ? "最多等待 " + shutdown.timeoutMillis + " ms" : "仅超时才发生")
+                            : (i === 1 ? "最多等待 10 秒" : "仅超时才发生")
                     });
                 }
                 shutdown.steps = built;
@@ -564,8 +531,6 @@
                 }
                 refreshing.value = true;
                 return Promise.all([
-                    fetchJson(ENDPOINTS.names),
-                    fetchJson(ENDPOINTS.state),
                     fetchJson(ENDPOINTS.events),
                     fetchJson(ENDPOINTS.tasks),
                     fetchJson(ENDPOINTS.shutdown)
@@ -573,12 +538,10 @@
                     if (disposed) {
                         return;
                     }
-                    names.value = result[0] || [];
-                    applyState(result[1]);
-                    var eventList = result[2] || [];
+                    var eventList = result[0] || [];
                     collectLatest(eventList);
-                    buildRows(result[3] || []);
-                    applyShutdown(result[4]);
+                    buildRows(result[1] || []);
+                    applyShutdown(result[2]);
                     applyEvents(eventList);
                     backendOk.value = true;
                     backendMsg.value = "";
@@ -702,29 +665,6 @@
                 return shutdown.poolSize + " 线程 · 队列 " + shutdown.queueCapacity;
             });
 
-            var namesText = Vue.computed(function () {
-                if (names.value.length === 0) {
-                    return firstLoaded.value ? "（空：未注册任何任务，或已停机）" : "（加载中）";
-                }
-                return names.value.join(" · ");
-            });
-
-            var stateRows = Vue.computed(function () {
-                var list = [];
-                var keys = Object.keys(stateMap);
-                keys.sort();
-                for (var i = 0; i < keys.length; i++) {
-                    var item = stateMap[keys[i]] || {};
-                    list.push({
-                        name: keys[i],
-                        phase: item.phase || "",
-                        triggerAt: item.triggerAt || "—",
-                        error: item.error || ""
-                    });
-                }
-                return list;
-            });
-
             var counts = Vue.computed(function () {
                 var c = {started: 0, success: 0, failed: 0, skipped: 0, reject: 0, overrun: 0, other: 0};
                 var list = events.value;
@@ -786,7 +726,7 @@
                 if (!firstLoaded.value) {
                     return "尚未取到任务清单：正在连接后端…";
                 }
-                return "后端返回的任务清单为空（未注册任务，或调度内核已停机）。";
+                return "后端返回的任务清单为空。";
             });
 
             /* ---------- 生命周期 ---------- */
@@ -840,13 +780,10 @@
                 clearMsg: clearMsg,
                 lastRefreshAt: lastRefreshAt,
                 // 数据
-                names: names,
-                namesText: namesText,
                 rows: rows,
                 emptyRowsText: emptyRowsText,
                 events: events,
                 eventCapacity: eventCapacity,
-                stateRows: stateRows,
                 shutdown: shutdown,
                 counts: counts,
                 isolationText: isolationText,

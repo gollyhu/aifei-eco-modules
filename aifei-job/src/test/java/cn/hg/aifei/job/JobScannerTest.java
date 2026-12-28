@@ -7,17 +7,17 @@
 package cn.hg.aifei.job;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import cn.hg.aifei.job.internal.JobRegistry;
 import cn.hg.aifei.job.internal.JobScanner;
-import cn.hg.aifei.job.internal.JobStore;
 import cn.hg.aifei.job.internal.JobTask;
 import cn.hg.aifei.job.internal.JobTrigger;
 import cn.hg.aifei.job.support.StubCronCalculator;
 import cn.hg.aifei.job.support.TestJobContainer;
 import cn.hg.aifei.job.support.TestLogs;
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -29,14 +29,15 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 注解扫描与方法校验用例：{@code static} / 有返回值 / 非法参数 / 多触发注解 / 非法 cron / 扫不到任务 / 任务名判重。
+ * 注解扫描、任务名格式与方法校验用例：{@code static} / 有返回值 / 有参数 / 非 {@code public} / 属性未设置或越界 /
+ * 非法 cron / 扫不到任务 / 任务名判重 / 重载同名与继承取声明类。
  *
  * <p>扫描器只依赖两个内部契约（{@code JobContainer} / {@code CronCalculator}），本类用
  * {@code support.TestJobContainer} 与 {@code support.StubCronCalculator} 替身装配，<b>不连框架容器</b>；
  * 表达式语义本身由 {@code CronExpressionCasesTest} 独立覆盖。</p>
  *
- * <p>失败消息的定位口径一律是「任务名 = 类全名#方法名」，用例把期望值写成
- * {@code 类的全名 + "#" + 方法名}（由反射取类全名，<b>不经</b>被测的 {@code JobNames} 推导）。</p>
+ * <p>失败消息的定位口径一律是「任务名 = 类全名#方法名」，用例把期望值写成 {@code 类的全名 + "#" + 方法名}
+ * （由反射取类全名，<b>不经</b>被测的 {@link JobScanner#taskNameOf(Method)} 推导）。</p>
  */
 public class JobScannerTest {
 
@@ -93,10 +94,56 @@ public class JobScannerTest {
         scanner = new JobScanner(container, cron, Collections.singletonList(SCAN_PACKAGE));
     }
 
+    // ------------------------------------------------------------------ 任务名格式
+
+    /**
+     * 任务名 = 类全名 + {@code #} + 方法名，分隔符只有一个 {@code #}。
+     */
+    @Test
+    public void taskNameIsClassFullNameHashMethodName() {
+        String actual = JobScanner.taskNameOf(method(SimpleJob.class, "tick"));
+        assertEquals("任务名应为「类全名#方法名」",
+                "cn.hg.aifei.job.JobScannerTest$SimpleJob#tick", actual);
+        assertEquals("分隔符应恰好出现一次", 1, countHash(actual));
+        assertTrue("任务名应以类全名开头", actual.startsWith("cn.hg.aifei.job.JobScannerTest$SimpleJob"));
+    }
+
+    /**
+     * 命名只依赖「声明类全名 + 方法名」，与调用次数、调用顺序无关。
+     */
+    @Test
+    public void taskNameIsStableAcrossCalls() {
+        Method method = method(SimpleJob.class, "tick");
+        String first = JobScanner.taskNameOf(method);
+        String second = JobScanner.taskNameOf(method);
+        assertEquals("同一方法的任务名应恒等", first, second);
+        assertEquals("任务名不得随调用变化",
+                "cn.hg.aifei.job.JobScannerTest$SimpleJob#tick", JobScanner.taskNameOf(method));
+    }
+
+    /**
+     * 任务名只由「声明类全名 + 方法名」构成：同名重载得到同一任务名（故不可能同时注册），继承方法取<b>声明类</b>全名。
+     *
+     * @throws NoSuchMethodException 反射取方法失败
+     */
+    @Test
+    public void taskNameOfOverloadsShareNameAndInheritedMethodUsesDeclaringClass() throws NoSuchMethodException {
+        Method noArg = OverloadJob.class.getDeclaredMethod("tick");
+        Method withArg = OverloadJob.class.getDeclaredMethod("tick", String.class);
+        assertEquals("重载方法应得到同一任务名（只含类全名与方法名）", JobScanner.taskNameOf(noArg),
+                JobScanner.taskNameOf(withArg));
+        assertEquals("重载任务名应为硬编码字面量", "cn.hg.aifei.job.JobScannerTest$OverloadJob#tick",
+                JobScanner.taskNameOf(withArg));
+
+        Method inherited = ChildJob.class.getMethod("tick");
+        assertEquals("继承方法应取声明类（父类）全名", "cn.hg.aifei.job.JobScannerTest$BaseTickJob#tick",
+                JobScanner.taskNameOf(inherited));
+    }
+
     // ------------------------------------------------------------------ 正常扫描
 
     /**
-     * 合法扫描：两种触发方式各产出一个任务，任务名、触发参数与实例均符合契约。
+     * 合法扫描：两种触发属性各产出一个任务，任务名与触发参数符合契约。
      */
     @Test
     public void validScanProducesTasks() {
@@ -116,16 +163,14 @@ public class JobScannerTest {
         JobTask cronTask = tasks.get(taskName(ValidCronJob.class, "tick"));
         assertEquals("cron 任务的触发方式应为 CRON", JobTrigger.Kind.CRON, cronTask.trigger().kind());
         assertEquals("cron 表达式应原样保留", VALID_CRON, cronTask.trigger().cron());
-        assertSame("任务实例应来自容器", cronJob, cronTask.instance());
         assertTrue("扫描期应校验 cron 表达式，实际校验过的：" + cron.validatedExpressions(),
                 cron.validatedExpressions().contains(VALID_CRON));
 
         JobTask rateTask = tasks.get(taskName(ValidFixedRateJob.class, "poll"));
         assertEquals("fixedRate 任务的触发方式应为 FIXED_RATE",
                 JobTrigger.Kind.FIXED_RATE, rateTask.trigger().kind());
-        assertEquals("period 应原样保留", 1500L, rateTask.trigger().period());
+        assertEquals("间隔应原样保留", 1500L, rateTask.trigger().period());
         assertEquals("initialDelay 应原样保留", 250L, rateTask.trigger().initialDelay());
-        assertSame("任务实例应来自容器", rateJob, rateTask.instance());
     }
 
     // ------------------------------------------------------------------ 方法签名
@@ -147,10 +192,10 @@ public class JobScannerTest {
     }
 
     /**
-     * 参数既不是 {@code ()} 也不是 {@code (JobEvent)} 的方法不是任务方法。
+     * 有参数的方法不是任务方法（任务方法必须无参）。
      */
     @Test
-    public void methodWithIllegalParameterFails() {
+    public void methodWithParameterFails() {
         assertSignatureFails(StringParameterJob.class, "bad");
     }
 
@@ -165,31 +210,14 @@ public class JobScannerTest {
     // ------------------------------------------------------------------ 注解与表达式
 
     /**
-     * 同一方法声明多个触发注解：配置错误，启动即失败（消息含任务名与注解名）。
-     */
-    @Test
-    public void multipleTriggerAnnotationsFail() {
-        try {
-            scan(MultipleTriggerJob.class);
-            fail("同一方法多个触发注解应抛 JobException");
-        } catch (JobException e) {
-            String expected = taskName(MultipleTriggerJob.class, "bad");
-            assertTrue("消息应含任务名定位 " + expected + "，实际：" + e.getMessage(),
-                    e.getMessage().contains(expected));
-            assertTrue("消息应指出多触发注解，实际：" + e.getMessage(),
-                    e.getMessage().contains("multiple trigger annotations"));
-        }
-    }
-
-    /**
      * 非法 cron 表达式：启动即失败，消息含表达式<b>原文</b>与方法全名。
      */
     @Test
     public void illegalCronExpressionFailsWithExpressionLiteral() {
         try {
             scan(IllegalCronJob.class);
-            fail("非法 cron 表达式应抛 JobException");
-        } catch (JobException e) {
+            fail("非法 cron 表达式应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             String expected = taskName(IllegalCronJob.class, "bad");
             assertTrue("消息应含任务名定位 " + expected + "，实际：" + e.getMessage(),
                     e.getMessage().contains(expected));
@@ -199,18 +227,36 @@ public class JobScannerTest {
     }
 
     /**
-     * 触发注解属性越界（{@code @FixedRate} 不写 period，即默认值 0）：启动即失败，消息含属性名与方法全名。
+     * 触发属性越界（{@code fixedRate = -1}）：启动即失败，消息含属性名与方法全名。
      */
     @Test
     public void triggerParameterOutOfRangeFails() {
         try {
-            scan(ZeroPeriodJob.class);
-            fail("period 为 0 应抛 JobException");
-        } catch (JobException e) {
-            String expected = taskName(ZeroPeriodJob.class, "bad");
+            scan(NegativeFixedRateJob.class);
+            fail("fixedRate 为负应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            String expected = taskName(NegativeFixedRateJob.class, "bad");
             assertTrue("消息应含任务名定位 " + expected + "，实际：" + e.getMessage(),
                     e.getMessage().contains(expected));
-            assertTrue("消息应含属性名 period，实际：" + e.getMessage(), e.getMessage().contains("period"));
+            assertTrue("消息应含属性名 fixedRate，实际：" + e.getMessage(),
+                    e.getMessage().contains("fixedRate"));
+        }
+    }
+
+    /**
+     * 一个触发属性都没设置（{@code @Job} 不带任何属性）：启动即失败，消息含任务名与三个属性名。
+     */
+    @Test
+    public void noTriggerAttributeFails() {
+        try {
+            scan(NoTriggerJob.class);
+            fail("未设置触发属性应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            String expected = taskName(NoTriggerJob.class, "bad");
+            assertTrue("消息应含任务名定位 " + expected + "，实际：" + e.getMessage(),
+                    e.getMessage().contains(expected));
+            assertTrue("消息应列出三个属性名，实际：" + e.getMessage(),
+                    e.getMessage().contains("cron, fixedRate, fixedDelay"));
         }
     }
 
@@ -223,8 +269,8 @@ public class JobScannerTest {
     public void noTaskFoundFails() {
         try {
             scan(NoAnnotationJob.class);
-            fail("扫不到任务应抛 JobException");
-        } catch (JobException e) {
+            fail("扫不到任务应抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应列出扫描包 " + SCAN_PACKAGE + "，实际：" + e.getMessage(),
                     e.getMessage().contains(SCAN_PACKAGE));
         }
@@ -238,7 +284,7 @@ public class JobScannerTest {
         try {
             scan(InheritedJob.class);
             fail("继承的注解方法不应被注册，应抛 noTaskFound");
-        } catch (JobException e) {
+        } catch (IllegalArgumentException e) {
             assertTrue("消息应列出扫描包 " + SCAN_PACKAGE + "，实际：" + e.getMessage(),
                     e.getMessage().contains(SCAN_PACKAGE));
         }
@@ -248,14 +294,14 @@ public class JobScannerTest {
      * 同一方法被扫到两次（扫描包存在包含关系）：由任务表按任务名判重失败，不静默去重。
      */
     @Test
-    public void duplicateTaskNameFailsOnStore() {
+    public void duplicateTaskNameFailsOnRegistry() {
         container.register(ValidFixedRateJob.class, new ValidFixedRateJob());
         List<JobTask> tasks = scan(ValidFixedRateJob.class, ValidFixedRateJob.class);
         assertEquals("重复扫描应产出两个同名任务", 2, tasks.size());
         try {
-            new JobStore(tasks);
-            fail("重复任务名应在任务表构造期抛 JobException");
-        } catch (JobException e) {
+            new JobRegistry(tasks);
+            fail("重复任务名应在任务表构造期抛 IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
             String expected = taskName(ValidFixedRateJob.class, "poll");
             assertTrue("消息应含重复的任务名 " + expected + "，实际：" + e.getMessage(),
                     e.getMessage().contains(expected));
@@ -275,7 +321,7 @@ public class JobScannerTest {
     }
 
     /**
-     * 断言签名非法：{@code JobException} 且消息含「类全名#方法名」。
+     * 断言签名非法：{@code IllegalArgumentException} 且消息含「类全名#方法名」。
      *
      * @param type 候选类
      * @param methodName 违规方法名
@@ -284,8 +330,8 @@ public class JobScannerTest {
         try {
             new JobScanner(new TestJobContainer(), StubCronCalculator.accepting(VALID_CRON, CRON_NEXT),
                     Collections.singletonList(SCAN_PACKAGE)).scan(Collections.<Class<?>>singletonList(type));
-            fail("非法签名应抛 JobException：" + taskName(type, methodName));
-        } catch (JobException e) {
+            fail("非法签名应抛 IllegalArgumentException：" + taskName(type, methodName));
+        } catch (IllegalArgumentException e) {
             String expected = taskName(type, methodName);
             assertTrue("消息应含任务名定位 " + expected + "，实际：" + e.getMessage(),
                     e.getMessage().contains(expected));
@@ -299,6 +345,33 @@ public class JobScannerTest {
      */
     private static String taskName(Class<?> type, String methodName) {
         return type.getName() + "#" + methodName;
+    }
+
+    /**
+     * @param type 类
+     * @param name 方法名
+     * @return 方法对象
+     */
+    private static Method method(Class<?> type, String name) {
+        try {
+            return type.getDeclaredMethod(name);
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException("测试用方法缺失：" + name, e);
+        }
+    }
+
+    /**
+     * @param text 文本
+     * @return {@code #} 出现的次数
+     */
+    private static int countHash(String text) {
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '#') {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -318,6 +391,56 @@ public class JobScannerTest {
     // ------------------------------------------------------------------ 测试用任务类
 
     /**
+     * 同名重载方法类：任务名格式用例（不涉扫描）。
+     */
+    private static final class OverloadJob {
+
+        /**
+         * 无参重载。
+         */
+        public void tick() {
+        }
+
+        /**
+         * 带参重载。
+         *
+         * @param ignored 参数
+         */
+        public void tick(String ignored) {
+        }
+    }
+
+    /**
+     * 继承方法用例的父类。
+     */
+    private static class BaseTickJob {
+
+        /**
+         * 任务方法。
+         */
+        public void tick() {
+        }
+    }
+
+    /**
+     * 继承方法用例的子类：继承而来的 {@code tick} 声明类是 {@link BaseTickJob}。
+     */
+    private static final class ChildJob extends BaseTickJob {
+    }
+
+    /**
+     * 任务名格式用例的普通类。
+     */
+    private static final class SimpleJob {
+
+        /**
+         * 任务方法。
+         */
+        public void tick() {
+        }
+    }
+
+    /**
      * 合法 cron 任务（无参方法）。
      */
     private static final class ValidCronJob {
@@ -325,7 +448,7 @@ public class JobScannerTest {
         /**
          * 合法任务方法。
          */
-        @Cron(VALID_CRON)
+        @Job(cron = VALID_CRON)
         public void tick() {
         }
 
@@ -337,17 +460,15 @@ public class JobScannerTest {
     }
 
     /**
-     * 合法固定频率任务（{@code (JobEvent)} 参数）。
+     * 合法固定频率任务（无参方法）。
      */
     private static final class ValidFixedRateJob {
 
         /**
          * 合法任务方法。
-         *
-         * @param event 本次执行的 STARTED 快照
          */
-        @FixedRate(period = 1500L, initialDelay = 250L)
-        public void poll(JobEvent event) {
+        @Job(fixedRate = 1500L, initialDelay = 250L)
+        public void poll() {
         }
 
         /**
@@ -365,7 +486,7 @@ public class JobScannerTest {
         /**
          * 违规：static。
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public static void bad() {
         }
     }
@@ -380,23 +501,23 @@ public class JobScannerTest {
          *
          * @return 恒 0
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public int bad() {
             return 0;
         }
     }
 
     /**
-     * 参数非法的任务方法。
+     * 有参数的任务方法。
      */
     private static final class StringParameterJob {
 
         /**
-         * 违规：参数既不是空也不是 JobEvent。
+         * 违规：有参数。
          *
          * @param ignored 参数
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public void bad(String ignored) {
         }
     }
@@ -409,21 +530,33 @@ public class JobScannerTest {
         /**
          * 违规：非 public。
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         void bad() {
         }
     }
 
     /**
-     * 同时声明两个触发注解的任务方法。
+     * {@code fixedRate} 为负的任务方法。
      */
-    private static final class MultipleTriggerJob {
+    private static final class NegativeFixedRateJob {
 
         /**
-         * 违规：多触发注解。
+         * 违规：属性越界。
          */
-        @Cron(VALID_CRON)
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = -1L)
+        public void bad() {
+        }
+    }
+
+    /**
+     * 一个触发属性都没设置的任务方法。
+     */
+    private static final class NoTriggerJob {
+
+        /**
+         * 违规：三选一全未设置。
+         */
+        @Job
         public void bad() {
         }
     }
@@ -436,26 +569,13 @@ public class JobScannerTest {
         /**
          * 违规：表达式分钟越界。
          */
-        @Cron(ILLEGAL_CRON)
+        @Job(cron = ILLEGAL_CRON)
         public void bad() {
         }
     }
 
     /**
-     * 未设置 period 的固定频率任务方法。
-     */
-    private static final class ZeroPeriodJob {
-
-        /**
-         * 违规：period 取默认值 0。
-         */
-        @FixedRate
-        public void bad() {
-        }
-    }
-
-    /**
-     * 没有任何触发注解的类。
+     * 没有任何 {@code @Job} 注解的类。
      */
     private static final class NoAnnotationJob {
 
@@ -474,7 +594,7 @@ public class JobScannerTest {
         /**
          * 父类声明的任务方法。
          */
-        @FixedRate(period = 1000L)
+        @Job(fixedRate = 1000L)
         public void base() {
         }
     }

@@ -19,7 +19,7 @@ public interface CronCalculator {
     /**
      * 校验表达式；非法即抛启动期异常。
      *
-     * @throws cn.hg.aifei.job.JobException 表达式为 {@code null}、空白或无法解析
+     * @throws IllegalArgumentException 表达式为 {@code null}、空白或无法解析
      */
     void validate(String expression, String taskName);
 
@@ -27,7 +27,7 @@ public interface CronCalculator {
      * 计算 {@code epochMillis} 之后（严格晚于该时刻）的第一个触发时刻。
      *
      * @return 下次触发时刻，epoch 毫秒；表达式永不再触发时返回 {@link #NO_NEXT}
-     * @throws cn.hg.aifei.job.JobException 表达式为 {@code null}、空白或无法解析
+     * @throws IllegalArgumentException 表达式为 {@code null}、空白或无法解析
      */
     long nextAfter(String expression, long epochMillis, String taskName);
 }

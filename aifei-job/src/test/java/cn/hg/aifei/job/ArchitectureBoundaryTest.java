@@ -32,7 +32,7 @@ import org.junit.Test;
  *    唯一例外 cn.aifei.log.* 允许出现在任意包
  * ③ 全模块禁止 import org.slf4j.
  * ④ 全模块禁止 import java.sql.
- * ⑤ 根包顶层公共 .java 文件精确 7 个，且文件名集合精确相等
+ * ⑤ 根包顶层公共 .java 文件精确 3 个，且文件名集合精确相等
  * ⑥ 接入包存在且含 JobPlugin.java
  * </pre>
  *
@@ -74,19 +74,15 @@ public class ArchitectureBoundaryTest {
     /**
      * 根包公共类型的期望个数。
      */
-    private static final int EXPECTED_PUBLIC_TYPES = 7;
+    private static final int EXPECTED_PUBLIC_TYPES = 3;
 
     /**
      * 根包公共类型的期望文件名集合（唯一事实来源，防同名替换）。
      */
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "JobKit.java",
+            "Job.java",
             "JobEvent.java",
-            "JobListener.java",
-            "JobException.java",
-            "Cron.java",
-            "FixedRate.java",
-            "FixedDelay.java"
+            "JobListener.java"
     ));
 
     /**
@@ -177,7 +173,7 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁⑤：根包顶层公共类型精确 7 个，且文件名集合精确相等。
+     * 门禁⑤：根包顶层公共类型精确 3 个，且文件名集合精确相等。
      *
      * @throws IOException 遍历目录失败
      */
