@@ -11,7 +11,7 @@ import cn.hg.aifei.cache.internal.CacheManager;
 import cn.hg.aifei.tools.captcha.internal.CaptchaStore;
 import cn.hg.aifei.tools.captcha.internal.ClusterCaptchaStore;
 import cn.hg.aifei.tools.captcha.internal.LruCaptchaStore;
-import cn.hg.aifei.cache.internal.CounterFactory;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import cn.hg.aifei.cache.internal.CacheConfig;
 import org.junit.After;
 import org.junit.Test;
@@ -136,11 +136,11 @@ public class CaptchaStoreTest {
         Map<String, Object> data = new ConcurrentHashMap<String, Object>();
         Cache mock = mockCache(data);
         CacheManager.clear();
-        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, mock);
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, new CacheProviders.Instance(mock, null));
         return new ClusterCaptchaStore(maxFailures);
     }
 
-    /** 用动态代理实现 Cache + CounterFactory，值存内存 Map，不连任何外部缓存。 */
+    /** 用动态代理实现 Cache + CounterSource，值存内存 Map，不连任何外部缓存。 */
     private static Cache mockCache(final Map<String, Object> data) {
         final Counter counter = (Counter) Proxy.newProxyInstance(
                 Counter.class.getClassLoader(), new Class<?>[]{Counter.class},
@@ -186,7 +186,7 @@ public class CaptchaStoreTest {
             }
         };
         return (Cache) Proxy.newProxyInstance(
-                Cache.class.getClassLoader(), new Class<?>[]{Cache.class, CounterFactory.class}, handler);
+                Cache.class.getClassLoader(), new Class<?>[]{Cache.class, CacheProviders.CounterSource.class}, handler);
     }
 
     private static Object defaultValue(Class<?> type) {

@@ -16,7 +16,7 @@ import cn.aifei.aop.AopKit;
 import cn.aifei.log.LogKit;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.id.aifei.IdPlugin;
 import cn.hg.aifei.id.internal.IdHolder;
 import cn.hg.aifei.id.support.FakeCache;
@@ -75,7 +75,7 @@ public class IdKitTest {
         IdHolder.clear();
         AopKit.get().setAopFactory(new AopFactory());
         CacheManager.clear();
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(new FakeCounter()));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(new FakeCounter()));
     }
 
     /**

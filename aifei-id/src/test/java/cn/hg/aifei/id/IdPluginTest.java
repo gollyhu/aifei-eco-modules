@@ -19,7 +19,7 @@ import cn.aifei.log.NoLogFactory;
 import cn.aifei.util.Prop;
 import cn.hg.aifei.cache.CounterKit;
 import cn.hg.aifei.cache.internal.CacheManager;
-import cn.hg.aifei.cache.internal.Config;
+import cn.hg.aifei.cache.internal.CacheConfig;
 import cn.hg.aifei.id.aifei.IdPlugin;
 import cn.hg.aifei.id.internal.IdHolder;
 import cn.hg.aifei.id.internal.IdNames;
@@ -181,7 +181,7 @@ public class IdPluginTest {
     @Test
     public void startIsIdempotentWithoutReacquiringWorkerId() {
         FakeCounter counter = new FakeCounter();
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
 
         plugin = new IdPlugin(prop("id.worker.source", "cache", "id.state.ttlMillis", "60000"));
         plugin.start();
@@ -275,7 +275,7 @@ public class IdPluginTest {
         FakeCounter counter = new FakeCounter();
         counter.increaseAndRefreshTtl(IdNames.CACHE_NAME, IdNames.WORKER_COUNTER_KEY, 1025L,
                 Duration.ofMillis(ttlMillis));
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
 
         plugin = new IdPlugin(prop("id.worker.source", "cache",
                 "id.state.ttlMillis", String.valueOf(ttlMillis)));
@@ -442,7 +442,7 @@ public class IdPluginTest {
      */
     @Test
     public void notSharedBackendFailsWithMessageH() {
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.notShared(new FakeCounter()));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.notShared(new FakeCounter()));
 
         assertStartFailsWith(prop("id.worker.source", "cache"), MESSAGE_H);
         assertNotInstalled();
@@ -556,7 +556,7 @@ public class IdPluginTest {
      * @param counter 同源计数器，非空
      */
     private static void registerSharedCache(FakeCounter counter) {
-        CacheManager.register(Config.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
+        CacheManager.register(CacheConfig.MAIN_INSTANCE_NAME, FakeCache.shared(counter));
     }
 
     /**

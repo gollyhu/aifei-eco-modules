@@ -8,7 +8,7 @@ package cn.hg.aifei.id.support;
 
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.Counter;
-import cn.hg.aifei.cache.internal.CounterFactory;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -40,8 +40,8 @@ public final class FakeCache {
      * @param counter 与该缓存同源的计数器，非空
      * @return 缓存替身
      */
-    public static Cache shared(Counter counter) {
-        return create(counter, true);
+    public static CacheProviders.Instance shared(Counter counter) {
+        return new CacheProviders.Instance(create(counter, true), null);
     }
 
     /**
@@ -50,12 +50,12 @@ public final class FakeCache {
      * @param counter 与该缓存同源的计数器，非空
      * @return 缓存替身
      */
-    public static Cache notShared(Counter counter) {
-        return create(counter, false);
+    public static CacheProviders.Instance notShared(Counter counter) {
+        return new CacheProviders.Instance(create(counter, false), null);
     }
 
     /**
-     * 以动态代理同时实现 {@link Cache} 与 {@link CounterFactory}。
+     * 以动态代理同时实现 {@link Cache} 与 {@link CacheProviders.CounterSource}。
      *
      * @param counter 同源计数器
      * @param shared 后端是否为共享存储（{@code supportsCas()} 的返回值）
@@ -86,7 +86,7 @@ public final class FakeCache {
         };
         return (Cache) Proxy.newProxyInstance(
                 FakeCache.class.getClassLoader(),
-                new Class<?>[]{Cache.class, CounterFactory.class},
+                new Class<?>[]{Cache.class, CacheProviders.CounterSource.class},
                 handler);
     }
 }

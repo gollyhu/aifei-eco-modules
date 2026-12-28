@@ -8,14 +8,14 @@ package cn.hg.aifei.lock.support;
 
 import cn.hg.aifei.cache.Cache;
 import cn.hg.aifei.cache.Counter;
-import cn.hg.aifei.cache.internal.CounterFactory;
+import cn.hg.aifei.cache.internal.CacheProviders;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 缓存替身工厂：以动态代理实现 {@link Cache} 与 {@link CounterFactory}，仅支持 {@code supportsCas}
+ * 缓存替身工厂：以动态代理实现 {@link Cache} 与 {@link CacheProviders.CounterSource}，仅支持 {@code supportsCas}
  * 与 {@code createCounter}，其余方法抛 {@link UnsupportedOperationException}。
  */
 public final class FakeCaches {
@@ -33,8 +33,8 @@ public final class FakeCaches {
      * @param checks 能力查询计数；为 {@code null} 时不计数
      * @return 缓存替身
      */
-    public static Cache capability(boolean supportsCas, AtomicInteger checks) {
-        return create(supportsCas, checks, null);
+    public static CacheProviders.Instance capability(boolean supportsCas, AtomicInteger checks) {
+        return new CacheProviders.Instance(create(supportsCas, checks, null), null);
     }
 
     /**
@@ -43,8 +43,8 @@ public final class FakeCaches {
      * @param error 能力查询要抛出的异常
      * @return 缓存替身
      */
-    public static Cache failingCapability(RuntimeException error) {
-        return create(false, null, error);
+    public static CacheProviders.Instance failingCapability(RuntimeException error) {
+        return new CacheProviders.Instance(create(false, null, error), null);
     }
 
     /**
@@ -86,7 +86,7 @@ public final class FakeCaches {
         };
         return (Cache) Proxy.newProxyInstance(
                 FakeCaches.class.getClassLoader(),
-                new Class<?>[]{Cache.class, CounterFactory.class},
+                new Class<?>[]{Cache.class, CacheProviders.CounterSource.class},
                 handler);
     }
 
