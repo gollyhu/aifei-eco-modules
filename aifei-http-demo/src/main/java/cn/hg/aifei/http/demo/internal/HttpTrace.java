@@ -180,8 +180,8 @@ public final class HttpTrace {
         event.put("interceptor", interceptorName);
         event.put("attempt", attempt.attempt());
         event.put("resource", attempt.resource());
-        event.put("method", attempt.method());
-        event.put("url", attempt.url());
+        event.put("method", attempt.request().method());
+        event.put("url", attempt.request().url());
         event.put("elapsedMillis", attempt.elapsedMillis());
         HttpResponse response = attempt.response();
         event.put("status", response == null ? null : Integer.valueOf(response.statusCode()));

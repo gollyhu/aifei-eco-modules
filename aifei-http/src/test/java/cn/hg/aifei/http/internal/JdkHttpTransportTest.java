@@ -276,7 +276,8 @@ public class JdkHttpTransportTest {
 
         assertEquals(200, response.statusCode());
         assertNotNull("头查找应大小写不敏感", response.header("content-type"));
-        assertEquals(Arrays.asList("a=1", "b=2"), response.headerValues("SET-COOKIE"));
+        assertEquals("多值取首值", "a=1", response.header("SET-COOKIE"));
+        assertEquals(Arrays.asList("a=1", "b=2"), response.headers().get("set-cookie"));
         assertEquals("x=1", response.bodyAsString());
         assertTrue("耗时应非负", response.elapsedMillis() >= 0L);
         assertEquals(1, response.attempts());
@@ -329,6 +330,48 @@ public class JdkHttpTransportTest {
                 .exec(HttpRequest.get(server.url("/gzip")));
 
         assertEquals("gzip-payload", response.bodyAsString());
+    }
+
+    /**
+     * 非 gzip 数据解压失败 → {@link HttpException}，cause 为底层 IO 异常。
+     */
+    @Test
+    public void shouldFailOnBrokenGzipPayload() {
+        HttpException e = assertThrows(HttpException.class,
+                () -> client(config(HttpConfig.KEY_GZIP, "true")).exec(HttpRequest.get(server.url("/gzip/broken"))));
+
+        assertEquals("gzip 解压失败", e.getMessage());
+        assertTrue("cause 应为底层 IO 异常", e.getCause() instanceof IOException);
+    }
+
+    /**
+     * 解压后字节数再判一次上限：压缩体本身未超限，解压后超限仍失败。
+     */
+    @Test
+    public void shouldFailWhenDecompressedBodyExceedsLimit() {
+        Properties properties = new Properties();
+        properties.setProperty(HttpConfig.KEY_RETRY_INTERVAL, "0");
+        properties.setProperty(HttpConfig.KEY_GZIP, "true");
+        properties.setProperty(HttpConfig.KEY_MAX_RESPONSE_BYTES, "32");
+        HttpConfig config = HttpConfig.parse(properties);
+
+        HttpException e = assertThrows(HttpException.class,
+                () -> client(config).exec(HttpRequest.get(server.url("/gzip/big?bytes=2048"))));
+
+        assertTrue("消息应含生效上限值：" + e.getMessage(), e.getMessage().contains("32"));
+    }
+
+    /**
+     * 请求未带 {@code User-Agent} 时补内置默认值；逐请求写入可覆盖。
+     */
+    @Test
+    public void shouldSendDefaultUserAgentAndAllowOverride() {
+        HttpResponse byDefault = client(config()).exec(HttpRequest.get(server.url("/echo/user-agent")));
+        assertEquals("aifei-http/1.0.0", byDefault.bodyAsString());
+
+        HttpResponse overridden = client(config()).exec(HttpRequest.get(server.url("/echo/user-agent"))
+                .header("User-Agent", "demo-agent/2.0"));
+        assertEquals("demo-agent/2.0", overridden.bodyAsString());
     }
 
     /**

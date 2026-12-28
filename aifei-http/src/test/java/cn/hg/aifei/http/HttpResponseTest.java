@@ -14,6 +14,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +22,7 @@ import java.util.Map;
 import org.junit.Test;
 
 /**
- * 响应值对象（解码与可读性）：不可变、防御性拷贝、头查找大小写不敏感。
+ * 响应值对象（解码与可读性）：不可变、防御性拷贝、头表大小写不敏感与同键合并。
  */
 public class HttpResponseTest {
 
@@ -41,7 +42,7 @@ public class HttpResponseTest {
         body[0] = 9;
         headers.put("X-Late", Collections.singletonList("x"));
 
-        assertEquals(Collections.singletonList("a=1"), response.headerValues("Set-Cookie"));
+        assertEquals(Collections.singletonList("a=1"), response.headers().get("Set-Cookie"));
         assertEquals(1, response.bodyAsBytes()[0]);
         assertNull(response.header("X-Late"));
     }
@@ -62,7 +63,7 @@ public class HttpResponseTest {
     }
 
     /**
-     * 头查找大小写不敏感，多值可枚举；缺失时返回 {@code null} / 空列表。
+     * 头查找大小写不敏感：{@code header(name)} 取首值，多值经 {@code headers()} 枚举，缺失时为 {@code null}。
      */
     @Test
     public void shouldLookUpHeadersCaseInsensitively() {
@@ -76,11 +77,46 @@ public class HttpResponseTest {
         HttpResponse response = HttpResponse.of(200, headers, new byte[0], 0L, 1);
 
         assertEquals("text/plain; charset=UTF-8", response.header("content-type"));
-        assertEquals(2, response.headerValues("SET-COOKIE").size());
-        assertEquals(Collections.singletonList("b=2"), response.headerValues("set-cookie").subList(1, 2));
+        assertEquals("多值取首值", "a=1", response.header("SET-COOKIE"));
+        assertEquals(Arrays.asList("a=1", "b=2"), response.headers().get("set-cookie"));
         assertNull(response.header("X-Missing"));
-        assertTrue(response.headerValues("X-Missing").isEmpty());
+        assertNull(response.headers().get("X-Missing"));
         assertNull(response.header(null));
+    }
+
+    /**
+     * 同名不同大小写的响应头合并为一个键：键的大小写取首次出现的写法，取值按出现顺序拼接。
+     */
+    @Test
+    public void shouldMergeSameNameHeadersInDifferentCase() {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        headers.put("Set-Cookie", Collections.singletonList("a=1"));
+        headers.put("set-cookie", Collections.singletonList("b=2"));
+        headers.put("SET-COOKIE", Collections.singletonList("c=3"));
+
+        HttpResponse response = HttpResponse.of(200, headers, new byte[0], 0L, 1);
+
+        assertEquals(1, response.headers().size());
+        assertEquals("Set-Cookie", response.headers().keySet().iterator().next());
+        assertEquals(Arrays.asList("a=1", "b=2", "c=3"), response.headers().get("set-cookie"));
+        assertEquals("合并后取首值", "a=1", response.header("Set-Cookie"));
+    }
+
+    /**
+     * 头表键序为大小写不敏感的字母序。
+     */
+    @Test
+    public void shouldSortHeaderKeysCaseInsensitively() {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        headers.put("X-B", Collections.singletonList("1"));
+        headers.put("Accept", Collections.singletonList("application/json"));
+        headers.put("content-type", Collections.singletonList("text/plain"));
+
+        HttpResponse response = HttpResponse.of(200, headers, new byte[0], 0L, 1);
+
+        assertEquals(new ArrayList<>(Arrays.asList("Accept", "content-type", "X-B")),
+                new ArrayList<>(response.headers().keySet()));
+        assertEquals(Collections.singletonList("1"), response.headers().get("x-b"));
     }
 
     /**
@@ -112,7 +148,7 @@ public class HttpResponseTest {
     }
 
     /**
-     * {@code null} 键（状态行）丢弃；{@code null} 体视为空体。
+     * {@code null} 键（状态行）丢弃；{@code null} 取值列表视为空列表；{@code null} 体视为空体。
      */
     @Test
     public void shouldDropNullHeaderKeyAndNullBody() {
@@ -123,7 +159,8 @@ public class HttpResponseTest {
         HttpResponse response = HttpResponse.of(200, headers, null, 0L, 1);
 
         assertEquals(1, response.headers().size());
-        assertTrue(response.headerValues("X-A").isEmpty());
+        assertTrue(response.headers().get("X-A").isEmpty());
+        assertNull(response.header("X-A"));
         assertEquals(0, response.bodyAsBytes().length);
         assertEquals("", response.bodyAsString());
     }

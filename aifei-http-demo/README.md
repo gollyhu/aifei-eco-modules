@@ -50,17 +50,15 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18120 -Dundertow.host=0.0.0.0 
 
 ## 配置（`src/main/resources/app-config.txt`）
 
-`http.*` 七键写全前缀；非法值会让应用启动失败（消息含键名与原值）。
+`http.*` 五键写全前缀；非法值会让应用启动失败（消息含键名与原值）。
 
 | 键 | 本 demo 取值 | 说明 |
 | --- | --- | --- |
 | `http.connect-timeout` | `5000` | 建连超时（毫秒） |
 | `http.read-timeout` | `10000` | 读超时（毫秒） |
-| `http.retry-times` | `0` | 默认**不重试**（重试必须显式 `retry(N)` 开启） |
-| `http.retry-interval` | `200` | 每次重试前的固定等待 |
+| `http.retry-interval` | `200` | 每次重试前的固定等待（重试次数没有全局键，只能逐请求 `retry(N)` 开启） |
 | `http.max-response-bytes` | `8388608` | 响应体上限（解压后字节） |
 | `http.gzip` | `true` | 置 `true` 才会发 `Accept-Encoding: gzip` 并在模块内解压 |
-| `http.user-agent` | `aifei-http-demo/1.0.0` | 默认 UA |
 
 另有 demo 自身键 `demo.self-base-url`（回环基址，**默认留空**：按 `-Dundertow.port` 动态推导为 `http://127.0.0.1:<port>`，端口缺失取 80；显式配置非空值时以配置为准）与 `enjoyDevMode` / `printAction`。
 
@@ -69,14 +67,14 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18120 -Dundertow.host=0.0.0.0 
 | 路径 | 参数 | 用途 | 覆盖场景 |
 | --- | --- | --- | --- |
 | `/demo/echo` | `status`(100–599，默认 200)、`delay`(0–30000ms)、`failFirst`(N)、`key`(计数分组)、`gzip`(1/true)、`redirect`(1/true)、`text`(指定响应体文本) | **可控回环目标端点**（由 demo 自身 HIO `EchoHandler` 实现，不经 Service）：原样回显方法 / 路径 / 查询串 / 全部请求头 / 请求体大小与内容；可按参数改状态码、延迟、前 N 次 503、gzip 压缩、302 重定向 | 全部演示场景的回环靶子 |
-| `/http/demo/state` | 无 | 现场快照：`http.*` 七键、`clientInjected`、已登记拦截器顺序、累计 `requestCount` / `attemptCount` / `retryCount`、最近资源名、echo 计数、JVM `http.maxConnections` / `http.keepAlive`（**只读展示**） | 装配与计数证据 |
+| `/http/demo/state` | 无 | 现场快照：`http.*` 五键、`clientInjected`、已登记拦截器顺序、累计 `requestCount` / `attemptCount` / `retryCount`、最近资源名、echo 计数、JVM `http.maxConnections` / `http.keepAlive`（**只读展示**） | 装配与计数证据 |
 | `/http/demo/get` | `status`、`delay`、`failFirst`、`key` | 基本 GET：返回 `request`（即将发出的请求）+ `response`（状态码 / 总耗时 / 尝试次数 / 响应头 / 响应体）或 `error` | 基本请求 |
-| `/http/demo/retry` | `failFirst`(默认 2)、`retryTimes`(默认 2)、`intervalMillis`(缺省用 `http.retry-interval`) | 重试对照：`withoutRetry`（默认不重试，`attempts=1` 即返回 503）vs `withRetry`（显式 `retry(N)`，`attempts=N+1` 拿到 200）+ 第二次运行的穿链记录 | 重试 |
+| `/http/demo/retry` | `failFirst`(默认 2)、`retryTimes`(默认 2) | 重试对照：`withoutRetry`（不开启重试，`attempts=1` 即返回 503）vs `withRetry`（显式 `retry(N)`，`attempts=N+1` 拿到 200，间隔取 `http.retry-interval`）+ 第二次运行的穿链记录 | 重试 |
 | `/http/demo/timeout` | `delay`(默认 1500)、`readTimeout`(默认 300)、`connectTimeout`(默认 500) | 三分支：`normal`（不超时）/ `readTimeout`（`HttpException`，cause 为 `SocketTimeoutException`）/ `connectRefused`（`HttpException`，cause 为 `ConnectException`），返回异常类型、消息、cause、耗时、尝试次数与「是否符合预期」 | 超时与连接异常 |
 | `/http/demo/interceptor` | `resource`（缺省 `demo.resource.explicit`）、`status` | 资源名对照：`defaultResource`（默认推导 `METHOD host:port path`）vs `explicitResource`；两次运行的 `beforeOrder`（正序）/ `afterOrder`（逆序）与逐条 `events` | 拦截器顺序 |
 | `/http/demo/gzip` | 无 | 探针返回 echo 实际收到的 `Accept-Encoding`；再取一次 gzip 压缩响应，给出 `decompressed`（模块解压后与原文逐字相等）与解压后字节数 | 编解码 |
 | `/http/demo/redirect` | 无 | echo 返回 302 → 模块**固定不跟随**，返回 `status=302`、`location`、`followedRedirect=false`、`attempts=1` | 重定向 |
-| `/http/demo/send` | `method`、`path`、`query`、`headers`(多行 `Name: Value`)、`body`、`contentType`、`resource`、`connectTimeout`、`readTimeout`、`retryTimes`、`intervalMillis` | 通用发送（页面「请求构造器」）：返回 `request`（方法 / 完整 URL / 头 / 体大小与内容 / 显式资源名 / 超时 / 重试设置）+ `response` 或 `error` + `trace`；`rejected` 记录被拒的入参（如 POST 开重试） | 请求构造器、异常与空态 |
+| `/http/demo/send` | `method`、`path`、`query`、`headers`(多行 `Name: Value`，同名头后写覆盖前写)、`body`、`contentType`、`resource`、`connectTimeout`、`readTimeout`、`retryTimes` | 通用发送（页面「请求构造器」）：返回 `request`（方法 / 完整 URL / 头 / 体大小与内容 / 显式资源名 / 超时 / 重试设置）+ `response` 或 `error` + `trace`；`rejected` 记录被拒的入参（如 POST 开重试） | 请求构造器、异常与空态 |
 | `/http/demo/echo/state/reset` | 无 | 重置 echo 端点的 `failFirst` 计数分组（返回清理前快照） | 辅助：多次演示互不干扰 |
 
 > 「空态」是纯前端行为（首次进入不残留上次结果），数据结构已由 `send` 的 `request` / `response` / `error` 三段支撑。

@@ -7,22 +7,24 @@
 package cn.hg.aifei.http;
 
 import cn.hg.aifei.http.internal.HttpCodec;
-import cn.hg.aifei.http.internal.HttpHeaders;
 import cn.hg.aifei.http.internal.HttpRetry;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 一次逻辑请求的<b>可变构建器</b>：方法、URL、query 参数、请求头、请求体、显式资源名、逐请求超时与重试。
  *
  * <p>可变是为让拦截器能在 {@code before} 阶段补鉴权头（见 {@link HttpInterceptor}）；代价是<b>非线程安全</b>，
  * 不应跨线程共享。一次 {@link HttpClient#exec(HttpRequest)} 返回后对象可安全复用。</p>
+ *
+ * <p>请求头只有<b>覆盖</b>语义（{@link #header(String, String...)}），没有追加方法：同名头只保留本次写入的一组取值。
+ * 头表大小写不敏感，键序为大小写不敏感的字母序，同名头只存一个键且键的大小写取首次写入的写法。</p>
  *
  * <p>URL 不在此解析：{@link #url()} 只做字符串拼接，资源名推导与建连均在模块内部完成。</p>
  */
@@ -58,9 +60,9 @@ public final class HttpRequest {
     private final List<String> queryPairs = new ArrayList<>();
 
     /**
-     * 请求头；键保留调用方书写的大小写，值为该键的全部取值。
+     * 请求头：键为头名（大小写不敏感，键的大小写取首次写入的写法），值为该头的全部取值。
      */
-    private final Map<String, List<String>> headers = new LinkedHashMap<>();
+    private final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
     private String textBody;
 
@@ -72,9 +74,7 @@ public final class HttpRequest {
 
     private int readMillis;
 
-    private int retryTimes = -1;
-
-    private long retryIntervalMillis = -1L;
+    private int retryTimes;
 
     private HttpRequest(String method, String url) {
         this.method = method;
@@ -84,8 +84,8 @@ public final class HttpRequest {
     /**
      * 构造请求。
      *
-     * @param method 请求方法，原样保存并归一为大写
-     * @param url    请求 URL，原样保存（不校验合法性）
+     * @param method 请求方法，归一为大写
+     * @param url    请求 URL，去除首尾空白后原样保存（不校验合法性——URL 解析在 internal）
      * @return 请求构建器
      * @throws IllegalArgumentException {@code method} 或 {@code url} 为空白
      */
@@ -166,45 +166,30 @@ public final class HttpRequest {
     }
 
     /**
-     * 覆盖同名请求头（大小写不敏感匹配）：先移除同名头的全部既有取值，再写入本次取值。
+     * 覆盖同名请求头（头名大小写不敏感）：先移除该头的全部既有取值，再按给定值写入（多值保序）。
      *
-     * @param name  头名
-     * @param value 头值；{@code null} 表示移除该头
-     * @return 本构建器
-     * @throws IllegalArgumentException {@code name} 为空白
-     */
-    public HttpRequest header(String name, String value) {
-        requireText(name, "header name");
-        HttpHeaders.remove(this.headers, name);
-        if (value != null) {
-            List<String> values = new ArrayList<>();
-            values.add(value);
-            this.headers.put(name, values);
-        }
-        return this;
-    }
-
-    /**
-     * 追加一个多值请求头，不覆盖同名头的既有取值。
+     * <p>不传值或传 {@code null} 数组等价于移除该头；空串 {@code ""} 表示写入空值，不是移除。
+     * 同名头只保留本次写入的一组取值，重复调用是覆盖而非累加。</p>
      *
-     * @param name  头名
-     * @param value 头值
+     * @param name   头名
+     * @param values 头值；无值或 {@code null} 数组表示移除该头
      * @return 本构建器
-     * @throws IllegalArgumentException {@code name} 为空白，或 {@code value} 为 {@code null}
+     * @throws IllegalArgumentException {@code name} 为空白，或取值数组中任一元素为 {@code null}
      */
-    public HttpRequest addHeader(String name, String value) {
+    public HttpRequest header(String name, String... values) {
         requireText(name, "header name");
-        if (value == null) {
-            throw new IllegalArgumentException("header value 不能为 null: " + name);
+        if (values == null || values.length == 0) {
+            this.headers.remove(name);
+            return this;
         }
-        List<String> existing = HttpHeaders.firstEntry(this.headers, name);
-        if (existing == null) {
-            List<String> values = new ArrayList<>();
-            values.add(value);
-            this.headers.put(name, values);
-        } else {
-            existing.add(value);
+        List<String> copied = new ArrayList<>(values.length);
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == null) {
+                throw new IllegalArgumentException("header value 不能为 null: " + name);
+            }
+            copied.add(values[i]);
         }
+        this.headers.put(name, copied);
         return this;
     }
 
@@ -288,7 +273,9 @@ public final class HttpRequest {
     }
 
     /**
-     * 开启重试，重试间隔继承全局默认。
+     * 开启重试；重试间隔固定取配置 {@code http.retry-interval}，无逐请求间隔。
+     *
+     * <p>仅幂等方法（{@code GET} / {@code HEAD}）可调用，其它方法当场拒绝，不静默忽略。</p>
      *
      * @param times 重试次数
      * @return 本构建器
@@ -300,27 +287,6 @@ public final class HttpRequest {
         }
         HttpRetry.requireIdempotent(this.method);
         this.retryTimes = times;
-        return this;
-    }
-
-    /**
-     * 开启重试并指定固定重试间隔。
-     *
-     * @param times          重试次数
-     * @param intervalMillis 每次重试前的固定等待，{@code -1} 表示继承全局默认
-     * @return 本构建器
-     * @throws IllegalArgumentException {@code times} 为负数、{@code intervalMillis} 小于 0，或方法非幂等
-     */
-    public HttpRequest retry(int times, long intervalMillis) {
-        if (times < 0) {
-            throw new IllegalArgumentException("retry times 不能为负数: " + times);
-        }
-        if (intervalMillis < 0) {
-            throw new IllegalArgumentException("retry interval 不能为负数: " + intervalMillis);
-        }
-        HttpRetry.requireIdempotent(this.method);
-        this.retryTimes = times;
-        this.retryIntervalMillis = intervalMillis;
         return this;
     }
 
@@ -363,12 +329,12 @@ public final class HttpRequest {
     }
 
     /**
-     * 请求头不可变视图，键保留调用方书写的大小写。
+     * 请求头不可变视图：头名大小写不敏感、键序为大小写不敏感字母序，同名头只占一个键。
      *
      * @return 头名到不可变取值列表的不可变映射
      */
     public Map<String, List<String>> headers() {
-        Map<String, List<String>> snapshot = new LinkedHashMap<>();
+        Map<String, List<String>> snapshot = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
             snapshot.put(entry.getKey(), Collections.unmodifiableList(new ArrayList<>(entry.getValue())));
         }
@@ -411,19 +377,10 @@ public final class HttpRequest {
     /**
      * 逐请求重试次数。
      *
-     * @return 重试次数；未设置时返回 -1（继承全局默认）
+     * @return 重试次数；未设置时返回 0（表示不重试）
      */
     public int retryTimes() {
         return retryTimes;
-    }
-
-    /**
-     * 逐请求重试间隔。
-     *
-     * @return 毫秒数；未设置时返回 -1（继承全局默认）
-     */
-    public long retryIntervalMillis() {
-        return retryIntervalMillis;
     }
 
     /**
@@ -433,7 +390,7 @@ public final class HttpRequest {
      * @return 首个取值；不存在时返回 {@code null}
      */
     private String firstHeader(String name) {
-        List<String> values = HttpHeaders.firstEntry(this.headers, name);
+        List<String> values = this.headers.get(name);
         return values == null || values.isEmpty() ? null : values.get(0);
     }
 

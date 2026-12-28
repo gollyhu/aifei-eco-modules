@@ -22,8 +22,8 @@ package cn.hg.aifei.http;
  * </ul>
  *
  * <p>只写 {@code before} 的场景可直接用 lambda；需要成对收尾（如指标进入 / 退出配对）时再覆写 {@code after}。
- * 鉴权类拦截器必须用 {@link HttpRequest#header(String, String)}（覆盖）而非 {@link HttpRequest#addHeader}，
- * 否则请求头会随重试次数累积。</p>
+ * 取请求方法与完整 URL 读 {@link HttpAttempt#request()}；写请求头用 {@link HttpRequest#header(String, String...)}
+ * （覆盖语义），重复写入同一头不会随重试次数累积。</p>
  */
 public interface HttpInterceptor {
 
@@ -45,7 +45,9 @@ public interface HttpInterceptor {
     }
 
     /**
-     * 一次尝试的只读视图：{@code before} 阶段可读方法 / URL / 资源名 / 序号，{@code after} 阶段另可读结果与耗时。
+     * 一次尝试的只读视图：{@code before} 阶段可读资源名与尝试序号，{@code after} 阶段另可读结果与耗时。
+     *
+     * <p>请求方法与完整 URL 不单独提供，读 {@link #request()} 的 {@code method()} / {@code url()}。</p>
      */
     interface HttpAttempt {
 
@@ -55,20 +57,6 @@ public interface HttpInterceptor {
          * @return 请求构建器
          */
         HttpRequest request();
-
-        /**
-         * 请求方法（大写）。
-         *
-         * @return 方法名
-         */
-        String method();
-
-        /**
-         * 完整请求 URL（含 query，进入阶段与收尾阶段取值一致）。
-         *
-         * @return 完整 URL
-         */
-        String url();
 
         /**
          * 最终资源名，本次调用内恒定（不随重试与拦截器改写 query 变化）。

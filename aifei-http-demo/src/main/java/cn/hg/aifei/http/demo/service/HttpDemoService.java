@@ -69,7 +69,7 @@ public class HttpDemoService {
     }
 
     /**
-     * 现场快照：模块配置七键、是否装配、已登记拦截器、累计请求 / 尝试 / 重试次数、echo 计数与 JVM 连接池属性。
+     * 现场快照：模块配置五键、是否装配、已登记拦截器、累计请求 / 尝试 / 重试次数、echo 计数与 JVM 连接池属性。
      *
      * @return 装配与运行态快照
      */
@@ -123,17 +123,15 @@ public class HttpDemoService {
     }
 
     /**
-     * 重试对照：同一条件下「默认不重试」与「显式 retry(N)」各跑一次，返回两次的尝试次数。
+     * 重试对照：同一条件下「不重试」与「显式 retry(N)」各跑一次，返回两次的尝试次数。
      *
      * @param failFirst echo 侧前 N 次返回 503，默认 2
      * @param retryTimes 显式重试次数，默认 2
-     * @param intervalMillis 显式重试间隔（毫秒），缺省用配置 {@code http.retry-interval}
      * @return 两次运行结果 + 第二次运行的穿链记录
      */
     @Path("retry")
     public Out retry(@Para(name = "failFirst") String failFirst,
-                     @Para(name = "retryTimes") String retryTimes,
-                     @Para(name = "intervalMillis") String intervalMillis) {
+                     @Para(name = "retryTimes") String retryTimes) {
         int failFirstTimes = parseInt(failFirst, 2);
         if (failFirstTimes < 1) {
             failFirstTimes = 2;
@@ -142,38 +140,32 @@ public class HttpDemoService {
         if (times < 1) {
             times = 2;
         }
-        long interval = parseLong(intervalMillis, -1L);
 
-        // ① 默认不重试：配置 http.retry-times = 0，首次 503 即返回
+        // ① 不重试：重试默认 0 次，首次 503 即返回
         EchoState.reset("demo-retry-default");
         HttpRequest withoutRetry = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("failFirst", failFirstTimes)
                 .query("key", "demo-retry-default");
         Map<String, Object> withoutRetryResult = runRequest(withoutRetry);
 
-        // ② 显式开启重试：前 N 次 503 触发重试，第 N+1 次成功
+        // ② 显式开启重试：前 N 次 503 触发重试，第 N+1 次成功；间隔固定取配置 http.retry-interval
         EchoState.reset("demo-retry-explicit");
         HttpRequest withRetry = HttpRequest.get(DemoRuntimeConfig.echoUrl())
                 .query("failFirst", failFirstTimes)
-                .query("key", "demo-retry-explicit");
-        if (interval >= 0L) {
-            withRetry.retry(times, interval);
-        } else {
-            withRetry.retry(times);
-        }
+                .query("key", "demo-retry-explicit")
+                .retry(times);
         HttpTrace.reset();
         Map<String, Object> withRetryResult = runRequest(withRetry);
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("failFirst", failFirstTimes);
         data.put("retryTimes", times);
-        data.put("configRetryTimes", PropKit.get("http.retry-times", "0"));
         data.put("configRetryInterval", PropKit.get("http.retry-interval", "200"));
         data.put("withoutRetry", withoutRetryResult);
         data.put("withRetry", withRetryResult);
         data.put("trace", HttpTrace.snapshot());
-        data.put("explain", "http.retry-times 默认 0 = 不重试：首次即返回 503 的响应；显式 retry(N) 后 5xx 触发重试，"
-                + "attempts 应为 N+1（4xx / 3xx / 2xx 不重试）");
+        data.put("explain", "重试默认 0 次：首次即返回 503 的响应；显式 retry(N) 后 5xx 触发重试，"
+                + "attempts 应为 N+1（4xx / 3xx / 2xx 不重试），间隔固定取 http.retry-interval");
         return Out.ok().data(data);
     }
 
@@ -358,8 +350,7 @@ public class HttpDemoService {
      * @param resource 显式资源名
      * @param connectTimeout 逐请求建连超时（毫秒），{@code > 0} 才生效
      * @param readTimeout 逐请求读超时（毫秒），{@code > 0} 才生效
-     * @param retryTimes 显式重试次数，缺省不调用 {@code retry()}（继承 {@code http.retry-times}）
-     * @param intervalMillis 显式重试间隔（毫秒），缺省用配置
+     * @param retryTimes 显式重试次数，缺省不调用 {@code retry()}（即 0 次，不重试）
      * @return 「即将发出的请求」描述 + 响应（或错误）+ 本次穿链记录
      */
     @Path("send")
@@ -372,8 +363,7 @@ public class HttpDemoService {
                     @Para(name = "resource") String resource,
                     @Para(name = "connectTimeout") String connectTimeout,
                     @Para(name = "readTimeout") String readTimeout,
-                    @Para(name = "retryTimes") String retryTimes,
-                    @Para(name = "intervalMillis") String intervalMillis) {
+                    @Para(name = "retryTimes") String retryTimes) {
         String requestMethod = StrUtil.isBlank(method) ? "GET" : method.trim().toUpperCase(Locale.ROOT);
         String url;
         try {
@@ -418,13 +408,8 @@ public class HttpDemoService {
         appendHeaders(request, headers, rejected);
         int times = parseInt(retryTimes, -1);
         if (times >= 0) {
-            long interval = parseLong(intervalMillis, -1L);
             try {
-                if (interval >= 0L) {
-                    request.retry(times, interval);
-                } else {
-                    request.retry(times);
-                }
+                request.retry(times);
             } catch (IllegalArgumentException e) {
                 // 非幂等方法（如 POST）调用 retry 会被当场拒绝，这本身是演示点，不当作接口失败
                 rejected.add("重试被拒绝: " + e.getMessage());
@@ -530,12 +515,11 @@ public class HttpDemoService {
         data.put("connectTimeout", Integer.valueOf(request.connectTimeout()));
         data.put("readTimeout", Integer.valueOf(request.readTimeout()));
         data.put("retryTimes", Integer.valueOf(request.retryTimes()));
-        data.put("retryIntervalMillis", Long.valueOf(request.retryIntervalMillis()));
         return data;
     }
 
     /**
-     * 逐行解析 {@code Name: Value} 形式的请求头并追加（同名不覆盖，用于演示多值头）。
+     * 逐行解析 {@code Name: Value} 形式的请求头并写入（{@code header} 是覆盖语义：同名头后写覆盖前写）。
      */
     private void appendHeaders(HttpRequest request, String headers, List<String> rejected) {
         if (StrUtil.isBlank(headers)) {
@@ -555,7 +539,7 @@ public class HttpDemoService {
             String name = line.substring(0, index).trim();
             String value = line.substring(index + 1).trim();
             try {
-                request.addHeader(name, value);
+                request.header(name, value);
             } catch (IllegalArgumentException e) {
                 rejected.add(e.getMessage());
             }
@@ -566,11 +550,9 @@ public class HttpDemoService {
         Map<String, Object> http = new LinkedHashMap<String, Object>();
         http.put("http.connect-timeout", PropKit.get("http.connect-timeout", "5000"));
         http.put("http.read-timeout", PropKit.get("http.read-timeout", "10000"));
-        http.put("http.retry-times", PropKit.get("http.retry-times", "0"));
         http.put("http.retry-interval", PropKit.get("http.retry-interval", "200"));
         http.put("http.max-response-bytes", PropKit.get("http.max-response-bytes", "8388608"));
         http.put("http.gzip", PropKit.get("http.gzip", "false"));
-        http.put("http.user-agent", PropKit.get("http.user-agent", "aifei-http/1.0.0"));
         return http;
     }
 

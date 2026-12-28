@@ -174,7 +174,7 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 - **零第三方纯 JDK**：传输只用 `HttpURLConnection`（唯一出现点 `internal.JdkHttpTransport`），不引 okhttp / jackson / slf4j，不支持 HTTP/2
 - 装配：`plugins.add(new HttpPlugin(prop).addInterceptor(...))`，`@Inject HttpClient` 取单例，静态上下文用 `HttpKit`
 - 行为：非 2xx 不抛异常由业务判断；重试仅幂等方法（GET / HEAD）且仅网络失败 / 5xx 触发；拦截器 `before` 正序 / `after` 逆序；资源名默认 `METHOD host path`，显式 `resource(...)` 可覆盖
-- 配置 `http.*` 七键全可选：connect-timeout / read-timeout / retry-times / retry-interval / max-response-bytes（默认 8 MiB）/ gzip / user-agent；JVM 全局属性 `http.maxConnections` / `http.keepAlive` 只读不写
+- 配置 `http.*` 五键全可选：connect-timeout / read-timeout / retry-interval / max-response-bytes（默认 8 MiB）/ gzip（重试次数只能逐请求 `retry(times)` 开启，无全局键；默认 `User-Agent` 为内置常量）；JVM 全局属性 `http.maxConnections` / `http.keepAlive` 只读不写
 - 详细用法见 [aifei-http/README.md](aifei-http/README.md)，设计文档见 [docs/design.md](aifei-http/docs/design.md)
 
 ### aifei-i18n

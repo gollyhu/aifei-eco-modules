@@ -7,17 +7,19 @@
 package cn.hg.aifei.http;
 
 import cn.hg.aifei.http.internal.HttpCodec;
-import cn.hg.aifei.http.internal.HttpHeaders;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 一次调用的<b>不可变结果快照</b>：状态码、响应头、响应体、总耗时、总尝试次数。
  *
  * <p>非 2xx 不抛异常：3xx / 4xx / 5xx 一律正常返回，由业务读 {@link #statusCode()} 判断。</p>
+ *
+ * <p>响应头大小写不敏感，键序为大小写不敏感的字母序；同名不同大小写的响应头合并为一个键，
+ * 键的大小写取首次出现的写法。多值场景（如 {@code Set-Cookie}）用 {@link #headers()} 取全部取值。</p>
  *
  * <p>构造入口只有 {@link #of(int, Map, byte[], long, int)}，供模块装配使用；业务侧不应手工构造。</p>
  */
@@ -31,7 +33,7 @@ public final class HttpResponse {
     private final int statusCode;
 
     /**
-     * 响应头；键保留响应原样的大小写，值为该键的全部取值。
+     * 响应头：头名大小写不敏感，值为该头的全部取值。
      */
     private final Map<String, List<String>> headers;
 
@@ -53,8 +55,11 @@ public final class HttpResponse {
     /**
      * 装配响应快照；入参一律防御性拷贝。
      *
+     * <p>{@code headers} 逐项拷入大小写不敏感的头表：{@code null} 键（状态行）丢弃，同名不同大小写的项合并为一个键
+     * （键的大小写取首次出现的写法，取值按出现顺序拼接）；{@code body} 做拷贝，{@code null} 视为空体。</p>
+     *
      * @param statusCode    HTTP 状态码
-     * @param headers       响应头，可为 {@code null}（视为无头）；{@code null} 键会被丢弃
+     * @param headers       响应头，可为 {@code null}（视为无头）
      * @param body          响应体，可为 {@code null}（视为空体）
      * @param elapsedMillis 整个调用的总耗时（毫秒）
      * @param attempts      本次调用共尝试几次
@@ -69,20 +74,39 @@ public final class HttpResponse {
         if (elapsedMillis < 0L) {
             throw new IllegalArgumentException("elapsedMillis 不能为负数: " + elapsedMillis);
         }
-        Map<String, List<String>> copied = new LinkedHashMap<>();
+        Map<String, List<String>> merged = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if (headers != null) {
             for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-                if (entry.getKey() == null) {
-                    continue;
-                }
-                List<String> values = entry.getValue() == null
-                        ? Collections.<String>emptyList()
-                        : Collections.unmodifiableList(new ArrayList<>(entry.getValue()));
-                copied.put(entry.getKey(), values);
+                merge(merged, entry.getKey(), entry.getValue());
             }
         }
-        return new HttpResponse(statusCode, Collections.unmodifiableMap(copied),
+        Map<String, List<String>> frozen = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Map.Entry<String, List<String>> entry : merged.entrySet()) {
+            frozen.put(entry.getKey(), Collections.unmodifiableList(entry.getValue()));
+        }
+        return new HttpResponse(statusCode, Collections.unmodifiableMap(frozen),
                 body == null ? new byte[0] : body.clone(), elapsedMillis, attempts);
+    }
+
+    /**
+     * 把一项响应头并入大小写不敏感的头表：同名（大小写不敏感）的取值追加到已有键下。
+     *
+     * @param target 目标头表
+     * @param name   头名，为 {@code null} 时丢弃
+     * @param values 取值列表，为 {@code null} 时按空列表处理
+     */
+    private static void merge(Map<String, List<String>> target, String name, List<String> values) {
+        if (name == null) {
+            return;
+        }
+        List<String> existing = target.get(name);
+        if (existing == null) {
+            target.put(name, values == null ? new ArrayList<String>() : new ArrayList<>(values));
+            return;
+        }
+        if (values != null) {
+            existing.addAll(values);
+        }
     }
 
     /**
@@ -95,7 +119,7 @@ public final class HttpResponse {
     }
 
     /**
-     * 响应头不可变视图，键为响应原样的大小写。
+     * 响应头不可变视图：头名大小写不敏感、键序为大小写不敏感字母序，多值经本方法枚举。
      *
      * @return 头名到不可变取值列表的不可变映射
      */
@@ -104,24 +128,17 @@ public final class HttpResponse {
     }
 
     /**
-     * 大小写不敏感地取首个同名头的取值。
+     * 取首个同名头的首个取值，头名大小写不敏感。
      *
      * @param name 头名
      * @return 首个取值；不存在时返回 {@code null}
      */
     public String header(String name) {
-        List<String> values = headerValues(name);
-        return values.isEmpty() ? null : values.get(0);
-    }
-
-    /**
-     * 大小写不敏感地取同名头的全部取值（{@code Set-Cookie} 等场景）。
-     *
-     * @param name 头名
-     * @return 取值列表；不存在时返回空列表（非 {@code null}）
-     */
-    public List<String> headerValues(String name) {
-        return HttpHeaders.values(headers, name);
+        if (name == null) {
+            return null;
+        }
+        List<String> values = headers.get(name);
+        return values == null || values.isEmpty() ? null : values.get(0);
     }
 
     /**

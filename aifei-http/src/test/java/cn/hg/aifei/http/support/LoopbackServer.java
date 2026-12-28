@@ -25,8 +25,9 @@ import java.util.zip.GZIPOutputStream;
 /**
  * 测试用回环端点：JDK 自带 {@link HttpServer} 绑定 {@code 127.0.0.1} 随机端口，全程不出本机。
  *
- * <p>可控行为：回显 query / 请求头 / 请求体、指定状态码、指定延迟、前 N 次 5xx、gzip 压缩响应、302 重定向、
- * 大响应体、GBK 响应。请求计数按端点累加，供重试与「未发送」类断言使用。</p>
+ * <p>可控行为：回显 query / 请求头（含 {@code Accept-Encoding} 与 {@code User-Agent}）/ 请求体、指定状态码、
+ * 指定延迟、前 N 次 5xx、gzip 压缩响应（含解压失败样本与解压后放大样本）、302 重定向、大响应体、GBK 响应。
+ * 请求计数按端点累加，供重试与「未发送」类断言使用。</p>
  */
 public final class LoopbackServer implements AutoCloseable {
 
@@ -157,6 +158,9 @@ public final class LoopbackServer implements AutoCloseable {
             } else if ("/echo/accept-encoding".equals(path)) {
                 String value = exchange.getRequestHeaders().getFirst("Accept-Encoding");
                 send(exchange, 200, "text/plain; charset=UTF-8", text("accept-encoding=" + value));
+            } else if ("/echo/user-agent".equals(path)) {
+                String value = exchange.getRequestHeaders().getFirst("User-Agent");
+                send(exchange, 200, "text/plain; charset=UTF-8", text(value == null ? "" : value));
             } else if ("/echo/body".equals(path)) {
                 byte[] received = readAll(exchange.getRequestBody());
                 String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
@@ -175,6 +179,14 @@ public final class LoopbackServer implements AutoCloseable {
             } else if ("/gzip".equals(path)) {
                 exchange.getResponseHeaders().set("Content-Encoding", "gzip");
                 send(exchange, 200, "text/plain; charset=UTF-8", gzip(text(GZIP_PAYLOAD)));
+            } else if ("/gzip/broken".equals(path)) {
+                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                send(exchange, 200, "text/plain; charset=UTF-8", text("not-gzip"));
+            } else if ("/gzip/big".equals(path)) {
+                byte[] raw = new byte[param(rawQuery, "bytes", 16)];
+                java.util.Arrays.fill(raw, (byte) 'a');
+                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+                send(exchange, 200, "application/octet-stream", gzip(raw));
             } else if ("/redirect".equals(path)) {
                 exchange.getResponseHeaders().set("Location", "/echo/query");
                 send(exchange, 302, "text/plain; charset=UTF-8", text("redirect"));

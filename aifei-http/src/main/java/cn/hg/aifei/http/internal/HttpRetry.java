@@ -16,8 +16,9 @@ import java.util.Set;
 /**
  * 重试决策：幂等方法白名单、尝试次数换算、重试触发条件（网络层失败 / 5xx）只在本类定义。
  *
- * <p>出站重放可能造成重复下单之类的后果，故默认不重试，且只有 {@code GET} / {@code HEAD} 提供重试入口；
- * 4xx / 3xx / 2xx、解码失败、解压失败、超限、非法 URL 均属确定性失败，不重试。</p>
+ * <p>出站重放可能造成重复下单之类的后果，故默认不重试、也没有全局重试次数配置，只能逐请求显式开启，
+ * 且只有 {@code GET} / {@code HEAD} 提供重试入口；4xx / 3xx / 2xx、解码失败、解压失败、超限、非法 URL
+ * 均属确定性失败，不重试。</p>
  */
 public final class HttpRetry {
 
@@ -60,20 +61,15 @@ public final class HttpRetry {
     /**
      * 换算本次调用最多尝试几次。
      *
-     * @param method             请求方法
-     * @param requestRetryTimes  逐请求重试次数，{@code < 0} 表示继承全局默认
-     * @param configRetryTimes   全局默认重试次数
-     * @return 最大尝试次数：非幂等方法恒为 1，否则 {@code 1 + 生效重试次数}
+     * @param method     请求方法
+     * @param retryTimes 逐请求重试次数，负数按 0 处理
+     * @return 最大尝试次数：非幂等方法恒为 1，否则 {@code 1 + retryTimes}
      */
-    public static int maxAttempts(String method, int requestRetryTimes, int configRetryTimes) {
+    public static int maxAttempts(String method, int retryTimes) {
         if (!isIdempotent(method)) {
             return 1;
         }
-        int retryTimes = requestRetryTimes >= 0 ? requestRetryTimes : configRetryTimes;
-        if (retryTimes < 0) {
-            retryTimes = 0;
-        }
-        return 1 + retryTimes;
+        return 1 + Math.max(retryTimes, 0);
     }
 
     /**

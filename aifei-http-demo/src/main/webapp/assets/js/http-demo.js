@@ -39,8 +39,7 @@
         resource: "",
         connectTimeout: "",
         readTimeout: "",
-        retryTimes: "",
-        intervalMillis: ""
+        retryTimes: ""
     };
 
     // ---- 工具 ----
@@ -337,8 +336,7 @@
                     resource: DEFAULT_FORM.resource,
                     connectTimeout: DEFAULT_FORM.connectTimeout,
                     readTimeout: DEFAULT_FORM.readTimeout,
-                    retryTimes: DEFAULT_FORM.retryTimes,
-                    intervalMillis: DEFAULT_FORM.intervalMillis
+                    retryTimes: DEFAULT_FORM.retryTimes
                 },
 
                 sending: false,
@@ -360,7 +358,7 @@
                 },
                 retryScene: {
                     busy: false, error: "", data: null, url: "", at: "",
-                    failFirst: "2", retryTimes: "2", intervalMillis: ""
+                    failFirst: "2", retryTimes: "2"
                 },
                 timeoutScene: {
                     busy: false, error: "", data: null, url: "", at: "",
@@ -483,12 +481,10 @@
                     : "readTimeout = " + this.form.readTimeout + " ms（逐请求覆盖）";
                 var retryText;
                 if (this.form.retryTimes === "" || this.form.retryTimes === null) {
-                    retryText = "不调用 retry()，继承配置 http.retry-times=" + (cfg["http.retry-times"] || "?");
+                    retryText = "不调用 retry()（默认 0 次，不重试）";
                 } else {
                     retryText = "显式 retry(" + this.form.retryTimes + ")"
-                        + (this.form.intervalMillis === "" || this.form.intervalMillis === null
-                            ? "，间隔继承配置 " + (cfg["http.retry-interval"] || "?") + " ms"
-                            : "，间隔 " + this.form.intervalMillis + " ms");
+                        + "，间隔取配置 http.retry-interval=" + (cfg["http.retry-interval"] || "?") + " ms";
                 }
                 return connectText + " · " + readText + " · " + retryText;
             },
@@ -585,10 +581,10 @@
             removeQuery: function (idx) {
                 this.form.query.splice(idx, 1);
             },
-            addHeader: function () {
+            addHeaderRow: function () {
                 this.form.headers.push({ k: "", v: "" });
             },
-            removeHeader: function (idx) {
+            removeHeaderRow: function (idx) {
                 this.form.headers.splice(idx, 1);
             },
             resetForm: function () {
@@ -606,7 +602,6 @@
                 this.form.connectTimeout = DEFAULT_FORM.connectTimeout;
                 this.form.readTimeout = DEFAULT_FORM.readTimeout;
                 this.form.retryTimes = DEFAULT_FORM.retryTimes;
-                this.form.intervalMillis = DEFAULT_FORM.intervalMillis;
                 // 空态：结果一起清掉，回到首次进入的引导文案
                 self.sendError = "";
                 self.sendAt = "";
@@ -642,8 +637,7 @@
                     resource: form.resource,
                     connectTimeout: form.connectTimeout,
                     readTimeout: form.readTimeout,
-                    retryTimes: form.retryTimes,
-                    intervalMillis: form.intervalMillis
+                    retryTimes: form.retryTimes
                 });
             },
             sendRequest: function () {
@@ -722,8 +716,7 @@
                 var scene = this.retryScene;
                 this.runScene(scene, buildUrl(API.retry, {
                     failFirst: scene.failFirst,
-                    retryTimes: scene.retryTimes,
-                    intervalMillis: scene.intervalMillis
+                    retryTimes: scene.retryTimes
                 }));
             },
             runTimeout: function () {

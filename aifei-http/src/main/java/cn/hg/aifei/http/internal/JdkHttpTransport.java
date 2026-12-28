@@ -9,6 +9,7 @@ package cn.hg.aifei.http.internal;
 import cn.hg.aifei.http.HttpException;
 import cn.hg.aifei.http.HttpRequest;
 import cn.hg.aifei.http.HttpResponse;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,25 +22,33 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 
 /**
  * 纯 JDK 传输实现：建连、应用超时、写头与体、读状态码、读响应体（含上限判定）、收集响应头、gzip 解压。
  *
- * <p>这是全模块唯一出现 {@link HttpURLConnection} 与 {@link URL} 的地方，传输细节不外溢。两条固定行为：</p>
+ * <p>这是全模块唯一出现 {@link HttpURLConnection} 与 {@link URL} 的地方，也是全模块唯一传输实现——
+ * 无传输接口、无 SPI、无注入构造器。两条固定行为：</p>
  * <ul>
  *   <li><b>不跟随重定向</b>：3xx 原样返回，由业务判断；</li>
  *   <li><b>keep-alive</b>：读完响应体只关闭流、归还 JDK 连接缓存；仅异常与超限路径才断开连接，
  *       否则 JVM 既有的连接池属性会全部失效。</li>
  * </ul>
  *
- * <p>非 2xx 不按状态码抛异常：4xx / 5xx 的错误流与响应体照常读出并返回。</p>
+ * <p>非 2xx 不按状态码抛异常：4xx / 5xx 的错误流与响应体照常读出并返回。默认携带内置
+ * {@code User-Agent}，请求未显式指定该头时补上。</p>
  */
-public final class JdkHttpTransport implements HttpTransport {
+public final class JdkHttpTransport {
 
     /**
      * 默认 User-Agent 头名。
      */
     private static final String HEADER_USER_AGENT = "User-Agent";
+
+    /**
+     * 内置默认 User-Agent，不可配置。
+     */
+    private static final String DEFAULT_USER_AGENT = "aifei-http/1.0.0";
 
     /**
      * 压缩协商头名。
@@ -57,7 +66,7 @@ public final class JdkHttpTransport implements HttpTransport {
     private static final String GZIP = "gzip";
 
     /**
-     * 读流缓冲区大小。
+     * 读流与解压缓冲区大小。
      */
     private static final int BUFFER_SIZE = 8192;
 
@@ -69,7 +78,7 @@ public final class JdkHttpTransport implements HttpTransport {
     private final HttpConfig config;
 
     /**
-     * @param config 配置域，提供默认头、响应体上限与 gzip 决策
+     * @param config 配置域，提供默认超时、响应体上限与 gzip 开关
      * @throws IllegalArgumentException {@code config} 为 {@code null}
      */
     public JdkHttpTransport(HttpConfig config) {
@@ -87,7 +96,6 @@ public final class JdkHttpTransport implements HttpTransport {
      * @return 单次尝试的响应快照
      * @throws HttpException 网络层失败（{@link HttpIoException}）、URL 非法、响应体超限、解压失败
      */
-    @Override
     public HttpResponse execute(HttpRequest request, int attempt) {
         URL url = target(request.url());
         long start = System.currentTimeMillis();
@@ -98,7 +106,7 @@ public final class JdkHttpTransport implements HttpTransport {
             writeBody(connection, request);
             int statusCode = connection.getResponseCode();
             byte[] body = readBody(connection, statusCode);
-            body = decompress(connection, body);
+            body = decompressIfNeeded(connection, body);
             Map<String, List<String>> headers = collectHeaders(connection);
             long elapsed = System.currentTimeMillis() - start;
             completed = true;
@@ -128,7 +136,7 @@ public final class JdkHttpTransport implements HttpTransport {
     }
 
     /**
-     * 建连并装配方法、超时、请求头与默认头。
+     * 建连并装配方法、超时、请求头与模块默认头。
      *
      * @param url     目标地址
      * @param request 请求
@@ -154,10 +162,10 @@ public final class JdkHttpTransport implements HttpTransport {
                 }
             }
         }
-        if (!HttpHeaders.contains(headers, HEADER_USER_AGENT) && !config.userAgent().isEmpty()) {
-            connection.setRequestProperty(HEADER_USER_AGENT, config.userAgent());
+        if (!headers.containsKey(HEADER_USER_AGENT)) {
+            connection.setRequestProperty(HEADER_USER_AGENT, DEFAULT_USER_AGENT);
         }
-        if (HttpGzip.acceptEncoding(config) && !HttpHeaders.contains(headers, HEADER_ACCEPT_ENCODING)) {
+        if (acceptsGzip() && !headers.containsKey(HEADER_ACCEPT_ENCODING)) {
             connection.setRequestProperty(HEADER_ACCEPT_ENCODING, GZIP);
         }
         return connection;
@@ -246,31 +254,61 @@ public final class JdkHttpTransport implements HttpTransport {
     }
 
     /**
-     * 按需解压响应体；解压后重新判定上限。
+     * 按需解压响应体：仅开启 gzip 且响应带 {@code Content-Encoding: gzip} 时解压。
      *
      * @param connection 连接（读取 {@code Content-Encoding}）
      * @param body       原始响应体
      * @return 解压后的响应体（未开启 gzip 或非 gzip 响应时原样返回）
      * @throws HttpException 解压失败或解压后超过上限
      */
-    private byte[] decompress(HttpURLConnection connection, byte[] body) {
-        if (body.length == 0 || !HttpGzip.acceptEncoding(config)) {
+    private byte[] decompressIfNeeded(HttpURLConnection connection, byte[] body) {
+        if (body.length == 0 || !acceptsGzip()) {
             return body;
         }
         String contentEncoding = connection.getHeaderField(HEADER_CONTENT_ENCODING);
         if (contentEncoding == null || contentEncoding.toLowerCase(Locale.ROOT).indexOf(GZIP) < 0) {
             return body;
         }
-        byte[] decoded = HttpGzip.decode(body);
+        return decompress(body);
+    }
+
+    /**
+     * 解压 gzip 字节，并对解压结果再判一次上限。
+     *
+     * @param raw 压缩字节
+     * @return 解压后的字节
+     * @throws HttpException 解压失败（cause 为底层 {@link IOException}）或解压后超过上限
+     */
+    private byte[] decompress(byte[] raw) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(raw))) {
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                out.write(buffer, 0, count);
+            }
+        } catch (IOException e) {
+            throw new HttpException("gzip 解压失败", e);
+        }
+        byte[] decoded = out.toByteArray();
         requireWithinLimit(decoded.length);
         return decoded;
+    }
+
+    /**
+     * 是否接受 gzip 响应（决定是否发送 {@code Accept-Encoding: gzip} 并解压）。
+     *
+     * @return 配置开启时 {@code true}
+     */
+    private boolean acceptsGzip() {
+        return config.gzip();
     }
 
     /**
      * 收集响应头，丢弃 {@code getHeaderFields()} 中的 {@code null} 键（状态行）。
      *
      * @param connection 连接
-     * @return 原始大小写的响应头
+     * @return 响应原样大小写的响应头
      */
     private static Map<String, List<String>> collectHeaders(HttpURLConnection connection) {
         Map<String, List<String>> collected = new LinkedHashMap<>();

@@ -116,14 +116,9 @@
                            :disabled="sending || busyAny" placeholder="10000">
                 </div>
                 <div class="field">
-                    <label class="field-label" for="f-retry">重试次数 retryTimes（留空 = 不调用 retry）</label>
+                    <label class="field-label" for="f-retry">重试次数 retryTimes（留空 = 不调用 retry，间隔取配置）</label>
                     <input id="f-retry" class="input" type="number" min="0" v-model="form.retryTimes"
                            :disabled="sending || busyAny" placeholder="0">
-                </div>
-                <div class="field">
-                    <label class="field-label" for="f-interval">重试间隔 intervalMillis（留空 = 用配置）</label>
-                    <input id="f-interval" class="input" type="number" min="0" v-model="form.intervalMillis"
-                           :disabled="sending || busyAny" placeholder="200">
                 </div>
             </div>
 
@@ -147,7 +142,7 @@
                 </div>
 
                 <div class="field">
-                    <span class="field-label">请求头 headers（名 / 值，同名多值会逐条追加）</span>
+                    <span class="field-label">请求头 headers（名 / 值；同名头后写覆盖前写）</span>
                     <div class="kv-list">
                         <p class="kv-empty" v-if="!form.headers.length">暂无自定义请求头，点下方按钮新增</p>
                         <div class="kv-row" v-for="(row, idx) in form.headers" :key="'h' + idx">
@@ -156,10 +151,10 @@
                             <input class="input" type="text" v-model="row.v" :disabled="sending || busyAny"
                                    :aria-label="'请求头值 ' + (idx + 1)" placeholder="值">
                             <button class="btn btn-mini" type="button" :disabled="sending || busyAny"
-                                    :aria-label="'删除第 ' + (idx + 1) + ' 个请求头'" @click="removeHeader(idx)">删除</button>
+                                    :aria-label="'删除第 ' + (idx + 1) + ' 个请求头'" @click="removeHeaderRow(idx)">删除</button>
                         </div>
                         <div class="kv-actions">
-                            <button class="btn btn-mini" type="button" :disabled="sending || busyAny" @click="addHeader">新增请求头</button>
+                            <button class="btn btn-mini" type="button" :disabled="sending || busyAny" @click="addHeaderRow">新增请求头</button>
                         </div>
                     </div>
                 </div>
@@ -282,7 +277,6 @@
                                 <tr><td class="cell-key">connectTimeout</td><td class="cell-val">{{ requestEcho.connectTimeout }} ms</td></tr>
                                 <tr><td class="cell-key">readTimeout</td><td class="cell-val">{{ requestEcho.readTimeout }} ms</td></tr>
                                 <tr><td class="cell-key">retryTimes</td><td class="cell-val">{{ requestEcho.retryTimes }}</td></tr>
-                                <tr><td class="cell-key">retryIntervalMillis</td><td class="cell-val">{{ requestEcho.retryIntervalMillis }} ms</td></tr>
                                 <tr><td class="cell-key">bodySize</td><td class="cell-val">{{ requestEcho.bodySize }} 字节</td></tr>
                                 <tr><td class="cell-key">请求头</td><td class="cell-val">{{ headerText(requestEcho.headers) }}</td></tr>
                                 </tbody>
@@ -392,8 +386,8 @@
                         <span class="result-time" v-if="retryScene.at">{{ retryScene.at }}</span>
                     </div>
                     <p class="hint">
-                        打 <code>/http/demo/retry</code>：echo 前 N 次返回 503。默认 <code>http.retry-times=0</code> 首次即返回 503；
-                        显式 <code>retry(N)</code> 后 5xx 触发重试，<code>attempts</code> 应为 N+1。
+                        打 <code>/http/demo/retry</code>：echo 前 N 次返回 503。不重试时首次即返回 503；
+                        显式 <code>retry(N)</code> 后 5xx 触发重试，<code>attempts</code> 应为 N+1，间隔固定取配置 <code>http.retry-interval</code>。
                     </p>
                     <div class="scene-params">
                         <div class="field">
@@ -405,11 +399,6 @@
                             <label class="field-label" for="r-times">retryTimes（显式重试次数）</label>
                             <input id="r-times" class="input" type="number" min="1" v-model="retryScene.retryTimes"
                                    :disabled="retryScene.busy || busyAny">
-                        </div>
-                        <div class="field">
-                            <label class="field-label" for="r-interval">intervalMillis（留空 = 用配置）</label>
-                            <input id="r-interval" class="input" type="number" min="0" v-model="retryScene.intervalMillis"
-                                   :disabled="retryScene.busy || busyAny" placeholder="200">
                         </div>
                     </div>
                     <div class="controls">
@@ -423,7 +412,7 @@
                         <div class="metrics">
                             <span class="metric metric-wide">
                                 <span class="metric-k">本次参数</span>
-                                <span class="metric-v">failFirst={{ retryScene.data.failFirst }} · retryTimes={{ retryScene.data.retryTimes }} · 配置 retry-times={{ retryScene.data.configRetryTimes }} · 配置 retry-interval={{ retryScene.data.configRetryInterval }}</span>
+                                <span class="metric-v">failFirst={{ retryScene.data.failFirst }} · retryTimes={{ retryScene.data.retryTimes }} · 配置 retry-interval={{ retryScene.data.configRetryInterval }}</span>
                             </span>
                         </div>
                         <div class="compare-grid">
@@ -826,7 +815,7 @@
                 </div>
 
                 <div>
-                    <h3 class="sub-title">配置七键（<code>http.*</code>，启动期生效，页面上不可改）</h3>
+                    <h3 class="sub-title">配置五键（<code>http.*</code>，启动期生效，页面上不可改）</h3>
                     <div class="table-wrap">
                         <table class="data-table">
                             <thead>

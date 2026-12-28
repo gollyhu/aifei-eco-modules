@@ -121,7 +121,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void onStart() {
         System.out.println("[aifei-http-demo] http.gzip: " + p.get("http.gzip", "false")
-                + "，http.retry-times: " + p.get("http.retry-times", "0")
+                + "，http.retry-interval: " + p.get("http.retry-interval", "200")
                 + "，回环基址: " + DemoRuntimeConfig.selfBaseUrl()
                 + "，拦截器: " + String.join("/", INTERCEPTOR_NAMES)
                 + "，验证地址: " + DemoRuntimeConfig.selfBaseUrl() + "/http/demo/state");

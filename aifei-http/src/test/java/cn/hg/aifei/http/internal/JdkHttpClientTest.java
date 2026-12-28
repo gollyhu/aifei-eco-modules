@@ -17,43 +17,68 @@ import cn.hg.aifei.http.HttpException;
 import cn.hg.aifei.http.HttpInterceptor;
 import cn.hg.aifei.http.HttpRequest;
 import cn.hg.aifei.http.HttpResponse;
+import cn.hg.aifei.http.support.LoopbackServer;
 import cn.hg.aifei.http.support.NoOpLogFactory;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 import org.junit.AfterClass;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 执行编排与非 2xx 语义：全部经伪传输，不联网。
+ * 执行编排与非 2xx 语义：全部经本机回环端点与端点计数验证，不联网。
  */
 public class JdkHttpClientTest {
 
     /**
-     * 门禁⑩只允许回环地址出现在测试源码的 URL 字面量里，故演示用域名按片段拼接（本类不发真实请求）。
+     * 本机未监听端口：连接立即被拒，用于「尝试次数用尽后原样抛出」类断言。
      */
-    private static final String EXAMPLE_ORIGIN = "http" + "://" + "api.example.com";
+    private static final String CLOSED_LOOPBACK_URL = "http://127.0.0.1:1/x";
+
+    /**
+     * 读超时用例的逐请求读超时（毫秒）。
+     */
+    private static final int SHORT_READ_TIMEOUT_MILLIS = 120;
+
+    /**
+     * 读超时用例的端点延迟（毫秒），须明显大于读超时。
+     */
+    private static final long LONG_DELAY_MILLIS = 400L;
+
+    private static LoopbackServer server;
 
     private static LogFactory previousLogFactory;
 
     /**
-     * 重试路径会记录一条 warn，故换入空日志实现。
+     * 启动回环端点，并换入空日志实现（重试路径会记录一条 warn）。
+     *
+     * @throws IOException 绑定端口失败
      */
     @BeforeClass
-    public static void installNoOpLogFactory() {
+    public static void startServer() throws IOException {
         previousLogFactory = NoOpLogFactory.install();
+        server = new LoopbackServer();
     }
 
     /**
-     * 还原日志工厂。
+     * 关闭回环端点并还原日志工厂。
      */
     @AfterClass
-    public static void restoreLogFactory() {
+    public static void stopServer() {
+        server.close();
         NoOpLogFactory.restore(previousLogFactory);
+    }
+
+    /**
+     * 每个用例前清空端点计数。
+     */
+    @Before
+    public void resetServer() {
+        server.reset();
     }
 
     /**
@@ -62,14 +87,13 @@ public class JdkHttpClientTest {
     @Test
     public void shouldEnterInOrderAndExitInReverse() {
         List<String> events = new ArrayList<>();
-        TransportStub transport = new TransportStub();
-        JdkHttpClient client = client(transport,
-                new Recorder("A", events), new Recorder("B", events), new Recorder("C", events));
+        JdkHttpClient client = client(new Recorder("A", events), new Recorder("B", events), new Recorder("C", events));
 
-        HttpResponse response = client.exec(HttpRequest.get("http://127.0.0.1:18080/api/echo"));
+        HttpResponse response = client.exec(HttpRequest.get(server.url("/echo/query")));
 
         assertEquals(200, response.statusCode());
         assertEquals(Arrays.asList("A:before", "B:before", "C:before", "C:after", "B:after", "A:after"), events);
+        assertEquals(1, server.requestCount());
     }
 
     /**
@@ -79,31 +103,31 @@ public class JdkHttpClientTest {
     public void shouldAbortWhenBeforeThrows() {
         List<String> events = new ArrayList<>();
         HttpException failure = new HttpException("鉴权失败");
-        TransportStub transport = new TransportStub();
-        JdkHttpClient client = client(transport,
-                new Recorder("A", events), new Recorder("B", events, failure), new Recorder("C", events));
+        JdkHttpClient client = client(new Recorder("A", events), new Recorder("B", events, failure),
+                new Recorder("C", events));
 
         HttpException thrown = assertThrows(HttpException.class,
-                () -> client.exec(HttpRequest.get("http://127.0.0.1:18080/api/echo").retry(2)));
+                () -> client.exec(HttpRequest.get(server.url("/echo/query")).retry(2)));
 
         assertSame("异常必须原样抛出", failure, thrown);
         assertEquals(Arrays.asList("A:before", "B:before", "B:after", "A:after"), events);
-        assertEquals("真实发送不得发生", 0, transport.callCount());
+        assertEquals("真实发送不得发生", 0, server.requestCount());
     }
 
     /**
-     * 拦截器读到的默认资源名 = 方法大写 + 去 query 的 host 与 path。
+     * 拦截器读到的默认资源名 = 方法大写 + 去 query 的 host:port 与 path；方法 / URL 读 {@code request()}。
      */
     @Test
     public void shouldDeriveDefaultResource() {
         Recorder recorder = new Recorder("A", new ArrayList<String>());
-        TransportStub transport = new TransportStub();
-        JdkHttpClient client = client(transport, recorder);
+        JdkHttpClient client = client(recorder);
 
-        client.exec(HttpRequest.get(EXAMPLE_ORIGIN + "/v1/orders?x=1&y=2"));
+        client.exec(HttpRequest.get(server.url("/echo/query?x=1&y=2")));
 
         assertEquals(1, recorder.resources.size());
-        assertEquals("GET api.example.com/v1/orders", recorder.resources.get(0));
+        assertEquals("GET 127.0.0.1:" + port() + "/echo/query", recorder.resources.get(0));
+        assertEquals("GET", recorder.methods.get(0));
+        assertEquals(server.url("/echo/query?x=1&y=2"), recorder.urls.get(0));
     }
 
     /**
@@ -112,31 +136,28 @@ public class JdkHttpClientTest {
     @Test
     public void shouldUseExplicitResource() {
         Recorder recorder = new Recorder("A", new ArrayList<String>());
-        TransportStub transport = new TransportStub();
-        JdkHttpClient client = client(transport, recorder);
+        JdkHttpClient client = client(recorder);
 
-        client.exec(HttpRequest.get("http://127.0.0.1:18080/v1/orders").resource("order.query"));
+        client.exec(HttpRequest.get(server.url("/echo/query")).resource("order.query"));
 
-        assertEquals(Collections.singletonList("order.query"), recorder.resources);
+        assertEquals(Arrays.asList("order.query"), recorder.resources);
     }
 
     /**
-     * GET + {@code retry(2)}，前两次 503、第三次 200 → 3 次尝试，资源名三次完全相同。
+     * GET + {@code retry(2)}，前两次 503、第三次 200 → 计数 3、尝试 3，资源名三次完全相同。
      */
     @Test
     public void shouldKeepResourceStableAcrossRetries() {
         Recorder recorder = new Recorder("A", new ArrayList<String>());
-        TransportStub transport = new TransportStub().thenStatus(503, 503, 200);
-        JdkHttpClient client = client(transport, recorder);
+        JdkHttpClient client = client(recorder);
 
-        HttpResponse response = client.exec(
-                HttpRequest.get("http://127.0.0.1:18080/api/echo?trace=1").retry(2));
+        HttpResponse response = client.exec(HttpRequest.get(server.url("/flaky?fail=2")).retry(2));
 
         assertEquals(200, response.statusCode());
         assertEquals(3, response.attempts());
-        assertEquals(Arrays.asList(1, 2, 3), transport.attempts());
+        assertEquals(3, server.requestCount());
         assertEquals(3, recorder.resources.size());
-        assertEquals("GET 127.0.0.1:18080/api/echo", recorder.resources.get(0));
+        assertEquals("GET 127.0.0.1:" + port() + "/flaky", recorder.resources.get(0));
         assertEquals(recorder.resources.get(0), recorder.resources.get(1));
         assertEquals(recorder.resources.get(0), recorder.resources.get(2));
     }
@@ -146,15 +167,14 @@ public class JdkHttpClientTest {
      */
     @Test
     public void shouldAttemptOnceWithoutRetry() {
-        TransportStub transport = new TransportStub().thenStatus(503);
-        JdkHttpClient client = client(transport);
+        JdkHttpClient client = client();
 
-        HttpResponse response = client.exec(HttpRequest.get("http://127.0.0.1:18080/api/echo"));
+        HttpResponse response = client.exec(HttpRequest.get(server.url("/status?code=503")));
 
         assertEquals(503, response.statusCode());
         assertEquals(1, response.attempts());
-        assertEquals(1, transport.callCount());
-        assertEquals("status-503", response.bodyAsString());
+        assertEquals(1, server.requestCount());
+        assertEquals("status=503", response.bodyAsString());
     }
 
     /**
@@ -162,48 +182,45 @@ public class JdkHttpClientTest {
      */
     @Test
     public void shouldNotRetryClientError() {
-        TransportStub transport = new TransportStub().thenStatus(404, 200);
-        JdkHttpClient client = client(transport);
+        JdkHttpClient client = client();
 
-        HttpResponse response = client.exec(HttpRequest.get("http://127.0.0.1:18080/api/echo").retry(2));
+        HttpResponse response = client.exec(HttpRequest.get(server.url("/status?code=404")).retry(2));
 
         assertEquals(404, response.statusCode());
-        assertEquals(1, transport.callCount());
+        assertEquals(1, response.attempts());
+        assertEquals(1, server.requestCount());
     }
 
     /**
-     * 网络层失败可重试：两次 {@link HttpIoException} 后成功，最终度量给出 3 次尝试。
+     * 网络层失败可重试：读超时两次尝试后仍失败，最终抛出带尝试次数的 {@link HttpException}。
      */
     @Test
     public void shouldRetryOnIoFailure() {
-        TransportStub transport = new TransportStub()
-                .thenError(ioFailure(), ioFailure())
-                .thenStatus(200);
-        JdkHttpClient client = client(transport);
+        JdkHttpClient client = client();
+        HttpRequest request = HttpRequest.get(server.url("/delay?ms=" + LONG_DELAY_MILLIS))
+                .readTimeout(SHORT_READ_TIMEOUT_MILLIS)
+                .retry(1);
 
-        HttpResponse response = client.exec(HttpRequest.get("http://127.0.0.1:1/x").retry(2));
+        HttpException thrown = assertThrows(HttpException.class, () -> client.exec(request));
 
-        assertEquals(200, response.statusCode());
-        assertEquals(3, response.attempts());
-        assertEquals(3, transport.callCount());
+        assertEquals(2, server.requestCount());
+        assertEquals(2, thrown.attempts());
+        assertTrue("cause 应为底层 IO 异常", thrown.getCause() instanceof IOException);
     }
 
     /**
      * 网络层失败且次数用尽 → 原样抛最后一次的异常，尝试次数即已用次数。
      */
     @Test
-    public void shouldRethrowLastIoFailure() {
-        TransportStub transport = new TransportStub()
-                .thenError(ioFailure(), ioFailure(), ioFailure())
-                .thenStatus(200);
-        JdkHttpClient client = client(transport);
+    public void shouldRethrowLastFailureWhenAttemptsUsedUp() {
+        JdkHttpClient client = client();
 
         HttpException thrown = assertThrows(HttpException.class,
-                () -> client.exec(HttpRequest.get("http://127.0.0.1:1/x").retry(1)));
+                () -> client.exec(HttpRequest.get(CLOSED_LOOPBACK_URL).retry(2)));
 
-        assertTrue("应保留底层原因", thrown.getCause() instanceof IOException);
-        assertTrue("应能给出尝试次数", thrown.attempts() >= 1);
-        assertEquals(2, transport.callCount());
+        assertEquals("请求失败: GET " + CLOSED_LOOPBACK_URL, thrown.getMessage());
+        assertEquals(3, thrown.attempts());
+        assertTrue("cause 应为底层 IO 异常", thrown.getCause() instanceof IOException);
     }
 
     /**
@@ -212,10 +229,9 @@ public class JdkHttpClientTest {
     @Test
     public void shouldExposeOutcomeToAfter() {
         OutcomeRecorder recorder = new OutcomeRecorder();
-        TransportStub transport = new TransportStub().thenStatus(201);
-        JdkHttpClient client = client(transport, recorder);
+        JdkHttpClient client = client(recorder);
 
-        HttpResponse response = client.exec(HttpRequest.get("http://127.0.0.1:18080/api/echo"));
+        HttpResponse response = client.exec(HttpRequest.get(server.url("/status?code=201")));
 
         assertEquals(201, response.statusCode());
         assertEquals(1, recorder.afters.size());
@@ -234,13 +250,13 @@ public class JdkHttpClientTest {
     @Test
     public void shouldExposeErrorToAfter() {
         OutcomeRecorder recorder = new OutcomeRecorder();
-        HttpIoException failure = ioFailure();
-        TransportStub transport = new TransportStub().thenError(failure);
-        JdkHttpClient client = client(transport, recorder);
+        JdkHttpClient client = client(recorder);
+        HttpRequest request = HttpRequest.get(server.url("/delay?ms=" + LONG_DELAY_MILLIS))
+                .readTimeout(SHORT_READ_TIMEOUT_MILLIS);
 
-        assertThrows(HttpException.class, () -> client.exec(HttpRequest.get("http://127.0.0.1:1/x")));
+        assertThrows(HttpException.class, () -> client.exec(request));
 
-        assertSame(failure, recorder.afters.get(0).error);
+        assertTrue("收尾阶段应能读到传输层异常", recorder.afters.get(0).error instanceof HttpException);
         assertNull(recorder.afters.get(0).response);
     }
 
@@ -249,22 +265,31 @@ public class JdkHttpClientTest {
      */
     @Test
     public void shouldRejectNullRequest() {
-        assertThrows(IllegalArgumentException.class, () -> client(new TransportStub()).exec(null));
+        assertThrows(IllegalArgumentException.class, () -> client().exec(null));
     }
 
     /**
-     * 构造不含拦截器的客户端，重试间隔置 0 以免用例变慢。
+     * 回环端点端口。
      *
-     * @param transport    伪传输
+     * @return 端口号
+     */
+    private static int port() {
+        String base = server.baseUrl();
+        return Integer.parseInt(base.substring(base.lastIndexOf(':') + 1));
+    }
+
+    /**
+     * 构造客户端。
+     *
      * @param interceptors 拦截器
      * @return 客户端
      */
-    private static JdkHttpClient client(TransportStub transport, HttpInterceptor... interceptors) {
-        return new JdkHttpClient(config(), Arrays.asList(interceptors), transport);
+    private static JdkHttpClient client(HttpInterceptor... interceptors) {
+        return new JdkHttpClient(config(), Arrays.asList(interceptors));
     }
 
     /**
-     * 构造配置：默认值 + 重试间隔 0。
+     * 构造配置：默认值 + 重试间隔 0，避免用例变慢。
      *
      * @return 配置域
      */
@@ -275,16 +300,7 @@ public class JdkHttpClientTest {
     }
 
     /**
-     * 构造网络层失败。
-     *
-     * @return 失败异常
-     */
-    private static HttpIoException ioFailure() {
-        return new HttpIoException("请求失败: GET /x", new IOException("connection refused"), 1);
-    }
-
-    /**
-     * 记录进入与收尾事件，并收集每次尝试读到的资源名。
+     * 记录进入与收尾事件，并收集每次尝试读到的资源名、方法与方法 URL。
      */
     private static final class Recorder implements HttpInterceptor {
 
@@ -295,6 +311,10 @@ public class JdkHttpClientTest {
         private final HttpException toThrow;
 
         private final List<String> resources = new ArrayList<>();
+
+        private final List<String> methods = new ArrayList<>();
+
+        private final List<String> urls = new ArrayList<>();
 
         private Recorder(String name, List<String> events) {
             this(name, events, null);
@@ -310,6 +330,8 @@ public class JdkHttpClientTest {
         public void before(HttpAttempt attempt) {
             events.add(name + ":before");
             resources.add(attempt.resource());
+            methods.add(attempt.request().method());
+            urls.add(attempt.request().url());
             if (toThrow != null) {
                 throw toThrow;
             }

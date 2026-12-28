@@ -10,9 +10,10 @@ import cn.hg.aifei.http.HttpException;
 import java.util.Properties;
 
 /**
- * 出站 HTTP 的配置域：{@code http.*} 七个键的键名、默认值、解析与校验全部在本类定义，其余类只读不解析。
+ * 出站 HTTP 的配置域：{@code http.*} 五个键的键名、默认值、解析与校验全部在本类定义，其余类只读不解析。
  *
- * <p>所有键均可不配，缺失即取默认值；取值非法时以 {@link HttpException} 失败，消息含键名与原值，便于定位。</p>
+ * <p>所有键均可不配，缺失即取默认值；未使用的键不报错也不生效。
+ * 取值非法时以 {@link HttpException} 失败，消息含键名与原值，便于定位。</p>
  */
 public final class HttpConfig {
 
@@ -25,11 +26,6 @@ public final class HttpConfig {
      * 读超时键名（毫秒）。
      */
     public static final String KEY_READ_TIMEOUT = "http.read-timeout";
-
-    /**
-     * 幂等请求的默认重试次数键名。
-     */
-    public static final String KEY_RETRY_TIMES = "http.retry-times";
 
     /**
      * 每次重试前的固定等待键名（毫秒）。
@@ -47,11 +43,6 @@ public final class HttpConfig {
     public static final String KEY_GZIP = "http.gzip";
 
     /**
-     * 默认 User-Agent 键名。
-     */
-    public static final String KEY_USER_AGENT = "http.user-agent";
-
-    /**
      * 建连超时默认值（毫秒）。
      */
     public static final int DEFAULT_CONNECT_TIMEOUT = 5000;
@@ -60,11 +51,6 @@ public final class HttpConfig {
      * 读超时默认值（毫秒）。
      */
     public static final int DEFAULT_READ_TIMEOUT = 10000;
-
-    /**
-     * 默认重试次数。
-     */
-    public static final int DEFAULT_RETRY_TIMES = 0;
 
     /**
      * 默认重试间隔（毫秒）。
@@ -81,16 +67,9 @@ public final class HttpConfig {
      */
     public static final boolean DEFAULT_GZIP = false;
 
-    /**
-     * 默认 User-Agent。
-     */
-    public static final String DEFAULT_USER_AGENT = "aifei-http/1.0.0";
-
     private final int connectTimeout;
 
     private final int readTimeout;
-
-    private final int retryTimes;
 
     private final long retryInterval;
 
@@ -98,17 +77,13 @@ public final class HttpConfig {
 
     private final boolean gzip;
 
-    private final String userAgent;
-
-    private HttpConfig(int connectTimeout, int readTimeout, int retryTimes, long retryInterval,
-                       int maxResponseBytes, boolean gzip, String userAgent) {
+    private HttpConfig(int connectTimeout, int readTimeout, long retryInterval,
+                       int maxResponseBytes, boolean gzip) {
         this.connectTimeout = connectTimeout;
         this.readTimeout = readTimeout;
-        this.retryTimes = retryTimes;
         this.retryInterval = retryInterval;
         this.maxResponseBytes = maxResponseBytes;
         this.gzip = gzip;
-        this.userAgent = userAgent;
     }
 
     /**
@@ -120,21 +95,18 @@ public final class HttpConfig {
      */
     public static HttpConfig parse(Properties properties) {
         Properties source = properties == null ? new Properties() : properties;
-        int connectTimeout = positiveInt(source, KEY_CONNECT_TIMEOUT, DEFAULT_CONNECT_TIMEOUT, false);
-        int readTimeout = positiveInt(source, KEY_READ_TIMEOUT, DEFAULT_READ_TIMEOUT, false);
-        int retryTimes = positiveInt(source, KEY_RETRY_TIMES, DEFAULT_RETRY_TIMES, true);
+        int connectTimeout = positiveInt(source, KEY_CONNECT_TIMEOUT, DEFAULT_CONNECT_TIMEOUT);
+        int readTimeout = positiveInt(source, KEY_READ_TIMEOUT, DEFAULT_READ_TIMEOUT);
         long retryInterval = nonNegativeLong(source, KEY_RETRY_INTERVAL, DEFAULT_RETRY_INTERVAL);
-        int maxResponseBytes = positiveInt(source, KEY_MAX_RESPONSE_BYTES, DEFAULT_MAX_RESPONSE_BYTES, false);
+        int maxResponseBytes = positiveInt(source, KEY_MAX_RESPONSE_BYTES, DEFAULT_MAX_RESPONSE_BYTES);
         boolean gzip = bool(source, KEY_GZIP, DEFAULT_GZIP);
-        String userAgent = text(source, KEY_USER_AGENT, DEFAULT_USER_AGENT);
-        return new HttpConfig(connectTimeout, readTimeout, retryTimes, retryInterval,
-                maxResponseBytes, gzip, userAgent);
+        return new HttpConfig(connectTimeout, readTimeout, retryInterval, maxResponseBytes, gzip);
     }
 
     /**
      * 建连超时（毫秒）。
      *
-     * @return 允许为 0 以外正整数的建连超时
+     * @return 建连超时，最小为 1
      */
     public int connectTimeout() {
         return connectTimeout;
@@ -143,19 +115,10 @@ public final class HttpConfig {
     /**
      * 读超时（毫秒）。
      *
-     * @return 读超时
+     * @return 读超时，最小为 1
      */
     public int readTimeout() {
         return readTimeout;
-    }
-
-    /**
-     * 幂等请求的默认重试次数；非幂等方法不适用。
-     *
-     * @return 重试次数，最小为 0
-     */
-    public int retryTimes() {
-        return retryTimes;
     }
 
     /**
@@ -186,24 +149,15 @@ public final class HttpConfig {
     }
 
     /**
-     * 默认 User-Agent；空白串表示模块不主动设置该头。
-     *
-     * @return User-Agent 取值，非 {@code null}
-     */
-    public String userAgent() {
-        return userAgent;
-    }
-
-    /**
      * 读取正整数配置项。
      *
      * @param source       配置源
      * @param key          键名
      * @param defaultValue 默认值
-     * @param zeroAllowed  是否允许 0
      * @return 生效值
+     * @throws HttpException 非整数或小于 1
      */
-    private static int positiveInt(Properties source, String key, int defaultValue, boolean zeroAllowed) {
+    private static int positiveInt(Properties source, String key, int defaultValue) {
         String raw = source.getProperty(key);
         if (raw == null) {
             return defaultValue;
@@ -212,11 +166,10 @@ public final class HttpConfig {
         try {
             value = Integer.parseInt(raw.trim());
         } catch (NumberFormatException e) {
-            throw invalid(key, raw, zeroAllowed ? ">= 0" : ">= 1");
+            throw invalid(key, raw, ">= 1");
         }
-        int min = zeroAllowed ? 0 : 1;
-        if (value < min) {
-            throw invalid(key, raw, zeroAllowed ? ">= 0" : ">= 1");
+        if (value < 1) {
+            throw invalid(key, raw, ">= 1");
         }
         return value;
     }
@@ -228,6 +181,7 @@ public final class HttpConfig {
      * @param key          键名
      * @param defaultValue 默认值
      * @return 生效值
+     * @throws HttpException 非整数或小于 0
      */
     private static long nonNegativeLong(Properties source, String key, long defaultValue) {
         String raw = source.getProperty(key);
@@ -253,6 +207,7 @@ public final class HttpConfig {
      * @param key          键名
      * @param defaultValue 默认值
      * @return 生效值
+     * @throws HttpException 取值既非 {@code true} 也非 {@code false}
      */
     private static boolean bool(Properties source, String key, boolean defaultValue) {
         String raw = source.getProperty(key);
@@ -267,19 +222,6 @@ public final class HttpConfig {
             return false;
         }
         throw invalid(key, raw, "true 或 false");
-    }
-
-    /**
-     * 读取文本配置项，空白串合法。
-     *
-     * @param source       配置源
-     * @param key          键名
-     * @param defaultValue 默认值
-     * @return 生效值（已去首尾空白），非 {@code null}
-     */
-    private static String text(Properties source, String key, String defaultValue) {
-        String raw = source.getProperty(key);
-        return raw == null ? defaultValue : raw.trim();
     }
 
     /**

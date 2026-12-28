@@ -16,12 +16,12 @@ import java.util.Properties;
 import org.junit.Test;
 
 /**
- * 配置域：默认值、非法值即启动失败、消息含键名与原值。
+ * 配置域：五个键的默认值、非法值即启动失败（消息含键名与原值）、未使用键不报错不生效。
  */
 public class HttpConfigTest {
 
     /**
-     * 七个键全部缺失时取默认值。
+     * 五个键全部缺失时取默认值。
      */
     @Test
     public void shouldUseDefaultsWhenAbsent() {
@@ -29,11 +29,9 @@ public class HttpConfigTest {
 
         assertEquals(5000, config.connectTimeout());
         assertEquals(10000, config.readTimeout());
-        assertEquals(0, config.retryTimes());
         assertEquals(200L, config.retryInterval());
         assertEquals(8 * 1024 * 1024, config.maxResponseBytes());
         assertFalse(config.gzip());
-        assertEquals("aifei-http/1.0.0", config.userAgent());
     }
 
     /**
@@ -45,39 +43,42 @@ public class HttpConfigTest {
     }
 
     /**
-     * 全部键都可显式配置。
+     * 五个键都可显式配置。
      */
     @Test
     public void shouldParseAllKeys() {
         Properties properties = new Properties();
         properties.setProperty(HttpConfig.KEY_CONNECT_TIMEOUT, "1500");
         properties.setProperty(HttpConfig.KEY_READ_TIMEOUT, "2500");
-        properties.setProperty(HttpConfig.KEY_RETRY_TIMES, "2");
         properties.setProperty(HttpConfig.KEY_RETRY_INTERVAL, "0");
         properties.setProperty(HttpConfig.KEY_MAX_RESPONSE_BYTES, "1024");
         properties.setProperty(HttpConfig.KEY_GZIP, "TRUE");
-        properties.setProperty(HttpConfig.KEY_USER_AGENT, " demo-agent ");
 
         HttpConfig config = HttpConfig.parse(properties);
 
         assertEquals(1500, config.connectTimeout());
         assertEquals(2500, config.readTimeout());
-        assertEquals(2, config.retryTimes());
         assertEquals(0L, config.retryInterval());
         assertEquals(1024, config.maxResponseBytes());
         assertTrue(config.gzip());
-        assertEquals("demo-agent", config.userAgent());
     }
 
     /**
-     * 空白 User-Agent 合法：表示模块不主动设置该头。
+     * 未使用的键既不报错也不生效。
      */
     @Test
-    public void shouldAcceptBlankUserAgent() {
+    public void shouldIgnoreUnusedKeys() {
         Properties properties = new Properties();
-        properties.setProperty(HttpConfig.KEY_USER_AGENT, "   ");
+        properties.setProperty("http.retry-times", "3");
+        properties.setProperty("http.user-agent", "demo-agent/1.0");
+        properties.setProperty("http.follow-redirects", "true");
+        properties.setProperty("http.connect-timeout", "1500");
 
-        assertEquals("", HttpConfig.parse(properties).userAgent());
+        HttpConfig config = HttpConfig.parse(properties);
+
+        assertEquals(1500, config.connectTimeout());
+        assertEquals(10000, config.readTimeout());
+        assertEquals(200L, config.retryInterval());
     }
 
     /**
@@ -105,18 +106,6 @@ public class HttpConfigTest {
     }
 
     /**
-     * 重试次数为负启动失败。
-     */
-    @Test
-    public void shouldRejectNegativeRetryTimes() {
-        HttpException e = assertThrows(HttpException.class,
-                () -> HttpConfig.parse(properties(HttpConfig.KEY_RETRY_TIMES, "-2")));
-
-        assertTrue(e.getMessage().contains("http.retry-times"));
-        assertTrue(e.getMessage().contains("-2"));
-    }
-
-    /**
      * 响应体上限为 0 启动失败。
      */
     @Test
@@ -128,7 +117,7 @@ public class HttpConfigTest {
     }
 
     /**
-     * 重试间隔为负启动失败；{@code 0} 合法（测试用，无等待）。
+     * 重试间隔为负启动失败；{@code 0} 合法（无等待）。
      */
     @Test
     public void shouldRejectNegativeRetryInterval() {
@@ -140,14 +129,14 @@ public class HttpConfigTest {
     }
 
     /**
-     * 非整数取值启动失败。
+     * 非整数取值启动失败，消息含键名与原值。
      */
     @Test
     public void shouldRejectNonNumericValue() {
         HttpException e = assertThrows(HttpException.class,
-                () -> HttpConfig.parse(properties(HttpConfig.KEY_RETRY_TIMES, "two")));
+                () -> HttpConfig.parse(properties(HttpConfig.KEY_RETRY_INTERVAL, "two")));
 
-        assertTrue(e.getMessage().contains("http.retry-times"));
+        assertTrue(e.getMessage().contains("http.retry-interval"));
         assertTrue(e.getMessage().contains("two"));
     }
 

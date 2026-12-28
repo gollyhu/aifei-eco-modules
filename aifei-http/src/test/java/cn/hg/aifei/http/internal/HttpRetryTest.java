@@ -59,31 +59,34 @@ public class HttpRetryTest {
     }
 
     /**
-     * 未开启重试时只尝试 1 次。
+     * 未开启重试（次数 0 或负数）时只尝试 1 次。
      */
     @Test
-    public void shouldAttemptOnceByDefault() {
-        assertEquals(1, HttpRetry.maxAttempts("GET", -1, 0));
-        assertEquals(2, HttpRetry.maxAttempts("GET", -1, 1));
+    public void shouldAttemptOnceWithoutRetry() {
+        assertEquals(1, HttpRetry.maxAttempts("GET", 0));
+        assertEquals(1, HttpRetry.maxAttempts("HEAD", -3));
+        assertEquals(2, HttpRetry.maxAttempts("GET", 1));
     }
 
     /**
-     * 逐请求值优先于全局默认。
+     * 尝试次数 = 1 + 逐请求重试次数，方法名大小写不敏感。
      */
     @Test
-    public void shouldPreferRequestRetryTimes() {
-        assertEquals(3, HttpRetry.maxAttempts("GET", 2, 5));
-        assertEquals(6, HttpRetry.maxAttempts("HEAD", -1, 5));
+    public void shouldConvertRetryTimesToAttempts() {
+        assertEquals(3, HttpRetry.maxAttempts("GET", 2));
+        assertEquals(6, HttpRetry.maxAttempts("HEAD", 5));
+        assertEquals(2, HttpRetry.maxAttempts("get", 1));
     }
 
     /**
-     * 非幂等方法的尝试次数恒为 1，与配置无关。
+     * 非幂等方法的尝试次数恒为 1，与其重试次数无关。
      */
     @Test
     public void shouldIgnoreRetryTimesForNonIdempotentMethod() {
-        assertEquals(1, HttpRetry.maxAttempts("POST", 5, 5));
-        assertEquals(1, HttpRetry.maxAttempts("PUT", -1, 3));
-        assertEquals(1, HttpRetry.maxAttempts("DELETE", 2, 2));
+        assertEquals(1, HttpRetry.maxAttempts("POST", 5));
+        assertEquals(1, HttpRetry.maxAttempts("PUT", 3));
+        assertEquals(1, HttpRetry.maxAttempts("DELETE", 2));
+        assertEquals(1, HttpRetry.maxAttempts(null, 2));
     }
 
     /**

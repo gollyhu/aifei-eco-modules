@@ -24,7 +24,7 @@ import java.util.List;
  *   <li>{@code before} 正序、{@code after} 逆序；只有 {@code before} 已被调用过的拦截器才收尾；</li>
  *   <li>任一 {@code before} 抛异常 → 后续不再进入、不发送、不重试，异常原样抛出；</li>
  *   <li>资源名在 {@link #exec(HttpRequest)} 入口冻结，重试各次与异常路径取值恒等；</li>
- *   <li>非 2xx 不抛，只有网络层失败与 5xx 才进入重试，退避为固定间隔。</li>
+ *   <li>非 2xx 不抛，只有网络层失败与 5xx 才进入重试，退避为 {@code http.retry-interval} 固定间隔。</li>
  * </ul>
  */
 public final class JdkHttpClient implements HttpClient {
@@ -33,39 +33,25 @@ public final class JdkHttpClient implements HttpClient {
 
     private final List<HttpInterceptor> interceptors;
 
-    private final HttpTransport transport;
+    /**
+     * 传输实现：本类内部新建，无接口、无注入入口。
+     */
+    private final JdkHttpTransport transport;
 
     /**
-     * 生产用构造器：传输实现固定为 {@link JdkHttpTransport}。
-     *
-     * @param config       配置域
+     * @param config       配置域，提供超时、重试间隔、响应体上限与 gzip 开关
      * @param interceptors 按注册顺序排列的拦截器，可为 {@code null}（等价无拦截器）
      * @throws IllegalArgumentException {@code config} 为 {@code null}
      */
     public JdkHttpClient(HttpConfig config, List<HttpInterceptor> interceptors) {
-        this(config, interceptors, new JdkHttpTransport(config));
-    }
-
-    /**
-     * 单测注入用构造器：包级可见，应用侧无法引用。
-     *
-     * @param config       配置域
-     * @param interceptors 按注册顺序排列的拦截器，可为 {@code null}
-     * @param transport    传输实现
-     * @throws IllegalArgumentException {@code config} 或 {@code transport} 为 {@code null}
-     */
-    JdkHttpClient(HttpConfig config, List<HttpInterceptor> interceptors, HttpTransport transport) {
         if (config == null) {
             throw new IllegalArgumentException("config 不能为 null");
-        }
-        if (transport == null) {
-            throw new IllegalArgumentException("transport 不能为 null");
         }
         this.config = config;
         this.interceptors = interceptors == null
                 ? Collections.<HttpInterceptor>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(interceptors));
-        this.transport = transport;
+        this.transport = new JdkHttpTransport(config);
     }
 
     /**
@@ -83,10 +69,8 @@ public final class JdkHttpClient implements HttpClient {
         }
         long start = System.currentTimeMillis();
         String resource = HttpResource.of(request.explicitResource(), request.method(), request.url());
-        int maxAttempts = HttpRetry.maxAttempts(request.method(), request.retryTimes(), config.retryTimes());
-        long intervalMillis = request.retryIntervalMillis() >= 0L
-                ? request.retryIntervalMillis()
-                : config.retryInterval();
+        int maxAttempts = HttpRetry.maxAttempts(request.method(), request.retryTimes());
+        long intervalMillis = config.retryInterval();
 
         int attempt = 0;
         while (true) {
@@ -243,16 +227,6 @@ public final class JdkHttpClient implements HttpClient {
         @Override
         public HttpRequest request() {
             return request;
-        }
-
-        @Override
-        public String method() {
-            return request.method();
-        }
-
-        @Override
-        public String url() {
-            return request.url();
         }
 
         @Override

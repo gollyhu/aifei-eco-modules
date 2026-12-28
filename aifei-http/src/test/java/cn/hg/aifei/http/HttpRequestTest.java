@@ -14,12 +14,15 @@ import static org.junit.Assert.assertTrue;
 
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
 
 /**
- * 请求构建器（含拒绝路径与编码规则）：纯对象行为，不联网。
+ * 请求构建器（含拒绝路径、头覆盖语义与编码规则）：纯对象行为，不联网。
  */
 public class HttpRequestTest {
 
@@ -81,40 +84,88 @@ public class HttpRequestTest {
     }
 
     /**
-     * {@code header} 覆盖同名头（大小写不敏感），{@code addHeader} 追加多值。
+     * 一次写入多个头值时按给定顺序保序保存。
      */
     @Test
-    public void shouldOverrideAndAppendHeaders() {
+    public void shouldKeepMultipleHeaderValuesInOrder() {
+        HttpRequest request = HttpRequest.get(BASE_URL).header("X-Multi", "a", "b", "c");
+
+        assertEquals(Arrays.asList("a", "b", "c"), request.headers().get("x-multi"));
+    }
+
+    /**
+     * 第二次写入同名头（大小写不敏感）是覆盖而非累加，键的大小写保留首次写入的写法。
+     */
+    @Test
+    public void shouldOverrideHeaderInsteadOfAccumulating() {
         HttpRequest request = HttpRequest.get(BASE_URL)
-                .header("Content-Type", "text/plain")
-                .header("content-type", "application/json")
-                .addHeader("Set-Cookie", "a=1")
-                .addHeader("Set-Cookie", "b=2");
+                .header("Set-Cookie", "a=1", "b=2")
+                .header("set-cookie", "c=3");
 
         Map<String, List<String>> headers = request.headers();
-        assertEquals(2, headers.size());
-        assertEquals("调用方最后一次书写的大小写", "content-type", firstKeyEndingWith(headers, "content-type"));
-        assertEquals("application/json", headers.get("content-type").get(0));
-        assertEquals(2, headers.get("Set-Cookie").size());
+        assertEquals(1, headers.size());
+        assertEquals("Set-Cookie", headers.keySet().iterator().next());
+        assertEquals(Collections.singletonList("c=3"), headers.get("Set-Cookie"));
     }
 
     /**
-     * 头值为 {@code null} 等价移除该头。
+     * 不传值与传 {@code null} 数组都等价于移除该头（头名大小写不敏感）。
      */
     @Test
-    public void shouldRemoveHeaderOnNullValue() {
-        HttpRequest request = HttpRequest.get(BASE_URL).header("X-Token", "t").header("x-token", null);
+    public void shouldRemoveHeaderWhenNoValue() {
+        HttpRequest request = HttpRequest.get(BASE_URL).header("X-Token", "t");
 
-        assertTrue(request.headers().isEmpty());
+        request.header("x-token");
+
+        assertTrue("不传值应移除该头", request.headers().isEmpty());
+
+        request.header("X-Token", "t").header("X-TOKEN", (String[]) null);
+
+        assertTrue("null 数组应移除该头", request.headers().isEmpty());
     }
 
     /**
-     * 头名为空白属调用方写错；{@code addHeader} 不接受 {@code null} 值。
+     * 空串是「写入空值」，不是移除。
+     */
+    @Test
+    public void shouldKeepEmptyStringHeaderValue() {
+        HttpRequest request = HttpRequest.get(BASE_URL).header("X-Empty", "");
+
+        assertEquals(Collections.singletonList(""), request.headers().get("X-Empty"));
+    }
+
+    /**
+     * 取值数组中出现 {@code null} 元素属调用方写错。
+     */
+    @Test
+    public void shouldRejectNullHeaderElement() {
+        assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).header("X", "a", null));
+    }
+
+    /**
+     * 头表大小写不敏感、同名头只占一个键，键序为大小写不敏感的字母序。
+     */
+    @Test
+    public void shouldLookUpHeadersCaseInsensitivelyAndInOrder() {
+        HttpRequest request = HttpRequest.get(BASE_URL)
+                .header("X-Token", "t")
+                .header("Accept", "application/json")
+                .header("content-type", "text/plain")
+                .header("Content-Type", "text/html");
+
+        assertEquals(new ArrayList<>(Arrays.asList("Accept", "content-type", "X-Token")),
+                new ArrayList<>(request.headers().keySet()));
+        assertEquals(Collections.singletonList("text/html"), request.headers().get("CONTENT-TYPE"));
+        assertEquals("调用方写入的取值可经任意大小写取回",
+                Collections.singletonList("t"), request.headers().get("x-token"));
+    }
+
+    /**
+     * 头名为空白属调用方写错；{@code contentType} 同样拒绝空白。
      */
     @Test
     public void shouldRejectInvalidHeaderArguments() {
         assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).header("", "v"));
-        assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).addHeader("X", null));
         assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).contentType(" "));
     }
 
@@ -162,7 +213,7 @@ public class HttpRequestTest {
     }
 
     /**
-     * 未设置的逐请求超时与重试返回约定值（0 / -1）。
+     * 未设置的逐请求超时与重试返回 0（表示继承全局默认 / 不重试）。
      */
     @Test
     public void shouldReportUnsetOverrides() {
@@ -170,13 +221,12 @@ public class HttpRequestTest {
 
         assertEquals(0, request.connectTimeout());
         assertEquals(0, request.readTimeout());
-        assertEquals(-1, request.retryTimes());
-        assertEquals(-1L, request.retryIntervalMillis());
+        assertEquals(0, request.retryTimes());
         assertNull(request.explicitResource());
     }
 
     /**
-     * 逐请求超时与重试可覆盖；间隔未指定时仍为 -1。
+     * 逐请求超时与重试可覆盖；重试次数可被再次覆盖。
      */
     @Test
     public void shouldRecordOverrides() {
@@ -188,12 +238,10 @@ public class HttpRequestTest {
         assertEquals(100, request.connectTimeout());
         assertEquals(200, request.readTimeout());
         assertEquals(2, request.retryTimes());
-        assertEquals(-1L, request.retryIntervalMillis());
 
-        request.retry(1, 50L);
+        request.retry(1);
 
         assertEquals(1, request.retryTimes());
-        assertEquals(50L, request.retryIntervalMillis());
     }
 
     /**
@@ -204,7 +252,6 @@ public class HttpRequestTest {
         assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).connectTimeout(0));
         assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).readTimeout(-1));
         assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).retry(-1));
-        assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).retry(1, -2L));
     }
 
     /**
@@ -233,21 +280,5 @@ public class HttpRequestTest {
     public void shouldRecordExplicitResource() {
         assertEquals("order.query", HttpRequest.get(BASE_URL).resource(" order.query ").explicitResource());
         assertThrows(IllegalArgumentException.class, () -> HttpRequest.get(BASE_URL).resource("  "));
-    }
-
-    /**
-     * 取首个大小写匹配的键名，用于断言键保留调用方书写的大小写。
-     *
-     * @param headers 头映射
-     * @param expected 期望的键名（小写）
-     * @return 实际键名
-     */
-    private static String firstKeyEndingWith(Map<String, List<String>> headers, String expected) {
-        for (String key : headers.keySet()) {
-            if (key.toLowerCase(java.util.Locale.ROOT).equals(expected)) {
-                return key;
-            }
-        }
-        return null;
     }
 }
