@@ -1,6 +1,6 @@
 # aifei-mq 开发约束
 
-`aifei-mq` 的专属约束；补充并收紧根 `AGENTS.md`（冲突时以更严格者为准）。事实来源：`docs/design.md`（契约、决策、§11.1 唯一定义点权威版）、`docs/testing.md`。
+`aifei-mq` 的专属约束；补充并收紧根 `AGENTS.md`（冲突时以更严格者为准），仅可由用户明确要求改变。事实来源：`docs/design.md`（契约、决策、§11.1 唯一定义点权威版）、`docs/testing.md`。
 
 ## 专属硬约束
 
@@ -48,9 +48,34 @@
 - **Topic 使用模式**：固定少量 topic + payload 内路由键，运行期不增减 topic（`docs/design.md` §5.8）。
 - **后端扩展**：新增后端只能在本 JAR 内新增实现包（`XxxProvider implements MqProvider`（public 无参构造 + `type()` + `createBus(MqConfig)`）+ `XxxMessageBus implements MessageBus`）+ 在 `META-INF/services/cn.hg.aifei.mq.internal.MqProvider` 追加一行；`MqProviderManager` 不提供 `register` 公开方法。
 
-## 验证
+## 按任务阅读
+
+修改前必须阅读下表中与任务相关的章节，并按变更影响范围核对实际入口、调用方和测试。链接中的规范按适用范围执行，与本文件同样有效。发现需求、文档、代码或测试不一致时，先核实行为与业务依据，再按架构极简、代码简洁及正确性比较方案，同步修正相关内容；不将代码现状或测试断言自动视为正确方案。上述硬约束仍仅可由用户明确要求改变。
+
+| 任务范围 | 必读内容 |
+| --- | --- |
+| 改依赖、公共面或门禁断言 | [架构门禁设计（ArchitectureBounda…](docs/design.md#12-架构门禁设计architectureboundarytest)、[工程结构与依赖基线](docs/design.md#15-工程结构与依赖基线)、[依赖包](docs/design.md#9-依赖包)、[架构门禁](docs/testing.md#架构门禁) |
+| 改配置、装配或生命周期 | [aifei（装配接入，cn.hg.aifei.…](docs/design.md#44-aifei装配接入cnhgaifeimqaifei) |
+| 改行为契约、异常语义或核心流程 | [程序调用流程（时序图）](docs/design.md#7-程序调用流程时序图)、[行为契约](docs/design.md#5-行为契约) |
+| 改唯一定义点或跨文件规则 | [内部结构](docs/design.md#4-内部结构)、[模块结构](docs/design.md#8-模块结构) |
+| 改测试、用例或验证命令 | [新增约定](docs/testing.md#新增约定)、[架构门禁](docs/testing.md#架构门禁)、[运行方式](docs/testing.md#运行方式)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
+| 改 README 接入与对外用法 | [常用用法](README.md#3-常用用法)、[配置参考](README.md#5-配置参考)、[参考](README.md#8-参考) |
+| 审查架构极简取舍或做交付前复核 | [极简设计取舍](docs/design.md#极简设计取舍)、[极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
+
+## 验证与交付
 
 在 `aifei-mq/` 根目录执行：`mvn clean verify`；单用例 `mvn test -Dtest=MqConfigTest`。后端集成测试 6 个开关默认关闭（未开启整类经 `Assume` 跳过）；**一旦开启连不上必须使测试失败**：`-Drocketmq.integration=true -Drocketmq.namesrv-addr=127.0.0.1:9876`、`-Dmqtt.integration=true -Dmqtt.broker-url=tcp://127.0.0.1:1883`、`-Dmqtt5.integration=true -Dmqtt5.broker-url=tcp://127.0.0.1:1883`、`-Drabbitmq.integration=true -Drabbitmq.host=127.0.0.1 -Drabbitmq.port=5672`、`-Dkafka.integration=true -Dkafka.bootstrap-servers=127.0.0.1:9092`、`-Dredisstream.integration=true -Dredisstream.host=127.0.0.1 -Dredisstream.port=6379`。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
+
+交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
+
+## 本文件写作规则
+
+新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
+
+- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
+- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
+- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
+- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 
