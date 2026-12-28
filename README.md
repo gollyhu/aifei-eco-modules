@@ -35,8 +35,8 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 | [aifei-trace-demo](aifei-trace-demo/README.md) | （示例工程，不发布） | aifei-trace 的完整接入示例：链路展示 / 日志前缀 / 线程池传递 / 头提取回退演示（端口 18130） |
 | [aifei-http](aifei-http/README.md) | `io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` | 出站 HTTP 统一客户端：纯 JDK HttpURLConnection，超时 / 重试 / 拦截 / 编解码统一，零第三方 |
 | [aifei-http-demo](aifei-http-demo/README.md) | （示例工程，不发布） | aifei-http 的完整接入示例：回环靶子演示超时 / 重试 / 拦截 / gzip / 资源名（端口 18120，零外网） |
-| [aifei-i18n](aifei-i18n/README.md) | `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT` | 国际化能力：开放来源扩展 + 3 默认来源（properties/db/kv）+ 单条取文案/整包导出 + Locale 上下文贯通 + JDK 格式化薄封装 + Enjoy 三条模板指令，零第三方 |
-| [aifei-i18n-demo](aifei-i18n-demo/README.md) | （示例工程，不发布） | aifei-i18n 的完整接入示例：真实 Enjoy 渲染演示 `#i18n`/`#lang`/`#dir` 三条指令与语言包下发（端口 18170，零外网） |
+| [aifei-i18n](aifei-i18n/README.md) | `io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT` | 国际化能力：开放来源扩展 + 2 默认来源（properties/db）+ 单条取文案/整包导出 + Locale 上下文贯通 + JDK 格式化薄封装 + Enjoy `#i18n` 指令，零第三方 |
+| [aifei-i18n-demo](aifei-i18n-demo/README.md) | （示例工程，不发布） | aifei-i18n 的完整接入示例：真实 Enjoy 渲染演示 `#i18n` 指令与语言包下发（端口 18170，零外网） |
 | [aifei-excel](aifei-excel/README.md) | `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` | Excel 读写与模板导出统一入口：根包 5 个公共类型（`ExcelUtil` / `ExcelSession` / `ExcelException` / `@ExcelColumn` / `@ExcelIgnore`），支持 `.xls` / `.xlsx`（内核按文件签名自动识别）读入、一次性便捷读写、流式分批读写与模板填充导出，唯一内核 easyexcel 可选引入 |
 | [aifei-excel-demo](aifei-excel-demo/README.md) | （示例工程，不发布） | aifei-excel 的完整接入示例：上传解析（支持 `.xls` / `.xlsx`，内核自动识别）/ 一次性导出 / 流式导出演示（端口 18150） |
 | [aifei-audit](aifei-audit/README.md) | `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT` | 注解式操作审计：单包 6 个顶层类型，`@Audit` 声明式采集 + `AuditKit` 手动埋点，事件交 `AuditSink` 落点，零配置键 / 零存储 / 零线程池 |
@@ -181,13 +181,13 @@ aifei 生态的出站 HTTP 统一客户端，业务只构造请求、读响应�
 
 为 aifei 应用补齐国际化能力：后端按 Locale 取单条文案、前端取整包语言包，Locale 贯通到 JDK 格式化；来源开放扩展、运行期可刷新，缺翻译绝不使业务接口 500。
 
-- 公共面精确 9 个类型：根包 `I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException` + `web` 包 `I18nHandler` / `LocaleExtractor` + `aifei` 包 `I18nPlugin`；门禁按「文件名集合 + 反射 public 类型」双重精确断言；取文案四个入口——`message(key, args...)` / `message(Locale, key, args...)`（无兜底）与 `messageOrDefault(key, defaultMessage, args...)` / `messageOrDefault(Locale, key, defaultMessage, args...)`（带兜底），locale 公共类型为 `java.util.Locale`（`null` / `ROOT` = 未提供），无链式载体、无中间对象
-- 三默认来源开箱即用：`properties`（classpath 资源启动全量载入，改值须重启）/ `db`（只读，建表 SQL 随文档、模块不执行 DDL）/ `kv`（依赖 `aifei-cache`，optional）；自定义来源按稳定名声明即参与叠加，零改模块源码
+- 公共面精确 6 个类型：根包 `I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` + `web` 包 `I18nHandler` + `aifei` 包 `I18nPlugin`；门禁按「文件名集合 + 反射 public 类型」双重精确断言；`I18nKit` 恰 7 个公开静态方法（`message` ×2 / `bundle` / `locale` / `dir` / `localeOf` / `refresh`），取文案 2 个入口由首参类型区分是否指定语言，外部语种串统一经 `I18nKit.localeOf(String)` 解析，locale 公共类型为 `java.util.Locale`（`null` / `ROOT` = 未提供），无链式载体、无中间对象
+- 两默认来源开箱即用：`properties`（classpath 多文件资源，按需载入，改值须重启）/ `db`（只读，建表 SQL 随文档、模块不执行 DDL）；自定义来源实现 `MessageSource` 并显式注册、按稳定名声明即参与叠加，零改模块源码
 - 回退链唯一不可配：按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文；未命中 DEBUG、来源故障继续回退并 WARN；叠加顺序由 `i18n.sources` 声明顺序决定
-- Locale 四级优先级：显式 > 上下文 > 请求头 > `defaultLocale`；`I18nHandler` 第一个 `addHandler`，finally 保证清理（不串语言）；`_` 归一 `-` 后精确匹配
-- 整包导出四字段 `locale` / `localeName` / `dir` / `messages`：`dir` 只走 JDK `ComponentOrientation`（Java 9+ jlink 须保留 `java.desktop`，不可用降级 `ltr` + WARN），配置 `i18n.locales` 白名单仅用于请求头过滤、不阻断显式 locale 导出
-- 格式化为 Locale 贯通薄封装：数值（含百分比）/ 货币 / 日期 / 日期时间四能力、三参正交、默认 MEDIUM 硬编码；不自建任何 CLDR 模式串 / 货币符号表 / 方向表，推荐 `-Djava.locale.providers=CLDR` 统一行为
-- 4 配置键恰好无启用开关：`i18n.defaultLocale`（必填）/ `i18n.locales` / `i18n.sources`（默认仅 properties）/ `i18n.cache.ttlMillis`（默认 60000，≤0 不缓存）；零第三方 compile 依赖，`aifei` 为 `provided`
+- Locale 三级优先级：显式 > 请求上下文 > `i18n.defaultLocale`（请求头 / query 由 `I18nHandler` 取值器写入请求上下文）；`I18nHandler` 第一个 `addHandler`，finally 保证清理（不串语言）；`_` 归一 `-` 后精确匹配
+- 整包导出四字段 `locale` / `localeName` / `dir` / `messages`：`dir` 只走 JDK `ComponentOrientation`（Java 9+ jlink 须保留 `java.desktop`，不可用降级 `ltr` + WARN），配置 `i18n.locales` 白名单仅用于请求过滤、不阻断显式 locale 导出
+- 格式化为 Locale 贯通薄封装：数值（含百分比）/ 货币 / 日期 / 日期时间五项、三参正交、默认 MEDIUM 硬编码；不自建任何 CLDR 模式串 / 货币符号表 / 方向表，推荐 `-Djava.locale.providers=CLDR` 统一行为
+- 3 配置键恰好无启用开关：`i18n.defaultLocale`（必填）/ `i18n.locales` / `i18n.sources`（默认仅 properties），模块缓存 TTL 固定 60 秒不占配置键；零第三方 compile 依赖，`aifei` 为 `provided`
 - 详细用法见 [aifei-i18n/README.md](aifei-i18n/README.md)，设计文档见 [docs/design.md](aifei-i18n/docs/design.md)
 
 ### aifei-excel
@@ -308,7 +308,7 @@ cd aifei-tools && mvn clean verify   # 或逐模块构建（BOM 已安装后即�
 - `aifei-http`：`aifei` 为 `provided`，消费方应用自带；**零第三方（纯 JDK `HttpURLConnection`）、无 `optional`、不引任何日志绑定**；不支持 HTTP/2，连接池仅受 JVM 全局 `http.maxConnections` / `http.keepAlive` 只读约束
 - `aifei-excel`：模块 pom 不声明 `cn.aifei` 依赖（源码零引用），仅 `com.alibaba:easyexcel:3.3.2` 为 **`optional`**（**不向下游传递**，消费方要用读写与模板导出能力必须显式引入，缺失时首次调用抛可读 `ExcelException` 而非裸 `NoClassDefFoundError`）与 `junit:junit:4.13.2` 为 `test`，POI 4.1.2 随 EasyExcel 传递；零 DB、零 Web 面、无 Plugin、无配置键、不引任何日志绑定；读入支持 `.xls` / `.xlsx`（内核按文件签名自动识别），写出与模板导出默认产出 `.xlsx`，模板格式交 EasyExcel 处理（当前 `.xlsx` 模板可填充，`.xls` 模板交内核处理失败统一 `ExcelException`，不承诺填充）
 - `aifei-audit`：`aifei:1.1.2` 为 `provided`，消费方应用自带；**零第三方 compile/runtime**（`junit` 仅 `test`），不引任何日志绑定（只面向 `cn.aifei.log` 接口），零 `java.sql`、零线程创建
-- `aifei-i18n`：`aifei` 为 `provided`，消费方应用自带；`aifei-cache` 为 `provided + optional`（**不向下游传递**，仅 `kv` 来源需要，用到时消费方须显式引入）；**零第三方 compile 依赖**（`junit` 仅 `test`），不引任何日志绑定；Java 8 / class major 52
+- `aifei-i18n`：`aifei` 为 `provided`，消费方应用自带（`aifei-enjoy` / `aifei-db` 同为 `provided`）；**零第三方 compile 依赖**（`junit` 与 `h2` 仅 `test`），不引任何日志绑定；Java 8 / class major 52
 - `aifei-tools`：`aifei:1.1.2` 为 `provided`，消费方应用自带（源码零引用）；共 **9 子包**（`ipdb` / `captcha` / `qr` / `mask` / `kdf` / `crypto` / `random` / `xml` / `codec`）；三个能力内核 `org.lionsoul:ip2region:3.3.7`（IP 归属地）/ `com.google.zxing:core:3.5.3`（二维码，零传递、不引 javase）/ `io.github.gollyhu:aifei-cache:1.2.0-SNAPSHOT`（captcha 集群存储）均为 **`optional`**（**不向下游传递**，用到哪个能力就显式引入哪个，缺失时首次调用抛可读模块异常而非裸 `NoClassDefFoundError`）；captcha 单机、mask 脱敏与四个新增纯 JDK 子包零外部依赖；零日志绑定、零 DB、零 Web 面；Java 8 / class major 52
 - `aifei-sms`：`aifei:1.1.2` 为 `provided`，消费方应用自带；唯一内核 `org.dromara.sms4j:sms4j-core:3.3.6` 为 **`optional`**（**不向下游传递**，缺失时 `SmsPlugin.start()` 抛可读 `SmsException`）；零日志绑定、零存储、同步发送
 - `aifei-pay`：`aifei:1.1.2` 为 `provided`，消费方应用自带；`IJPay-AliPay-V3:3.0.0` / `alipay-sdk-java-v3:3.1.89.ALL` / `bcprov-jdk18on:1.86` / `dom4j:2.1.5` 均为 **`optional`**，消费方须显式声明，且不要引入 `bcprov-jdk15on`、`dom4j` 不得升到字节码 55 的版本；零存储、不做幂等

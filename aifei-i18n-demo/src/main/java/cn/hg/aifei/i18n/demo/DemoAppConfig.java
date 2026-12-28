@@ -25,8 +25,8 @@ import cn.hg.aifei.i18n.web.I18nHandler;
  * 装配中心：aifei-i18n 指令与语言包下发的演示入口。
  *
  * <p>{@code config(Plugins)} 注册 {@link I18nPlugin}（解析 i18n.* 并装门面，否则 I18nKit 未装配）；
- * Handler 链首 {@link I18nHandler} 绑定 Accept-Language，
- * 末 {@link IoHandler} 构造引擎、注册三条指令并在 render 前后清理页面级状态。</p>
+ * Handler 链首 {@link I18nHandler} 读 query 的 {@code lang} 或请求头绑定请求语言，
+ * 末 {@link IoHandler} 构造引擎并注册 {@code #i18n} 指令。</p>
  */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
 
@@ -39,7 +39,11 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         // Db 来源在 I18nPlugin.start() 即被实例化，DbKit 必须在此之前就绪
         I18nDbSeed.init();
         settings.setServer(new UndertowServer(), new IoDispatcher());
-        settings.addHandler(new I18nHandler<In, Out>(in -> in.getHeader("Accept-Language")));
+        // query 的 lang 优先、缺省回落请求头；规范化 / 白名单 / 默认值由库统一处理
+        settings.addHandler(new I18nHandler<In, Out>(in -> {
+            String lang = in.getStr("lang");
+            return lang != null ? lang : in.getHeader("Accept-Language");
+        }));
         settings.addHandler(new IoHandler("view"));
     }
 

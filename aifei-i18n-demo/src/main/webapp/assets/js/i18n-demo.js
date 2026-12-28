@@ -203,14 +203,15 @@ function applyBundle(bundle){
   dpSyncLabels();
 }
 
+// 语言包 / 货币 / 可编辑列表都按 ?lang= 绑定当前 locale，与服务端页面同一套取值
 function loadBundle(locale){
-  return fetch('/i18n/demo/bundle?locale=' + encodeURIComponent(locale))
+  return fetch('/i18n/demo/bundle?lang=' + encodeURIComponent(locale))
     .then(function(r){ return r.json(); })
     .then(function(resp){ applyBundle((resp && resp.data) || {}); });
 }
 
 function loadMoney(locale){
-  return fetch('/i18n/demo/money?locale=' + encodeURIComponent(locale))
+  return fetch('/i18n/demo/money?lang=' + encodeURIComponent(locale))
     .then(function(r){ return r.json(); })
     .then(function(resp){
       currentSymbol = (resp && resp.data && resp.data.symbol) || '';
@@ -223,7 +224,7 @@ function loadMoney(locale){
 var editableItems = {};
 
 function loadEditable(locale){
-  return fetch('/i18n/demo/editable?locale=' + encodeURIComponent(locale))
+  return fetch('/i18n/demo/editable?lang=' + encodeURIComponent(locale))
     .then(function(r){ return r.json(); })
     .then(function(resp){
       var items = (resp && resp.data && resp.data.items) || [];
@@ -249,11 +250,11 @@ function fillEditableValue(){
 
 function saveEditable(){
   var body = {
-    locale: currentLocale(),
     key: document.getElementById('editKey').value,
     value: document.getElementById('editValue').value
   };
-  fetch('/i18n/demo/save', {
+  // locale 由 ?lang= 经 I18nHandler 绑定，服务端只读 body 的 key / value
+  fetch('/i18n/demo/save?lang=' + encodeURIComponent(currentLocale()), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(body)
@@ -281,7 +282,7 @@ function toast(key, args){
 }
 
 document.getElementById('langSelect').addEventListener('change', function(e){
-  // 整页真实重渲染，服务端模板顶部 #lang(lang) 设页面级默认语言
+  // 整页真实重渲染，?lang= 由 I18nHandler 绑定为生效语言
   location.href = '?lang=' + encodeURIComponent(e.target.value);
 });
 document.getElementById('btnSearch').addEventListener('click', function(){

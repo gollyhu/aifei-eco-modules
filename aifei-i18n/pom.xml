@@ -64,11 +64,9 @@
         <central.publishing.server.id>aifei</central.publishing.server.id>
         <aifei.eco.bom.version>1.0.0-SNAPSHOT</aifei.eco.bom.version>
 
-        <!-- 真实来源集成测试开关，默认关闭：-Ddb.integration=true / -Dkv.integration=true -->
+        <!-- 真实来源集成测试开关，默认关闭：-Ddb.integration=true -->
         <db.integration>false</db.integration>
         <db.jdbcUrl>jdbc:h2:mem:i18n_it;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1</db.jdbcUrl>
-        <kv.integration>false</kv.integration>
-        <redis.uri>redis://127.0.0.1:6379/0</redis.uri>
     </properties>
 
     <!-- 根 pom 兼作 BOM：子模块不设 parent，通过 import 统一版本 -->
@@ -102,34 +100,16 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- kv 来源的可选依赖：optional，不向下游传递，消费方须显式引入 -->
-        <dependency>
-            <groupId>io.github.gollyhu</groupId>
-            <artifactId>aifei-cache</artifactId>
-            <scope>provided</scope>
-            <optional>true</optional>
-        </dependency>
-
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
             <scope>test</scope>
         </dependency>
 
-        <!-- 集成测试专用（test scope，非 compile）：db 来源用 H2 内存库，kv 来源用真实 Redis -->
+        <!-- 集成测试专用（test scope，非 compile）：db 来源用 H2 内存库 -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>redis.clients</groupId>
-            <artifactId>jedis</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.fury</groupId>
-            <artifactId>fury-core</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -157,8 +137,6 @@
                     <systemPropertyVariables>
                         <db.integration>${db.integration}</db.integration>
                         <db.jdbcUrl>${db.jdbcUrl}</db.jdbcUrl>
-                        <kv.integration>${kv.integration}</kv.integration>
-                        <redis.uri>${redis.uri}</redis.uri>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

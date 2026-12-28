@@ -6,34 +6,38 @@
 
 package cn.hg.aifei.i18n.aifei;
 
-import java.util.Locale;
 import cn.aifei.util.Prop;
-import cn.hg.aifei.i18n.I18nException;
 import cn.hg.aifei.i18n.I18nKit;
-import cn.hg.aifei.i18n.MessageSource;
-import cn.hg.aifei.i18n.internal.I18nHolder;
-import cn.hg.aifei.i18n.internal.LocaleContext;
+import cn.hg.aifei.i18n.internal.I18nConfig;
+import cn.hg.aifei.i18n.internal.I18nEngine;
+import cn.hg.aifei.i18n.internal.Locales;
 import cn.hg.aifei.i18n.support.FakeMessageSource;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
 import org.junit.After;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 装配插件单测（配置键口径）：幂等、重名、依赖探测、配置校验、未装配调用。
+ * 装配插件单测：配置键口径、幂等、来源解析、失败回滚与未装配调用。
  */
 public class I18nPluginTest {
 
     @After
     public void tearDown() {
-        LocaleContext.clear();
-        I18nHolder.clear();
+        Locales.clear();
+        I18nEngine.clear();
     }
 
+    /** 构造配置源，参数为 key/value 交替。 */
     private static Prop prop(String... keyValues) {
         Prop prop = new Prop();
-        java.util.Properties properties = prop.getProperties();
+        Properties properties = prop.getProperties();
         for (int i = 0; i < keyValues.length; i += 2) {
             properties.setProperty(keyValues[i], keyValues[i + 1]);
         }
@@ -52,14 +56,11 @@ public class I18nPluginTest {
 
     @Test
     public void startInstallsEngineAndIsIdempotent() {
-        I18nPlugin plugin = new I18nPlugin(prop(
-                "i18n.defaultLocale", "en",
-                "i18n.sources", "properties"));
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "zh_CN", "i18n.sources", "properties"));
         plugin.start();
         plugin.start();
-        assertEquals("en", I18nHolder.engine().config().defaultLocale());
-        assertTrue("未配置 locales 时不设白名单", I18nHolder.engine().config().locales().isEmpty());
-        assertEquals("未配置 ttl 时默认 60000", 60000L, I18nHolder.engine().config().cacheTtlMillis());
+        assertEquals("默认 locale 规范化后入配置", "zh-CN", I18nEngine.current().config().defaultLocale());
+        assertTrue("未配置 locales 时不设白名单", I18nEngine.current().config().locales().isEmpty());
         plugin.stop();
         plugin.stop();
     }
@@ -68,16 +69,14 @@ public class I18nPluginTest {
     public void defaultSourceIsProperties() {
         I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en"));
         plugin.start();
-        assertEquals(1, I18nHolder.engine().sources().size());
-        assertEquals("properties", I18nHolder.engine().sources().get(0).name());
+        assertEquals(1, I18nEngine.current().sources().size());
+        assertEquals("properties", I18nEngine.current().sources().get(0).name());
     }
 
     @Test
     public void customSourceRegisteredInOrder() {
         FakeMessageSource custom = new FakeMessageSource("remote").put("zh-CN", "k", "remote-value");
-        I18nPlugin plugin = new I18nPlugin(prop(
-                "i18n.defaultLocale", "en",
-                "i18n.sources", "remote"))
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en", "i18n.sources", "remote"))
                 .addSource(custom);
         plugin.start();
         assertEquals("remote-value", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
@@ -85,139 +84,83 @@ public class I18nPluginTest {
 
     @Test
     public void duplicateStableNameFailsStartup() {
-        FakeMessageSource duplicate = new FakeMessageSource("properties");
-        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en")).addSource(duplicate);
-        try {
-            plugin.start();
-            org.junit.Assert.fail("重名应启动失败");
-        } catch (I18nException e) {
-            assertTrue("消息含稳定名与重复语义：" + e.getMessage(), e.getMessage().contains("properties"));
-        }
-        org.junit.Assert.assertThrows(I18nException.class, () -> I18nKit.message(Locale.forLanguageTag("en"), "k"));
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en"))
+                .addSource(new FakeMessageSource("properties"));
+        IllegalStateException error = assertThrows(IllegalStateException.class, plugin::start);
+        assertEquals("来源稳定名重复: properties", error.getMessage());
+        assertThrows("启动失败后不得留半装配", IllegalStateException.class,
+                () -> I18nKit.message(Locale.forLanguageTag("en"), "k"));
     }
 
     @Test
     public void unregisteredSourceFailsStartup() {
-        I18nPlugin plugin = new I18nPlugin(prop(
-                "i18n.defaultLocale", "en",
-                "i18n.sources", "foo"));
-        try {
-            plugin.start();
-            org.junit.Assert.fail("未注册来源应启动失败");
-        } catch (I18nException e) {
-            assertTrue("消息含未注册名：" + e.getMessage(), e.getMessage().contains("foo"));
-        }
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en", "i18n.sources", "foo"));
+        assertEquals("来源未注册: foo", assertThrows(IllegalStateException.class, plugin::start).getMessage());
     }
 
     @Test
     public void missingDefaultLocaleFailsStartup() {
         I18nPlugin plugin = new I18nPlugin(prop("i18n.sources", "properties"));
-        try {
-            plugin.start();
-            org.junit.Assert.fail("缺 defaultLocale 应启动失败");
-        } catch (I18nException e) {
-            assertTrue("消息指明缺失键：" + e.getMessage(), e.getMessage().contains("i18n.defaultLocale"));
-        }
+        assertEquals("缺少必填配置项 i18n.defaultLocale",
+                assertThrows(IllegalStateException.class, plugin::start).getMessage());
     }
 
     @Test
-    public void illegalTtlFailsStartup() {
-        I18nPlugin plugin = new I18nPlugin(prop(
-                "i18n.defaultLocale", "en",
-                "i18n.cache.ttlMillis", "abc"));
-        try {
-            plugin.start();
-            org.junit.Assert.fail("非法 TTL 应启动失败");
-        } catch (I18nException e) {
-            assertTrue("消息含键名：" + e.getMessage(), e.getMessage().contains("i18n.cache.ttlMillis"));
-        }
+    public void illegalDefaultLocaleFailsStartup() {
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "zh_CN_"));
+        assertEquals("配置项 i18n.defaultLocale 非法: zh_CN_（不是合法 BCP 47）",
+                assertThrows(IllegalStateException.class, plugin::start).getMessage());
+    }
+
+    @Test
+    public void illegalLocalesFailsStartup() {
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en", "i18n.locales", "zh-CN,garbage!!"));
+        assertEquals("配置项 i18n.locales 非法: zh-CN,garbage!!（含非法 BCP 47 片段）",
+                assertThrows(IllegalStateException.class, plugin::start).getMessage());
     }
 
     @Test
     public void addSourceAfterStartFails() {
         I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en"));
         plugin.start();
-        try {
-            plugin.addSource(new FakeMessageSource("late"));
-            org.junit.Assert.fail("已启动后注册应失败");
-        } catch (I18nException e) {
-            assertTrue(e.getMessage().contains("已启动"));
-        }
+        assertEquals("i18n 已启动，不能再注册来源",
+                assertThrows(IllegalStateException.class, () -> plugin.addSource(new FakeMessageSource("late")))
+                        .getMessage());
     }
 
     @Test
-    public void undeclaredSourceNotInstantiatedEvenIfBroken() {
-        // 未声明的来源即便依赖缺失也不连带失败：这里声明仅 properties，不声明 kv
-        I18nPlugin plugin = new I18nPlugin(prop(
-                "i18n.defaultLocale", "en",
-                "i18n.sources", "properties"));
+    public void undeclaredSourceNotInstantiated() {
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en", "i18n.sources", "properties"));
         plugin.start();
-        assertEquals(1, I18nHolder.engine().sources().size());
+        assertEquals("未声明的来源不实例化", 1, I18nEngine.current().sources().size());
+        assertEquals("properties", I18nEngine.current().sources().get(0).name());
     }
 
     @Test
-    public void undeclaredKvDoesNotNeedCacheDependency() {
-        // 只声明 properties，不使用 kv：启动成功
-        I18nPlugin plugin = new I18nPlugin(prop(
-                "i18n.defaultLocale", "en",
-                "i18n.sources", "properties"));
+    public void stopClearsEngineAndUnassembledCallFails() {
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en"));
         plugin.start();
-        assertEquals("properties", I18nHolder.engine().sources().get(0).name());
+        plugin.stop();
+        assertEquals("i18n 未装配或已停止，请先注册 I18nPlugin",
+                assertThrows(IllegalStateException.class,
+                        () -> I18nKit.message(Locale.forLanguageTag("en"), "k")).getMessage());
     }
 
     @Test
-    public void unassembledCallFails() {
-        I18nHolder.clear();
-        try {
-            I18nKit.message(Locale.forLanguageTag("en"), "k");
-            org.junit.Assert.fail("未装配应失败");
-        } catch (I18nException e) {
-            assertEquals("i18n 未装配或已停止，请先注册 I18nPlugin", e.getMessage());
-        }
-    }
-
-    @Test
-    public void onlyFourConfigKeysRecognized() {
-        // I18nConfig 对外暴露的四个键常量精确构成配置面（无第五个启用开关）
-        java.util.List<String> keys = java.util.Arrays.asList(
-                cn.hg.aifei.i18n.internal.I18nConfig.KEY_DEFAULT_LOCALE,
-                cn.hg.aifei.i18n.internal.I18nConfig.KEY_LOCALES,
-                cn.hg.aifei.i18n.internal.I18nConfig.KEY_SOURCES,
-                cn.hg.aifei.i18n.internal.I18nConfig.KEY_CACHE_TTL);
-        assertEquals(4, keys.size());
+    public void onlyThreeConfigKeysRecognized() {
+        List<String> keys = Arrays.asList(I18nConfig.KEY_DEFAULT_LOCALE,
+                I18nConfig.KEY_LOCALES, I18nConfig.KEY_SOURCES);
+        assertEquals("配置键恰为 3 个", 3, keys.size());
         assertTrue(keys.contains("i18n.defaultLocale"));
         assertTrue(keys.contains("i18n.locales"));
         assertTrue(keys.contains("i18n.sources"));
-        assertTrue(keys.contains("i18n.cache.ttlMillis"));
     }
 
+    /** 已删配置键（i18n.cache.ttlMillis）按迁移容忍处理：启动与取文案照常。 */
     @Test
-    public void kvDependencyMissingFailsStartupWithStableName() throws Exception {
-        // 用隔离 ClassLoader 屏蔽 aifei-cache，模拟 classpath 无缓存依赖
-        ClassLoader original = Thread.currentThread().getContextClassLoader();
-        ClassLoader blocking = new ClassLoader(original) {
-            @Override
-            public Class<?> loadClass(String name) throws ClassNotFoundException {
-                if (name.equals("cn.hg.aifei.cache.CacheKit")) {
-                    throw new ClassNotFoundException(name);
-                }
-                return super.loadClass(name);
-            }
-        };
-        Thread.currentThread().setContextClassLoader(blocking);
-        try {
-            I18nPlugin plugin = new I18nPlugin(prop(
-                    "i18n.defaultLocale", "en",
-                    "i18n.sources", "kv"));
-            try {
-                plugin.start();
-                org.junit.Assert.fail("声明 kv 但依赖缺失应启动失败");
-            } catch (I18nException e) {
-                assertTrue("消息含稳定名 kv：" + e.getMessage(), e.getMessage().contains("kv"));
-                assertTrue("消息含缺失依赖提示：" + e.getMessage(), e.getMessage().contains("aifei-cache"));
-            }
-        } finally {
-            Thread.currentThread().setContextClassLoader(original);
-        }
+    public void removedCacheKeyConfigIsTolerated() {
+        I18nPlugin plugin = new I18nPlugin(prop("i18n.defaultLocale", "en-US", "i18n.cache.ttlMillis", "60000"));
+        plugin.start();
+        assertEquals("已删配置键不阻断启动，也不影响取文案", "Sign in", I18nKit.message("login.title"));
     }
 }

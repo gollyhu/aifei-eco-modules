@@ -8,17 +8,12 @@ package cn.hg.aifei.i18n;
 
 import cn.hg.aifei.i18n.internal.I18nConfig;
 import cn.hg.aifei.i18n.internal.I18nEngine;
-import cn.hg.aifei.i18n.internal.I18nHolder;
-import cn.hg.aifei.i18n.internal.LocaleContext;
+import cn.hg.aifei.i18n.internal.Locales;
 import cn.hg.aifei.i18n.support.FakeMessageSource;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -26,57 +21,95 @@ import org.junit.After;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 取文案核心路径单测（回退链、叠加顺序、缓存、并发、入参校验）。
+ * 取文案核心路径单测：回退链、叠加顺序、缓存、并发、入参校验、生效语言、外部语种串解析。
  */
 public class I18nKitTest {
 
     @After
     public void tearDown() {
-        I18nHolder.clear();
-        LocaleContext.clear();
+        I18nEngine.clear();
+        Locales.clear();
     }
 
-    private static void install(String defaultLocale, long ttl, FakeMessageSource... sources) {
+    /** 安装内存引擎：默认 locale + 说明顺序的来源。 */
+    private static void install(String defaultLocale, FakeMessageSource... sources) {
         Properties props = new Properties();
         props.setProperty(I18nConfig.KEY_DEFAULT_LOCALE, defaultLocale);
-        props.setProperty(I18nConfig.KEY_CACHE_TTL, String.valueOf(ttl));
         I18nConfig config = I18nConfig.parse(props);
         List<MessageSource> list = new ArrayList<MessageSource>(Arrays.asList(sources));
-        I18nHolder.install(new I18nEngine(config, list));
+        I18nEngine.install(new I18nEngine(config, list));
     }
 
     @Test
-    public void messageHitWithLocale() {
-        install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "login.title", "登录"));
+    public void messageHitWithExplicitLocale() {
+        install("en", new FakeMessageSource("properties").put("zh-CN", "login.title", "登录"));
         assertEquals("登录", I18nKit.message(Locale.forLanguageTag("zh-CN"), "login.title"));
     }
 
     @Test
-    public void messagePlaceholderMissingArgKeptAsIs() {
-        install("en", 60000, new FakeMessageSource("properties").put("en", "hello", "hello {0}"));
-        assertEquals("hello Bob", I18nKit.messageOrDefault(Locale.forLanguageTag("en"), "hello", null, "Bob"));
-        assertEquals("hello {0}", I18nKit.message(Locale.forLanguageTag("en"), "hello"));
+    public void messageUsesEffectiveLocaleFromContext() {
+        install("en", new FakeMessageSource("properties")
+                .put("zh-CN", "k", "中文").put("en", "k", "English"));
+        Locales.bind("zh-CN");
+        assertEquals("中文", I18nKit.message("k"));
+        assertEquals("zh-CN", I18nKit.locale().toLanguageTag());
     }
 
     @Test
-    public void messageMissReturnsKeyNoThrow() {
-        install("en", 60000, new FakeMessageSource("properties"));
+    public void messageFallsBackToDefaultLocaleWhenNoContext() {
+        install("en", new FakeMessageSource("properties").put("en", "k", "English"));
+        assertEquals("English", I18nKit.message("k"));
+        assertEquals("en", I18nKit.locale().toLanguageTag());
+    }
+
+    @Test
+    public void messageInterpolatesPositionalArgs() {
+        install("en", new FakeMessageSource("properties").put("en", "hello", "hello {0}"));
+        assertEquals("hello Bob", I18nKit.message(Locale.forLanguageTag("en"), "hello", "Bob"));
+    }
+
+    @Test
+    public void messageMissingArgKeepsPlaceholder() {
+        install("en", new FakeMessageSource("properties")
+                .put("en", "hello", "hello {0}")
+                .put("en", "hello2", "hello {1}"));
+        assertEquals("hello {0}", I18nKit.message(Locale.forLanguageTag("en"), "hello"));
+        assertEquals("缺参占位符原样保留", "hello {1}", I18nKit.message(Locale.forLanguageTag("en"), "hello2", "Bob"));
+    }
+
+    /** 插值只替换严格 {@code {n}}；花括号不再整体保留，内层占位符照常替换。 */
+    @Test
+    public void messageKeepsNonStrictPlaceholders() {
+        install("en", new FakeMessageSource("properties")
+                .put("en", "nested", "{{0}}")
+                .put("en", "padded", "{ 0 }|{00}|{0,number}|{0"));
+        assertEquals("{{0}} 内层占位符照常替换", "{Bob}",
+                I18nKit.message(Locale.forLanguageTag("en"), "nested", "Bob"));
+        assertEquals("{ 0 }|{00}|{0,number}|{0",
+                I18nKit.message(Locale.forLanguageTag("en"), "padded", "Bob"));
+    }
+
+    @Test
+    public void messageMissReturnsKeyWithoutThrow() {
+        install("en", new FakeMessageSource("properties"));
         assertEquals("no.such.key", I18nKit.message(Locale.forLanguageTag("zh-CN"), "no.such.key"));
     }
 
     @Test
     public void emptyStringIsHit() {
-        install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "empty", ""));
+        install("en", new FakeMessageSource("properties").put("zh-CN", "empty", ""));
         assertEquals("", I18nKit.message(Locale.forLanguageTag("zh-CN"), "empty"));
     }
 
     @Test
     public void fallbackToDefaultLocaleAcrossSources() {
-        install("en", 60000,
+        install("en",
                 new FakeMessageSource("db"),
                 new FakeMessageSource("properties").put("en", "k", "default-value"));
         assertEquals("default-value", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
@@ -84,7 +117,7 @@ public class I18nKitTest {
 
     @Test
     public void overlayOrderFirstHitWins() {
-        install("en", 60000,
+        install("en",
                 new FakeMessageSource("first").put("zh-CN", "k", "first-value"),
                 new FakeMessageSource("second").put("zh-CN", "k", "second-value"));
         assertEquals("first-value", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
@@ -93,39 +126,16 @@ public class I18nKitTest {
     @Test
     public void cacheHitWithinTtl() {
         FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
-        install("en", 60000, source);
+        install("en", source);
         I18nKit.message(Locale.forLanguageTag("zh-CN"), "k");
         I18nKit.message(Locale.forLanguageTag("zh-CN"), "k");
         assertEquals("TTL 内来源只被调用一次", 1, source.getCalls());
     }
 
     @Test
-    public void ttlZeroBypassesCache() {
-        FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
-        install("en", 0, source);
-        I18nKit.message(Locale.forLanguageTag("zh-CN"), "k");
-        I18nKit.message(Locale.forLanguageTag("zh-CN"), "k");
-        assertEquals("TTL≤0 每次回源", 2, source.getCalls());
-    }
-
-    @Test
-    public void ttlExpiryReloads() {
-        // TTL 到期由时间自然推进触发，用例不使用 Thread.sleep。
-        // 采用极小 TTL + 有界轮询（nanoTime 截止时间），时间推进后即触发回源。
-        FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
-        install("en", 1L, source);
-        I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"); // 首次加载并写入缓存
-        long deadlineNanos = System.nanoTime() + 2_000_000_000L; // 2 秒上限，防止死循环
-        while (source.getCalls() < 2 && System.nanoTime() < deadlineNanos) {
-            I18nKit.message(Locale.forLanguageTag("zh-CN"), "k");
-        }
-        assertEquals("TTL 到期后回源", 2, source.getCalls());
-    }
-
-    @Test
     public void refreshClearsCache() {
         FakeMessageSource source = new FakeMessageSource("properties").put("zh-CN", "k", "v");
-        install("en", 60000, source);
+        install("en", source);
         assertEquals("v", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
         I18nKit.refresh();
         assertEquals("v", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
@@ -134,7 +144,7 @@ public class I18nKitTest {
 
     @Test
     public void sourceFailureFallsBackNoThrow() {
-        install("en", 60000,
+        install("en",
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("properties").put("zh-CN", "k", "ok"));
         assertEquals("ok", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
@@ -142,50 +152,53 @@ public class I18nKitTest {
 
     @Test
     public void allSourcesFailReturnsKey() {
-        install("en", 60000,
+        install("en",
                 new FakeMessageSource("db").failing(true),
-                new FakeMessageSource("kv").failing(true));
+                new FakeMessageSource("remote").failing(true));
         assertEquals("k", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
     }
 
     @Test
     public void sourceFailureTriggersDefaultLocaleFallback() {
-        install("en", 60000,
+        install("en",
                 new FakeMessageSource("db").failing(true),
                 new FakeMessageSource("properties").put("en", "k", "en-value"));
         assertEquals("en-value", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
     }
 
     @Test
-    public void normalizedLocaleHit() {
-        install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "k", "规范值"));
-        assertEquals("规范值", I18nKit.message(Locale.forLanguageTag("zh-CN"), "k"));
-    }
-
-    @Test
     public void rootLocaleTreatedAsAbsent() {
-        install("zh-CN", 60000, new FakeMessageSource("properties").put("zh-CN", "k", "值"));
-        assertEquals("ROOT 视为未提供 → 走四级优先级落 defaultLocale",
-                "值", I18nKit.message(Locale.ROOT, "k"));
+        install("zh-CN", new FakeMessageSource("properties").put("zh-CN", "k", "值"));
+        assertEquals("ROOT 视为未提供 → 落 defaultLocale", "值", I18nKit.message(Locale.ROOT, "k"));
     }
 
     @Test
     public void blankKeyThrows() {
-        install("en", 60000, new FakeMessageSource("properties"));
+        install("en", new FakeMessageSource("properties"));
         assertEquals("key 不能为空",
-                assertThrows(IllegalArgumentException.class, () -> I18nKit.message(null)).getMessage());
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.message((String) null)).getMessage());
         assertEquals("key 不能为空",
-                assertThrows(IllegalArgumentException.class, () -> I18nKit.message(null)).getMessage());
+                assertThrows(IllegalArgumentException.class, () -> I18nKit.message("  ")).getMessage());
+        assertEquals("key 不能为空",
+                assertThrows(IllegalArgumentException.class,
+                        () -> I18nKit.message(Locale.forLanguageTag("en"), "")).getMessage());
+    }
+
+    @Test
+    public void dirFollowsEffectiveLocale() {
+        install("zh-CN", new FakeMessageSource("properties"));
+        assertEquals("ltr", I18nKit.dir());
+        Locales.bind("ar-SA");
+        assertEquals("rtl", I18nKit.dir());
     }
 
     @Test
     public void concurrentLocalesDoNotBleed() throws InterruptedException {
-        install("en", 60000,
-                new FakeMessageSource("properties")
-                        .put("zh-CN", "k", "中文").put("en", "k", "English"));
+        install("en", new FakeMessageSource("properties")
+                .put("zh-CN", "k", "中文").put("en", "k", "English"));
         final CountDownLatch latch = new CountDownLatch(1);
-        final AtomicReference<String> zhResult = new AtomicReference<>();
-        final AtomicReference<String> enResult = new AtomicReference<>();
+        final AtomicReference<String> zhResult = new AtomicReference<String>();
+        final AtomicReference<String> enResult = new AtomicReference<String>();
         Thread zh = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -210,55 +223,81 @@ public class I18nKitTest {
     }
 
     @Test
-    public void serviceAndTemplateRenderShareSameEntry() {
-        install("en", 60000, new FakeMessageSource("properties").put("zh-CN", "login.title", "登录"));
-        String serviceValue = I18nKit.message(Locale.forLanguageTag("zh-CN"), "login.title");
-        // 消费方模板函数的一行调用：与服务层同一入口、同一回退语义
-        java.util.function.Function<String, String> template = key -> I18nKit.message(Locale.forLanguageTag("zh-CN"), key);
-        assertEquals(serviceValue, template.apply("login.title"));
-        assertTrue("模板渲染应逐字等价服务层", "登录".equals(template.apply("login.title")));
+    public void localeOfNormalTag() {
+        assertEquals("zh-CN", I18nKit.localeOf("zh-CN").toLanguageTag());
+        assertEquals("zh-Hans-CN", I18nKit.localeOf("zh-Hans-CN").toLanguageTag());
+        assertEquals("ar-SA", I18nKit.localeOf("ar-SA").toLanguageTag());
+        assertEquals("xx", I18nKit.localeOf("xx").toLanguageTag());
     }
 
     @Test
-    public void fullFormIsReusableAcrossCalls() {
-        install("en", 60000, new FakeMessageSource("properties")
-                .put("zh-CN", "hello", "你好，{0}").put("zh-CN", "plain", "纯文案"));
-        assertEquals("你好，Bob", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "hello", null, "Bob"));
-        assertEquals("纯文案", I18nKit.message(Locale.forLanguageTag("zh-CN"), "plain"));
-        assertEquals("同一入口重复调用结果稳定", "你好，Ann", I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "hello", null, "Ann"));
+    public void localeOfNormalizesCase() {
+        assertEquals("zh-CN", I18nKit.localeOf("zh-cn").toLanguageTag());
+        assertEquals("zh-CN", I18nKit.localeOf("ZH-CN").toLanguageTag());
+        assertEquals("zh-Hant-TW", I18nKit.localeOf("ZH_hant_tw").toLanguageTag());
     }
 
     @Test
-    public void secondPositionalIsArgNotLocale() {
-        install("en", 60000, new FakeMessageSource("properties")
-                .put("en", "hello", "hello {0}")
-                .put("zh-CN", "hello", "你好，{0}"));
-        assertEquals("第二位置参是 {0} 插值参数，非 locale", "hello Bob",
-                I18nKit.messageOrDefault("hello", null, "Bob"));
-        assertEquals("无参路径保留占位符", "hello {0}", I18nKit.message("hello"));
-        assertEquals("合法 locale 串作参数仍不切换 locale", "hello zh-CN",
-                I18nKit.messageOrDefault("hello", null, "zh-CN"));
+    public void localeOfAcceptsUnderscoreAndBlanksAround() {
+        assertEquals("zh-CN", I18nKit.localeOf("zh_CN").toLanguageTag());
+        assertEquals("zh-CN", I18nKit.localeOf(" zh_CN ").toLanguageTag());
     }
 
-    /** 公共方法与设计文档逐字一致：4 个方法名、6 个签名，无旧契约载体方法。 */
     @Test
-    public void publicMethodSurfaceMatchesDesign() {
-        Map<String, Integer> counts = new HashMap<String, Integer>();
-        for (Method method : I18nKit.class.getDeclaredMethods()) {
-            if (method.isSynthetic()) {
-                continue;
-            }
-            assertTrue("I18nKit 方法应为 public static: " + method.getName(),
-                    Modifier.isPublic(method.getModifiers()) && Modifier.isStatic(method.getModifiers()));
-            Integer old = counts.get(method.getName());
-            counts.put(method.getName(), old == null ? 1 : old + 1);
-        }
-        Map<String, Integer> expected = new HashMap<String, Integer>();
-        expected.put("message", 2);
-        expected.put("messageOrDefault", 2);
-        expected.put("bundle", 1);
-        expected.put("refresh", 1);
-        assertEquals("I18nKit 公共方法集合应与设计文档逐字一致", expected, counts);
+    public void localeOfBlankReturnsNull() {
+        assertNull(I18nKit.localeOf(""));
+        assertNull(I18nKit.localeOf("   "));
+    }
+
+    @Test
+    public void localeOfIllegalReturnsNull() {
+        assertNull(I18nKit.localeOf("garbage!!"));
+        assertNull(I18nKit.localeOf("zh_CN_"));
+        assertNull(I18nKit.localeOf("zh_CN.UTF-8"));
+        assertNull(I18nKit.localeOf("en-US;q=0.8"));
+        assertNull(I18nKit.localeOf("en-US,zh-CN"));
+    }
+
+    @Test
+    public void localeOfUndReturnsNull() {
+        assertNull(I18nKit.localeOf("und"));
+        assertNull(I18nKit.localeOf("und-US"));
+    }
+
+    @Test
+    public void localeOfNullReturnsNull() {
+        assertNull(I18nKit.localeOf(null));
+    }
+
+    /** 纯静态解析：不依赖装配、不看白名单、不读写请求上下文。 */
+    @Test
+    public void localeOfWorksWithoutPluginAndIgnoresWhitelistAndContext() {
+        I18nEngine.clear();
+        Locales.clear();
+        assertEquals("未装配也可用", "ja-JP", I18nKit.localeOf("ja-JP").toLanguageTag());
+        assertNull("不读写请求上下文", Locales.context());
+
+        Properties props = new Properties();
+        props.setProperty(I18nConfig.KEY_DEFAULT_LOCALE, "zh-CN");
+        props.setProperty(I18nConfig.KEY_LOCALES, "zh-CN,en-US");
+        I18nEngine.install(new I18nEngine(I18nConfig.parse(props), new ArrayList<MessageSource>()));
+        assertNotNull("白名单外的语种仍可解析", I18nKit.localeOf("ja-JP"));
+        assertNull("解析后不写入上下文", Locales.context());
+    }
+
+    /** localeOf 的 null 结果可直接喂取文案入口（等于未提供）。 */
+    @Test
+    public void localeOfNullResultFeedsMessageAsAbsent() {
+        install("en", new FakeMessageSource("properties").put("en", "k", "English"));
+        assertEquals("English", I18nKit.message(I18nKit.localeOf("  "), "k"));
+    }
+
+    @Test
+    public void unassembledCallFails() {
+        I18nEngine.clear();
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> I18nKit.message("k"));
+        assertEquals("i18n 未装配或已停止，请先注册 I18nPlugin", error.getMessage());
+        assertTrue(assertThrows(IllegalStateException.class, () -> I18nKit.refresh()).getMessage().contains("未装配"));
     }
 
     private static void await(CountDownLatch latch) {

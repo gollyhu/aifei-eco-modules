@@ -4,8 +4,8 @@
 
 ## 专属硬约束
 
-- **只用公开 API**：页面只调用 `I18nKit` / `FormatKit`，模板只走三条指令，不依赖库内部实现。
-- **官方同步件**：`cn/aifei/eco/arch/**` 为官方 `jfinal/aifei-eco` 同步件，逐字照抄（版权块、缩进与注释不改写），唯一允许且必须做的改写是包名本地化为 `cn.aifei.eco.arch`；不得改写同步件迁就示例。
+- **只用公开 API**：页面只调用 `I18nKit` / `FormatKit`，模板只走 `#i18n` 指令，不依赖库内部实现。
+- **官方同步件**：`cn/aifei/eco/arch/**` 为官方 `jfinal/aifei-eco` 同步件，逐字照抄（版权块、缩进与注释不改写），唯一允许且必须做的改写是包名本地化为 `cn.aifei.eco.arch`；不得改写同步件迁就示例。**已声明例外（仅 `arch/IoHandler.java`，两处改动点）**：① 指令注册注入口——`import cn.hg.aifei.i18n.enjoy.directive.I18nDirective;` 与构造引擎后的一次 `engine.addDirective("i18n", I18nDirective.class, true)` 调用，及说明该注册的 javadoc 差异段；② 渲染处移除随库删除的 `DirectivePageState` 清理（`clear()` 与 try/finally 包裹，回归官方 render 形态）。HIO 本体（`In` / `InParser` / `IoDispatcher` / `Out` / `OutCode` / `ContentType` / `TargetFactory`）与 `handle` 分发、view 渲染流程的其它部分一律照旧不得改动，其余同步件不适用本例外。原因：本示例只有一条 `#i18n` 指令、无指令注册器概念，官方三指令时代的 `DirectiveRegistrar` / `DirectivePageState` 已随库删除。
 - **入口与启停**：根路径经 `RootPageService`（`@Path("/")` 返回 `Out.of().view("/demo/redirect.html")`）与 `webapp/view/demo/redirect.html` 的 meta refresh 进入演示页，不用服务端 302；启停脚本 `start-demo.bat` / `stop-demo.bat`（Windows）与 `start-demo.sh` / `stop-demo.sh`（Linux、macOS）。
 - **离线可跑**：数据种子随包迁入内存库，离线可跑；不引入 Redis 等外部服务，零 CDN、零前端构建工具。
 - **示例代码口径**：示例是最小接入示范，命名取业务视角，不为示例引入通用框架、抽象层或额外配置项；不改库模块私有约定，不把演示差异写成库行为承诺。
@@ -17,7 +17,7 @@
 | 任务范围 | 必读内容 |
 | --- | --- |
 | 改示例接线、端点或运行脚本 | [启动](README.md#启动)、[端点](README.md#端点) |
-| 改演示页面、离线约束或数据样本 | [演示点核对](README.md#演示点核对)、[三条指令演示](README.md#三条指令演示) |
+| 改演示页面、离线约束或数据样本 | [演示点核对](README.md#演示点核对)、[指令演示](README.md#指令演示) |
 | 审查架构极简取舍或做交付前复核 | [极简设计](README.md#极简设计)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
 
 ## 验证与交付

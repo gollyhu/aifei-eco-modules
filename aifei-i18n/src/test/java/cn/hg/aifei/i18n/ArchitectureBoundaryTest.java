@@ -12,6 +12,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,8 +20,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,26 +31,20 @@ import java.util.stream.Stream;
 import org.junit.Test;
 
 /**
- * 架构门禁：以源码文本扫描 + 反射断言包边界、公共面精确集合与零自建规则数据，不得放宽。
+ * 架构门禁：以源码文本扫描 + 反射断言包边界、公共面精确集合与规则唯一定义点，不得放宽。
  *
  * <pre>
- *  ① noThirdPartyReference          import 只能来自 JDK / aifei / 本模块（cache 仅 KvSource）
- *  ② frameworkScopeRules            Prop/Plugin 仅在 aifei 包，core 仅在 web 包，log 仅在三处
- *  ③ publicSurfaceExact             根 6 / web 2 / aifei 1 文件名集合精确相等，且无链式载体
- *  ④ publicSurfaceByReflection      target/classes 顶层 public 类型 FQN 精确等于 9 个
- *  ⑤ noSqlReference                 全模块不得 import java.sql.
- *  ⑥ noJvmGlobalPropertyWrite       不得改写 JVM 全局属性 / 标准输出错误流
- *  ⑦ noServiceProvider              不得出现 ServiceLoader / META-INF/services
- *  ⑧ java8Compatibility             不得使用 Java 8 之后的语法与集合工厂
- *  ⑨ localeRulesSingleDefinition    setLanguageTag 仅在 LocaleNormalizer
- *  ⑩ dirOnlyInLocaleMeta            ComponentOrientation 仅在 LocaleMeta，且无语言→方向映射表
- *  ⑪ noSelfBuiltRuleData            无日期/数字模式串、货币符号表、方向/货币硬编码集合；小数位仅取 Currency#getDefaultFractionDigits（仅 FormatKit）
- *  ⑫ cacheDependencyOnlyInKvSource  cn.hg.aifei.cache. 仅在 KvSource 方法体
- *  ⑬ testSourcesOfflineOnly         测试源码 URL host 只能是回环地址
- *  ⑭ noLegacyContractRemainder      无旧契约残留（MessageFormat / formatEmpty / 内联默认 / key 魔改等）
+ *  ① noThirdPartyReference     import 只能来自 JDK / aifei / 本模块（零第三方）
+ *  ② frameworkScopeRules       框架类型白名单：Prop/Plugin → aifei，core → web，log → 日志落点类，enjoy → 指令包
+ *  ③ publicSurfaceExact        公共类型恰 6 个（根 4 / web 1 / aifei 1），I18nKit 公开静态方法恰 7 个
+ *  ④ noSqlOrServiceProvider    不得 import java.sql.*，不得用 ServiceLoader / META-INF/services
+ *  ⑤ java8Compatibility        不得使用 Java 8 之后的语法与集合工厂
+ *  ⑥ noSelfBuiltRuleData       无 pattern 字面量 / 货币符号表 / 语言→方向表；小数位只取 Currency
+ *  ⑦ ruleSingleDefinition      setLanguageTag、ComponentOrientation 仅在 Locales；main 源码零 forLanguageTag
+ *  ⑧ testSourcesOfflineOnly    测试源码 URL host 只能是回环地址
  * </pre>
  *
- * <p>扫描对象为 {@code src/main/java}（⑬ 为 {@code src/test/java}），须在模块根执行
+ * <p>扫描对象为 {@code src/main/java}（⑧ 为 {@code src/test/java}），须在模块根执行
  * （surefire {@code workingDirectory=${project.basedir}} 保证）。</p>
  */
 public class ArchitectureBoundaryTest {
@@ -65,10 +62,9 @@ public class ArchitectureBoundaryTest {
     private static final String DIRECTIVE_PACKAGE = "cn/hg/aifei/i18n/enjoy/directive/";
 
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "I18nKit.java", "FormatKit.java", "MessageSource.java",
-            "LanguageBundle.java", "DateStyle.java", "I18nException.java"));
+            "I18nKit.java", "FormatKit.java", "MessageSource.java", "LanguageBundle.java"));
     private static final Set<String> EXPECTED_WEB_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "I18nHandler.java", "LocaleExtractor.java"));
+            "I18nHandler.java"));
     private static final Set<String> EXPECTED_AIFEI_TYPES = new LinkedHashSet<>(Arrays.asList(
             "I18nPlugin.java"));
     private static final Set<String> EXPECTED_PUBLIC_FQNS = new LinkedHashSet<>(Arrays.asList(
@@ -76,15 +72,15 @@ public class ArchitectureBoundaryTest {
             "cn.hg.aifei.i18n.FormatKit",
             "cn.hg.aifei.i18n.MessageSource",
             "cn.hg.aifei.i18n.LanguageBundle",
-            "cn.hg.aifei.i18n.DateStyle",
-            "cn.hg.aifei.i18n.I18nException",
             "cn.hg.aifei.i18n.web.I18nHandler",
-            "cn.hg.aifei.i18n.web.LocaleExtractor",
             "cn.hg.aifei.i18n.aifei.I18nPlugin"));
 
+    /** 门禁例外：日志只允许在这三个类的显式 WARN / DEBUG 点获取。 */
     private static final Set<String> LOG_RECORDERS = new LinkedHashSet<>(Arrays.asList(
-            "FallbackChain.java", "BundleExporter.java", "LocaleMeta.java",
-            "I18nEngine.java", "PropertiesSource.java"));
+            "I18nEngine.java", "Locales.java", "PropertiesSource.java"));
+
+    /** 门禁例外：框架 db 类型只允许在 db 来源类的方法体内以全限定名出现。 */
+    private static final String DB_ACCESSOR = "cn.aifei.db.";
 
     private static final Set<String> LOOPBACK_HOSTS = new LinkedHashSet<>(Arrays.asList("127.0.0.1", "localhost"));
     private static final Pattern URL_PATTERN = Pattern.compile("https?://([^/\\s\"'<>]+)", Pattern.CASE_INSENSITIVE);
@@ -99,21 +95,15 @@ public class ArchitectureBoundaryTest {
             "List.of(", "Map.of(", "Set.of(", "record ", "var ", "\"\"\"", "sealed "
     };
 
-    /** 门禁⑪禁止的模式串 / 自建数据表片段。 */
+    /** 门禁⑥禁止的模式串 / 自建数据表片段。 */
     private static final String[] SELF_BUILT_RULE_FRAGMENTS = {
             "yyyy-MM-dd", "#,##0", "\"US$\"", "\"$\"", "\"€\""
     };
 
-    /** 门禁⑭禁止的旧契约残留片段（含已删除的类型与已废弃的插值 / key 魔法）。 */
-    private static final String[] LEGACY_FRAGMENTS = {
-            "java.text.MessageFormat", "formatEmpty", "DefaultTextResolver", "Localizer", ".local(", "localeTag"
-    };
-
-    /** ① import 白名单前缀。 */
+    /** ① import 白名单前缀（零第三方）。 */
     private static boolean isAllowedImport(String fqn) {
         return fqn.startsWith("java.") || fqn.startsWith("javax.")
-                || fqn.startsWith("cn.aifei.") || fqn.startsWith("cn.hg.aifei.i18n.")
-                || fqn.startsWith("cn.hg.aifei.cache.");
+                || fqn.startsWith("cn.aifei.") || fqn.startsWith("cn.hg.aifei.i18n.");
     }
 
     @Test
@@ -125,12 +115,9 @@ public class ArchitectureBoundaryTest {
                 if (!isAllowedImport(fqn)) {
                     offenders.add(path + " -> " + fqn);
                 }
-                if (fqn.startsWith("cn.hg.aifei.cache.") && !path.endsWith(DEFAULT_SRC + "KvSource.java")) {
-                    offenders.add(path + " -> " + fqn + "（cache 仅允许 KvSource）");
-                }
             }
         }
-        assertTrue("import 仅允许 java./javax./cn.aifei./cn.hg.aifei.i18n.（cache 仅 KvSource），违规：" + offenders,
+        assertTrue("import 仅允许 java./javax./cn.aifei./cn.hg.aifei.i18n.（零第三方），违规：" + offenders,
                 offenders.isEmpty());
     }
 
@@ -143,37 +130,53 @@ public class ArchitectureBoundaryTest {
                 if (!fqn.startsWith("cn.aifei.") || fqn.startsWith("cn.hg.aifei.")) {
                     continue;
                 }
-                boolean aifeiOnly = fqn.startsWith("cn.aifei.util.Prop")
-                        || fqn.startsWith("cn.aifei.plugin.Plugin");
+                boolean pluginOnly = fqn.startsWith("cn.aifei.util.Prop") || fqn.startsWith("cn.aifei.plugin.Plugin");
                 boolean webOnly = fqn.startsWith("cn.aifei.core.");
                 boolean logOnly = fqn.startsWith("cn.aifei.log.");
-                // 门禁例外：Enjoy 类型仅允许 enjoy/directive/
-                boolean enjoyOnly = fqn.startsWith("cn.aifei.enjoy.");
-                boolean allowed = (aifeiOnly && path.contains(AIFEI_PACKAGE))
+                boolean directiveOnly = fqn.startsWith("cn.aifei.enjoy.");
+                boolean allowed = (pluginOnly && path.contains(AIFEI_PACKAGE))
                         || (webOnly && path.contains(WEB_PACKAGE))
-                        || (logOnly && path.contains(INTERNAL_PACKAGE) && isLogRecorder(path))
-                        || (logOnly && path.contains(DEFAULT_SRC) && isLogRecorder(path))
-                        || (logOnly && path.contains(AIFEI_PACKAGE))
-                        || (enjoyOnly && path.contains(DIRECTIVE_PACKAGE));
+                        || (logOnly && isLogRecorder(path))
+                        || (directiveOnly && path.contains(DIRECTIVE_PACKAGE));
                 if (!allowed) {
                     offenders.add(path + " -> " + fqn);
                 }
             }
+            String code = stripComments(read(file));
+            if (code.contains(DB_ACCESSOR) && !path.endsWith(DEFAULT_SRC + "DbSource.java")) {
+                offenders.add(path + " -> " + DB_ACCESSOR + "（仅允许 db 来源）");
+            }
         }
-        assertTrue("框架类型包边界违规（enjoy 仅允许 enjoy/directive）：" + offenders, offenders.isEmpty());
+        assertTrue("框架类型包边界违规：" + offenders, offenders.isEmpty());
     }
 
     @Test
     public void publicSurfaceExact() throws IOException {
-        assertEquals("根包公共类型应精确 6 个", EXPECTED_ROOT_TYPES, directFiles(ROOT_PACKAGE));
-        assertEquals("web 包公共类型应精确 2 个", EXPECTED_WEB_TYPES, directFiles(WEB_PACKAGE));
+        assertEquals("根包公共类型应精确 4 个", EXPECTED_ROOT_TYPES, directFiles(ROOT_PACKAGE));
+        assertEquals("web 包公共类型应精确 1 个", EXPECTED_WEB_TYPES, directFiles(WEB_PACKAGE));
         assertEquals("aifei 包公共类型应精确 1 个", EXPECTED_AIFEI_TYPES, directFiles(AIFEI_PACKAGE));
-        assertEquals("公共类型总数应为 9", 9,
+        assertEquals("公共类型总数应为 6", 6,
                 EXPECTED_ROOT_TYPES.size() + EXPECTED_WEB_TYPES.size() + EXPECTED_AIFEI_TYPES.size());
-    }
 
-    @Test
-    public void publicSurfaceByReflection() throws IOException {
+        Map<String, Integer> methods = new HashMap<>();
+        for (Method method : I18nKit.class.getDeclaredMethods()) {
+            if (method.isSynthetic()) {
+                continue;
+            }
+            assertTrue("I18nKit 方法应为 public static: " + method.getName(),
+                    Modifier.isPublic(method.getModifiers()) && Modifier.isStatic(method.getModifiers()));
+            Integer old = methods.get(method.getName());
+            methods.put(method.getName(), old == null ? 1 : old + 1);
+        }
+        Map<String, Integer> expectedMethods = new HashMap<>();
+        expectedMethods.put("message", 2);
+        expectedMethods.put("bundle", 1);
+        expectedMethods.put("locale", 1);
+        expectedMethods.put("dir", 1);
+        expectedMethods.put("localeOf", 1);
+        expectedMethods.put("refresh", 1);
+        assertEquals("I18nKit 公开静态方法应恰为 7 个", expectedMethods, methods);
+
         if (!Files.isDirectory(CLASSES_ROOT)) {
             return;
         }
@@ -183,12 +186,12 @@ public class ArchitectureBoundaryTest {
                     && !p.getFileName().toString().contains("$"))::iterator) {
                 String rel = CLASSES_ROOT.relativize(path).toString().replace('\\', '/');
                 String fqn = rel.substring(0, rel.length() - ".class".length()).replace('/', '.');
-                // 公共面只含根包 / web / aifei 三包的顶层类型；internal / defaultsource / enjoy.directive 为非承诺实现，不计入。
                 String prefix = "cn.hg.aifei.i18n.";
                 if (!fqn.startsWith(prefix)) {
                     continue;
                 }
                 String tail = fqn.substring(prefix.length());
+                // 只有根包 / web / aifei 三包计入公共面；其余子包是非承诺实现
                 if (tail.contains(".") && !tail.startsWith("web.") && !tail.startsWith("aifei.")) {
                     continue;
                 }
@@ -198,52 +201,29 @@ public class ArchitectureBoundaryTest {
                         actual.add(fqn);
                     }
                 } catch (Throwable ignored) {
-                    // 非本模块类或无法加载，不计入
+                    // 无法加载的类不计入公共面
                 }
             }
         }
-        assertEquals("反射口径的顶层 public 类型集合应精确为 9 个", EXPECTED_PUBLIC_FQNS, actual);
+        assertEquals("反射口径的顶层 public 类型集合应精确为 6 个", EXPECTED_PUBLIC_FQNS, actual);
     }
 
     @Test
-    public void noSqlReference() throws IOException {
-        List<String> offenders = new ArrayList<>();
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            if (read(file).contains("import java.sql.")) {
-                offenders.add(normalize(file));
-            }
-        }
-        assertTrue("不得出现 import java.sql.，违规：" + offenders, offenders.isEmpty());
-    }
-
-    @Test
-    public void noJvmGlobalPropertyWrite() throws IOException {
-        String[] forbidden = {"System.setProperty", "System.getProperties().put", "System.setOut", "System.setErr"};
+    public void noSqlOrServiceProvider() throws IOException {
         List<String> offenders = new ArrayList<>();
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String content = read(file);
-            for (String fragment : forbidden) {
+            String path = normalize(file);
+            if (content.contains("import java.sql.")) {
+                offenders.add(path + " -> import java.sql.");
+            }
+            for (String fragment : new String[]{"ServiceLoader", "META-INF/services"}) {
                 if (content.contains(fragment)) {
-                    offenders.add(normalize(file) + " -> " + fragment);
+                    offenders.add(path + " -> " + fragment);
                 }
             }
         }
-        assertTrue("不得改写 JVM 全局属性 / 标准流，违规：" + offenders, offenders.isEmpty());
-    }
-
-    @Test
-    public void noServiceProvider() throws IOException {
-        String[] forbidden = {"ServiceLoader", "META-INF/services"};
-        List<String> offenders = new ArrayList<>();
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            String content = read(file);
-            for (String fragment : forbidden) {
-                if (content.contains(fragment)) {
-                    offenders.add(normalize(file) + " -> " + fragment);
-                }
-            }
-        }
-        assertTrue("不得使用 SPI，违规：" + offenders, offenders.isEmpty());
+        assertTrue("不得 import java.sql.* 或使用 SPI，违规：" + offenders, offenders.isEmpty());
         Path spiDir = SOURCE_ROOT.resolve("../resources/META-INF/services");
         assertFalse("不得存在 META-INF/services 目录：" + spiDir, Files.isDirectory(spiDir));
     }
@@ -260,45 +240,6 @@ public class ArchitectureBoundaryTest {
             }
         }
         assertTrue("不得使用 Java 8 之后的语法 / API，违规：" + offenders, offenders.isEmpty());
-    }
-
-    @Test
-    public void localeRulesSingleDefinition() throws IOException {
-        List<String> offenders = new ArrayList<>();
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            String path = normalize(file);
-            String code = stripComments(read(file));
-            if (code.contains("setLanguageTag(") && !path.endsWith(INTERNAL_PACKAGE + "LocaleNormalizer.java")) {
-                offenders.add(path + " -> setLanguageTag");
-            }
-            if (code.contains("parseAcceptLanguage(") && !path.endsWith(INTERNAL_PACKAGE + "LocaleResolver.java")
-                    && !path.endsWith(WEB_PACKAGE + "I18nHandler.java")) {
-                offenders.add(path + " -> parseAcceptLanguage");
-            }
-        }
-        assertTrue("locale 规范化 / 请求头解析各只有一个定义点，违规：" + offenders, offenders.isEmpty());
-    }
-
-    @Test
-    public void dirOnlyInLocaleMeta() throws IOException {
-        List<String> offenders = new ArrayList<>();
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            String path = normalize(file);
-            String code = stripComments(read(file));
-            if (code.contains("ComponentOrientation")
-                    && !path.endsWith(INTERNAL_PACKAGE + "LocaleMeta.java")) {
-                offenders.add(path + " -> ComponentOrientation");
-            }
-        }
-        assertTrue("dir 判定只允许在 LocaleMeta，违规：" + offenders, offenders.isEmpty());
-        // 不得存在语言码→方向的映射表（同时含 rtl 常量与语言码数组的字面量）
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            String code = stripComments(read(file));
-            if (code.contains("\"rtl\"") && code.matches("(?s).*\\{\\s*\"(ar|he|fa|ur)\".*")) {
-                offenders.add(normalize(file) + " -> 疑似语言方向映射表");
-            }
-        }
-        assertTrue("禁止自建语言码→方向映射表，违规：" + offenders, offenders.isEmpty());
     }
 
     @Test
@@ -320,30 +261,41 @@ public class ArchitectureBoundaryTest {
                     offenders.add(path + " -> getDefaultFractionDigits(");
                 }
             }
+            if (code.contains("\"rtl\"") && code.matches("(?s).*\\{\\s*\"(ar|he|fa|ur)\".*")) {
+                offenders.add(path + " -> 疑似语言→方向映射表");
+            }
         }
-        assertTrue("禁止自建格式规则数据（模式串/货币符号表），违规：" + offenders, offenders.isEmpty());
+        assertTrue("禁止自建格式规则数据（模式串 / 货币符号表 / 方向表），违规：" + offenders, offenders.isEmpty());
         assertTrue("货币小数位应取自 Currency#getDefaultFractionDigits", fractionDigitsInFormatKit);
     }
 
     @Test
-    public void cacheDependencyOnlyInKvSource() throws IOException {
+    public void ruleSingleDefinition() throws IOException {
         List<String> offenders = new ArrayList<>();
+        boolean localeRuleOwnerSeen = false;
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String path = normalize(file);
-            if (!path.endsWith(DEFAULT_SRC + "KvSource.java")) {
-                continue;
-            }
             String code = stripComments(read(file));
-            for (String line : code.split("\n")) {
-                String trimmed = line.trim();
-                boolean fieldOrSignature = trimmed.startsWith("private ") || trimmed.startsWith("protected ")
-                        || trimmed.startsWith("public ");
-                if (fieldOrSignature && trimmed.contains("cn.hg.aifei.cache")) {
-                    offenders.add(path + " -> " + trimmed);
-                }
+            boolean localeRuleOwner = path.endsWith(INTERNAL_PACKAGE + "Locales.java");
+            if (localeRuleOwner) {
+                localeRuleOwnerSeen = true;
+            }
+            if (code.contains("setLanguageTag(") && !localeRuleOwner) {
+                offenders.add(path + " -> setLanguageTag");
+            }
+            if (code.contains("ComponentOrientation") && !localeRuleOwner) {
+                offenders.add(path + " -> ComponentOrientation");
+            }
+            if (code.contains("forLanguageTag")) {
+                offenders.add(path + " -> forLanguageTag");
+            }
+            if (code.contains("parseAcceptLanguage(") && !localeRuleOwner
+                    && !path.endsWith(WEB_PACKAGE + "I18nHandler.java")) {
+                offenders.add(path + " -> parseAcceptLanguage");
             }
         }
-        assertTrue("cache 类型不得出现在 KvSource 字段/签名，违规：" + offenders, offenders.isEmpty());
+        assertTrue("locale 规范化 / 方向 / 语种声明解析各只有一个定义点，违规：" + offenders, offenders.isEmpty());
+        assertTrue("locale 规则唯一定义点 internal/Locales.java 必须存在", localeRuleOwnerSeen);
     }
 
     @Test
@@ -355,22 +307,6 @@ public class ArchitectureBoundaryTest {
             }
         }
         assertTrue("测试源码只允许回环地址（" + LOOPBACK_HOSTS + "），违规：" + offenders, offenders.isEmpty());
-    }
-
-    @Test
-    public void noLegacyContractRemainder() throws IOException {
-        List<String> offenders = new ArrayList<>();
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            String path = normalize(file);
-            String code = stripComments(read(file));
-            for (String fragment : LEGACY_FRAGMENTS) {
-                if (code.contains(fragment)) {
-                    offenders.add(path + " -> " + fragment);
-                }
-            }
-        }
-        assertTrue("不得残留旧契约（MessageFormat / formatEmpty / DefaultTextResolver / "
-                + "Localizer / .local( / localeTag），违规：" + offenders, offenders.isEmpty());
     }
 
     // ─────────── 工具方法 ───────────

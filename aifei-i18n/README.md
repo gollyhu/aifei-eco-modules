@@ -1,28 +1,20 @@
 # aifei-i18n
 
-面向 aifei 应用的国际化 SDK：**后端按 `key + locale` 取单条文案、前端按 `locale` 取整包语言包**，
-并把「当前生效 Locale」贯通到 JDK 的数值 / 货币 / 日期格式化。文案来源**开放扩展**，模块自带
-`properties` / `db` / `kv` 三个默认件，运行期可刷新。
+面向 aifei 应用的国际化 SDK：**后端按 `key + locale` 取单条文案，前端按 `locale` 取整包语言包**，并把「当前生效的 `Locale`」贯通到 JDK 的数值 / 货币 / 日期格式化。文案来源开放可扩展，模块自带 `properties` / `db` 两个默认来源，运行期可刷新。
 
 - 坐标：`io.github.gollyhu:aifei-i18n:1.0.0-SNAPSHOT`
-- Java 8；`aifei` 为 `provided`，消费方自带
+- Java 8；`aifei` 为 `provided`，由消费方自带
 - 零第三方 compile 依赖
 
-## 一、它能做什么
+## 定位与场景
 
-> **定位**：底座只做四件事并冻结边界——**locale 贯通的取文案 + 整包下发 + JDK 格式化 + 开放来源**；复数 / 性别 / 序数、度量衡换算、前端 i18n 运行时、语言切换 UI、URL / 子域名识别、热重载编排一律交给业务方，底座只留挂点（自定义 `MessageSource` 拆 key、显式传 `locale`、`LocaleExtractor`、四字段 JSON 契约、`I18nKit.refresh()`）。**冻结边界**：文案来源可扩展、语种解析口径统一、格式化零自建规则；内部约束（公共类型个数、配置键个数、字节码版本）见 `AGENTS.md`。
+- **适合**：aifei 应用（服务端渲染或纯接口）需要多语言文案、整包语言包下发、按语言格式化数值 / 金额 / 日期，文案可以存在 classpath 资源或数据库。
+- **不适合**：需要 ICU 复数 / 性别 / 序数规则、前端 i18n 运行时、翻译管理后台、按语言做 URL 路由 —— 这些不在本模块范围（边界见 [docs/design.md](docs/design.md)）。
+- **不改什么**：模块不定义 JSON 字段、不提供 HTTP 端点、不提供语言名译名表或格式化规则数据，这些都由 JDK 或消费方承担。
 
-1. 单条取文案，自带唯一回退链：`按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文`，缺译永不 500。
-2. 未命中可就地给兜底文案（`defaultMessage` / 模板 `default=`），命中时兜底文案被完全忽略。
-3. 纯 `{n}` 位置占位插值（缺参占位符原样保留，单引号不做转义）。
-4. Locale 四级优先级：`显式 > 上下文 > Accept-Language > i18n.defaultLocale`。
-5. 前端整包语言包导出：四字段固定、`messages` key 稳定排序，与后端单点取文案同源同值。
-6. 数值（含百分比）/ 货币 / 日期 / 日期时间格式化薄门面共 7 个方法，全部 `locale` 首参；档位 SHORT/MEDIUM/LONG/FULL（`null` 与省略均按 MEDIUM）。
-7. 来源开放扩展：实现 `MessageSource` 并显式注册即可，零改模块代码。
+## 5 分钟快速开始
 
-## 二、快速开始
-
-### 引入依赖
+### 1. 加依赖
 
 ```xml
 <dependency>
@@ -32,148 +24,175 @@
 </dependency>
 ```
 
-### 1. 装配插件
+### 2. 最少配置
 
-在应用的 `config(Plugins plugins)` 中：
+`app-config.txt` 只需一个必填键：
+
+```properties
+i18n.defaultLocale = zh-CN
+```
+
+### 3. 装配
 
 ```java
+// 插件：解析 i18n.* 并装配门面
 plugins.add(new I18nPlugin(prop));
+
+// Web 入口：请求语言绑定（必须第一个 addHandler）
+settings.addHandler(new I18nHandler<In, Out>(in -> in.getHeader("Accept-Language")));
 ```
 
-自定义来源（按稳定名在 `i18n.sources` 中声明顺序参与叠加）：
+### 4. 取一条文案
+
+classpath 放 `i18n.properties`（默认语言文案）：
+
+```properties
+login.title=登录
+hello=你好，{0}！
+```
 
 ```java
-plugins.add(new I18nPlugin(prop).addSource(new MyRemoteSource()));
+I18nKit.message("login.title");           // → 登录
+I18nKit.message("hello", "小明");         // → 你好，小明！
 ```
 
-### 2. 配置键（恰好 4 个，无启用开关）
+缺译不抛异常：未命中时返回 `key` 原文（此处即 `"login.title"`）。
 
-| 配置键 | 含义 | 必填 / 默认值 |
+## 常用用法
+
+### 配置键（恰好 3 个）
+
+| 配置键 | 含义 | 必填 / 默认 |
 | --- | --- | --- |
-| `i18n.defaultLocale` | 回退链终点语种；无显式 / 上下文 / 请求头时的生效语种 | **必填**，缺失即启动失败 |
-| `i18n.locales` | 支持语种列表（请求头匹配白名单） | 可选；未配置 = 不设白名单，接受任意合法 BCP 47 |
-| `i18n.sources` | 来源稳定名有序清单，顺序即叠加与回退顺序 | 可选；默认仅 `properties` |
-| `i18n.cache.ttlMillis` | db / kv 懒缓存 TTL（毫秒） | 可选；默认 `60000`；`≤ 0` 不缓存 |
+| `i18n.defaultLocale` | 回退终点语言；没有显式语言、请求绑定语言时用它 | **必填**，缺失或非法即启动失败 |
+| `i18n.locales` | 支持的语种白名单，仅用于请求语言过滤 | 可选；未配 = 不过滤，接受任意合法 BCP 47 |
+| `i18n.sources` | 来源稳定名清单（逗号分隔），顺序即取值与回退顺序 | 可选；默认 `properties` |
 
-> `i18n.locales` 仅用于请求头过滤，**不阻断显式 locale 的整包导出**；导出合法性只要求显式 locale 是合法 BCP 47。
+`i18n.locales` 只过滤请求语言，不限制显式传入的 `Locale`，也不影响整包导出。
 
-### 3. 后端取文案
-
-取文案四个入口：`message`（无兜底）× `messageOrDefault`（带兜底），各自都有「省略 locale」与「`Locale` 首参」两种。
+### 取文案
 
 ```java
-String title  = I18nKit.message("login.title");                                    // 无 locale、无兜底
-String hello  = I18nKit.message(Locale.forLanguageTag("zh-CN"), "hello", "Bob");   // 显式 locale + {0} 插值
-String hello2 = I18nKit.messageOrDefault("hello", "你好 {0}", "Bob");              // 调用点兜底文案
-String raw    = I18nKit.message(Locale.forLanguageTag("zh-CN"), "no.such.key");    // 未命中且无兜底 → key 原文
-I18nKit.refresh();                                                                 // 后台改文案后全清缓存
+// 1) 跟随「生效语言」：显式 → 请求上下文 → i18n.defaultLocale
+I18nKit.message("login.title");
+I18nKit.message("hello", "小明");
+
+// 2) 显式指定语言（局部覆盖，不影响请求上下文）
+I18nKit.message(Locale.forLanguageTag("en-US"), "login.title");
+
+// 3) 生效语言与书写方向
+Locale current = I18nKit.locale();   // 已规范化，永不返回 null
+String dir = I18nKit.dir();          // ltr / rtl
 ```
 
-- **`locale` 是 `java.util.Locale` 对象，不是字符串**。`null` 与 `Locale.ROOT` 都表示「未提供」，走四级优先级（显式 > 上下文 > Accept-Language > `i18n.defaultLocale`）。构造用 `Locale.forLanguageTag("zh-CN")` 或 `new Locale("zh", "CN")`；**下划线写法会被宽松解析成 ROOT**（`forLanguageTag("zh_CN")` 等价未提供），不要用。
-- **不要写 `message(null, key)`**：`null` 在 `(String, Object...)` 与 `(Locale, String, Object...)` 两个重载间编译歧义；「未提供 locale」直接省略首参。
-- `defaultMessage` 可 `null`（= 无兜底）；空串是合法兜底文案。
-- 未命中且无兜底时返回 `key` 原文（DEBUG 日志），不抛异常；来源运行期故障（DB 超时 / KV 不可用）WARN 后继续回退。
+- `I18nKit.message` 的 `Locale` 传 `null` 或 `Locale.ROOT` 都表示「未提供」，会走「请求上下文 → `i18n.defaultLocale`」。
+- 格式化同理：`FormatKit` 每个方法都要求显式传 `Locale`，传 `null` 或 `Locale.ROOT` 表示未提供、走同一套生效语言。
 
-### 4. Web 入口绑定（必须第一个 addHandler）
+### 取值规则
 
-框架 `Input` 无 header 访问 API，消费方自定义 Input 暴露 header 后以 lambda 提供：
+- **回退顺序**：先按目标语言、再按 `i18n.defaultLocale`，各自按 `i18n.sources` 的来源顺序查找；全部未命中返回 `key` 原文。空串是合法译文（命中即返回空串，不回退）。
+- **插值**：只替换 `{0}` `{1}` `{2}` 这类严格序号占位符（无前导零，或就是 `0`），`args[n]` 即对应参数。缺参、`{01}`、`{name}`、`{0,number}`、未闭合的花括号原样保留；花括号不是转义语法，`{{0}}` 输出 `{Bob}`（内层 `{0}` 照常替换）；单引号不做转义。
+
+### 整包下发（前端语言包）
+
+`bundle(locale)` 导出某语言的全部文案，**必须显式给 `locale`**：
 
 ```java
-settings.addHandler(new I18nHandler<InputImpl, OutputImpl>(
-        input -> input.getHeader("Accept-Language")));   // 必须第一个 addHandler
-plugins.add(new I18nPlugin(prop));
+Locale locale = I18nKit.locale();
+LanguageBundle bundle = I18nKit.bundle(locale);
+Map<String, Object> data = new LinkedHashMap<String, Object>();
+data.put("locale", locale.toLanguageTag());   // 如 zh-CN
+data.put("localeName", bundle.localeName());  // 如 中文 (中国)
+data.put("dir", bundle.dir());                // ltr / rtl
+data.put("messages", bundle.messages());      // key → 原文（含 {0}），按 key 升序
 ```
 
-Handler 在请求进入时解析首个受支持语种并绑定上下文，`finally` 无条件清理，线程复用不串语言。
-引擎未装配或已停止时，带非空 `Accept-Language` 的请求会在解析请求头时抛 `I18nException`（与 `I18nKit` 未装配同口径）；不带该头的请求不受影响。
-
-### 5. 前端语言包下发
-
-模块不提供 HTTP 端点。消费方 Just Service 一行把语言包写成 JSON：
-
-```java
-LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));   // 显式 locale，不受上下文影响
-// 将 bundle.locale().toLanguageTag() / localeName() / dir() / messages() 写为 JSON 响应
-```
-
-JSON 契约（四字段固定，`messages` 为有序映射、value 恒为原文字符串、`{n}` 不替换）：
+下发的 JSON（四字段，示例）：
 
 ```json
 {
   "locale": "zh-CN",
-  "localeName": "中文（中国）",
+  "localeName": "中文 (中国)",
   "dir": "ltr",
-  "messages": { "login.title": "登录", "login.submit": "提交" }
+  "messages": { "login.submit": "提交", "login.title": "登录" }
 }
 ```
 
-- `locale` 字段：`bundle.locale().toLanguageTag()`，规范化后的 BCP 47 tag（`zh_CN` → `zh-CN`、`zh-hant-tw` → `zh-Hant-TW`）。
-- `localeName`：JDK `Locale#getDisplayName(该Locale)`，模块不含语言名译名表。
-- `dir`：`ltr` / `rtl`，只由 JDK `ComponentOrientation` 判定，无自建方向表。
+整包导出「按来源可列举的范围」原样输出，**不补齐缺译**，也不做回退；文案值是原文（`{0}` 不替换）。`localeName` 与 `dir` 由 JDK 计算。
 
-> **整包导出边界**：`bundle(locale)` 的 `locale` **必须显式**（`null` / `Locale.ROOT` 均 IAE，不适用「未提供」语义）；按来源可列举范围**原样输出、不补齐缺译**。「逐来源 → 默认 locale → key 原文」的唯一回退链**只在单条取文案路径**（`I18nKit.message` / `#i18n`）生效，不作用于整包导出。例如某 locale 仅收录少量 key，整包就只导出这些 key，不会用默认 locale 补齐。不可列举来源（如 `kv`）整包跳过 + WARN，单点取仍可用。
+### 格式化
 
-### 6. 格式化
-
-7 个方法，全部 `Locale` 首参、可 `null` / `Locale.ROOT`（走四级优先级）；日期类再带可省略的档位维度（省略或 `null` → MEDIUM）。
+5 个方法，全部 `Locale` 首参：
 
 ```java
-FormatKit.formatNumber(Locale.forLanguageTag("de-DE"), 1234.5);          // 千位 / 小数分隔符随 locale
-FormatKit.formatPercent(Locale.forLanguageTag("en-US"), 0.85);           // 85%
-FormatKit.formatCurrency(Locale.forLanguageTag("zh-CN"), 1234.5, "JPY"); // 币种独立参数，小数位随币种
-FormatKit.formatDate(Locale.forLanguageTag("en-US"), new Date());        // 省略档位 → MEDIUM
-FormatKit.formatDate(Locale.forLanguageTag("en-US"), new Date(), DateStyle.LONG);   // 显式档位
-FormatKit.formatDateTime(Locale.forLanguageTag("zh-CN"), new Date(),
-        TimeZone.getTimeZone("Asia/Shanghai"));                           // 省略档位 → MEDIUM
-FormatKit.formatDateTime(Locale.forLanguageTag("zh-CN"), new Date(),
-        TimeZone.getTimeZone("Asia/Shanghai"), DateStyle.FULL);
+FormatKit.formatNumber(locale, 1234.5);                            // 千位 / 小数分隔符随语言
+FormatKit.formatPercent(locale, 0.85);                             // 85%
+FormatKit.formatCurrency(locale, 1234.5, "JPY");                   // 币种独立传，小数位随币种
+FormatKit.formatDate(locale, new Date(), FormatStyle.LONG);        // 档位可传 null → MEDIUM
+FormatKit.formatDateTime(locale, new Date(), zone, null);          // 时区独立传，与语言无关
 ```
 
-维度正交：币种、时区是独立参数，不从 locale 反推；日期类四档与 JDK `FormatStyle` 一一对应；
-默认 MEDIUM 为硬编码契约，不占配置键。非法币种 / 时区 / `null` 值 / `null` 币种 / `null` 时区抛 `IllegalArgumentException`（`style=null` **不抛**，按 MEDIUM 处理）。
+- 币种、时区是独立参数，不从语言反推。`FormatStyle` 用 JDK 自带的 `java.time.format.FormatStyle`（SHORT / MEDIUM / LONG / FULL），传 `null` 按 `MEDIUM`。
+- 入参为 `null`（值 / 币种 / 时区）或非法币种、非法时区都抛 `IllegalArgumentException`，不返回空串。
+- `FormatKit` 的 `locale` 传 `null` / `Locale.ROOT` 表示未提供，走生效语言。
 
-## 三、三个默认来源
+### 外部语种串 → `Locale`
 
-| 稳定名 | 依赖 | 全量列举 | 运行期刷新 | 说明 |
-| --- | --- | --- | --- | --- |
-| `properties` | 零第三方 | 支持 | 不支持（须重启） | classpath 多文件 `i18n.properties` + `i18n_<locale>.properties`，按 locale 按需载入并缓存 |
-| `db` | 框架内核（随 aifei） | 支持 | 支持 | 只读、参数化查询、不执行 DDL |
-| `kv` | `aifei-cache`（optional） | 不支持 | 支持 | 不可列举时整包导出跳过 + WARN |
+```java
+Locale locale = I18nKit.localeOf("zh_CN");   // → zh-CN
+I18nKit.message(locale, "login.title");
+```
 
-### properties 资源格式
+`localeOf(String)` 是纯解析：`null`、空白、非法标签、`und` 都返回 `null`，不抛异常、不看 `i18n.locales` 白名单、不读写请求上下文，也不要求先装配插件。`zh_CN` / `zh-cn` 会被规整为 `zh-CN`，`ZH_hant_tw` 规整为 `zh-Hant-TW`。不要用它解析整个 `Accept-Language` 头（多语言声明走下面的请求绑定）。
 
-遵循 JDK 标准多文件命名（UTF-8，每行 `key=value`，注释以 `#` 或 `!` 开头）：
+## 深入使用
 
-- **默认语言**：classpath 根下 `i18n.properties`，承载 `i18n.defaultLocale` 的文案；
-- **各语种**：`i18n_<locale>.properties`，文件名中的 locale 由规范化 tag 把 `-` 换成 `_`
-  （`zh-CN` → `i18n_zh_CN.properties`，`ja-JP` → `i18n_ja_JP.properties`）。
+### 浏览器请求按语言切换整页
+
+业务问题：让同一个页面对不同语言请求输出对应文案。
+
+```java
+// 1) 入口：从 query 或请求头取语种声明，交给 I18nHandler 绑定（必须第一个 addHandler）
+settings.addHandler(new I18nHandler<In, Out>(in -> {
+    String lang = in.getStr("lang");
+    return lang != null ? lang : in.getHeader("Accept-Language");
+}));
+
+// 2) 业务服务：直接读生效语言，不需要自己解析请求参数
+@Path("/order")
+public class OrderService {
+    @Path("page")
+    public Out page() {
+        Map<String, Object> model = new HashMap<String, Object>();
+        model.put("title", I18nKit.message("page.title"));   // 按请求绑定的语言
+        model.put("lang", I18nKit.locale().toLanguageTag()); // 输出给页面做 lang 属性
+        model.put("dir", I18nKit.dir());
+        return Out.ok().view("/order/index.html").data(model);
+    }
+}
+```
+
+`I18nHandler` 解析语种声明时取「首个合法且在 `i18n.locales` 白名单内」的语言：未配白名单时接受任意合法 BCP 47，非法片段跳过、继续看下一段；请求结束时无论成功或异常都会清理绑定，线程复用不串语言。
+
+请求级语言与显式语言的区别：
+
+| 写法 | 取值 | 适用场景 |
+| --- | --- | --- |
+| `I18nKit.message(key)` | 生效语言（请求绑定 → 默认） | 页面 / 接口按请求语言输出 |
+| `I18nKit.message(locale, key)` | 显式语言 | 局部指定（如邮件固定发英文） |
+| `I18nKit.locale()` | 生效语言 | 需要把语言回给前端或拼 SQL 时 |
+
+### 后台改文案后立即生效（数据库来源）
+
+业务问题：运营改了一条译文，要求下一个请求就能看到。
 
 ```properties
-# i18n.properties —— 默认语言（i18n.defaultLocale = zh-CN）
-login.title=登录
-login.submit=提交
-
-# i18n_zh_CN.properties —— zh-CN（同名 key 覆盖默认语言文件）
-login.title=登录（中文）
-
-# i18n_ja_JP.properties —— ja-JP
-login.title=ログイン
-login.submit=送信
+# app-config.txt
+i18n.defaultLocale = zh-CN
+i18n.sources = db,properties
 ```
 
-要点：
-
-- locale 文件按传入 locale **精确拼资源名 + 按需加载 + 内存缓存**，不做 classpath 目录/JAR 扫描，
-  也不做 JDK 候选链（`zh` 不会回退到 `zh_CN`，反之亦然）。
-- 默认语言若同时存在 `i18n_<defaultLocale>.properties`，**后者同名 key 覆盖前者**。
-- 整包导出（`list(locale)`）只输出该 locale 文件自身掌握的 key，**不补齐默认语言缺译**。
-
-> **重要：`properties` 来源改值须重启应用才生效**（语言包加载后驻留内存快照，`refresh()` 为空操作；
-> 属既定行为而非缺陷）。`db` / `kv` 来源支持运行期刷新，但模块自身**无定时任务 / 文件监听 / 热重载**，
-> 须由业务侧**显式调用 `I18nKit.refresh()`** 才生效（如管理后台保存译文后触发）。需要周期刷新时，
-> 业务侧用 `aifei-job` 注册定时任务调 `I18nKit.refresh()` 即可——模块不新增配置键、公共面或跨模块依赖。
-
-### db 来源建表 SQL（模块只读，DDL 由消费方执行）
+建表 SQL（模块只读，DDL 由消费方执行）：
 
 ```sql
 CREATE TABLE IF NOT EXISTS i18n_message (
@@ -184,138 +203,112 @@ CREATE TABLE IF NOT EXISTS i18n_message (
 ) COMMENT='i18n 文案表（模块只读，DDL 由消费方执行）';
 ```
 
-### kv 来源依赖
-
-`kv` 来源依赖 `io.github.gollyhu:aifei-cache`（`optional`，不向下游传递），消费方须显式引入：
-
-```xml
-<dependency>
-  <groupId>io.github.gollyhu</groupId>
-  <artifactId>aifei-cache</artifactId>
-  <version>1.2.0-SNAPSHOT</version>
-</dependency>
-```
-
-已声明 `kv` 但 classpath 无 aifei-cache → 启动失败（消息含稳定名 `kv`），不静默退回 `properties`。
-未声明 `kv` 时，即便 classpath 无 aifei-cache 也不影响启动。
-
-## 四、接入自定义来源
-
-1. 实现 `MessageSource`：`name()` 返回唯一稳定名（不与 `properties` / `db` / `kv` 冲突）；
-   `get(key, locale)` 返回译文（`null` = 无译文，空串 = 命中）；按需覆写 `list(locale)`（可列举）/ `refresh()`。
-2. 装配：`plugins.add(new I18nPlugin(prop).addSource(new MySource()))`。
-3. 在 `i18n.sources` 中按需要的顺序声明稳定名，如 `i18n.sources=mySource,properties`。
-4. 模块源码与 pom 零改动；仅 `list()` 缺失时整包导出跳过该来源 + WARN。
-
-## 五、locale 规范化与格式化一致性
-
-- **规范化**：任何 locale 入参先 `_`→`-`、语言码小写、地区码大写、脚本码首字母大写，再参与匹配 / 缓存 / 导出。
-- **`null` / 空白 locale**：取文案与格式化路径视为「未提供」，走四级优先级、**不抛**；`bundle(locale)` 例外，`null` / 空白 / 非法一律 `IllegalArgumentException`。
-- **非空非法 locale**（如 `zh_CN_`）→ `IllegalArgumentException`；**请求头非法片段** → 静默忽略并继续回退。
-- **跨 JDK 差异**：同一 JDK 内格式化稳定；跨 JDK 差异由 JDK 自带 locale 数据决定，模块不承诺字节级一致。
-  Java 8 默认 locale provider 为 JRE，Java 9+ 默认 CLDR——**推荐统一指定**：
-
-  ```bash
-  -Djava.locale.providers=CLDR
-  ```
-
-- **jlink 裁剪提示**：`dir` 判定使用 `java.awt.ComponentOrientation`（位于 `java.desktop` 模块）。
-  Java 9+ 用 jlink 裁剪运行时镜像时**须保留 `java.desktop`**，否则 `dir` 判定不可用，模块会降级为 `ltr` + WARN，
-  不阻断导出；Java 8 无模块系统不受影响。
-
-## 六、调用点兜底文案（`defaultMessage` / `default=`）
-
-未命中来源时，可在调用点就地给出兜底文案：后端用 `defaultMessage` 形参，模板用 `default=` 具名参数。
-两者**语义完全一致**（模板层只是把 `default=` 的值透传给 `defaultMessage`）。
-
 ```java
-I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "greet", "你好 {0}", "Bob");   // 命中 → 译文；未命中 → "你好 Bob"
-I18nKit.messageOrDefault(Locale.forLanguageTag("zh-CN"), "greet", "你好 {0}");          // 未命中且无参 → "你好 {0}"（占位符原样保留）
-```
-
-| 场景 | 结果 |
-| --- | --- |
-| 命中译文 | **完全忽略**兜底文案，返回「译文 + `args` 插值」 |
-| 未命中且兜底文案非 `null` | 返回「兜底文案 + `args` **正常插值**」（如 `你好 {0}` + `Bob` → `你好 Bob`） |
-| 未命中且兜底文案为 `null` | 返回 `key` 原文、**不插值**（`raw{0}` 原样输出） |
-| 兜底文案为空串 | 合法兜底文案，未命中返回 `""` |
-| `key` 含竖线 `\|` | 竖线是**普通字符**，按整串查询（不切分、不当默认文案分隔符） |
-| `args` 为 `null` / 空数组 | 等价无参数（占位符原样保留） |
-
-- **单引号与格式类型**：兜底文案与译文走**同一套**纯 `{n}` 插值——单引号原样、`{0,number}` 原样保留（需格式化请先 `FormatKit` 再传参）。
-- **整包导出不含兜底文案**：`bundle(locale)` 只下发来源数据；兜底文案是调用点保障，不是来源数据。
-- **缓存与日志**：缓存键与未命中 DEBUG 日志只含 `key` 与生效 `locale`，不含兜底文案。
-- **仍须维护来源**：兜底文案是未命中的最后一道保障，不能替代资源条目——否则其他语种拿不到译文，会造成资源漂移。
-
-## 七、Enjoy 模板指令（可选，非承诺 API）
-
-面向使用 Enjoy 做服务端渲染的应用，模块在 `enjoy/directive/` 提供三条指令。它们依赖
-`aifei` 已内含的 `cn.aifei:aifei-enjoy`，**零新增依赖坐标**；Enjoy 类型不进入任何公共签名。
-构造引擎后注册一次即可：
-
-```java
-DirectiveRegistrar.register(engine);   // 一次注册 i18n / lang / dir，keepLineBlank=true
-```
-
-| 指令 | 用法 | 语义 |
-| --- | --- | --- |
-| `#i18n(...)` | `#i18n('hello', locale='ar-SA', 'Bob')` / `#i18n('greet', default='你好 {0}', 'Bob')` | 取文案；`locale=` / `default=` 两个具名参数**位置无关**（可置首 / 中 / 尾），其余按书写顺序：首个为 `key`、其后为 `{0}`/`{1}`… 参数；具名参数重复、缺 `key`、`locale` 非空非法 → IAE |
-| `#lang()` / `#lang('xxx')` | 无参读、单参写 | 读当前生效 locale；写页面级默认语言（其后无 `locale=` 的 `#i18n` 跟随） |
-| `#dir()` / `#dir('xxx')` | 无参读、单参写 | 读页面方向（`ltr`/`rtl`）；显式写只接受 `ltr`/`rtl`，其它 → IAE；判定只走 JDK，无自建方向表 |
-
-```html
-<h1>#i18n('page.title')</h1>                                    <!-- 无参形态：输出译文原文 -->
-<p>#i18n('hello', 'Bob')</p>                                    <!-- Bob 是 args[0]，不是兜底文案 -->
-<p>#i18n('hello', locale='ar-SA', 'Bob')</p>                   <!-- 单条局部覆盖语言 -->
-<p>#i18n('greet', default='你好 {0}', 'Bob')</p>                 <!-- 未命中 → 你好 Bob；命中则忽略 default -->
-```
-
-- **位置参数恒为 `key, args...`**、**语言取值优先级链**（局部 `locale=` > 页面级 `#lang('xxx')` > 当前生效 locale）、**`locale=''` 与 `#lang('')` 的口径差异**、**`default=` 语义**、**字面量不误判为具名参数**：唯一出处见 `docs/design.md` §9.2。
-
-### ⚠ 页面级状态的 clear 责任（必须遵守）
-
-`#lang('xxx')` / `#dir('xxx')` 把页面级状态存在独立的 `DirectivePageState` ThreadLocal（**不动请求级
-`LocaleContext`**）。指令是散点调用、无统一结束点，因此**消费方必须在渲染入口负责清理**，否则线程池复用线程会串页：
-
-```java
-DirectivePageState.clear();                 // 渲染前先清，防上次残留
-try {
-    DirectivePageState.setPageLang(reqLang); // 或由模板顶部 #lang(lang) 设置
-    engine.getTemplate(view).render(data, out);
-} finally {
-    DirectivePageState.clear();              // 无条件清理，异常路径同样生效
+@Path("/admin/i18n")
+public class I18nAdminService {
+    @Path("save")
+    public Out save(In in) {
+        Db.sql("UPDATE i18n_message SET content=? WHERE locale=? AND msg_key=?",
+                in.getStr("value"), in.getStr("locale"), in.getStr("key")).update();
+        I18nKit.refresh();          // 清模块缓存并刷新各来源
+        return Out.ok("已保存");
+    }
 }
 ```
 
-`DirectiveRegistrar` / `DirectivePageState` 与三条指令类均为 `enjoy.directive`
-下的非承诺 API（可 public 供注册，不计入公共面 9 类型）；实参处理帮手 `DirectiveArgs` 为该包私有。完整可运行示例见 `aifei-i18n-demo`。
+- 模块自身有 60 秒缓存；`I18nKit.refresh()` 立即清空并让每个来源自行刷新（`db` 每次查询即最新，`properties` 改值须重启）。
+- `i18n.sources = db,properties` 表示先查库、库里没有再查 classpath 资源：改过的 key 立刻生效，未迁入库的 key 仍有兜底。
 
-## 八、公开 API
+### 模板里取文案（Enjoy）
 
-根包 6 个公共类型：`I18nKit` / `FormatKit` / `MessageSource` / `LanguageBundle` / `DateStyle` / `I18nException`；
-`web` 包 2 个：`I18nHandler` / `LocaleExtractor`；`aifei` 包 1 个：`I18nPlugin`，合计 **9 个**。9 个公共类型的逐字签名见 `docs/design.md` §4。
+业务问题：服务端渲染的页面每个文案点都按当前语言输出。
 
-公共签名只出现 JDK 与本模块类型（框架类型仅出现在 `web` 接入与 `aifei` 装配包、以及 `enjoy.directive` 指令实现）。
-`I18nKit` 无链式载体、无中间对象：取文案只有上述四个入口（两维度组合）。
-
-## 九、构建与验证
-
-```bash
-cd aifei-i18n
-mvn clean verify      # 官方验证口径：0 failure / 0 error
-mvn -DskipTests clean install   # 装本地仓库，供 demo / 消费方引用
+```java
+// 构造 Enjoy 引擎后注册一次
+engine.addDirective("i18n", I18nDirective.class, true);
 ```
 
-`mvn clean verify` 含两套架构门禁：`ArchitectureBoundaryTest`（14 例源码文本 + 反射门禁，含「旧契约残留为零」）
-与 `ClassFileVersionTest`（全部 class major 52）。门禁须在模块根执行（surefire 已固定工作目录）。
+```html
+<h1>#i18n('page.title')</h1>
+<p>#i18n('hello', 'Bob')</p>                        <!-- Bob 是 {0} 参数 -->
+<p>#i18n('hello', locale='ar-SA', 'Bob')</p>        <!-- 局部指定语言，不影响其它行 -->
+<span dir="#(dir)">#(lang)</span>                   <!-- 语言 / 方向由服务层放模型后输出 -->
+```
+
+- 指令名固定为 `i18n`；`locale=` 是唯一具名参数，位置无关，其余按书写顺序为 `key` 与参数。
+- 语言切换是请求级的：模板内没有页面级语言 / 方向状态指令；整页切换语言由请求重新绑定（见上文「浏览器请求按语言切换整页」），模型里的 `lang` / `dir` 用 `#(lang)` / `#(dir)` 输出。
+- 指令最终调用 `I18nKit.message(locale, key, args)`，回退、规范化、插值与 Java 代码完全一致。
+
+### 接入自定义来源（远程翻译服务 / 测试替身）
+
+业务问题：文案不在 classpath 也不在数据库，而在外部系统。
+
+```java
+public class RemoteSource implements MessageSource {
+    @Override
+    public String name() {
+        return "remote";
+    }
+
+    @Override
+    public String get(String key, String locale) {
+        return remoteClient.fetch(key, locale);   // 无译文返回 null，空串算命中
+    }
+}
+```
+
+```java
+// 装配：显式注册来源，并在 i18n.sources 里按顺序声明稳定名
+plugins.add(new I18nPlugin(prop).addSource(new RemoteSource()));
+```
+
+```properties
+i18n.sources = remote,db,properties
+```
+
+- 稳定名应用内唯一，与保留名 `properties` / `db` 冲突会在启动时报错。
+- 可选覆写 `list(locale)`（整包列举，返回 `null` 表示不支持，导出时跳过该来源并记 WARN）与 `refresh()`（默认无操作）。
+- 来源抛运行时异常时只影响本次取值：记 WARN 后继续查后续来源。
+
+## 高级使用
+
+- **整包导出的边界**：`bundle(locale)` 只合并「支持整包列举」的来源，先命中先返回、key 按字符串升序；导出不受请求绑定语言影响。某个语言只有少量文案时，整包就只含这些 key（不含默认语言的补齐）。
+- **跨 JDK 行为**：同一 JDK 内格式化稳定，跨 JDK 差异由 JDK 语言数据决定。Java 8 默认 locale provider 为 JRE、Java 9+ 为 CLDR，建议统一加 `-Djava.locale.providers=CLDR`。
+- **jlink 裁剪**：`dir` 判定用 `java.awt.ComponentOrientation`（`java.desktop` 模块），非英语的语言名与格式化数据在 `jdk.localedata` 模块。Java 9+ 裁剪运行时镜像须同时保留 `java.desktop` 与 `jdk.localedata`：缺前者 `dir` 降级为 `ltr` 并记 WARN；缺后者非英语 `localeName()` 与格式化回落英文数据（如 `ja-JP` 的 `localeName` 回落为 `Japanese (Japan)`）。两者都不影响取文案与导出；Java 8 不受影响。
+- **装配生命周期**：`I18nPlugin.start()` 幂等；`stop()` 后取文案 / 导出 / 刷新抛 `IllegalStateException`（「i18n 未装配或已停止，请先注册 I18nPlugin」）；启动失败时不会留下半装配状态。
+- **`I18nHandler` 取值器异常**：取值 lambda 抛运行时异常时按「未绑定」处理（落默认语言），不影响业务请求；下游异常原样向上传播，`finally` 照常清理。
+
+## 注意事项与技术难点
+
+- **异常类型**：配置缺失 / 非法、来源重名 / 未注册、未装配调用统一 `IllegalStateException`；入参非法（`key` 空白、`bundle` 的 `locale` 缺失、格式化 `null` 值）统一 `IllegalArgumentException`。
+- **`key` 无魔法**：`key` 就是整串，`|` 是普通字符，不做「key|默认文本」拆分；未命中要兜底请在调用处自行判断。
+- **`message(null, key)` 不可用**：`message(String, Object...)` 与 `message(Locale, String, Object...)` 两个重载会让 `null` 产生编译歧义；「未提供语言」请直接省略首参。
+- **插值局限**：只认 `{n}`，不认 `{0,number}`、不做单引号转义、不递归替换（替换后的值不再解析）；需要格式化请先 `FormatKit` 再作为参数传入。
+- **缓存**：模块内文案缓存固定 60 秒 TTL，不提供配置项；运维改库后要立刻生效，请在写入方调用 `I18nKit.refresh()`。
+- **`properties` 改值须重启**：语言包按需载入后驻留内存，`refresh()` 对它无操作；`db` 来源每次查询即最新。
+- **`localeOf` 与 `forLanguageTag` 的区别**：`Locale.forLanguageTag("zh_CN")` 返回无语言的 `und`（等价未提供）；`I18nKit.localeOf("zh_CN")` 返回 `zh-CN`。不要对 `Accept-Language` 这类多值串用 `localeOf`（会返回 `null`），也不要对 `forLanguageTag` 传入多值串（会被截断）。
+- **整包 `locale` 必填**：`bundle(null)` 或 `bundle(Locale.ROOT)` 抛 `IllegalArgumentException`，不适用「未提供」语义；调用前用 `I18nKit.locale()` 取当前语言。
+
+## 参考
+
+- 文案来源：`i18n.properties` 承载 `i18n.defaultLocale` 的文案；`i18n_<locale>.properties`（`-` 换 `_`，如 `i18n_zh_CN.properties`）承载各语言。默认语言同时存在 `i18n_<defaultLocale>.properties` 时，同名 key 以后者为准。文件均 UTF-8、`key=value`；资源缺失按空处理、不报错。
+- `db` 表结构：`i18n_message(locale, msg_key, content)`，主键 `(locale, msg_key)`；查询全部参数化，模块不执行 DDL。只读查询使用框架 `Db`（`cn.aifei:aifei-db`，`provided`，消费方自带）。
+- 两个默认来源一览：
+
+  | 稳定名 | 依赖 | 整包列举 | 运行期刷新 |
+  | --- | --- | --- | --- |
+  | `properties` | 零第三方 | 支持 | 不支持（须重启） |
+  | `db` | aifei-db（随 aifei） | 支持 | 支持（每次查询即最新） |
+
+- 异常消息逐字表、门禁与内部结构见 [docs/design.md](docs/design.md)；开发约束见 [AGENTS.md](AGENTS.md)；测试与验证见 [docs/testing.md](docs/testing.md)。
+- 可运行示例见 [aifei-i18n-demo](../aifei-i18n-demo/README.md)。
 
 ## 极简设计
 
-- **九个公共类型封顶**：取文案只用 `I18nKit.message*` / `messageOrDefault*` 四个入口，格式化只用 `FormatKit` 七个方法，整包下发只用 `LanguageBundle` 四字段。
-- **Locale 用 JDK 原生类型**：公共面统一 `java.util.Locale`，不造自定义 Locale、上下文或包装对象；未提供（`null` / `Locale.ROOT`）走默认。
-- **开放来源但不造框架**：实现 `MessageSource` 并在 `i18n.sources` 声明即可叠加，三个默认来源开箱即用。
-- **回退链唯一**：按 locale 逐来源 → 默认 locale 逐来源 → 返回 key 原文，不可配置；缺译绝不使业务接口 500。
-- **配置与规则克制**：配置键恰好 4 个且无启用开关；格式化规则全部由 JDK 提供，不自建 CLDR 模式串、货币表、方向表。
-- **边界清楚**：不做前端 i18n 运行时、复数 / 性别 / 序数、热重载编排；只保留挂点。
+- **6 个公共类型封顶**：取文案 / 导出 / 当前语言只用 `I18nKit` 的 7 个方法，格式化只用 `FormatKit` 的 5 个方法，取值对象只有 `LanguageBundle` 三个访问器，扩展点只有 `MessageSource` 一个接口。
+- **语言用 JDK 原生 `Locale`**：公共面统一 `java.util.Locale`，不造自定义 Locale 或上下文对象；唯一的字符串入口是 `I18nKit.localeOf(String)` 解析器。
+- **规则只有一个出处**：回退顺序、生效语言判定、语种串规范化与校验、插值、整包排序、方向判定都只在模块内一处实现，门面与来源不复制。
+- **不造配置与数据**：配置键恰好 3 个、无启用开关；格式化与方向规则全部来自 JDK，不自建模式串、货币表或方向表；缓存 TTL 固定 60 秒。
+- **不做清单明确**：不做前端运行时、复数 / 性别 / 序数、翻译后台、URL 路由与热重载编排，只留扩展点。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

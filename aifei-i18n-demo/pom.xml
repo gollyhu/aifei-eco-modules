@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>aifei-i18n-demo</name>
-    <description>示例工程（不发布）：真实 Enjoy 渲染演示 aifei-i18n 三条指令与语言包下发，端口 18170，全程离线</description>
+    <description>示例工程（不发布）：真实 Enjoy 渲染演示 aifei-i18n 的 #i18n 指令与语言包下发，端口 18170，全程离线</description>
 
     <properties>
         <maven.compiler.source>1.8</maven.compiler.source>

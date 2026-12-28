@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar-SA" dir="rtl">
+<html lang="#(lang)" dir="#(dir)">
 <head>
 <meta charset="utf-8">
 <title>#i18n('iframe.title')</title>
@@ -13,9 +13,8 @@ code{color:#7dd3fc}
 </style>
 </head>
 <body>
-#lang('ar-SA')
-<span class="dir">lang = ar-SA &nbsp;·&nbsp; dir = #dir()</span>
-<div class="meta"><code>#('#')lang('ar-SA')</code> &nbsp;→&nbsp; <code>#('#')i18n(key)</code></div>
+<span class="dir">lang = #(lang) &nbsp;·&nbsp; dir = #(dir)</span>
+<div class="meta"><code>?lang=ar-SA</code> &nbsp;→&nbsp; <code>#('#')i18n(key)</code></div>
 <h2>#i18n('hello', 'بوب')</h2>
 <p class="line">#i18n('iframe.title')</p>
 <p class="line">#i18n('table.empty')</p>

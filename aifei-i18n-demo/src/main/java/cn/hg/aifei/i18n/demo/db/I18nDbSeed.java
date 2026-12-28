@@ -9,7 +9,6 @@ package cn.hg.aifei.i18n.demo.db;
 import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.DbKit;
 import cn.aifei.util.PropKit;
-import cn.hg.aifei.i18n.defaultsource.PropertiesSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -37,7 +36,9 @@ public final class I18nDbSeed {
     private static final String JDBC_URL =
             "jdbc:h2:mem:i18n_demo;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
     private static final String DEFAULT_LOCALE_KEY = "i18n.defaultLocale";
-    /** demo 的语言包文件清单（不扫描 classpath，演示工程显式列出；基资源名取自库内唯一定义点）。 */
+    /** 默认语言资源名，承载 {@code i18n.defaultLocale} 的文案。 */
+    private static final String DEFAULT_RESOURCE = "i18n.properties";
+    /** demo 的语言包文件清单（不扫描 classpath，演示工程显式列出）。 */
     private static final String[] LOCALE_RESOURCES = {
             "i18n_en_US.properties", "i18n_ja_JP.properties", "i18n_ar_SA.properties"
     };
@@ -106,7 +107,7 @@ public final class I18nDbSeed {
     /** locale → (key → 原文)：基文件落默认语言，语种文件覆盖同名 key，主键天然唯一。 */
     private static Map<String, Map<String, String>> collect(String defaultLocale) {
         Map<String, Map<String, String>> data = new LinkedHashMap<String, Map<String, String>>();
-        merge(data, defaultLocale, PropertiesSource.DEFAULT_RESOURCE);
+        merge(data, defaultLocale, DEFAULT_RESOURCE);
         for (String resource : LOCALE_RESOURCES) {
             merge(data, localeOf(resource), resource);
         }

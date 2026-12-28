@@ -154,12 +154,12 @@ aifei-eco-modules 延续这一目标：各个基础能力模块尽量通过 Modu
 ### 官方源码同步（仅示例工程 `*-demo`）
 
 - 示例工程允许从官方仓库 `jfinal/aifei-eco` 的 `aifei-demo/src/main/java/cn/aifei/demo/common` 同步 Java 源码，这是「包名统一以 `cn.hg.aifei.<module>` 开头」的**唯一例外**；发布型模块不得据此例外引入官方 demo 包名。
-- 同步时**类内容逐字照抄**：文件头版权块、原始缩进（官方为混合缩进，如 `ContentType.java` 用 TAB）、代码逻辑与注释均不得改写、本地化或重新排版。**唯一允许且必须做的改写是包名本地化**：
+- 同步时**类内容逐字照抄**：文件头版权块、原始缩进（官方为混合缩进，如 `ContentType.java` 用 TAB）、代码逻辑与注释均不得改写、本地化或重新排版。**唯一允许且必须做的改写是包名本地化**（模块 `AGENTS.md` 已声明的例外见下文「适配只能发生在本地装配层与业务代码」条）：
   - HIO（`common/arch/**`）→ `package cn.aifei.eco.arch;`（全部示例工程统一）
   - db 生成器（`common/Generator.java`）→ `package cn.aifei.<module>.common;`，同时其内部 `basePackage` 变量同步改为 `cn.aifei.<module>.common.db`
 - 同步文件必须落在与 `package` 声明一致的目录（`src/main/java/cn/aifei/eco/arch/...`、`src/main/java/cn/aifei/<module>/common/`）；被替换的旧本地实现包随之删除，不得两套并存。
 - 同步范围：`common/arch/**` 全部 Java 与 `common/Generator.java`；`common/db/**` 与 `common/AppConfig.java` 不入库——需要模型时用 `Generator` 生成，装配类由本地 `DemoAppConfig` 自行承担。
-- 适配只能发生在本地装配层与业务代码（改 `import`、改构造调用等）；**除上述包名改写外，不得反向修改同步文件**以迁就本地。
+- 适配只能发生在本地装配层与业务代码（改 `import`、改构造调用等）；**除上述包名改写与模块 `AGENTS.md` 已声明的例外外，不得反向修改同步文件**以迁就本地。已声明的例外须在该模块 `AGENTS.md` 写明改动点、原因与例外范围之外的边界，当前唯一一处为 `aifei-i18n-demo` 在 `arch/IoHandler.java` 的指令注册与渲染清理两处改动点（明细见该模块 `AGENTS.md`）。
 - 同步后必须在模块目录内实测编译通过（`mvn clean compile`），并在提交说明中标注官方来源。
 
 ### 示例工程极简红线（仅示例工程 `*-demo`）

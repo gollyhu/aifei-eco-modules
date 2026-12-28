@@ -18,8 +18,7 @@ import cn.aifei.router.RouterKit;
 import cn.aifei.util.PathUtil;
 import cn.aifei.util.PropKit;
 import cn.aifei.util.StrUtil;
-import cn.hg.aifei.i18n.enjoy.directive.DirectivePageState;
-import cn.hg.aifei.i18n.enjoy.directive.DirectiveRegistrar;
+import cn.hg.aifei.i18n.enjoy.directive.I18nDirective;
 import io.undertow.server.HttpServerExchange;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -28,12 +27,8 @@ import java.util.Map;
 /**
  * IoHandler：控制 action 调用流程，定制 Output 处理方式（demo 简化版）。
  *
- * <p>与 excel-demo 的两处关键差异：</p>
- * <ol>
- *   <li>构造引擎后调用 {@link DirectiveRegistrar#register(Engine)} 一次，注册三条 Enjoy 指令；</li>
- *   <li>渲染 view 前先 {@link DirectivePageState#clear()}，render 置于 try/finally 并 finally 再清，
- *       保证同线程连续渲染不继承上次页面级 lang/dir（AC-INC-12，异常路径同样清理）。</li>
- * </ol>
+ * <p>与 excel-demo 的差异：构造引擎后调用一次
+ * {@code engine.addDirective("i18n", I18nDirective.class, true)} 注册 {@code #i18n} 指令。</p>
  */
 public class IoHandler extends Handler<In, Out> {
 
@@ -51,8 +46,8 @@ public class IoHandler extends Handler<In, Out> {
             e.setDevMode(PropKit.getBoolean("enjoyDevMode", false));
             e.setBaseTemplatePath(PathUtil.getWebRootPath().resolve(baseViewPath).toString());
         });
-        // 三条指令集中注册一次（keepLineBlank=true）
-        DirectiveRegistrar.register(this.engine);
+        // 注册 #i18n 指令（keepLineBlank=true 保留指令独占行排版）
+        this.engine.addDirective("i18n", I18nDirective.class, true);
     }
 
     @Override
@@ -112,13 +107,7 @@ public class IoHandler extends Handler<In, Out> {
             setContentType(exchange, ContentType.HTML);
             Object d = out.getData();
             Map<?, ?> data = d instanceof Map ? (Map<?, ?>) d : null;
-            // 页面级 lang/dir 是 ThreadLocal 状态：渲染前清 + finally 清，防同线程串页
-            DirectivePageState.clear();
-            try {
-                engine.getTemplate(view).render(data, outputStream);
-            } finally {
-                DirectivePageState.clear();
-            }
+            engine.getTemplate(view).render(data, outputStream);
             outputStream.close();
             return;
         }

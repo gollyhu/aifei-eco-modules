@@ -12,9 +12,8 @@ import java.util.Map;
  * 文案来源的开放扩展点：任何满足本接口契约的实现都可按稳定名注册并按序参与叠加与回退，
  * 无需修改模块代码或 pom。
  *
- * <p>必修要素（契约唯一定义点）：{@link #name()} 稳定名，非空且应用内唯一，与保留名
- * {@code properties} / {@code db} / {@code kv} 冲突在启动期报错；{@link #get(String, String)}
- * 单点命中，{@code locale} 已由模块规范化，实现方直接用。</p>
+ * <p>必修要素：{@link #name()} 稳定名，非空且应用内唯一，与保留名 {@code properties} / {@code db}
+ * 冲突在启动期报错；{@link #get(String, String)} 单点命中，{@code locale} 已由模块规范化，实现方直接用。</p>
  *
  * <p>选修要素（缺失时降级而非失败）：{@link #list(String)} 整包列举、{@link #refresh()} 运行期刷新。</p>
  *
@@ -25,7 +24,7 @@ import java.util.Map;
  */
 public interface MessageSource {
 
-    /** 来源稳定名：非空、应用内唯一；{@code i18n.sources} 以该名引用。 */
+    /** @return 来源稳定名：非空、应用内唯一；{@code i18n.sources} 以该名引用 */
     String name();
 
     /**
@@ -38,7 +37,10 @@ public interface MessageSource {
     String get(String key, String locale);
 
     /**
-     * 选修·整包列举：{@code key → 原文}（{@code {n}} 不替换）；{@code null} 表示不支持（导出时跳过 + WARN）。
+     * 选修·整包列举：{@code key → 原文}（{@code {n}} 不替换）。
+     *
+     * @param locale 已由模块规范化的 locale tag
+     * @return {@code key → 原文}；{@code null} 表示不支持（导出时跳过 + WARN）
      */
     default Map<String, String> list(String locale) {
         return null;

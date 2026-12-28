@@ -8,12 +8,11 @@ package cn.hg.aifei.i18n;
 
 import cn.hg.aifei.i18n.internal.I18nConfig;
 import cn.hg.aifei.i18n.internal.I18nEngine;
-import cn.hg.aifei.i18n.internal.I18nHolder;
-import cn.hg.aifei.i18n.internal.LocaleContext;
-import cn.hg.aifei.i18n.internal.LocaleMeta;
+import cn.hg.aifei.i18n.internal.Locales;
 import cn.hg.aifei.i18n.support.FakeMessageSource;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,41 +29,47 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 整包导出与单点一致性单测（dir 数据源审查与降级）。
+ * 整包导出的合并、排序、跳过与值对象契约单测。
  */
 public class BundleExportTest {
 
     @Before
     public void setUp() {
-        Properties props = new Properties();
-        props.setProperty(I18nConfig.KEY_DEFAULT_LOCALE, "en");
-        I18nConfig config = I18nConfig.parse(props);
-        I18nHolder.install(new I18nEngine(config, new ArrayList<cn.hg.aifei.i18n.MessageSource>()));
-        LocaleContext.clear();
-        LocaleMeta.setDirectionResolver(null);
+        install(new FakeMessageSource("properties"));
     }
 
     @After
     public void tearDown() {
-        LocaleMeta.setDirectionResolver(null);
-        LocaleContext.clear();
-        I18nHolder.clear();
+        Locales.clear();
+        I18nEngine.clear();
+    }
+
+    /** 用当前默认 locale 安装引擎，来源按传入顺序叠加。 */
+    private static void install(FakeMessageSource... sources) {
+        Properties props = new Properties();
+        props.setProperty(I18nConfig.KEY_DEFAULT_LOCALE, "en");
+        I18nEngine.install(new I18nEngine(I18nConfig.parse(props),
+                new ArrayList<MessageSource>(Arrays.asList(sources))));
     }
 
     private static LanguageBundle export(FakeMessageSource... sources) {
-        I18nEngine engine = I18nHolder.engine();
-        // 用来源重建引擎，保持同一 config
-        I18nHolder.install(new I18nEngine(engine.config(), new ArrayList<MessageSource>(Arrays.asList(sources))));
+        install(sources);
         return I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
     }
 
     @Test
-    public void fourFieldsPresent() {
+    public void localeNameComesFromJdk() {
         LanguageBundle bundle = export(new FakeMessageSource("properties").put("zh-CN", "login.title", "登录"));
-        assertEquals(Locale.forLanguageTag("zh-CN"), bundle.locale());
+        Locale zh = Locale.forLanguageTag("zh-CN");
+        assertEquals(zh.getDisplayName(zh), bundle.localeName());
         assertEquals("ltr", bundle.dir());
-        assertEquals(Locale.forLanguageTag("zh-CN").getDisplayName(Locale.forLanguageTag("zh-CN")), bundle.localeName());
-        assertEquals("登录", bundle.messages().get("login.title"));
+    }
+
+    @Test
+    public void dirRtlFromJdk() {
+        install(new FakeMessageSource("properties"));
+        assertEquals("rtl", I18nKit.bundle(Locale.forLanguageTag("ar")).dir());
+        assertEquals("ltr", I18nKit.bundle(Locale.forLanguageTag("zh-CN")).dir());
     }
 
     @Test
@@ -85,15 +90,13 @@ public class BundleExportTest {
     }
 
     @Test
-    public void keyOrderStableAcrossExports() {
+    public void keyOrderIsNaturalOrder() {
         FakeMessageSource source = new FakeMessageSource("properties")
                 .put("zh-CN", "z.key", "z").put("zh-CN", "a.key", "a").put("zh-CN", "m.key", "m");
-        LanguageBundle first = export(source);
-        LanguageBundle second = export(source);
-        assertEquals(new ArrayList<>(first.messages().keySet()), new ArrayList<>(second.messages().keySet()));
-        List<String> keys = new ArrayList<>(first.messages().keySet());
-        List<String> sorted = new ArrayList<>(keys);
-        java.util.Collections.sort(sorted);
+        LanguageBundle bundle = export(source);
+        List<String> keys = new ArrayList<String>(bundle.messages().keySet());
+        List<String> sorted = new ArrayList<String>(keys);
+        Collections.sort(sorted);
         assertEquals("key 应按 String 自然序升序", sorted, keys);
     }
 
@@ -101,36 +104,28 @@ public class BundleExportTest {
     public void repeatedExportValuesEqual() {
         FakeMessageSource source = new FakeMessageSource("properties")
                 .put("zh-CN", "k1", "v1").put("zh-CN", "k2", "v2");
-        LanguageBundle first = export(source);
-        LanguageBundle second = export(source);
-        assertEquals("同一 locale 连续两次导出 messages 应逐值相等", first.messages(), second.messages());
+        assertEquals(export(source).messages(), export(source).messages());
     }
 
     @Test
     public void exportIgnoresContext() {
-        LocaleContext.set("en");
+        Locales.bind("en");
         LanguageBundle bundle = export(new FakeMessageSource("properties").put("zh-CN", "k", "中文"));
-        assertEquals("导出 locale 应为显式 zh-CN", Locale.forLanguageTag("zh-CN"), bundle.locale());
         assertEquals("中文", bundle.messages().get("k"));
     }
 
     @Test
-    public void localizedValuesAreStringsAndRawPlaceholders() {
+    public void valuesAreRawStringsWithPlaceholders() {
         LanguageBundle bundle = export(new FakeMessageSource("properties").put("zh-CN", "hello", "hello {0}"));
         assertEquals("hello {0}", bundle.messages().get("hello"));
-        for (Map.Entry<String, String> entry : bundle.messages().entrySet()) {
-            assertTrue("value 恒为 String", entry.getValue() instanceof String);
-        }
     }
 
     @Test
     public void nonListableSourceSkippedButSingleHitWorks() {
-        FakeMessageSource nonListable = new FakeMessageSource("remote").listable(false).put("zh-CN", "only", "remote-value");
-        export(nonListable);
-        // 单点取文案仍可命中不可列举来源
+        FakeMessageSource nonListable = new FakeMessageSource("remote").listable(false)
+                .put("zh-CN", "only", "remote-value");
+        assertFalse(export(nonListable).messages().containsKey("only"));
         assertEquals("remote-value", I18nKit.message(Locale.forLanguageTag("zh-CN"), "only"));
-        // 整包不含该 key
-        assertFalse(I18nKit.bundle(Locale.forLanguageTag("zh-CN")).messages().containsKey("only"));
     }
 
     @Test
@@ -144,52 +139,51 @@ public class BundleExportTest {
     public void singleAndBundleConsistent() {
         FakeMessageSource source = new FakeMessageSource("properties")
                 .put("zh-CN", "k1", "v1").put("zh-CN", "k2", "v2");
-        export(source);
-        LanguageBundle bundle = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
+        LanguageBundle bundle = export(source);
         for (Map.Entry<String, String> entry : bundle.messages().entrySet()) {
             assertEquals("单点与整包取值应一致: " + entry.getKey(),
                     entry.getValue(), I18nKit.message(Locale.forLanguageTag("zh-CN"), entry.getKey()));
         }
     }
 
+    /** 整包导出不补齐缺译：默认语言独有的 key 不进其它语言整包，只有单点取文案走回退链。 */
     @Test
-    public void dirRtlFromJdk() {
-        I18nHolder.install(new I18nEngine(I18nHolder.engine().config(), new ArrayList<MessageSource>()));
-        LanguageBundle ar = I18nKit.bundle(Locale.forLanguageTag("ar"));
-        assertEquals("rtl", ar.dir());
+    public void bundleDoesNotFillMissingFromDefaultLocale() {
+        install(new FakeMessageSource("properties").put("en", "default.only", "default value"));
         LanguageBundle zh = I18nKit.bundle(Locale.forLanguageTag("zh-CN"));
-        assertEquals("ltr", zh.dir());
+        assertTrue("目标语言整包不得混入默认语言缺译", zh.messages().isEmpty());
+        assertEquals("单点取文案仍走默认语言回退", "default value",
+                I18nKit.message(Locale.forLanguageTag("zh-CN"), "default.only"));
+        assertEquals("默认语言整包含该 key", "default value",
+                I18nKit.bundle(Locale.forLanguageTag("en")).messages().get("default.only"));
     }
 
-    @Test
-    public void dirDegradesToLtrWhenCapabilityUnavailable() {
-        LocaleMeta.setDirectionResolver(locale -> {
-            throw new LinkageError("模拟 java.desktop 缺失");
-        });
-        LanguageBundle bundle = export(new FakeMessageSource("properties").put("zh-CN", "k", "v"));
-        assertEquals("降级为 ltr", "ltr", bundle.dir());
-        assertEquals("导出仍成功", "v", bundle.messages().get("k"));
-    }
-
-    /** 导出不适用「未提供」语义：null 与 ROOT 均 IAE，消息复用规范化逐字模板。 */
+    /** 导出不适用「未提供」语义：null 与 ROOT 均 IAE。 */
     @Test
     public void nullOrRootLocaleThrows() {
-        LocaleContext.set("en");
-        export(new FakeMessageSource("properties").put("zh-CN", "k", "v"));
-        assertEquals("null locale 必须 IAE，不受上下文影响",
-                "locale 非法: null（不是合法 BCP 47）",
+        Locales.bind("en");
+        assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle(null));
+        assertEquals("locale 非法: null（不是合法 BCP 47）",
                 assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle((Locale) null)).getMessage());
-        assertEquals("ROOT locale 必须 IAE（ROOT 视为未提供，逐字报错）",
-                "locale 非法: null（不是合法 BCP 47）",
+        assertEquals("locale 非法: null（不是合法 BCP 47）",
                 assertThrows(IllegalArgumentException.class, () -> I18nKit.bundle(Locale.ROOT)).getMessage());
     }
 
-    /** 装配入口同样拒绝「未提供」：ROOT 不是可对外宣称的语种。 */
     @Test
-    public void ofRejectsRootLocale() {
-        assertEquals("locale 不能为未指定语言",
-                assertThrows(IllegalArgumentException.class,
-                        () -> LanguageBundle.of(Locale.ROOT, "名", "ltr", new LinkedHashMap<String, String>()))
-                        .getMessage());
+    public void ofRejectsNullArguments() {
+        assertEquals("locale 不能为 null", assertThrows(IllegalArgumentException.class,
+                () -> LanguageBundle.of(null, new LinkedHashMap<String, String>())).getMessage());
+        assertEquals("messages 不能为 null", assertThrows(IllegalArgumentException.class,
+                () -> LanguageBundle.of(Locale.forLanguageTag("zh-CN"), null)).getMessage());
+    }
+
+    @Test
+    public void messagesAreImmutableAndSorted() {
+        Map<String, String> source = new LinkedHashMap<String, String>();
+        source.put("b", "2");
+        source.put("a", "1");
+        LanguageBundle bundle = LanguageBundle.of(Locale.forLanguageTag("zh-CN"), source);
+        assertEquals(Arrays.asList("a", "b"), new ArrayList<String>(bundle.messages().keySet()));
+        assertThrows(UnsupportedOperationException.class, () -> bundle.messages().put("c", "3"));
     }
 }
