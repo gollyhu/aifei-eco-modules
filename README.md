@@ -159,9 +159,9 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 为 aifei 应用补齐请求链路贯通能力：一次请求跨 Handler → Service → 线程池 → 日志输出，所有环节归到同一条链路。
 
-- 公共面固定 7 个类型：根包公共 5 个 `TraceKit` / `TraceIdGenerator` / `DefaultTraceIdGenerator` / `TraceLog` / `TraceLogFactory`（另 `TraceContext` 为包级类型，仅经 `TraceKit` 读写）+ `web` 包 `TraceHandler` / `TraceIdExtractor`
-- 三件事各一个落点：链路上下文（`TraceKit` 读写包级 `TraceContext`）、日志贯通（`settings.setLogFactory(new TraceLogFactory(...))` 一行，全应用日志自动带 `[traceId] ` 前缀）、Web 入口（`TraceHandler` 第一个 `addHandler`，finally 保证清理）
-- TraceId 固定 32 位小写十六进制（UUID 去横线），生成器可替换；提取失败 / 空白回退生成，trace 失败永不影响业务请求
+- 公共面固定 3 个类型：`TraceKit` / `TraceLogFactory` + `web` 包 `TraceHandler`（另 `TraceLog` 为包级类型，只经 `TraceLogFactory` 生产）
+- 三件事各一个落点：链路上下文（`TraceKit` 读写当前线程 traceId）、日志贯通（`settings.setLogFactory(new TraceLogFactory(...))` 一行，全应用日志自动带 `[traceId] ` 前缀）、Web 入口（`TraceHandler` 第一个 `addHandler`，finally 保证清理）
+- TraceId 固定 32 位小写十六进制（UUID 去横线），不开放生成器替换；提取就是给 `TraceHandler` 传一个 `input -> ...` 的函数，提取失败 / 空白一律回退生成，trace 失败永不影响业务请求
 - 跨线程传播须业务手动传递（刻意不用 `InheritableThreadLocal` 防线程池串号）；MQ / WS / Job 跨模块传播 v1 不做
 - 零第三方依赖：`aifei` 为 `provided`，不绑定任何日志实现（只面向 `cn.aifei.log` 接口）
 - 详细用法见 [aifei-trace/README.md](aifei-trace/README.md)，设计文档见 [docs/design.md](aifei-trace/docs/design.md)

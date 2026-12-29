@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 rem aifei-trace demo: HTTP on 18130, loopback only (see app-config.txt)
 rem Endpoints: /trace/demo/page  /trace/demo/state  /trace/demo/current
-rem            /trace/demo/span  /trace/demo/log    /trace/demo/log/clear
+rem            /trace/demo/log    /trace/demo/log/clear
 rem            /trace/demo/async /trace/demo/extract
 echo [1/3] Build demo and classpath...
 call mvn -q -f .\pom.xml compile dependency:build-classpath -Dmdep.outputFile=target\cp.txt

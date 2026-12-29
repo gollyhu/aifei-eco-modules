@@ -32,11 +32,11 @@ import org.junit.Test;
  * <pre>
  * ① noThirdPartyReference              import 只能来自 JDK / aifei 框架 / 本模块
  * ② frameworkScopeRules                cn.aifei.core.* 仅限 web 包；cn.aifei.log.* 仅限根包（非 web）；其余框架包一律禁止
- * ③ publicSurfaceExact                 根包公共类型精确 5 个（另 1 个包级 TraceContext，共 6 个文件）、web 包精确 2 个，文件名集合精确相等
+ * ③ publicSurfaceExact                 根包公共类型精确 2 个（另 1 个包级 TraceLog，共 3 个文件）、web 包精确 1 个，文件名集合精确相等
  * ④ noSqlReference                     全模块禁止 import java.sql.
  * ⑤ noJvmGlobalPropertyWrite           禁止改写 JVM 全局状态
- * ⑥ threadLocalOnlyInTraceContext      ThreadLocal 字面量仅限 TraceContext.java
- * ⑦ uuidOnlyInDefaultGenerator         UUID 字面量仅限 DefaultTraceIdGenerator.java
+ * ⑥ threadLocalOnlyInTraceKit          ThreadLocal 字面量仅限 TraceKit.java
+ * ⑦ uuidOnlyInTraceKit                 UUID 字面量仅限 TraceKit.java
  * ⑧ java8Compatibility                 禁止 Java 8 之后的语法与集合工厂
  * ⑨ noServiceProvider                  禁止 SPI / ServiceLoader / META-INF/services
  * ⑩ testSourcesOfflineOnly             测试源码中的 URL 只允许回环地址
@@ -70,30 +70,29 @@ public class ArchitectureBoundaryTest {
     /**
      * 根包公共类型的期望个数。
      */
-    private static final int EXPECTED_PUBLIC_TYPES = 5;
+    private static final int EXPECTED_PUBLIC_TYPES = 2;
 
     /**
-     * 根包直接子文件的期望个数（含包级可见的 TraceContext）。
+     * 根包直接子文件的期望个数（含包级可见的 TraceLog）。
      */
-    private static final int EXPECTED_ROOT_FILES = 6;
+    private static final int EXPECTED_ROOT_FILES = 3;
 
     /**
      * web 包公共类型的期望个数。
      */
-    private static final int EXPECTED_WEB_TYPES = 2;
+    private static final int EXPECTED_WEB_TYPES = 1;
 
     /**
-     * 根包公共类型的期望文件名集合（唯一事实来源，防同名替换；TraceContext 为包级可见，不在此列）。
+     * 根包公共类型的期望文件名集合（唯一事实来源，防同名替换；TraceLog 为包级可见，不在此列）。
      */
     private static final Set<String> EXPECTED_ROOT_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "TraceKit.java", "TraceIdGenerator.java",
-            "DefaultTraceIdGenerator.java", "TraceLog.java", "TraceLogFactory.java"));
+            "TraceKit.java", "TraceLogFactory.java"));
 
     /**
      * 根包包级可见类型的期望文件名集合（非公共面）。
      */
     private static final Set<String> EXPECTED_PACKAGE_PRIVATE_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "TraceContext.java"));
+            "TraceLog.java"));
 
     /**
      * 顶格 public 类型声明识别式（包级类型声明不以 public 开头）。
@@ -105,7 +104,7 @@ public class ArchitectureBoundaryTest {
      * web 包公共类型的期望文件名集合（唯一事实来源，防同名替换）。
      */
     private static final Set<String> EXPECTED_WEB_TYPES_SET = new LinkedHashSet<>(Arrays.asList(
-            "TraceHandler.java", "TraceIdExtractor.java"));
+            "TraceHandler.java"));
 
     /**
      * 允许出现在测试源码里的回环 host。
@@ -221,8 +220,8 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁③：根包直接子文件精确 6 个（其中 public 类型 5 个、包级 1 个 TraceContext）、
-     * web 包直接子文件精确 2 个，文件名集合均精确相等。
+     * 门禁③：根包直接子文件精确 3 个（其中 public 类型 2 个、包级 1 个 TraceLog）、
+     * web 包直接子文件精确 1 个，文件名集合均精确相等。
      *
      * @throws IOException 遍历目录失败
      */
@@ -297,43 +296,43 @@ public class ArchitectureBoundaryTest {
     }
 
     /**
-     * 门禁⑥：ThreadLocal 字面量只允许出现在 TraceContext.java（上下文持有单点）。
+     * 门禁⑥：ThreadLocal 字面量只允许出现在 TraceKit.java（上下文持有单点）。
      *
      * @throws IOException 读取源码失败
      */
     @Test
-    public void threadLocalOnlyInTraceContext() throws IOException {
+    public void threadLocalOnlyInTraceKit() throws IOException {
         List<String> offenders = new ArrayList<>();
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String path = normalize(file);
-            if (path.endsWith(ROOT_PACKAGE + "TraceContext.java")) {
+            if (path.endsWith(ROOT_PACKAGE + "TraceKit.java")) {
                 continue;
             }
             if (read(file).contains("ThreadLocal")) {
                 offenders.add(path);
             }
         }
-        assertTrue("ThreadLocal 字面量只允许出现在 TraceContext.java，违规：" + offenders, offenders.isEmpty());
+        assertTrue("ThreadLocal 字面量只允许出现在 TraceKit.java，违规：" + offenders, offenders.isEmpty());
     }
 
     /**
-     * 门禁⑦：UUID 字面量只允许出现在 DefaultTraceIdGenerator.java（生成算法单点）。
+     * 门禁⑦：UUID 字面量只允许出现在 TraceKit.java（生成算法单点）。
      *
      * @throws IOException 读取源码失败
      */
     @Test
-    public void uuidOnlyInDefaultGenerator() throws IOException {
+    public void uuidOnlyInTraceKit() throws IOException {
         List<String> offenders = new ArrayList<>();
         for (Path file : javaFiles(SOURCE_ROOT)) {
             String path = normalize(file);
-            if (path.endsWith(ROOT_PACKAGE + "DefaultTraceIdGenerator.java")) {
+            if (path.endsWith(ROOT_PACKAGE + "TraceKit.java")) {
                 continue;
             }
             if (read(file).contains("UUID")) {
                 offenders.add(path);
             }
         }
-        assertTrue("UUID 字面量只允许出现在 DefaultTraceIdGenerator.java，违规：" + offenders, offenders.isEmpty());
+        assertTrue("UUID 字面量只允许出现在 TraceKit.java，违规：" + offenders, offenders.isEmpty());
     }
 
     /**

@@ -14,16 +14,16 @@ import cn.aifei.log.Log;
  *
  * <p>TraceId 缺失时不加前缀、不报错、不打警告，消息原样透出（高频路径零开销）。</p>
  *
- * <p>前缀在调用线程上读取 TraceContext.getTraceId()：同一 Log 实例跨线程使用时，
+ * <p>前缀在调用线程上读取 {@link TraceKit#getTraceId()}：同一 Log 实例跨线程使用时，
  * 各自读到各自线程的 TraceId（本类无状态、只有 final delegate 字段，线程安全）。</p>
  *
  * <p>Supplier 参数变体采用懒求值：前缀在打印时刻读取链路上下文，
  * 保证异步日志场景取到的是打印时刻的链路上下文。</p>
  *
- * <p>通常不直接 new，而是经 TraceLogFactory 装配：</p>
+ * <p>包级实现，用户不直接 new，而是经 {@link TraceLogFactory} 获取：</p>
  * <pre>{@code settings.setLogFactory(new TraceLogFactory(new Slf4jLogFactory()));}</pre>
  */
-public class TraceLog implements Log {
+class TraceLog implements Log {
 
     private final Log delegate;
 
@@ -33,7 +33,7 @@ public class TraceLog implements Log {
      * @param delegate 被装饰的底层 Log 实现，不得为 null
      * @throws IllegalArgumentException delegate 为 null 时抛出
      */
-    public TraceLog(Log delegate) {
+    TraceLog(Log delegate) {
         if (delegate == null) {
             throw new IllegalArgumentException("delegate can not be null.");
         }
@@ -46,7 +46,7 @@ public class TraceLog implements Log {
      * @return TraceId 非 null 时返回 "[traceId] "，缺失时返回空串
      */
     private String prefix() {
-        String traceId = TraceContext.getTraceId();
+        String traceId = TraceKit.getTraceId();
         return traceId == null ? "" : "[" + traceId + "] ";
     }
 

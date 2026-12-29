@@ -50,8 +50,8 @@
                 <span class="metric-v mono">{{ state.handlerChain }}</span>
             </span>
             <span class="metric metric-wide">
-                <span class="metric-k">TraceId 生成器</span>
-                <span class="metric-v mono">{{ state.generatorClass }}</span>
+                <span class="metric-k">TraceId 生成方式</span>
+                <span class="metric-v mono">{{ state.generator }}</span>
             </span>
             <span class="metric metric-tight">
                 <span class="metric-k">提取头（场景④）</span>
@@ -68,8 +68,8 @@
     <div class="panel-wrap">
         <section class="card" aria-labelledby="scene1-title">
             <div class="card-head">
-                <h2 class="card-title" id="scene1-title">场景① 当前请求 traceId / spanId 实时展示</h2>
-                <span class="head-note">端点 <code>/trace/demo/current</code>、<code>/trace/demo/span</code></span>
+                <h2 class="card-title" id="scene1-title">场景① 当前请求 traceId 实时展示</h2>
+                <span class="head-note">端点 <code>/trace/demo/current</code></span>
             </div>
 
             <p class="hint">
@@ -80,9 +80,6 @@
             <div class="controls">
                 <button class="btn btn-primary" type="button" :disabled="currentBusy" @click="loadCurrent">
                     {{ currentBusy ? '读取中…' : '获取当前上下文' }}
-                </button>
-                <button class="btn" type="button" :disabled="currentBusy" @click="loadSpan">
-                    {{ currentBusy ? '读取中…' : '开启新 Span（startSpan）' }}
                 </button>
                 <button class="btn" type="button" :disabled="!currentHistory.length" @click="currentHistory = []">
                     清空历史
@@ -96,10 +93,6 @@
                     <span class="metric metric-wide">
                         <span class="metric-k">traceId</span>
                         <span class="metric-v mono">{{ currentData.traceId || '（未绑定）' }}</span>
-                    </span>
-                    <span class="metric metric-wide">
-                        <span class="metric-k">spanId</span>
-                        <span class="metric-v mono">{{ currentData.spanId || '（未绑定，startSpan 后才有值）' }}</span>
                     </span>
                     <span class="metric metric-tight">
                         <span class="metric-k">traceId 长度</span>
@@ -118,13 +111,12 @@
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead>
-                        <tr><th>#</th><th>traceId</th><th>spanId</th><th>时间</th></tr>
+                        <tr><th>#</th><th>traceId</th><th>时间</th></tr>
                         </thead>
                         <tbody>
                         <tr v-for="(row, idx) in currentHistory" :key="row.traceId + idx">
                             <td class="cell-nowrap">{{ idx + 1 }}</td>
                             <td class="cell-val mono">{{ row.traceId }}</td>
-                            <td class="cell-val mono">{{ row.spanId || '—' }}</td>
                             <td class="cell-nowrap">{{ row.at }}</td>
                         </tr>
                         </tbody>
@@ -192,7 +184,7 @@
                 后端使用单线程池（<code>trace-demo-worker-*</code>）。请求线程提交任务前捕获
                 <code>parentTraceId</code>，任务体内 <code>TraceKit.init(parentTraceId)</code> 恢复链路、
                 finally <code>TraceKit.clear()</code> 防池线程复用串号。
-                <strong>三项断言应全部为「是」</strong>；子线程日志行的前缀应与父 traceId 一致。
+                <strong>两项断言应全部为「是」</strong>；子线程日志行的前缀应与父 traceId 一致。
             </p>
 
             <div class="controls">
@@ -217,12 +209,8 @@
                         <span class="metric-k">断言① childTraceId == parentTraceId</span>
                         <span class="metric-v">{{ asyncData.sameTraceId ? '是 ✓' : '否 ✗' }}</span>
                     </span>
-                    <span class="metric" :class="asyncData.childSpanIdNull ? 'metric-ok' : 'metric-err'">
-                        <span class="metric-k">断言② 子线程 spanId 未继承（null）</span>
-                        <span class="metric-v">{{ asyncData.childSpanIdNull ? '是 ✓' : '否 ✗' }}</span>
-                    </span>
                     <span class="metric" :class="asyncData.clearedProperly ? 'metric-ok' : 'metric-err'">
-                        <span class="metric-k">断言③ finally clear 后回到 null</span>
+                        <span class="metric-k">断言② finally clear 后回到 null</span>
                         <span class="metric-v">{{ asyncData.clearedProperly ? '是 ✓' : '否 ✗' }}</span>
                     </span>
                 </div>
@@ -238,12 +226,12 @@
         <section class="card" aria-labelledby="scene4-title">
             <div class="card-head">
                 <h2 class="card-title" id="scene4-title">场景④ 提取演示：X-Trace-Id 请求头</h2>
-                <span class="head-note">端点 <code>/trace/demo/extract</code>；extractor = in -&gt; in.getHeader("X-Trace-Id")</span>
+                <span class="head-note">端点 <code>/trace/demo/extract</code>；提取函数 = in -&gt; in.getHeader("X-Trace-Id")</span>
             </div>
 
             <p class="hint">
                 <code>cn.aifei.core.Input</code> 公开接口无 header 访问能力，故 demo 的 <code>In</code> 实现暴露了
-                <code>getHeader(...)</code>，TraceHandler 据此提取上游透传的 traceId。
+                <code>getHeader(...)</code>，TraceHandler 的提取函数据此读取上游透传的 traceId。
                 携带<b>非空白</b>值 → 提取贯通（trim 后原样绑定）；<b>空白 / 不携带</b> → 回退生成 32 位新值。
                 服务端返回的 traceId 与发送值逐字相等即为提取成功。
             </p>
@@ -287,10 +275,6 @@
                     <span class="metric" :class="extractData.extracted ? 'metric-ok' : 'metric-warn'">
                         <span class="metric-k">判定</span>
                         <span class="metric-v">{{ extractData.extracted ? '提取贯通 ✓（与发送值一致）' : '回退生成 ✓（生成了新 traceId）' }}</span>
-                    </span>
-                    <span class="metric metric-wide">
-                        <span class="metric-k">生成器样本（DefaultTraceIdGenerator）</span>
-                        <span class="metric-v mono">{{ extractData.generatorSample }}</span>
                     </span>
                 </div>
                 <p class="hint">{{ extractData.note }}</p>

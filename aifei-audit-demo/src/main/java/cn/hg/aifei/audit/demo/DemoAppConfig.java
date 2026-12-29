@@ -76,7 +76,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         DemoRuntimeConfig.init(p);
         settings.setLogFactory(new Log4jLogFactory());
         settings.setServer(new UndertowServer(), new SaTokenUndertowDispatcher<In, Out>(new IoDispatcher()));
-        settings.addHandler(new TraceHandler<In, Out>(null));
+        settings.addHandler(new TraceHandler<In, Out>());
         settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
 
         // 读模型与落点解耦：三个落点都写同一份 feed，页面统一可见

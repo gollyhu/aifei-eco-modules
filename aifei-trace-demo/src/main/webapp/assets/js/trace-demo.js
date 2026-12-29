@@ -151,25 +151,6 @@
                     self.currentData = data;
                     self.currentHistory.push({
                         traceId: data.traceId,
-                        spanId: data.spanId,
-                        at: nowLabel()
-                    });
-                }).catch(function (err) {
-                    self.currentError = err && err.message ? err.message : String(err);
-                }).finally(function () {
-                    self.currentBusy = false;
-                });
-            },
-
-            loadSpan: function () {
-                var self = this;
-                self.currentBusy = true;
-                self.currentError = '';
-                request('/span').then(function (data) {
-                    self.currentData = data;
-                    self.currentHistory.push({
-                        traceId: data.traceId,
-                        spanId: data.spanId,
                         at: nowLabel()
                     });
                 }).catch(function (err) {
@@ -214,7 +195,6 @@
                 request('/async').then(function (data) {
                     // 布尔字段兼容判断
                     data.sameTraceId = isTruthy(data.sameTraceId);
-                    data.childSpanIdNull = isTruthy(data.childSpanIdNull);
                     data.clearedProperly = isTruthy(data.clearedProperly);
                     self.asyncData = data;
                 }).catch(function (err) {

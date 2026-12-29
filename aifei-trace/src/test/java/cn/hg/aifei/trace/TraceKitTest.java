@@ -10,130 +10,55 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.fail;
+import static org.junit.Assert.assertTrue;
 
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.After;
 import org.junit.Test;
 
 /**
- * TraceKit 单元测试（生成器替换用例在 @After 恢复默认）。
+ * TraceKit 单元测试：覆盖 trim 绑定、空白回退生成、返回值语义、生成格式契约、
+ * 未绑定返回 null、clear 幂等。
  */
 public class TraceKitTest {
 
+    /**
+     * 格式契约断言式：非空、仅 [0-9a-f]、固定 32 位小写十六进制。
+     */
+    private static final String FORMAT_REGEX = "[0-9a-f]{32}";
+
+    /**
+     * 唯一性采样次数（UUID 口径下重复概率可忽略，采样量取 1000）。
+     */
+    private static final int UNIQUENESS_SAMPLES = 1000;
+
     @After
-    public void restoreDefaults() {
-        // 测试间隔离：恢复默认生成器并清理当前线程上下文
-        TraceKit.setTraceIdGenerator(DefaultTraceIdGenerator.INSTANCE);
+    public void cleanUp() {
+        // 测试间隔离：清理当前线程链路上下文
         TraceKit.clear();
     }
 
     /**
-     * setTraceIdGenerator(null) 拒绝，消息逐字对齐固定文案。
+     * init(" abc ") 先 trim 再绑定，绑定值为 "abc"。
      */
     @Test
-    public void setNullGeneratorShouldReject() {
-        try {
-            TraceKit.setTraceIdGenerator(null);
-            fail("setTraceIdGenerator(null) 应抛出 IllegalArgumentException");
-        } catch (IllegalArgumentException e) {
-            assertEquals("generator can not be null.", e.getMessage());
-        }
-    }
-
-    /**
-     * 场景 2：init(null) / init("") / init("   ") 回退生成新 TraceId 并绑定。
-     */
-    @Test
-    public void initNullOrBlankShouldFallbackToGenerate() {
-        for (String blank : new String[] {null, "", "   "}) {
-            String traceId = TraceKit.init(blank);
-            assertNotNull("空白入参应回退生成非空 TraceId", traceId);
-            assertEquals("回退生成的 TraceId 应已绑定", traceId, TraceKit.getTraceId());
-            assertEquals(32, traceId.length());
-        }
-    }
-
-    /**
-     * 场景 3：init(" abc ") trim 后绑定 "abc"。
-     */
-    @Test
-    public void initShouldTrimTraceId() {
+    public void initShouldTrimAndBind() {
         assertEquals("abc", TraceKit.init(" abc "));
         assertEquals("abc", TraceKit.getTraceId());
     }
 
     /**
-     * 场景 7：getTraceId() / getSpanId() 未绑定时返回 null。
+     * init(null) / init("") / init("   ") 回退生成新 TraceId 并绑定。
      */
     @Test
-    public void gettersShouldReturnNullWhenUnbound() {
-        assertNull(TraceKit.getTraceId());
-        assertNull(TraceKit.getSpanId());
-    }
-
-    /**
-     * 场景 11：TraceKit 未做任何配置直接调用即正常工作（生成器有默认值）。
-     */
-    @Test
-    public void shouldWorkWithoutAnyConfiguration() {
-        assertSame(DefaultTraceIdGenerator.INSTANCE, TraceKit.getTraceIdGenerator());
-        String traceId = TraceKit.init();
-        assertNotNull(traceId);
-        assertEquals(traceId, TraceKit.getTraceId());
-        String spanId = TraceKit.startSpan();
-        assertNotNull(spanId);
-        assertEquals(spanId, TraceKit.getSpanId());
-    }
-
-    /**
-     * 场景 13：重复 clear() 与对未绑定线程 clear() 幂等安全。
-     */
-    @Test
-    public void clearShouldBeIdempotent() {
-        TraceKit.clear();
-        assertNull(TraceKit.getTraceId());
-        TraceKit.clear();
-        TraceKit.clear();
-        assertNull(TraceKit.getTraceId());
-        assertNull(TraceKit.getSpanId());
-    }
-
-    /**
-     * startSpan() 覆盖旧 spanId 且不影响 traceId（单层覆盖语义）。
-     */
-    @Test
-    public void startSpanShouldOverrideSpanIdWithoutTouchingTraceId() {
-        String traceId = TraceKit.init();
-        String span1 = TraceKit.startSpan();
-        String span2 = TraceKit.startSpan();
-        assertNotNull(span1);
-        assertNotNull(span2);
-        assertNotEquals("再次 startSpan 应覆盖旧 spanId", span1, span2);
-        assertEquals("spanId 覆盖不得影响 traceId", traceId, TraceKit.getTraceId());
-        assertEquals(span2, TraceKit.getSpanId());
-    }
-
-    /**
-     * 替换生成器后 init() 走新生成器；getTraceIdGenerator() 返回当前值；@After 恢复默认。
-     */
-    @Test
-    public void setGeneratorShouldTakeEffect() {
-        final String fakeId = "0123456789abcdef0123456789abcdef";
-        TraceIdGenerator custom = new TraceIdGenerator() {
-            @Override
-            public String generate() {
-                return fakeId;
-            }
-        };
-        TraceKit.setTraceIdGenerator(custom);
-        assertSame("getTraceIdGenerator 应返回当前生成器", custom, TraceKit.getTraceIdGenerator());
-        assertEquals("替换后 init() 应走新生成器", fakeId, TraceKit.init());
-        assertEquals(fakeId, TraceKit.getTraceId());
-
-        TraceKit.setTraceIdGenerator(DefaultTraceIdGenerator.INSTANCE);
-        assertSame(DefaultTraceIdGenerator.INSTANCE, TraceKit.getTraceIdGenerator());
-        assertNotEquals("恢复默认后不再产出固定值", fakeId, TraceKit.init());
+    public void initBlankShouldFallbackToGenerate() {
+        for (String blank : new String[] {null, "", "   "}) {
+            String traceId = TraceKit.init(blank);
+            assertNotNull("空白入参应回退生成非空 TraceId", traceId);
+            assertEquals("回退生成的 TraceId 应已绑定", traceId, TraceKit.getTraceId());
+            assertTrue("回退生成的 TraceId 应满足格式契约：" + traceId, traceId.matches(FORMAT_REGEX));
+        }
     }
 
     /**
@@ -145,5 +70,69 @@ public class TraceKitTest {
         String generated = TraceKit.init();
         assertNotNull(generated);
         assertEquals(generated, TraceKit.getTraceId());
+    }
+
+    /**
+     * 无参 init() 生成新 TraceId 并绑定，等价 init(null)。
+     */
+    @Test
+    public void initWithoutArgumentShouldGenerate() {
+        String traceId = TraceKit.init();
+        assertNotNull("无参 init() 应生成非空 TraceId", traceId);
+        assertEquals("生成的 TraceId 应已绑定", traceId, TraceKit.getTraceId());
+    }
+
+    /**
+     * 生成产出满足格式契约：非空、仅 [0-9a-f]、固定 32 位小写十六进制。
+     */
+    @Test
+    public void generatedTraceIdShouldMeetFormatContract() {
+        for (int i = 0; i < 10; i++) {
+            String traceId = TraceKit.init();
+            assertNotNull("生成的 TraceId 不得为 null", traceId);
+            assertEquals("生成的 TraceId 应为 32 位：" + traceId, 32, traceId.length());
+            assertTrue("生成的 TraceId 应仅含 [0-9a-f]：" + traceId, traceId.matches(FORMAT_REGEX));
+        }
+    }
+
+    /**
+     * 连续生成的 TraceId 互不重复（1000 次采样无碰撞）。
+     */
+    @Test
+    public void generatedIdsShouldBeUnique() {
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < UNIQUENESS_SAMPLES; i++) {
+            String traceId = TraceKit.init();
+            assertTrue("生成的 TraceId 不应重复：" + traceId, seen.add(traceId));
+        }
+        assertEquals("采样次数应全部互不相同", UNIQUENESS_SAMPLES, seen.size());
+    }
+
+    /**
+     * 未绑定时 getTraceId() 返回 null，不抛异常。
+     */
+    @Test
+    public void getTraceIdShouldReturnNullWhenUnbound() {
+        TraceKit.clear();
+        assertNull("未绑定时应返回 null", TraceKit.getTraceId());
+    }
+
+    /**
+     * 重复 clear() 与对未绑定线程 clear() 均幂等安全，且每次 init 生成的值互不相同。
+     */
+    @Test
+    public void clearShouldBeIdempotent() {
+        TraceKit.clear();
+        assertNull(TraceKit.getTraceId());
+        TraceKit.clear();
+        TraceKit.clear();
+        assertNull(TraceKit.getTraceId());
+
+        String first = TraceKit.init();
+        TraceKit.clear();
+        String second = TraceKit.init();
+        assertNotEquals("clear 后重新绑定应生成新的 TraceId", first, second);
+        TraceKit.clear();
+        assertNull(TraceKit.getTraceId());
     }
 }

@@ -39,20 +39,19 @@ stop-demo.bat     :: 按端口 18130 找到监听进程并结束，Windows
 | 端点 | 作用 |
 | --- | --- |
 | `/trace/demo/page` | 演示页视图，由 Enjoy 渲染 `webapp/view/demo/index.html` |
-| `/trace/demo/state` | 装配快照：提取头、生成器类、日志工厂链、Handler 链、线程池 |
-| `/trace/demo/current` | 场景①：当前请求的 traceId / spanId（每次新请求 traceId 都变） |
-| `/trace/demo/span` | 场景①补充：`startSpan()` 覆盖 spanId、不影响 traceId（单层 span） |
+| `/trace/demo/state` | 装配快照：提取头、TraceId 生成方式、日志工厂链、Handler 链、线程池 |
+| `/trace/demo/current` | 场景①：当前请求的 traceId（每次新请求 traceId 都变） |
 | `/trace/demo/log` | 场景②：触发 4 条业务日志，验证 `[traceId] ` 前缀贯通 + 控制台回显 |
 | `/trace/demo/log/clear` | 清空日志回显缓冲，便于下一次演示从零观察 |
-| `/trace/demo/async` | 场景③：线程池手动传递（`TraceKit.init(parentTraceId)` + `finally clear`）三断言 |
+| `/trace/demo/async` | 场景③：线程池手动传递（`TraceKit.init(parentTraceId)` + `finally clear`）两断言 |
 | `/trace/demo/extract` | 场景④：从请求头 `X-Trace-Id` 提取，空白 / 缺失回退生成 32 位小写十六进制 |
 
-演示要点：`current` / `extract` 的 traceId 每次请求都不同；`async` 断言子线程 traceId 与父线程相同、spanId 为 `null`（ThreadLocal 刻意不继承）、`clear()` 后回到 `null`；`log` 的控制台行同步出现在 System.out。
+演示要点：`current` / `extract` 的 traceId 每次请求都不同；`async` 断言子线程 traceId 与父线程相同、`clear()` 后回到 `null`；`log` 的控制台行同步出现在 System.out。
 
 ## 配置出处
 
 - 本 demo 只有一个自定义键 `enjoyDevMode=true`（模板热加载），见 `src/main/resources/app-config.txt`。
-- aifei-trace 为**零配置键**模块：链路装配全部在 `DemoAppConfig` 中显式完成（`settings.setLogFactory(new TraceLogFactory(...))` 与 `TraceHandler` 第一个 `addHandler`），详见 [aifei-trace README](../aifei-trace/README.md)。
+- aifei-trace 为**零配置键**模块：链路装配全部在 `DemoAppConfig` 中显式完成（`settings.setLogFactory(new TraceLogFactory(...))` 与 `TraceHandler` 第一个 `addHandler`，提取函数为 `in -> in.getHeader("X-Trace-Id")`），详见 [aifei-trace README](../aifei-trace/README.md)。
 - HTTP 端口不在配置文件里，由启动脚本的 `-Dundertow.port=18130` 传入。
 
 ## 极简设计

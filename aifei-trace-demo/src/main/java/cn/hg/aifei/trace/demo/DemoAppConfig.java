@@ -17,7 +17,6 @@ import cn.aifei.eco.arch.IoHandler;
 import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.trace.demo.console.ConsoleLogFactory;
 import cn.hg.aifei.trace.web.TraceHandler;
-import cn.hg.aifei.trace.web.TraceIdExtractor;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.PropKit;
 
@@ -31,9 +30,9 @@ import cn.aifei.util.PropKit;
  * 作为被装饰的底层工厂，全应用的 Log 产出自动携带 {@code [traceId] } 前缀。</p>
  *
  * <p>② Web 入口：{@code TraceHandler} 必须<b>第一个 addHandler</b> 进 Handler 链（链顺序即语义，
- * 只有第一位才能覆盖全部下游 Handler），并配 extractor 从请求头 {@link #TRACE_HEADER} 提取上游透传的 traceId。
+ * 只有第一位才能覆盖全部下游 Handler），并传入提取函数从请求头 {@link #TRACE_HEADER} 提取上游透传的 traceId。
  * {@code cn.aifei.core.Input} 公开接口只有参数读取能力、无 header 访问，故 demo 的 {@link In}
- * 实现暴露 {@code getHeader(...)}，extractor 写作 {@code in -> in.getHeader("X-Trace-Id")}。</p>
+ * 实现暴露 {@code getHeader(...)}，提取函数写作 {@code in -> in.getHeader("X-Trace-Id")}。</p>
  *
  */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
@@ -66,13 +65,8 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
         // 端口由 -Dundertow.port 决定（start-demo.bat 传入 18130）
         settings.setServer(new UndertowServer(), new IoDispatcher());
-        // ① TraceHandler 必须第一个 addHandler：extractor 演示从请求头提取，缺失/空白回退生成
-        settings.addHandler(new TraceHandler<In, Out>(new TraceIdExtractor<In>() {
-            @Override
-            public String extract(In in) {
-                return in.getHeader(TRACE_HEADER);
-            }
-        }));
+        // ① TraceHandler 必须第一个 addHandler：提取函数演示从请求头提取，缺失/空白回退生成
+        settings.addHandler(new TraceHandler<In, Out>(in -> in.getHeader(TRACE_HEADER)));
         settings.addHandler(new IoHandler("view"));
     }
 

@@ -15,6 +15,7 @@ import static org.junit.Assert.fail;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
 import org.junit.Test;
 
 import cn.aifei.core.Handler;
@@ -24,7 +25,7 @@ import cn.hg.aifei.trace.TraceKit;
 
 /**
  * TraceHandler 单元测试：覆盖纯生成、提取绑定、空白回退、提取异常吞掉回退、
- * 下游异常原样传播且 finally 清理、next == null 安全结束）。
+ * 下游异常原样传播且 finally 清理、next == null 安全结束。
  */
 public class TraceHandlerTest {
 
@@ -34,7 +35,7 @@ public class TraceHandlerTest {
     private static class TestInput implements Input {
 
         /**
-         * 模拟请求头集合，测试用 extractor 直接读取。
+         * 模拟请求头集合，测试用提取函数直接读取。
          */
         public final Map<String, String> headers = new LinkedHashMap<>();
 
@@ -177,14 +178,12 @@ public class TraceHandlerTest {
 
         int callCount;
         String capturedTraceId;
-        String capturedSpanId;
         RuntimeException toThrow;
 
         @Override
         public void handle(String path, TestInput input, TestOutput output) {
             callCount++;
             capturedTraceId = TraceKit.getTraceId();
-            capturedSpanId = TraceKit.getSpanId();
             if (toThrow != null) {
                 throw toThrow;
             }
@@ -201,15 +200,16 @@ public class TraceHandlerTest {
     }
 
     /**
-     * 测试用 TraceHandler 子类：暴露 next 字段的链接能力（TraceHandler 与测试类不同包，test 侧经子类访问）。
+     * 测试用 TraceHandler 子类：暴露 next 字段的链接能力（next 为框架 Handler 的 protected 字段，
+     * 测试类与该字段所在包不同，故经子类访问）。
      */
     private static class LinkableTraceHandler extends TraceHandler<TestInput, TestOutput> {
 
         LinkableTraceHandler() {
-            super(null);
+            super();
         }
 
-        LinkableTraceHandler(TraceIdExtractor<TestInput> extractor) {
+        LinkableTraceHandler(Function<TestInput, String> extractor) {
             super(extractor);
         }
 
@@ -224,19 +224,16 @@ public class TraceHandlerTest {
     }
 
     /**
-     * 构造 header 提取器（业务典型用法：input -> input.getHeader("X-Trace-Id")）。
+     * 构造 header 提取函数（业务典型用法：input -> input.getHeader("X-Trace-Id")）。
+     *
+     * @return 提取函数
      */
-    private static TraceIdExtractor<TestInput> headerExtractor() {
-        return new TraceIdExtractor<TestInput>() {
-            @Override
-            public String extract(TestInput input) {
-                return input.getHeader("X-Trace-Id");
-            }
-        };
+    private static Function<TestInput, String> headerExtractor() {
+        return input -> input.getHeader("X-Trace-Id");
     }
 
     /**
-     * 断言为 32 位 [0-9a-f]（默认生成器产出契约）。
+     * 断言为 32 位 [0-9a-f]（模块生成的格式契约）。
      *
      * @param id 待断言值
      */
@@ -246,7 +243,7 @@ public class TraceHandlerTest {
     }
 
     /**
-     * 场景 4 前置：提取值非空白时原样绑定（模块不校验格式，按原值绑定）。
+     * 提取值非空白时原样绑定（模块不校验格式，按原值绑定）。
      */
     @Test
     public void extractedValueShouldBeBound() throws Exception {
@@ -259,14 +256,12 @@ public class TraceHandlerTest {
         handler.handle("/biz", input, new TestOutput());
 
         assertEquals("下游应看到提取绑定的 TraceId", "upstream-trace-id", downstream.capturedTraceId);
-        assertNull("仅绑定 TraceId 不得影响 spanId", downstream.capturedSpanId);
         assertEquals(1, downstream.callCount);
         assertNull("请求结束 finally 应清理 TraceId", TraceKit.getTraceId());
-        assertNull("请求结束 finally 应清理 SpanId", TraceKit.getSpanId());
     }
 
     /**
-     * 场景 4：extractor 返回 null / 空白时回退生成新 TraceId。
+     * 提取返回 null / 空白时回退生成新 TraceId。
      */
     @Test
     public void blankExtractionShouldFallbackToGenerate() throws Exception {
@@ -287,7 +282,7 @@ public class TraceHandlerTest {
     }
 
     /**
-     * 场景 4 前置（无 extractor）：纯生成模式直接生成新 TraceId。
+     * 无参构造（纯生成模式）直接生成新 TraceId。
      */
     @Test
     public void pureGenerationModeShouldGenerate() throws Exception {
@@ -302,15 +297,12 @@ public class TraceHandlerTest {
     }
 
     /**
-     * 场景 5：extractor 抛异常被吞掉并回退生成，业务请求不受影响。
+     * 提取函数抛异常被吞掉并回退生成，业务请求不受影响。
      */
     @Test
     public void extractionExceptionShouldBeSwallowedAndFallback() throws Exception {
-        TraceIdExtractor<TestInput> broken = new TraceIdExtractor<TestInput>() {
-            @Override
-            public String extract(TestInput input) {
-                throw new RuntimeException("extract boom");
-            }
+        Function<TestInput, String> broken = input -> {
+            throw new RuntimeException("extract boom");
         };
         LinkableTraceHandler handler = new LinkableTraceHandler(broken);
         RecordingHandler downstream = new RecordingHandler();
@@ -324,7 +316,7 @@ public class TraceHandlerTest {
     }
 
     /**
-     * 场景 6：下游异常原样向上传播（同一实例、不包装），finally 照常清理。
+     * 下游异常原样向上传播（同一实例、不包装），finally 照常清理。
      */
     @Test
     public void downstreamExceptionShouldPropagateAndFinallyClear() throws Exception {
@@ -344,19 +336,17 @@ public class TraceHandlerTest {
         }
 
         assertNull("下游异常路径 finally 也应清理 TraceId", TraceKit.getTraceId());
-        assertNull("下游异常路径 finally 也应清理 SpanId", TraceKit.getSpanId());
     }
 
     /**
-     * 场景 12：next == null 安全结束（无下游可传），finally 清理照常执行。
+     * next == null 安全结束（无下游可传），finally 清理照常执行。
      */
     @Test
     public void nextNullShouldEndSafely() throws Exception {
-        TraceHandler<TestInput, TestOutput> handler = new TraceHandler<TestInput, TestOutput>(null);
+        TraceHandler<TestInput, TestOutput> handler = new TraceHandler<TestInput, TestOutput>();
 
         handler.handle("/biz", new TestInput(), new TestOutput());
 
         assertNull("请求结束 finally 应清理", TraceKit.getTraceId());
     }
-
 }
