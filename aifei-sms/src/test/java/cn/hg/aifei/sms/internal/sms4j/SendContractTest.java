@@ -4,13 +4,15 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.sms;
+package cn.hg.aifei.sms.internal.sms4j;
 
-import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsChannelManager;
-import cn.hg.aifei.sms.support.MockBlendInstaller;
-import cn.hg.aifei.sms.support.MockSmsBlend;
 import cn.aifei.util.Prop;
+import cn.hg.aifei.sms.SmsClient;
+import cn.hg.aifei.sms.SmsKit;
+import cn.hg.aifei.sms.SmsResult;
+import cn.hg.aifei.sms.aifei.SmsPlugin;
+import cn.hg.aifei.sms.internal.SmsChannelRegistry;
+import cn.hg.aifei.sms.support.MockSmsBlend;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,89 +28,69 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 发送契约测试：模板化发送、多通道独立实例、
- * 换厂商业务代码零改动、并发无状态污染；全部经 mock 注入，零外网。
+ * 发送契约测试：模板化发送、多通道独立实例、默认通道切换、并发无状态污染；
+ * 全部经 mock 注入点替换 sms4j 发送内核，零外网、零真实短信。
  */
 public class SendContractTest {
 
     private SmsPlugin plugin;
 
+    /**
+     * 停止装配、清空注册表并恢复默认真实发送工厂。
+     */
     @After
     public void tearDown() {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsChannelManager.clear();
-        MockBlendInstaller.reset();
+        SmsChannelRegistry.clear();
+        SmsBlendFactory.setBlendFactory(null);
     }
 
+    /** 模板化发送返回通道标识、厂商流水号与厂商描述，变量用普通 Map 传入。 */
     @Test
     public void templateSendReturnsResultWithRequestId() {
         installResponse("9006190001", "OK");
         plugin = new SmsPlugin(validProp());
         plugin.start();
 
-        Map<String, String> variables = new LinkedHashMap<String, String>();
-        variables.put("code", "123456");
-        SmsResult result = SmsKit.defaultClient().send("13800138000", "SMS_001", variables);
-
-        assertEquals("aliyun", result.getChannelName());
-        assertTrue(result.isSuccess());
-        assertEquals("9006190001", result.getRequestId());
-        assertTrue(result.getMessage().contains("OK"));
-    }
-
-    @Test
-    public void contentSendUsesTwoArgApi() {
-        installResponse("9006190002", "sent");
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
-
-        SmsResult result = SmsKit.send("13800138000", "hello");
-        assertTrue(result.isSuccess());
-        assertEquals("9006190002", result.getRequestId());
-    }
-
-    @Test
-    public void kitTemplateSendAcceptsPlainMap() {
-        installResponse("9006190006", "OK");
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
-
         Map<String, String> variables = new HashMap<String, String>();
         variables.put("code", "123456");
-        SmsResult result = SmsKit.send("13800138000", "SMS_001", variables);
+        SmsResult result = SmsKit.use().send("13800138000", "SMS_001", variables);
 
-        assertTrue(result.isSuccess());
-        assertEquals("aliyun", result.getChannelName());
-        assertEquals("9006190006", result.getRequestId());
+        assertEquals("aliyun", result.channelName());
+        assertEquals("9006190001", result.requestId());
+        assertEquals("OK", result.message());
     }
 
+    /** 两个通道各取独立实例，通道集合含两者，默认通道取 sms.default-channel 指定的通道。 */
     @Test
     public void namedChannelsAreIndependentInstances() {
         installResponse("9006190003", "OK");
         Prop prop = validProp();
-        prop.getProperties().setProperty("sms.tencent.type", "alibaba");
-        prop.getProperties().setProperty("sms.tencent.access-key", "ak-t");
-        prop.getProperties().setProperty("sms.tencent.secret-key", "sk-t");
-        prop.getProperties().setProperty("sms.tencent.signature", "sig-t");
+        prop.getProperties().setProperty("sms.backup.type", "alibaba");
+        prop.getProperties().setProperty("sms.backup.access-key", "ak-b");
+        prop.getProperties().setProperty("sms.backup.secret-key", "sk-b");
+        prop.getProperties().setProperty("sms.backup.signature", "sig-b");
         prop.getProperties().setProperty("sms.default-channel", "aliyun");
         plugin = new SmsPlugin(prop);
         plugin.start();
 
         SmsClient first = SmsKit.use("aliyun");
-        SmsClient second = SmsKit.use("tencent");
+        SmsClient second = SmsKit.use("backup");
         assertNotNull(first);
         assertNotNull(second);
-        assertTrue(first != second);
+        assertTrue("不同通道必须是不同实例", first != second);
         assertEquals("aliyun", first.channelName());
-        assertEquals("tencent", second.channelName());
+        assertEquals("backup", second.channelName());
         Set<String> channels = SmsKit.channels();
         assertEquals(2, channels.size());
-        assertTrue(channels.contains("aliyun") && channels.contains("tencent"));
-        assertEquals("aliyun", SmsKit.defaultClient().channelName());
+        assertTrue(channels.contains("aliyun") && channels.contains("backup"));
+        assertEquals("aliyun", SmsKit.use().channelName());
+        assertEquals("backup", SmsKit.use("backup").send("13800138000", "SMS_001", null).channelName());
     }
 
+    /** 仅改 sms.default-channel 即切换默认通道，业务发送代码不变。 */
     @Test
     public void defaultChannelSwitchChangesOnlyConfiguration() {
         installResponse("9006190004", "OK");
@@ -121,17 +103,19 @@ public class SendContractTest {
         plugin = new SmsPlugin(prop);
         plugin.start();
 
-        assertEquals("backup", SmsKit.defaultClient().channelName());
+        assertEquals("backup", SmsKit.use().channelName());
+        assertEquals("9006190004", SmsKit.use().send("13800138000", "SMS_001", null).requestId());
         assertEquals("aliyun", SmsKit.use("aliyun").channelName());
     }
 
+    /** 8 线程共享同一客户端并发发送，结果一致且无异常。 */
     @Test
     public void concurrentSendHasNoStatePollution() throws Exception {
         installResponse("9006190005", "OK");
         plugin = new SmsPlugin(validProp());
         plugin.start();
 
-        final SmsClient client = SmsKit.defaultClient();
+        final SmsClient client = SmsKit.use();
         final int threads = 8;
         final CountDownLatch latch = new CountDownLatch(threads);
         final AtomicInteger success = new AtomicInteger();
@@ -140,11 +124,14 @@ public class SendContractTest {
         for (int i = 0; i < threads; i++) {
             final int index = i;
             workers[i] = new Thread(new Runnable() {
+                /**
+                 * 并发发送一次并记录失败原因与成功次数。
+                 */
                 @Override
                 public void run() {
                     try {
                         SmsResult result = client.send("13800138000", "SMS_CONC", null);
-                        if (result.isSuccess() && "9006190005".equals(result.getRequestId())) {
+                        if ("9006190005".equals(result.requestId())) {
                             success.incrementAndGet();
                         }
                     } catch (Throwable t) {
@@ -163,6 +150,12 @@ public class SendContractTest {
         assertEquals(threads, success.get());
     }
 
+    /**
+     * 安装返回预设成功响应的 mock 发送内核。
+     *
+     * @param requestId 预设流水号
+     * @param message   预设厂商描述
+     */
     private static void installResponse(String requestId, String message) {
         final SmsResponse response = new SmsResponse();
         response.setSuccess(true);
@@ -171,9 +164,14 @@ public class SendContractTest {
         data.put("Message", message);
         response.setData(data);
         response.setConfigId("aliyun");
-        MockBlendInstaller.install(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
+        SmsBlendFactory.setBlendFactory(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
     }
 
+    /**
+     * 构造单通道合法配置（阿里云必填项齐全）。
+     *
+     * @return 配置源
+     */
     private static Prop validProp() {
         Prop prop = new Prop();
         prop.getProperties().setProperty("sms.aliyun.type", "alibaba");

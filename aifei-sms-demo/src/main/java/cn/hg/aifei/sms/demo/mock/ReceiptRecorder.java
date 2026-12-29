@@ -32,11 +32,11 @@ public final class ReceiptRecorder implements SmsReceiptListener {
         synchronized (RECEIPTS) {
             for (SmsReceipt receipt : RECEIPTS) {
                 Map<String, Object> item = new LinkedHashMap<String, Object>();
-                item.put("status", receipt.getStatus());
-                item.put("requestId", receipt.getRequestId());
-                item.put("reportTime", receipt.getReportTime());
-                item.put("phoneNumber", receipt.getPhoneNumber());
-                item.put("channel", receipt.getChannelName());
+                item.put("status", receipt.status());
+                item.put("requestId", receipt.requestId());
+                item.put("reportTime", receipt.reportTime());
+                item.put("phoneNumber", receipt.phoneNumber());
+                item.put("channel", receipt.channelName());
                 result.add(item);
             }
         }

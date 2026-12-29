@@ -12,7 +12,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 **范式归属**：发送侧采用**聚合门面 + 适配层隔离**（对齐 `aifei-oss` 的 X File Storage 范式：一套接口聚合多后端、公共面隔离第三方、Plugin + Prop 装配期）；回执侧参考 `aifei-weixin` 的 Handler 接入模式与验签先例；`aifei-excel` / `aifei-trace` 的「无 Plugin 门面型」不适用（sms4j 需从 `sms.*` Prop 读配置构建 `SmsBlend`，有装配期，不是随取随用）。
 
-**关键设计约束**：① **装配范式冲突**——sms4j 原生提供 SpringBoot / Solon starter，aifei 用 Plugin + Prop（非 Spring 非 Solon），故只引 sms4j 核心、用 `SmsPlugin(Prop)` 在 `start()` 内解析 `sms.*` 并编程式构建 `SmsBlend`，禁引 starter（对齐 `aifei-oss` 不引 x-file-storage-spring）；② **公共面零第三方类型**——`SmsBlend` / `SmsFactory` 只在 `internal` 适配层可见，公共签名零第三方 / 零框架类型（对齐 `aifei-oss` 隔离 X File Storage、`aifei-excel` 隔离 EasyExcel）；③ **依赖策略**——sms4j 为 `optional`、阻断传递，缺失时 `start()` 抛可读 `SmsException`（对齐 `aifei-excel` 的 `ExcelDeps` 先例），若改 `compile` 须先在本模块 `docs/design.md` 记录设计决策并在本模块 `AGENTS.md` 声明；④ **异步线程池**——公共面只提供同步发送，sms4j 内置线程池不启用 / 不暴露，异步由消费方自行包装（对齐 `aifei-mq` 同步投递、`aifei-audit` 零线程池）；⑤ **回执 / 回调**——接入层 Handler 供消费方注册、验签是安全底线（阿里云验签首期落地）、落库与幂等由消费方承担；⑥ **公共面精确数量**——根包精确 4 类、`spi` 精确 2 类，门禁按文件名集合精确相等断言。
+**关键设计约束**：① **装配范式冲突**——sms4j 原生提供 SpringBoot / Solon starter，aifei 用 Plugin + Prop（非 Spring 非 Solon），故只引 sms4j 核心、用 `SmsPlugin(Prop)` 在 `start()` 内解析 `sms.*` 并编程式构建 `SmsBlend`，禁引 starter（对齐 `aifei-oss` 不引 x-file-storage-spring）；② **公共面零第三方类型**——`SmsBlend` / `SmsFactory` 只在 `internal` 适配层可见，公共签名零第三方 / 零框架类型（对齐 `aifei-oss` 隔离 X File Storage、`aifei-excel` 隔离 EasyExcel）；③ **依赖策略**——sms4j 为 `optional`、阻断传递，缺失时 `start()` 抛可读 `SmsException`（对齐 `aifei-excel` 的 `ExcelDeps` 先例），若改 `compile` 须先在本模块 `docs/design.md` 记录设计决策并在本模块 `AGENTS.md` 声明；④ **异步线程池**——公共面只提供同步发送，sms4j 内置线程池不启用 / 不暴露，异步由消费方自行包装（对齐 `aifei-mq` 同步投递、`aifei-audit` 零线程池）；⑤ **回执 / 回调**——接入层 Handler 供消费方注册、验签是安全底线（阿里云验签首期落地）、落库与幂等由消费方承担；⑥ **公共面精确数量**——根包精确 4 类、`spi` 精确 3 类，门禁按文件名集合精确相等断言。
 
 ## 2. 用户故事
 
@@ -37,7 +37,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 | R-06 | 统一异常 | P0 | AC-08 | 各类失败收敛 `SmsException`、保留 cause、消息可读且不含第三方类型名 |
 | Q-01 | 公共面边界 | P0 | AC-09 / AC-10 / AC-11 | 零第三方/框架类型、sms4j import 仅在 internal、根包类型数量与 design.md 名单精确一致 |
 | Q-02 | Java 8 基线 | P0 | AC-12 | class major==52，源码无 Java 8 之后语法/API |
-| Q-03 | 依赖策略 | P0 | AC-13 | aifei-all provided、sms4j optional、无其它第三方编译/运行依赖、无日志绑定实现 |
+| Q-03 | 依赖策略 | P0 | AC-13 | cn.aifei:aifei provided、sms4j optional、无其它第三方编译/运行依赖、无日志绑定实现 |
 | Q-04 | 构建 | P0 | AC-14 | `mvn clean verify` 0 failure / 0 error |
 | Q-05 | 文档 | P0 | AC-15 | 文档四件套齐备 + 根 README 补条目 |
 | Q-06 | demo | P0 | AC-16 | 18180 端口可启动、发送与回执场景可见、零外网 host |
@@ -49,8 +49,8 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 | 包 | 定稿类型 | 数量 | 性质 |
 | --- | --- | --- | --- |
 | 根包 `cn.hg.aifei.sms` | `SmsClient`（发送门面接口）/ `SmsKit`（静态门面）/ `SmsResult`（发送结果值对象）/ `SmsException`（统一异常） | **精确 4** | 公共承诺 API |
-| `cn.hg.aifei.sms.spi` | `SmsReceiptListener`（回执监听器）/ `SmsReceipt`（回执内容值对象） | **精确 2** | 公共承诺 API（消费方实现 / 读取回执） |
-| `cn.hg.aifei.sms.aifei` | `SmsPlugin` / `SmsHandler` | 2 | 接入构件，**非承诺 API**，不计入根包数量 |
+| `cn.hg.aifei.sms.spi` | `SmsReceiptListener`（回执监听器）/ `SmsReceipt`（回执内容值对象）/ `SmsIo`（回执读写桥接） | **精确 3** | 公共承诺 API（消费方实现 / 读取回执 / 桥接回调读写） |
+| `cn.hg.aifei.sms.aifei` | `SmsPlugin` / `SmsHandler`（另有包内可见的 `SmsConfigLoader`） | 2 | 接入构件，**非承诺 API**，不计入根包数量 |
 | `cn.hg.aifei.sms.internal`（含 `internal.sms4j`） | 配置解析、通道工厂、`SmsBlend` 包装、依赖探测、异常构造、回执验签 | 不计数 | 非承诺实现层，唯一允许引用 `org.dromara.sms4j.*` |
 
 **命名口径**：`SmsKit` 属 Kit（需先装配才能干活），不得改名 `SmsUtil`；`SmsClient` 是接口（名词性后缀，对齐 `OssClient` / `HttpClient`）。**包名**：根包 `cn.hg.aifei.sms`、接入层 `.aifei`、适配层 `.internal`。
@@ -61,7 +61,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 - Given：已按 `sms.*` 配置阿里云通道并完成 `SmsPlugin.start()` 装配；已通过 `SmsKit.use(channel)` 或 `@Inject SmsClient` 取得实例；底层 `SmsBlend` 以 mock 注入（**不真实发短信**）。
 - When：调用发送，传入手机号、模板 ID 与模板变量（变量为 `Map<String,String>`）。
-- Then：同步阻塞至厂商返回，成功返回 `SmsResult`（含发送状态与厂商流水号 / 回执 ID）；厂商返回错误时抛可读 `SmsException`。
+- Then：同步阻塞至厂商返回，成功返回 `SmsResult`（含通道标识、厂商流水号 / 回执 ID 与厂商描述）；厂商返回错误时抛可读 `SmsException`。
 - AC-03 附加：Given 已配置通道 A 且业务发送代码不变；When 仅改 `sms.*` 配置（厂商类型 + 厂商配置项）切换到通道 B；Then 仍能成功发送——验证「换厂商只改配置、业务代码零改动」这一核心价值主张。
 
 **R-02 · 多厂商切换（AC-02）**
@@ -73,7 +73,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 **R-03 · 装配与配置（AC-04 / AC-05）**
 
 - AC-04：Given `SmsPlugin(Prop)` 持有合法 `sms.*` 配置；When 执行 `start()` 后发送、再 `stop()`，并将 `start()` / `stop()` 各连续调用两次；Then `start()` 后发送可用，`stop()` 后发送抛模块异常（消息含「插件未启动或已停止」），重复调用幂等无异常、状态不叠加。
-- AC-05：Given `sms.*` 配置存在必填项缺失或通道类型未知；When 调用 `start()`；Then 抛模块异常且消息含**键名与原值**，失败后无半装配残留态，再次以合法配置 `start()` 可正常工作。配置解析、类型映射、校验的唯一定义点在 `internal`。
+- AC-05：Given `sms.*` 配置存在必填项缺失、通道类型未知或出现未知配置项；When 调用 `start()`；Then 抛模块异常且消息含**键名与原值**，失败后无半装配残留态，再次以合法配置 `start()` 可正常工作。配置解析与校验唯一定义在接入包包内构件，通道类型映射唯一定义在 `internal` 适配层。
 
 **R-04 · 依赖缺失探测（AC-06）**
 
@@ -90,7 +90,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 **R-06 · 统一异常（AC-08）**
 
 - Given：发送调用环境就绪。
-- When：分别触发参数错误（手机号为空 / 模板 ID 为空等）、厂商返回错误、网络异常、验签失败。
+- When：分别触发参数错误（手机号为空 / 模板 ID 为空等）、厂商返回错误、网络异常。
 - Then：全部收敛为 `SmsException`（`RuntimeException`）；参数错误消息可读；厂商错误含厂商错误码与描述并保留 cause；网络异常保留 cause；消息可读且**不含第三方类型名**。
 
 ### 3.3 横切质量约束逐条验收标准（Given / When / Then）
@@ -98,8 +98,8 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 **Q-01 · 公共面边界（AC-09 / AC-10 / AC-11）**
 
 - Given：模块源码编译完成、`design.md` 已冻结根包公共面名单。
-- When：门禁 `ArchitectureBoundaryTest` 做源码文本扫描 + 反射检查。
-- Then：根包 / `spi` 包公共签名零第三方类型（`org.dromara.sms4j.*`）、零框架类型（`cn.aifei.*`）；`org.dromara.sms4j.*` import 只出现在 `internal` 适配层；根包公共类型数量精确等于 `design.md` 名单（多一个或少一个即失败）；`cn.aifei.*` 只允许出现在 `aifei` 接入包（或 `design.md` 白名单登记的 `internal` 日志点）。门禁不得为兼容错误用法放宽或绕过。
+- When：门禁 `ArchitectureBoundaryTest` 做源码扫描，公共面形态与签名由 `PublicApiContractTest` 反射检查。
+- Then：根包 / `spi` 包公共签名零第三方类型（`org.dromara.sms4j.*`）、零框架类型（`cn.aifei.*`）；`org.dromara.sms4j.*` import 只出现在 `internal` 适配层；根包与 `spi` 包公共类型数量精确等于 `design.md` 名单（多一个或少一个即失败）；`cn.aifei.*` 只允许出现在 `aifei` 接入包。门禁不得为兼容错误用法放宽或绕过。
 
 **Q-02 · Java 8 基线（AC-12）**
 
@@ -111,7 +111,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 - Given：`mvn dependency:tree` 输出就绪。
 - When：核对依赖树与 pom scope。
-- Then：除 `cn.aifei:aifei-all`（`provided`，不传递、消费方自带）外，sms4j 为 `optional`（阻断传递）、无其它第三方 compile / runtime 依赖、无日志绑定实现（test scope 同样不得引入日志绑定实现）。模块自身日志走 `cn.aifei.log.Log`（惰性获取）或如 `aifei-excel` 先例零 `cn.aifei.*` 引用（由 `design.md` 定档）。
+- Then：除 `cn.aifei:aifei`（`provided`，不传递、消费方自带）外，sms4j 为 `optional`（阻断传递）、无其它第三方 compile / runtime 依赖、无日志绑定实现（test scope 同样不得引入日志绑定实现）；模块自身零日志输出。
 
 **Q-04 · 构建（AC-14）**
 
@@ -123,7 +123,7 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 - Given：仓库文档目录。
 - When：文件检查。
-- Then：`README.md`（用法与能力边界声明，含消费方自带 aifei-all、sms4j optional、同步发送声明）/ `docs/design.md`（契约事实来源、公共面定稿）/ `AGENTS.md`（开发约束）/ `docs/testing.md`（测试策略与用例清单，与 AC 编号一一对应）四件套齐备，根 `README.md` 模块总览补条目。
+- Then：`README.md`（用法与能力边界声明，含消费方自带 cn.aifei:aifei、sms4j optional、同步发送声明）/ `docs/design.md`（契约事实来源、公共面定稿）/ `AGENTS.md`（开发约束）/ `docs/testing.md`（测试策略与用例清单，与 AC 编号一一对应）四件套齐备，根 `README.md` 模块总览补条目。
 
 **Q-06 · demo（AC-16）**
 
@@ -165,11 +165,11 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 **编程入口（供消费方集成）：**
 
-- `SmsClient` / `SmsKit`（根包）：发送入口，指定通道 + 手机号 + 模板 ID + 变量，`SmsKit.use(channelName)` 取命名通道、`@Inject SmsClient` 取默认通道；仅同步发送。
+- `SmsClient` / `SmsKit`（根包）：发送入口，指定手机号 + 模板 ID + 变量，`SmsKit.use()` 或 `@Inject SmsClient` 取默认通道、`SmsKit.use(channelName)` 取命名通道、`SmsKit.channels()` 列出通道；仅同步发送。
 - `SmsPlugin(Prop)`（`cn.hg.aifei.sms.aifei`）：装配入口，构造期持 `Prop`，`start()` 解析 `sms.*` 并构建 `SmsBlend`；配置非法启动即失败，需先装配才能使用 `SmsKit`。
-- `SmsHandler`（`cn.hg.aifei.sms.aifei`，预估名）：回执接收入口，供消费方注册到 `settings.addHandler(...)`，注册顺序敏感（对齐 `WeixinHandler` 须注册在 `FrontHandler` 之前）。
-- `SmsReceiptListener`（`cn.hg.aifei.sms.spi`）：回执监听器 SPI，消费方实现以接收解析后的回执。
-- `SmsResult` / `SmsException`（根包，数量为预估）：结果值对象与统一异常；逐字签名由 `design.md` 定稿。
+- `SmsHandler`（`cn.hg.aifei.sms.aifei`）：回执接收入口，单一构造 `SmsHandler(SmsIo<I>, List<SmsReceiptListener>)`、回调路径固定 `/sms/callback/{channel}`，供消费方注册到 `settings.addHandler(...)`，注册顺序敏感（对齐 `WeixinHandler` 须注册在 `FrontHandler` 之前）。
+- `SmsReceiptListener` / `SmsReceipt` / `SmsIo`（`cn.hg.aifei.sms.spi`）：回执监听器 SPI、解析后的回执值对象、回调读写桥接（消费方实现以取回调参数与写响应）。
+- `SmsResult` / `SmsException`（根包）：结果值对象（无 `success` 字段，发送失败一律抛异常）与统一异常；逐字签名见 `design.md`。
 
 **`aifei-sms-demo` 演示页面（单页、离线零外网、端口 18180）：**
 
@@ -184,17 +184,17 @@ aifei-sms 基于 sms4j v3.3.6 二次封装，为 aifei 生态补齐缺位的短�
 
 ## 6. 非功能要求
 
-**基线（仓库纪律硬约束）**：Java 8 双约束（class major 52，禁 Java 8+ 语法与 API）；公共 API 实现无关（公共签名只出现 JDK 类型 + 本模块类型）；`aifei-all` 为 `provided`（不传递、消费方自带）；sms4j 为 `optional`；根包公共类型精确 4 + `spi` 精确 2；命名遵循 Kit / Client 口径；零存储（禁 `java.sql.*`、不依赖 `aifei-db`）；零日志绑定（禁 slf4j / logback / log4j 实现绑定，test scope 同样禁）；文档四件套 + demo 齐备；配置键名解析、通道类型映射、异常消息措辞、依赖探测各只有一个定义点；门禁不得放宽或绕过。
+**基线（仓库纪律硬约束）**：Java 8 双约束（class major 52，禁 Java 8+ 语法与 API）；公共 API 实现无关（公共签名只出现 JDK 类型 + 本模块类型）；`cn.aifei:aifei` 为 `provided`（不传递、消费方自带）；sms4j 为 `optional`；根包公共类型精确 4 + `spi` 精确 3；命名遵循 Kit / Client 口径；零存储（禁 `java.sql.*`、不依赖 `aifei-db`）；零日志绑定（禁 slf4j / logback / log4j 实现绑定，test scope 同样禁）；文档四件套 + demo 齐备；配置键名解析、通道类型映射、异常消息措辞、依赖探测各只有一个定义点；门禁不得放宽或绕过。
 
 - **技术路线**：基于 sms4j v3.3.6 二次封装，引入核心并仅在 `internal` 适配层隔离 `org.dromara.sms4j.*`；禁 starter / solon plugin；**不得以自研等价顶替**。（对齐 AC-09）
 - **Java 8 双约束**：`source` / `target` = `1.8`，class major 52，禁用 Java 8 之后语法与 API。（AC-12）
 - **公共 API 实现无关**：根包与 `spi` 包零第三方 / 零框架类型，公共签名仅 JDK 类型 + 本模块类型；`SmsKit` 属 Kit 不得改名 `SmsUtil`，`SmsClient` 为接口；根包 `cn.hg.aifei.sms`、接入包 `cn.hg.aifei.sms.aifei`、适配层 `cn.hg.aifei.sms.internal`。（AC-09 / AC-10 / AC-11）
-- **依赖策略**：`aifei-all` 为 `provided`（不传递）；sms4j `optional`（缺失抛可读 `SmsException`）；零强制第三方运行依赖；零日志绑定。（AC-13 / AC-06）
+- **依赖策略**：`cn.aifei:aifei` 为 `provided`（不传递）；sms4j `optional`（缺失抛可读 `SmsException`）；零强制第三方运行依赖；零日志绑定。（AC-13 / AC-06）
 - **零存储**：`src/main/java` 禁 `import java.sql.`，不依赖 aifei-db，无 SQL / 表 / 数据源概念。（AC-11）
 - **安全**：回执回调必须验签（含阿里云验签实现，首期落地）；验签失败不交付回执并返回约定错误响应。凭据走 `sms.*` 配置中心，禁硬编码。（AC-07）
 - **并发**：`SmsClient` 实现线程安全；同步发送，不自带线程模型。（AC-01）
 - **唯一定义点**：配置键名解析、通道类型映射、异常消息措辞、依赖探测各只有一处定义点，实现类不得复制。（§四基线 11）
 - **构建与文档**：`mvn clean verify` 0 failure / 0 error；文档四件套 + 根 README 补条目；demo 18180 端口零外网。（AC-14 / AC-15 / AC-16）
-- **门禁**：`ArchitectureBoundaryTest` 以源码文本扫描断言边界，不得放宽或绕过。（AC-09~AC-11）
+- **门禁**：`ArchitectureBoundaryTest`（12 例）以源码扫描断言边界、`PublicApiContractTest`（3 例）以反射断言公共面形态与签名，均不得放宽或绕过。（AC-09~AC-11）
 - **性能 / 兼容性**：默认（无特殊量化指标；Java 8 兼容口径如上）。
 

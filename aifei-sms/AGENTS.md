@@ -4,11 +4,13 @@
 
 ## 专属硬约束
 
-- **技术路线**：基于 `org.dromara.sms4j:sms4j-core:3.3.6` 二次封装（`optional`，消费方显式引入；`aifei` 为 `provided`）；发送一律经 `SmsFactory` / `SmsBlend`，**不得自研等价顶替**；禁 starter / solon；缺失时 `start()` 抛可读 `SmsException`，不裸抛 `NoClassDefFoundError`。
-- **公共面**：根包 `cn.hg.aifei.sms` 精确 4 个公共类型（`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`）；`spi` 包精确 2 个（`SmsReceiptListener` / `SmsReceipt`）；文件名集合精确相等。`org.dromara.sms4j.*` 只在 `internal.sms4j`；`cn.aifei.*` 只在 `aifei` 包；根包与 `spi` 的公共签名零第三方 / 零框架类型。
-- **零泄漏**：全模块禁 `java.sql.*` / `io.undertow.*` / `org.slf4j.*`（含测试）；零日志绑定实现。`Class.forName` 仅 `internal/sms4j/SmsDeps.java`；`sms: ` 异常消息措辞仅 `internal/SmsErrors.java`；supplier 字面量映射仅 `internal/sms4j/SmsSupplierTypes.java`；配置键解析仅 `aifei/SmsConfigLoader.java`。
-- **同步发送**：不暴露异步 API、不建线程池；零存储、不做幂等去重；不引入 `aifei-db`。
-- **注入单例**：一律注册动态委托代理 `internal/DefaultSmsClientProxy`（每次现取 `SmsChannelManager.defaultClient()`）；禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例，否则停止后换配置重新装配会留下旧发送器。注册用类级双检（`synchronized (SmsPlugin.class)`），框架 `addSingletonObject` 不幂等。
+- **技术路线**：基于 `org.dromara.sms4j:sms4j-core:3.3.6` 二次封装（`optional`，消费方显式引入；`cn.aifei:aifei` 为 `provided`）；发送一律经 `SmsFactory` / `SmsBlend`，**不得自研等价顶替**；禁 starter / solon；缺失时 `start()` 抛可读 `SmsException`，不裸抛 `NoClassDefFoundError`。
+- **公共面**：根包 `cn.hg.aifei.sms` 精确 4 个公共类型（`SmsClient` / `SmsKit` / `SmsResult` / `SmsException`）；`spi` 包精确 3 个（`SmsIo` / `SmsReceipt` / `SmsReceiptListener`）；文件名集合精确相等，公共成员共 21 个。`org.dromara.sms4j.*` 只在 `internal.sms4j`；`cn.aifei.*` 只在 `aifei` 包；根包与 `spi` 的公共签名零第三方 / 零框架类型。
+- **能力边界**：只做模板化同步发送与回执接收；不提供异步、批量、内容直发、模板管理、频控、落库、幂等去重入口。零存储、不引入 `aifei-db`。
+- **零泄漏**：全模块禁 `java.sql.*` / `io.undertow.*` / `org.slf4j.*`（含测试）；零日志绑定实现。`Class.forName` 仅 `internal/sms4j/SmsDeps.java`；`sms: ` 异常消息措辞仅 `internal/SmsErrors.java`；supplier 字面量与回执字段映射仅 `internal/sms4j/SmsSuppliers.java`；配置键解析仅 `aifei/SmsConfigLoader.java`（包内可见，不进公共面）。
+- **配置键**：`sms.*` 恰好 7 键（`sms.default-channel`，以及每通道 `type` / `access-key` / `secret-key` / `signature` / `region-id` / `endpoint`）；`sms.<name>.*` 出现即声明该通道；未知键、未知类型、未知选项、必填缺失均启动即失败，消息含键名与原值。
+- **回执验签**：单密钥复用 `sms.<name>.secret-key`；纯 JDK HMAC-SHA1 + 常量时间比较；验签失败返回 403 `{"Status":"FAIL"}`，不交付监听器、不抛异常。
+- **注入单例**：一律注册注册表的动态委托代理（`internal.SmsChannelRegistry.proxy()`，每次现取当前默认通道客户端）；禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例，否则停止后换配置重新装配会留下旧发送器。注册用类级双检（`synchronized (SmsPlugin.class)`），框架 `addSingletonObject` 不幂等。
 
 ## 唯一定义点
 
@@ -16,11 +18,11 @@
 | --- | --- |
 | 异常消息措辞与构造 | `internal/SmsErrors.java` |
 | 依赖探测 | `internal/sms4j/SmsDeps.java` |
-| 通道类型 / 必填键 / setter 映射 | `internal/sms4j/SmsSupplierTypes.java` |
-| 配置键解析与校验 | `aifei/SmsConfigLoader.java` |
+| 通道类型 / 必填键 / setter 映射 / 回执字段映射 | `internal/sms4j/SmsSuppliers.java` |
+| 配置键解析与校验 | `aifei/SmsConfigLoader.java`（包内可见） |
 | sms4j 装配与 mock 注入 | `internal/sms4j/SmsBlendFactory.java` |
-| 阿里云回执验签 | `internal/sms4j/AliyunReceiptVerifier.java` |
-| 通道注册表 | `internal/SmsChannelManager.java` |
+| 阿里云回执验签 | `internal/sms4j/SmsReceiptVerifier.java` |
+| 通道注册表与注入代理 | `internal/SmsChannelRegistry.java` |
 | 装配生命周期 | `aifei/SmsPlugin.java` |
 | 回执路由与响应闭环 | `aifei/SmsHandler.java` |
 
@@ -30,17 +32,17 @@
 
 | 任务范围 | 必读内容 |
 | --- | --- |
-| 改依赖、公共面或门禁断言 | [内部结构、依赖探测与行为契约](docs/design.md#7-内部结构依赖探测与行为契约)、[架构门禁设计（ArchitectureBounda…](docs/design.md#9-架构门禁设计architectureboundarytest)、[依赖与构建](docs/design.md#10-依赖与构建) |
-| 改配置、装配或生命周期 | [配置模型（sms.）](docs/design.md#6-配置模型sms)、[配置键全集](docs/design.md#61-配置键全集)、[2 装配生命周期（SmsPlugin）](docs/design.md#72-装配生命周期smsplugin) |
-| 改行为契约、异常语义或核心流程 | [回执接收设计（R-05 / AC-07）](docs/design.md#8-回执接收设计r-05--ac-07)、[内部结构、依赖探测与行为契约](docs/design.md#7-内部结构依赖探测与行为契约)、[回执内容解析与响应契约（按通道定稿）](docs/design.md#84-回执内容解析与响应契约按通道定稿) |
+| 改依赖、公共面或门禁断言 | [内部结构、依赖探测与行为契约](docs/design.md#7-内部结构依赖探测与行为契约)、[架构门禁设计（ArchitectureBoundaryTest）](docs/design.md#9-架构门禁设计architectureboundarytest)、[依赖与构建](docs/design.md#10-依赖与构建) |
+| 改配置、装配或生命周期 | [配置模型（sms.）](docs/design.md#6-配置模型sms)、[配置键全集（7 键）](docs/design.md#61-配置键全集7-键)、[装配生命周期（SmsPlugin）](docs/design.md#72-装配生命周期smsplugin) |
+| 改行为契约、异常语义或核心流程 | [回执接收设计](docs/design.md#8-回执接收设计r-05--ac-07)、[内部结构、依赖探测与行为契约](docs/design.md#7-内部结构依赖探测与行为契约)、[回执内容解析与响应契约（按通道定稿）](docs/design.md#84-回执内容解析与响应契约按通道定稿) |
 | 改唯一定义点或跨文件规则 | [内部结构、依赖探测与行为契约](docs/design.md#7-内部结构依赖探测与行为契约)、[跨文件约定](docs/design.md#11-跨文件约定) |
 | 改测试、用例或验证命令 | [验证命令（模块根目录）](docs/testing.md#验证命令模块根目录)、[测试分层](docs/testing.md#测试分层)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
-| 改 README 接入与对外用法 | [配置（sms.，走 app-config.txt）](README.md#配置sms走-app-configtxt) |
+| 改 README 接入与对外用法 | [配置键总表（7 键）](README.md#配置键总表7-键)、[异常对照表（11 条，消息逐字稳定）](README.md#异常对照表11-条消息逐字稳定) |
 | 审查架构极简取舍或做交付前复核 | [极简设计取舍](docs/design.md#极简设计取舍)、[极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
 
 ## 验证与交付
 
-- 门禁：`sms4jOnlyInAdapter` / `frameworkOnlyInBridgePackage` / `noSqlOrUndertowInLibrary` / `noSlf4jBinding` / `publicSurfaceExact` / `publicSignaturesNoThirdParty` / `classForNameOnlyInDeps` / `errorMessagesOnlyInErrors` / `java8Compatibility` / `noStarterDependency` / `supplierTypesOnlyInFactory` / `pluginBridgeContract` / `configKeysOnlyInLoader` / `testSourcesOfflineOnly`；逐条断言见 `docs/testing.md`，不得放宽。
+- 门禁（12 条）：`sms4jOnlyInAdapter` / `frameworkOnlyInBridgePackage` / `noSqlOrUndertowInLibrary` / `noSlf4jBinding` / `publicSurfaceExact` / `classForNameOnlyInDeps` / `errorMessagesOnlyInErrors` / `java8Compatibility` / `noStarterDependency` / `testSourcesOfflineOnly` / `configKeysOnlyInLoader` / `supplierTypesOnlyInFactory`；公共面形态与签名另由反射契约测试 `PublicApiContractTest`（3 例）断言。逐条断言见 `docs/testing.md`，不得放宽。
 - 全部单测零外网：经 `SmsBlendFactory.setBlendFactory(Function)` 包级注入点返回预设 `SmsResponse`，不真实发短信；测试源码 http(s) host 只能是 `127.0.0.1` / `localhost`。凭据不硬编码，走配置中心。
 - 模块根目录执行 `mvn clean verify`；`mvn dependency:tree` 只含 `docs/design.md` 允许清单。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
@@ -57,7 +59,7 @@
 
 ## 极简约束
 
-- 公共面精确根包 4 + `spi` 2 类型；不得新增公共类型、方法、配置键或 SPI；公共签名零第三方 / 零框架类型。
+- 公共面精确根包 4 + `spi` 3 类型、21 个公共成员；不得新增公共类型、方法、配置键或 SPI；公共签名零第三方 / 零框架类型。
 - 发送必须经 `SmsFactory` / `SmsBlend`，不得自研协议或换等价顶替；`sms4j-core` 保持 `optional`，`aifei` 保持 `provided`。
 - 注入必须使用动态委托代理，禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例；注册双检保持类级。
-- 配置解析、错误消息、供应商映射与回执验签只在唯一定义点实现；保持同步发送、零存储、零日志绑定，禁 `java.sql` / `io.undertow` / `org.slf4j`。完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。
+- 配置解析、错误消息、供应商与回执映射、回执验签只在唯一定义点实现；保持同步发送、零存储、零日志绑定，禁 `java.sql` / `io.undertow` / `org.slf4j`。完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

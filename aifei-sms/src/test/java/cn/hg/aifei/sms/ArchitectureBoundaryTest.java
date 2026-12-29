@@ -27,7 +27,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 架构门禁（14 例）：按源码文本断言分层边界、公共面收敛、唯一定义点与 Java 8 底线。
+ * 架构门禁（12 例）：按源码文本断言分层边界、公共面收敛、唯一定义点与 Java 8 底线。
  *
  * <p>依赖相对路径，必须在模块根目录执行（surefire workingDirectory 固定为 ${project.basedir}）。</p>
  */
@@ -44,18 +44,18 @@ public class ArchitectureBoundaryTest {
     private static final String SMS4J_PACKAGE = "cn/hg/aifei/sms/internal/sms4j/";
 
     private static final int EXPECTED_ROOT_TYPES = 4;
-    private static final int EXPECTED_SPI_TYPES = 2;
+    private static final int EXPECTED_SPI_TYPES = 3;
     private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
             "SmsClient.java", "SmsKit.java", "SmsResult.java", "SmsException.java"));
     private static final Set<String> EXPECTED_SPI_TYPES_SET = new LinkedHashSet<String>(Arrays.asList(
-            "SmsReceiptListener.java", "SmsReceipt.java"));
+            "SmsReceiptListener.java", "SmsReceipt.java", "SmsIo.java"));
 
     private static final String ERRORS_FILE = ADAPTER_PACKAGE + "SmsErrors.java";
-    private static final String SUPPLIER_FILE = SMS4J_PACKAGE + "SmsSupplierTypes.java";
+    private static final String SUPPLIER_FILE = SMS4J_PACKAGE + "SmsSuppliers.java";
     private static final String LOADER_FILE = BRIDGE_PACKAGE + "SmsConfigLoader.java";
     private static final String DEPS_FILE = SMS4J_PACKAGE + "SmsDeps.java";
 
-    /** ① sms4j 类型只能在 internal.sms4j 适配子包。 */
+    /** sms4j 类型只能在 internal.sms4j 适配子包。 */
     @Test
     public void sms4jOnlyInAdapter() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
@@ -68,7 +68,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ② cn.aifei.* 只能在 aifei 接入包。 */
+    /** 框架类型 cn.aifei.* 只能在 aifei 接入包。 */
     @Test
     public void frameworkOnlyInBridgePackage() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
@@ -81,7 +81,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ③ 库模块零 java.sql / io.undertow，pom 零 JDBC / aifei-db。 */
+    /** 库模块零 java.sql / io.undertow，pom 零 JDBC 与 aifei-db。 */
     @Test
     public void noSqlOrUndertowInLibrary() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
@@ -97,7 +97,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ④ 全模块（含测试）零 org.slf4j 引用，pom 零日志绑定实现。 */
+    /** 全模块（含测试）零 org.slf4j 引用，pom 零日志绑定实现。 */
     @Test
     public void noSlf4jBinding() throws IOException {
         for (Path root : Arrays.asList(SOURCE_ROOT, TEST_ROOT)) {
@@ -114,7 +114,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑤ 根包精确 4、spi 精确 2，文件名集合精确相等。 */
+    /** 根包公共类型精确 4 个、spi 精确 3 个，文件名集合精确相等。 */
     @Test
     public void publicSurfaceExact() throws IOException {
         Set<String> rootNames = new LinkedHashSet<String>();
@@ -130,26 +130,11 @@ public class ArchitectureBoundaryTest {
         }
         assertEquals("根包公共类型数量必须为 4", EXPECTED_ROOT_TYPES, rootNames.size());
         assertEquals("根包公共类型集合必须精确相等", EXPECTED_ROOT_TYPES_SET, rootNames);
-        assertEquals("spi 公共类型数量必须为 2", EXPECTED_SPI_TYPES, spiNames.size());
+        assertEquals("spi 公共类型数量必须为 3", EXPECTED_SPI_TYPES, spiNames.size());
         assertEquals("spi 公共类型集合必须精确相等", EXPECTED_SPI_TYPES_SET, spiNames);
     }
 
-    /** ⑥ 根包 + spi 公共签名零第三方 / 零框架类型字面量。 */
-    @Test
-    public void publicSignaturesNoThirdParty() throws IOException {
-        for (Set<String> names : Arrays.asList(EXPECTED_ROOT_TYPES_SET, EXPECTED_SPI_TYPES_SET)) {
-            for (String name : names) {
-                String text = stripComments(read(SOURCE_ROOT.resolve(
-                        names == EXPECTED_ROOT_TYPES_SET ? ROOT_PACKAGE : SPI_PACKAGE).resolve(name)));
-                for (String forbidden : Arrays.asList("org.dromara.sms4j.", "cn.aifei.")) {
-                    assertFalse("公共签名不得含第三方/框架类型: " + name + " -> " + forbidden,
-                            text.contains(forbidden));
-                }
-            }
-        }
-    }
-
-    /** ⑦ Class.forName 只允许在 SmsDeps。 */
+    /** Class.forName 只允许出现在 SmsDeps。 */
     @Test
     public void classForNameOnlyInDeps() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
@@ -160,7 +145,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑧ 异常消息前缀 sms: 只允许在 SmsErrors。 */
+    /** 异常消息前缀 sms: 只允许出现在 SmsErrors。 */
     @Test
     public void errorMessagesOnlyInErrors() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
@@ -171,11 +156,11 @@ public class ArchitectureBoundaryTest {
             assertFalse("异常消息前缀只允许在 SmsErrors.java: " + path,
                     stripComments(read(file)).contains("sms: "));
         }
-        assertTrue("SmsErrors.java 必须承载消息前缀", stripComments(read(SOURCE_ROOT.resolve(ERRORS_FILE)))
-                .contains("sms: "));
+        assertTrue("SmsErrors.java 必须承载消息前缀",
+                stripComments(read(SOURCE_ROOT.resolve(ERRORS_FILE))).contains("sms: "));
     }
 
-    /** ⑨ Java 8 语法 / API 底线。 */
+    /** Java 8 语法 / API 底线。 */
     @Test
     public void java8Compatibility() throws IOException {
         String[] forbidden = {"List.of(", "Map.of(", "Set.of(", "record ", "\"\"\"", "sealed "};
@@ -191,7 +176,7 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑩ pom 禁 starter / solon / Spring。 */
+    /** pom 禁 starter / solon / Spring。 */
     @Test
     public void noStarterDependency() throws IOException {
         String pom = stripComments(read(POM));
@@ -201,33 +186,21 @@ public class ArchitectureBoundaryTest {
         }
     }
 
-    /** ⑪ supplier 字面量映射只允许在 SmsSupplierTypes。 */
+    /** 测试源码零外网 host。 */
     @Test
-    public void supplierTypesOnlyInFactory() throws IOException {
-        for (Path file : javaFiles(SOURCE_ROOT)) {
-            String path = normalize(file);
-            if (path.equals(SUPPLIER_FILE)) {
-                continue;
+    public void testSourcesOfflineOnly() throws IOException {
+        Pattern url = Pattern.compile("https?://([^\\s\"'()/]+)");
+        for (Path file : javaFiles(TEST_ROOT)) {
+            Matcher matcher = url.matcher(stripComments(read(file)));
+            while (matcher.find()) {
+                String host = matcher.group(1).toLowerCase();
+                assertTrue("测试禁止外网地址: " + normalize(file) + " -> " + matcher.group(),
+                        "127.0.0.1".equals(host) || "localhost".equals(host));
             }
-            assertFalse("supplier 字面量只能在 SmsSupplierTypes.java: " + path,
-                    stripComments(read(file)).contains("\"alibaba\""));
-        }
-        assertTrue("SmsSupplierTypes.java 必须定义 alibaba 映射",
-                stripComments(read(SOURCE_ROOT.resolve(SUPPLIER_FILE))).contains("\"alibaba\""));
-    }
-
-    /** ⑫ 接入构件存在且引用框架包。 */
-    @Test
-    public void pluginBridgeContract() throws IOException {
-        for (String name : Arrays.asList("SmsPlugin.java", "SmsHandler.java")) {
-            Path file = SOURCE_ROOT.resolve(BRIDGE_PACKAGE).resolve(name);
-            assertTrue("aifei 接入构件缺失: " + name, Files.exists(file));
-            assertTrue("接入构件须 import cn.aifei.*: " + name,
-                    stripComments(read(file)).contains("import cn.aifei."));
         }
     }
 
-    /** ⑬ 配置键名解析只允许在 SmsConfigLoader。 */
+    /** 配置键名前缀与默认通道键的解析只允许出现在 SmsConfigLoader。 */
     @Test
     public void configKeysOnlyInLoader() throws IOException {
         for (Path file : javaFiles(SOURCE_ROOT)) {
@@ -244,26 +217,38 @@ public class ArchitectureBoundaryTest {
         assertTrue("SmsConfigLoader 必须定义默认通道键", loader.contains("sms.default-channel"));
     }
 
-    /** ⑭ 测试源码零外网 host。 */
+    /** 厂商 supplier 字面量映射只允许出现在 SmsSuppliers。 */
     @Test
-    public void testSourcesOfflineOnly() throws IOException {
-        Pattern url = Pattern.compile("https?://([^\\s\"'()/]+)");
-        for (Path file : javaFiles(TEST_ROOT)) {
-            Matcher matcher = url.matcher(stripComments(read(file)));
-            while (matcher.find()) {
-                String host = matcher.group(1).toLowerCase();
-                assertTrue("测试禁止外网地址: " + normalize(file) + " -> " + matcher.group(),
-                        "127.0.0.1".equals(host) || "localhost".equals(host));
+    public void supplierTypesOnlyInFactory() throws IOException {
+        for (Path file : javaFiles(SOURCE_ROOT)) {
+            String path = normalize(file);
+            if (path.equals(SUPPLIER_FILE)) {
+                continue;
             }
+            assertFalse("supplier 字面量只能在 SmsSuppliers.java: " + path,
+                    stripComments(read(file)).contains("\"alibaba\""));
         }
+        assertTrue("SmsSuppliers.java 必须定义 alibaba 映射",
+                stripComments(read(SOURCE_ROOT.resolve(SUPPLIER_FILE))).contains("\"alibaba\""));
     }
 
-    // ---------------------------------------------------------------- 工具方法
-
+    /**
+     * 读取文件全部内容。
+     *
+     * @param file 源文件
+     * @return UTF-8 文本
+     * @throws IOException 读取失败
+     */
     private static String read(Path file) throws IOException {
         return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     }
 
+    /**
+     * 把路径归一化为相对 {@code src/main/java} 或 {@code src/test/java} 的形式（分隔符统一为 /）。
+     *
+     * @param file 源文件路径
+     * @return 归一化路径
+     */
     private static String normalize(Path file) {
         String path = file.toString().replace('\\', '/');
         for (Path root : Arrays.asList(SOURCE_ROOT, TEST_ROOT)) {
@@ -275,6 +260,13 @@ public class ArchitectureBoundaryTest {
         return path;
     }
 
+    /**
+     * 收集目录下全部 Java 源文件（目录不存在时返回空列表）。
+     *
+     * @param root 目录
+     * @return Java 源文件列表
+     * @throws IOException 遍历失败
+     */
     private static List<Path> javaFiles(Path root) throws IOException {
         if (!Files.exists(root)) {
             return new ArrayList<Path>();
@@ -286,6 +278,13 @@ public class ArchitectureBoundaryTest {
         }
     }
 
+    /**
+     * 判断路径是否为指定包目录的直接子文件。
+     *
+     * @param path        归一化路径
+     * @param packagePath 包目录路径（以 / 结尾）
+     * @return 为直接子文件时 {@code true}
+     */
     private static boolean isDirectChild(String path, String packagePath) {
         if (!path.startsWith(packagePath)) {
             return false;
@@ -293,6 +292,12 @@ public class ArchitectureBoundaryTest {
         return !path.substring(packagePath.length()).contains("/");
     }
 
+    /**
+     * 抽取源码中的全部 import 行。
+     *
+     * @param javaSource 已剥离注释的源码
+     * @return import 全名列表
+     */
     private static List<String> imports(String javaSource) {
         List<String> result = new ArrayList<String>();
         for (String line : javaSource.split("\\r?\\n")) {
@@ -304,7 +309,12 @@ public class ArchitectureBoundaryTest {
         return result;
     }
 
-    /** 剥离 // 与 /* 注释，保留字符串 / URL 中的双斜杠内容不被误判。 */
+    /**
+     * 剥离行注释与块注释，保留字符串与字符字面量中的内容不被误判。
+     *
+     * @param source 原始源码
+     * @return 剥离注释后的源码
+     */
     private static String stripComments(String source) {
         StringBuilder out = new StringBuilder(source.length());
         int i = 0;

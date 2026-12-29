@@ -4,18 +4,20 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.sms;
+package cn.hg.aifei.sms.internal.sms4j;
 
 import cn.aifei.util.Prop;
+import cn.hg.aifei.sms.SmsException;
+import cn.hg.aifei.sms.SmsKit;
 import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsChannelManager;
-import cn.hg.aifei.sms.internal.SmsErrors;
-import cn.hg.aifei.sms.internal.sms4j.SmsMappers;
-import cn.hg.aifei.sms.support.MockBlendInstaller;
+import cn.hg.aifei.sms.internal.SmsChannelRegistry;
 import cn.hg.aifei.sms.support.MockSmsBlend;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
+import org.dromara.sms4j.api.SmsBlend;
 import org.dromara.sms4j.api.entity.SmsResponse;
+import org.dromara.sms4j.api.universal.SupplierConfig;
 import org.junit.After;
 import org.junit.Test;
 
@@ -25,47 +27,49 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
 
 /**
- * 异常契约测试：参数、厂商、网络、状态、验签、解析异常逐字消息与 cause 保留。
+ * 异常契约测试：参数、厂商、网络、状态与解析失败的消息逐字稳定，cause 保留且消息不含第三方类型名。
  */
 public class ExceptionContractTest {
 
     private SmsPlugin plugin;
 
+    /**
+     * 停止装配、清空注册表并恢复默认真实发送工厂。
+     */
     @After
     public void tearDown() {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsChannelManager.clear();
-        MockBlendInstaller.reset();
+        SmsChannelRegistry.clear();
+        SmsBlendFactory.setBlendFactory(null);
     }
 
+    /** 手机号为 null 时消息逐字稳定。 */
     @Test
     public void blankPhoneNumberUsesExactMessage() {
-        installSuccess();
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
+        startWith(mockResponse("OK"));
         try {
-            SmsKit.defaultClient().send(null, "SMS_001", null);
+            SmsKit.use().send(null, "SMS_001", null);
             fail("手机号为 null 应失败");
         } catch (SmsException e) {
             assertEquals("sms: phoneNumber must not be blank", e.getMessage());
         }
     }
 
+    /** 模板 ID 为空白时消息逐字稳定。 */
     @Test
     public void blankTemplateIdUsesExactMessage() {
-        installSuccess();
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
+        startWith(mockResponse("OK"));
         try {
-            SmsKit.defaultClient().send("13800138000", "  ", null);
+            SmsKit.use().send("13800138000", "  ", null);
             fail("模板 ID 空白应失败");
         } catch (SmsException e) {
             assertEquals("sms: templateId must not be blank", e.getMessage());
         }
     }
 
+    /** 厂商返回错误应答时消息含厂商错误码与描述，且不含第三方类型名。 */
     @Test
     public void supplierErrorUsesVendorCodeAndMessage() {
         SmsResponse response = new SmsResponse();
@@ -74,11 +78,9 @@ public class ExceptionContractTest {
         data.put("Code", "INVALID_PARAM");
         data.put("Message", "template not found");
         response.setData(data);
-        MockBlendInstaller.install(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
+        startWith(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
         try {
-            SmsKit.defaultClient().send("13800138000", "SMS_001", null);
+            SmsKit.use().send("13800138000", "SMS_001", null);
             fail("厂商失败应答应抛异常");
         } catch (SmsException e) {
             assertEquals("sms: supplier error on channel aliyun, code: INVALID_PARAM,"
@@ -88,14 +90,13 @@ public class ExceptionContractTest {
         }
     }
 
+    /** 底层网络异常包装为模块异常并保留原异常为 cause。 */
     @Test
     public void networkErrorKeepsCause() {
-        RuntimeException network = new RuntimeException("connection reset");
-        MockBlendInstaller.install(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), network));
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
+        final RuntimeException network = new RuntimeException("connection reset");
+        startWith(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), network));
         try {
-            SmsKit.defaultClient().send("13800138000", "SMS_001", null);
+            SmsKit.use().send("13800138000", "SMS_001", null);
             fail("底层网络异常应抛模块异常");
         } catch (SmsException e) {
             assertEquals("sms: network error on channel aliyun, cause: connection reset", e.getMessage());
@@ -104,11 +105,10 @@ public class ExceptionContractTest {
         }
     }
 
+    /** 按名取用未登记通道时消息逐字稳定。 */
     @Test
     public void channelNotFoundUsesExactMessage() {
-        installSuccess();
-        plugin = new SmsPlugin(validProp());
-        plugin.start();
+        startWith(mockResponse("OK"));
         try {
             SmsKit.use("missing");
             fail("未知通道应失败");
@@ -117,12 +117,11 @@ public class ExceptionContractTest {
         }
     }
 
+    /** 回执参数为空时解析失败消息逐字稳定并保留 cause。 */
     @Test
-    public void verificationAndParseMessagesAreExact() {
-        assertEquals("sms: receipt signature verification failed on channel aliyun",
-                SmsErrors.verificationFailed("aliyun").getMessage());
+    public void parseFailedMessageIsExact() {
         try {
-            SmsMappers.toReceipt("aliyun", null, "raw");
+            SmsSuppliers.toReceipt("aliyun", null);
             fail("空回调参数应解析失败");
         } catch (SmsException e) {
             assertEquals("sms: receipt parse failed on channel aliyun, cause: callback params is null",
@@ -131,19 +130,32 @@ public class ExceptionContractTest {
         }
     }
 
-    private static void installSuccess() {
-        SmsResponse response = new SmsResponse();
-        response.setSuccess(true);
-        response.setData("OK");
-        MockBlendInstaller.install(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
-    }
-
-    private static Prop validProp() {
+    /**
+     * 安装 mock 发送内核并以合法单通道配置装配。
+     *
+     * @param factory mock 发送内核构建函数
+     */
+    private void startWith(Function<SupplierConfig, SmsBlend> factory) {
+        SmsBlendFactory.setBlendFactory(factory);
         Prop prop = new Prop();
         prop.getProperties().setProperty("sms.aliyun.type", "alibaba");
         prop.getProperties().setProperty("sms.aliyun.access-key", "ak");
         prop.getProperties().setProperty("sms.aliyun.secret-key", "sk");
         prop.getProperties().setProperty("sms.aliyun.signature", "sig");
-        return prop;
+        plugin = new SmsPlugin(prop);
+        plugin.start();
+    }
+
+    /**
+     * 构造返回成功响应的 mock 发送内核构建函数。
+     *
+     * @param data 响应数据文本
+     * @return 构建函数
+     */
+    private static Function<SupplierConfig, SmsBlend> mockResponse(String data) {
+        final SmsResponse response = new SmsResponse();
+        response.setSuccess(true);
+        response.setData(data);
+        return config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response);
     }
 }

@@ -13,11 +13,10 @@ import cn.hg.aifei.sms.SmsClient;
 import cn.hg.aifei.sms.SmsException;
 import cn.hg.aifei.sms.SmsKit;
 import cn.hg.aifei.sms.SmsResult;
-import cn.hg.aifei.sms.aifei.SmsConfigLoader;
+import cn.hg.aifei.sms.aifei.SmsPlugin;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.sms.demo.mock.ReceiptRecorder;
-import cn.hg.aifei.sms.internal.SmsErrors;
 import cn.hg.aifei.sms.internal.sms4j.SmsDeps;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -34,13 +33,13 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * demo 演示服务端点：发送全链路走 SmsKit → Sms4jClient → mock SmsBlend；
- * 错误消息由 SmsErrors / 真实探测构造；回执签名仅用于辅助模拟，验签由真实 SmsHandler 完成。
+ * 错误消息由真实装配失败与真实探测得到；回执签名仅用于辅助模拟，验签由真实 SmsHandler 完成。
  */
 @Path("/sms/demo")
 public class SmsDemoService {
 
     private static final String SIGNATURE_KEY = "signature";
-    private static final String VERIFY_SECRET_KEY = "sms.aliyun.access-key-secret";
+    private static final String VERIFY_SECRET_KEY = "sms.aliyun.secret-key";
 
     /** 演示页视图。 */
     @Path("page")
@@ -57,13 +56,12 @@ public class SmsDemoService {
         String templateId = text(body.get("templateId"));
         LinkedHashMap<String, String> variables = variablesOf(body.get("variables"));
         try {
-            SmsClient client = channel == null || channel.isEmpty() ? SmsKit.defaultClient() : SmsKit.use(channel);
+            SmsClient client = channel == null || channel.isEmpty() ? SmsKit.use() : SmsKit.use(channel);
             SmsResult result = client.send(phone, templateId, variables);
             Map<String, Object> data = new LinkedHashMap<String, Object>();
-            data.put("channel", result.getChannelName());
-            data.put("success", result.isSuccess());
-            data.put("requestId", result.getRequestId());
-            data.put("message", result.getMessage());
+            data.put("channel", result.channelName());
+            data.put("requestId", result.requestId());
+            data.put("message", result.message());
             return Out.ok().data(data);
         } catch (SmsException e) {
             return Out.fail(e.getMessage());
@@ -79,7 +77,7 @@ public class SmsDemoService {
             List<String> names = new ArrayList<String>(channels);
             Collections.sort(names);
             data.put("channels", names);
-            data.put("default", SmsKit.defaultClient().channelName());
+            data.put("default", SmsKit.use().channelName());
         } catch (SmsException e) {
             data.put("channels", Collections.<String>emptyList());
             data.put("default", "");
@@ -87,7 +85,7 @@ public class SmsDemoService {
         return Out.ok().data(data);
     }
 
-    /** 配置错误态：以非法配置真实触发必填项校验，返回 SmsErrors 构造的消息。 */
+    /** 配置错误态：以缺必填项的配置真实装配失败，返回框架抛出的校验消息。 */
     @Path("config-error")
     public Out configError() {
         Prop invalid = new Prop();
@@ -95,7 +93,7 @@ public class SmsDemoService {
         invalid.getProperties().setProperty("sms.aliyun.secret-key", "sk");
         invalid.getProperties().setProperty("sms.aliyun.signature", "sig");
         try {
-            SmsConfigLoader.load(invalid);
+            new SmsPlugin(invalid).start();
             return Out.fail("unexpected: invalid config accepted");
         } catch (SmsException e) {
             return Out.of("error", e.getMessage());

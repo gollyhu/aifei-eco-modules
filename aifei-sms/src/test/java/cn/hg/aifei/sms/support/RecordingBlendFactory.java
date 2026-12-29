@@ -25,6 +25,12 @@ public final class RecordingBlendFactory implements Function<SupplierConfig, Sms
     private final List<MockSmsBlend> blends = new ArrayList<MockSmsBlend>();
     private final List<String> credentials = new ArrayList<String>();
 
+    /**
+     * 为一次装配构建发送器：响应描述携带该次装配的凭据标识。
+     *
+     * @param config sms4j 配置对象
+     * @return 新的 mock 发送器
+     */
     @Override
     public SmsBlend apply(SupplierConfig config) {
         String credential = credentialOf(config);
@@ -56,6 +62,12 @@ public final class RecordingBlendFactory implements Function<SupplierConfig, Sms
         return blends.get(index);
     }
 
+    /**
+     * 取配置对象中的凭据标识（阿里云取 AccessKeyId，其它配置取 configId）。
+     *
+     * @param config sms4j 配置对象
+     * @return 凭据标识
+     */
     private static String credentialOf(SupplierConfig config) {
         if (config instanceof AlibabaConfig) {
             return ((AlibabaConfig) config).getAccessKeyId();

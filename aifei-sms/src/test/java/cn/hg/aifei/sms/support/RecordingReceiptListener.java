@@ -19,6 +19,11 @@ public final class RecordingReceiptListener implements SmsReceiptListener {
     private final List<SmsReceipt> receipts = new ArrayList<SmsReceipt>();
     private boolean throwOnReceipt;
 
+    /**
+     * 记录回执，或在开启失败模拟时抛出异常。
+     *
+     * @param receipt 解析后的回执内容
+     */
     @Override
     public void onReceipt(SmsReceipt receipt) {
         if (throwOnReceipt) {

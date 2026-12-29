@@ -4,18 +4,19 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.sms;
+package cn.hg.aifei.sms.internal.sms4j;
 
 import cn.aifei.core.Input;
 import cn.aifei.core.Output;
 import cn.aifei.util.Prop;
-import cn.hg.aifei.sms.aifei.HandlerProbe;
+import cn.hg.aifei.sms.SmsKit;
 import cn.hg.aifei.sms.aifei.SmsHandler;
-import cn.hg.aifei.sms.aifei.SmsIo;
 import cn.hg.aifei.sms.aifei.SmsPlugin;
-import cn.hg.aifei.sms.internal.SmsChannelManager;
+import cn.hg.aifei.sms.internal.SmsChannelConfig;
+import cn.hg.aifei.sms.internal.SmsChannelRegistry;
+import cn.hg.aifei.sms.spi.SmsIo;
 import cn.hg.aifei.sms.spi.SmsReceipt;
-import cn.hg.aifei.sms.support.MockBlendInstaller;
+import cn.hg.aifei.sms.spi.SmsReceiptListener;
 import cn.hg.aifei.sms.support.MockSmsBlend;
 import cn.hg.aifei.sms.support.RecordingReceiptListener;
 import java.nio.charset.StandardCharsets;
@@ -33,11 +34,10 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 回执测试：真实 SmsHandler 验签分流、回执解析、监听器交付与响应契约。
+ * 回执测试：真实 SmsHandler 的验签分流、回执解析、监听器交付与响应契约，全程零外网。
  */
 public class ReceiptTest {
 
@@ -48,40 +48,44 @@ public class ReceiptTest {
     private RecordingReceiptListener listener;
     private SmsHandler<Input, Output> handler;
 
+    /**
+     * 装配阿里云通道（验签密钥复用 secret-key）并构造真实回执 Handler。
+     */
     @Before
     public void setUp() {
         SmsResponse response = new SmsResponse();
         response.setSuccess(true);
-        MockBlendInstaller.install(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
+        SmsBlendFactory.setBlendFactory(config -> new MockSmsBlend(config.getConfigId(), config.getSupplier(), response));
         Prop prop = new Prop();
         prop.getProperties().setProperty("sms.aliyun.type", "alibaba");
         prop.getProperties().setProperty("sms.aliyun.access-key", "ak");
-        prop.getProperties().setProperty("sms.aliyun.secret-key", "sk");
+        prop.getProperties().setProperty("sms.aliyun.secret-key", SECRET);
         prop.getProperties().setProperty("sms.aliyun.signature", "sig");
-        prop.getProperties().setProperty("sms.aliyun.access-key-secret", SECRET);
         plugin = new SmsPlugin(prop);
         plugin.start();
         io = new MemorySmsIo();
         listener = new RecordingReceiptListener();
-        List<cn.hg.aifei.sms.spi.SmsReceiptListener> listeners =
-                new ArrayList<cn.hg.aifei.sms.spi.SmsReceiptListener>();
+        List<SmsReceiptListener> listeners = new ArrayList<SmsReceiptListener>();
         listeners.add(listener);
         handler = new SmsHandler<Input, Output>(io, listeners);
     }
 
+    /**
+     * 停止装配、清空注册表并恢复默认真实发送工厂。
+     */
     @After
     public void tearDown() {
         if (plugin != null) {
             plugin.stop();
         }
-        SmsChannelManager.clear();
-        MockBlendInstaller.reset();
+        SmsChannelRegistry.clear();
+        SmsBlendFactory.setBlendFactory(null);
     }
 
+    /** 验签通过：回执解析出通道、状态、流水号、手机号与时间并交付监听器，应答 200 SUCCESS。 */
     @Test
     public void verifiedReceiptIsParsedAndDelivered() throws Exception {
-        Map<String, String> params = signedParams();
-        io.params = params;
+        io.params = signedParams();
         io.body = "ResultCode=OK&MessageId=900619";
         handler.handle("/sms/callback/aliyun", null, null);
 
@@ -89,14 +93,14 @@ public class ReceiptTest {
         assertEquals("{\"Status\":\"SUCCESS\"}", io.json);
         assertEquals(1, listener.receipts().size());
         SmsReceipt receipt = listener.receipts().get(0);
-        assertEquals("aliyun", receipt.getChannelName());
-        assertEquals("OK", receipt.getStatus());
-        assertEquals("900619", receipt.getRequestId());
-        assertEquals("13800138000", receipt.getPhoneNumber());
-        assertTrue(receipt.getReportTime() > 0L);
-        assertEquals(io.body, receipt.getRawBody());
+        assertEquals("aliyun", receipt.channelName());
+        assertEquals("OK", receipt.status());
+        assertEquals("900619", receipt.requestId());
+        assertEquals("13800138000", receipt.phoneNumber());
+        assertTrue(receipt.reportTime() > 0L);
     }
 
+    /** 验签失败：应答 403 FAIL 且不交付监听器。 */
     @Test
     public void badSignatureIsRejectedWithoutDelivery() throws Exception {
         Map<String, String> params = signedParams();
@@ -110,48 +114,61 @@ public class ReceiptTest {
         assertTrue(listener.receipts().isEmpty());
     }
 
+    /** 通道配置缺验签密钥时，验签按失败处理，不交付监听器。 */
     @Test
     public void missingSecretIsRejected() throws Exception {
         Map<String, String> options = new LinkedHashMap<String, String>();
         options.put("access-key", "ak");
-        options.put("secret-key", "sk");
         options.put("signature", "sig");
-        SmsChannelManager.register("aliyun", SmsKit.use("aliyun"),
-                new cn.hg.aifei.sms.internal.SmsChannelConfig("aliyun", "alibaba", "sms.aliyun.type", options));
+        SmsChannelConfig config = new SmsChannelConfig("aliyun", "alibaba", options);
+        SmsChannelRegistry.install(Collections.singletonMap("aliyun", SmsKit.use("aliyun")),
+                Collections.singletonList(config), "aliyun");
         io.params = signedParams();
         io.body = "raw";
         handler.handle("/sms/callback/aliyun", null, null);
+
         assertEquals(403, io.status);
         assertTrue(listener.receipts().isEmpty());
     }
 
+    /** 未知通道应答 404 FAIL 且不交付监听器。 */
     @Test
     public void unknownChannelReturns404() throws Exception {
         io.params = signedParams();
         io.body = "raw";
         handler.handle("/sms/callback/unknown", null, null);
+
         assertEquals(404, io.status);
         assertEquals("{\"Status\":\"FAIL\"}", io.json);
         assertTrue(listener.receipts().isEmpty());
     }
 
+    /** 监听器抛异常时应答 500 FAIL 且不记录回执。 */
     @Test
     public void listenerFailureReturns500() throws Exception {
         io.params = signedParams();
         io.body = "raw";
         listener.setThrowOnReceipt(true);
         handler.handle("/sms/callback/aliyun", null, null);
+
         assertEquals(500, io.status);
         assertEquals("{\"Status\":\"FAIL\"}", io.json);
-        assertNotNull(HandlerProbe.lastListenerError(handler));
+        assertTrue(listener.receipts().isEmpty());
     }
 
+    /** 非回执路径不处理，也不写回执响应。 */
     @Test
-    public void nonCallbackPathIsDelegatedToNext() throws Exception {
+    public void nonCallbackPathIsIgnored() throws Exception {
         handler.handle("/other/path", null, null);
-        assertEquals("未命中回调路径不应写回执响应", 0, io.status);
+        assertEquals("未命中回执路径不应写回执响应", 0, io.status);
     }
 
+    /**
+     * 构造按阿里云规范签名的回执参数。
+     *
+     * @return 带正确签名的回调参数
+     * @throws Exception 本机不支持 HmacSHA1
+     */
     private static Map<String, String> signedParams() throws Exception {
         Map<String, String> params = new LinkedHashMap<String, String>();
         params.put("ResultCode", "OK");
@@ -162,6 +179,14 @@ public class ReceiptTest {
         return params;
     }
 
+    /**
+     * 按阿里云规范计算签名：剔除 signature 后按键排序拼 key+value，HMAC-SHA1 后 Base64。
+     *
+     * @param params 回调参数
+     * @param secret 验签密钥
+     * @return Base64 签名文本
+     * @throws Exception 本机不支持 HmacSHA1
+     */
     private static String sign(Map<String, String> params, String secret) throws Exception {
         List<String> keys = new ArrayList<String>(params.keySet());
         keys.remove("signature");
@@ -176,7 +201,9 @@ public class ReceiptTest {
                 mac.doFinal(canonical.toString().getBytes(StandardCharsets.UTF_8)));
     }
 
-    /** 内存传输桥接：不接触任何网络，直接记录响应状态码与响应体。 */
+    /**
+     * 内存传输桥接：不接触任何网络，直接记录响应状态码与响应体。
+     */
     private static final class MemorySmsIo implements SmsIo<Input> {
 
         private Map<String, String> params;
@@ -184,16 +211,29 @@ public class ReceiptTest {
         private int status;
         private String json;
 
+        /**
+         * @return 用例预设的回调参数
+         */
         @Override
         public Map<String, String> params(Input in) {
             return params;
         }
 
+        /**
+         * @return 用例预设的原始报文
+         */
         @Override
         public String body(Input in) {
             return body;
         }
 
+        /**
+         * 记录响应状态码与响应体。
+         *
+         * @param in     请求对象
+         * @param status HTTP 状态码
+         * @param json   响应体
+         */
         @Override
         public void reply(Input in, int status, String json) {
             this.status = status;

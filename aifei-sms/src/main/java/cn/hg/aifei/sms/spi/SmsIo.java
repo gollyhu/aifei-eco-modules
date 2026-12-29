@@ -4,22 +4,22 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.sms.aifei;
+package cn.hg.aifei.sms.spi;
 
 import java.util.Map;
 
 /**
- * 回执传输桥接（接入层非承诺构件）：把厂商回调的 HTTP 细节抽象出来，供 {@link SmsHandler} 读写交换。
+ * 回执传输桥接：把厂商回调的 HTTP 细节抽象出来，供 {@code SmsHandler} 读参数、写响应。
  *
- * <p>框架 {@code cn.aifei.core.Output} 为空接口、不提供写响应能力，故由消费方（demo / 应用）
- * 提供本桥接实现；泛型无上界，本接口零第三方 / 零框架类型（对齐 {@code WeixinIo} 先例）。</p>
+ * <p>框架 {@code cn.aifei.core.Output} 为空接口、不提供写响应能力，故由消费方（应用 / 示例工程）
+ * 提供本桥接实现；泛型无上界，本接口零第三方 / 零框架类型。</p>
  *
  * @param <I> 具体传输层请求对象类型
  */
 public interface SmsIo<I> {
 
     /**
-     * 读取回调参数（含验签签名字段）。
+     * 读取回调参数（含验签签名字段）；表单与 JSON 报文体由实现解析后并入参数。
      *
      * @param in 请求对象
      * @return 参数映射，键为参数名
@@ -27,10 +27,10 @@ public interface SmsIo<I> {
     Map<String, String> params(I in);
 
     /**
-     * 读取原始回调报文。
+     * 读取原始回调报文，供实现 {@link #params(Object)} 解析报文体时使用。
      *
      * @param in 请求对象
-     * @return 原始 body
+     * @return 原始报文，无报文时为空串
      */
     String body(I in);
 
