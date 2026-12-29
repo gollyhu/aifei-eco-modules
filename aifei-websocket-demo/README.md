@@ -58,7 +58,7 @@ stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 - **两条硬契约**（与端点一致）：主动「断开」**永不**触发自动重连；非 `OPEN` 状态发送**直接失败并丢弃**（不排队、
   不补发，按钮此时禁用）。
 - **功能说明抽屉**：页面内自带使用说明与 9 个 demo 端点速查；顶部信息栏右段每 2 秒轮询 `/websocket/demo/state` 显示
-  demo 状态。
+  demo 状态（`clientState` / `serverStarted` / `serverPort` / `会话数`）。
 
 ## 演示端点
 
@@ -66,48 +66,51 @@ stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 
 | 端点 | 作用 |
 | --- | --- |
-| `GET /websocket/demo/state` | 现场快照：客户端状态 / 远端地址、服务端是否启动 / 端口 / 会话清单、事件日志 |
+| `GET /websocket/demo/state` | 现场快照：客户端是否可收发（`clientOpen`，`clientState` 为 `OPEN` / `CLOSED`）、服务端是否启动 / 端口 / 会话清单（每项 `id` / `open` / `remoteAddress`）、事件日志 |
 | `GET /websocket/demo/log` | 只返回事件日志（最新在前，容量上限 200 条） |
 | `GET /websocket/demo/log/clear` | 清空事件日志 |
 | `GET /websocket/demo/echo/send?text=hello` | 通过**客户端** `send(text)` 发出；服务端监听器**回声**回同一会话；客户端监听器记录收到的回声 |
 | `GET /websocket/demo/broadcast?text=notice` | 通过**服务端** `broadcast(text)` 广播给全部会话；客户端监听器记录收到的广播 |
-| `GET /websocket/demo/server/stop` | 停掉服务端（`server.stop()`），客户端触发 `onClose` 并按指数退避自动重连 |
+| `GET /websocket/demo/server/stop` | 停掉服务端（`server.stop()`），在册会话收到 `1001` 关闭帧，客户端随后按内置退避自动重连 |
 | `GET /websocket/demo/server/start` | 重新启动服务端（`server.start()`），客户端重连成功回到 `OPEN` |
-| `GET /websocket/demo/client/connect` | 手动建连（仅 `CLOSED` 时可用） |
+| `GET /websocket/demo/client/connect` | 手动发起建连（`connect()` 幂等，已连接或建连中时调用无效果） |
 | `GET /websocket/demo/client/disconnect` | 手动关闭客户端（`close()` 之后不再自动重连，直到再次显式 `connect()`） |
 
-事件日志里的类型包括：`SERVER_ON_START` / `SERVER_ON_OPEN` / `SERVER_ON_MESSAGE` / `SERVER_ECHO` /
-`SERVER_ON_CLOSE` / `SERVER_ON_STOP`、`CLIENT_ON_OPEN` / `CLIENT_ON_MESSAGE` / `CLIENT_ON_CLOSE` /
-`CLIENT_ON_ERROR` / `CLIENT_ON_RECONNECT` / `CLIENT_ON_RECONNECT_EXHAUSTED`，以及演示端点自身打点的
+事件日志里的类型包括：`SERVER_ON_OPEN` / `SERVER_ON_TEXT` / `SERVER_ON_BINARY` / `SERVER_ECHO` /
+`SERVER_ECHO_FAIL` / `SERVER_ON_CLOSE` / `SERVER_ON_ERROR`、`CLIENT_ON_OPEN` / `CLIENT_ON_TEXT` /
+`CLIENT_ON_BINARY` / `CLIENT_ON_CLOSE` / `CLIENT_ON_ERROR`，以及演示端点自身打点的
 `DEMO_CLIENT_SEND` / `DEMO_SERVER_BROADCAST`。
 
 ## 现场演示脚本（约 30 秒）
 
-1. `GET /websocket/demo/state` → `clientState = OPEN`，`serverSessionCount = 1`。
-2. `GET /websocket/demo/echo/send?text=hello` → 日志出现 `DEMO_CLIENT_SEND` → `SERVER_ON_MESSAGE` → `SERVER_ECHO`
-   → `CLIENT_ON_MESSAGE 收到文本: hello`（客户端 → 服务端 → 客户端 闭环）。
-3. `GET /websocket/demo/broadcast?text=notice` → 日志出现 `DEMO_SERVER_BROADCAST` 与 `CLIENT_ON_MESSAGE 收到文本: notice`。
-4. `GET /websocket/demo/server/stop` → 稍等 1~2 秒查 `/websocket/demo/state`：`clientState = CLOSED`、`serverStarted = false`，
-   日志出现 `SERVER_ON_CLOSE (code=1001)`、`CLIENT_ON_CLOSE (code=1001, remote=true)`、`CLIENT_ON_RECONNECT`；
-   随后每次失败重连都会打 `CLIENT_ON_ERROR` + `CLIENT_ON_CLOSE (code=-1)`。
+1. `GET /websocket/demo/state` → `clientState = OPEN`、`clientOpen = true`、`serverSessionCount = 1`、
+   `serverSessions[0].open = true`。
+2. `GET /websocket/demo/echo/send?text=hello` → 日志出现 `DEMO_CLIENT_SEND` → `SERVER_ON_TEXT` → `SERVER_ECHO`
+   → `CLIENT_ON_TEXT 收到文本: hello`（客户端 → 服务端 → 客户端 闭环）。
+3. `GET /websocket/demo/broadcast?text=notice` → 日志出现 `DEMO_SERVER_BROADCAST` 与 `CLIENT_ON_TEXT 收到文本: notice`。
+4. `GET /websocket/demo/server/stop` → 稍等 1~2 秒查 `/websocket/demo/state`：`clientState = CLOSED`、`clientOpen = false`、`serverStarted = false`，
+   日志出现 `SERVER_ON_CLOSE (code=1001, reason=server going away)`、`CLIENT_ON_CLOSE (code=1001, reason=server going away)`；
+   此后每次重连失败都会打一条 `CLIENT_ON_ERROR (WebSocketException ...)` 与一条 `CLIENT_ON_CLOSE (code=-1, reason=)`，
+   退避从约 500 毫秒起逐次翻倍、封顶约 30 秒（无限重试、无重连回调）。
 5. `GET /websocket/demo/server/start` → 稍等 1~2 秒查 `/websocket/demo/state`：客户端**自动**回到 `OPEN`，日志出现
-   `SERVER_ON_START`、`SERVER_ON_OPEN`、`CLIENT_ON_OPEN`（此时 `serverSessionCount` 又是 1）。
+   `SERVER_ON_OPEN`、`CLIENT_ON_OPEN`（此时 `serverSessionCount` 又是 1）。
 
-## 配置要点（`src/main/resources/app-config.txt`）
+## 配置要点
+
+配置文件：`src/main/resources/app-config.txt`。websocket 配置只有 5 类键（其余键不会读取）：
 
 | 键 | 值 | 说明 |
 | --- | --- | --- |
 | `websocket.server.port` | `18091` | 接入层**必填**键，缺失即应用启动失败 |
-| `websocket.server.heartbeat-seconds` | `10` | 服务端按 10 秒发 ping 并探测死连接 |
-| `websocket.server.session-idle-timeout-seconds` | `0` | 空闲回收关闭，便于反复观察同一会话 |
-| `websocket.client.uri` | `ws://127.0.0.1:18091/ws` | 接入层**必填**键 |
-| `websocket.client.heartbeat-seconds` | `10` | 客户端同样发 ping（控制帧不上浮为消息） |
-| `websocket.client.auto-reconnect` | `true` | **必须显式开启**（默认 `false`），演示断线重连的前提 |
-| `websocket.client.max-retries` | `30` | 重连窗口约 30 秒，足够演示期间停掉再拉起服务端 |
-| `websocket.client.initial-retry-delay-millis` | `300` | 首次退避 300 毫秒，现场 1 秒内即可看到重连 |
-| `websocket.client.max-retry-delay-millis` | `1000` | 单次退避上限 1 秒（退避约 `300/600/1000/1000...` 毫秒） |
-| `websocket.client.retry-jitter-ratio` | 未配置 | 沿用默认 `0.2`（抖动），因此每次退避在上下界之间浮动 |
-| `websocket.client.header.X-Demo-Client` | `aifei-websocket-demo` | 演示握手附加请求头的前缀键写法 |
+| `websocket.server.heartbeat-seconds` | `10` | 服务端每 10 秒发 ping 并探活；默认 `30`，`0` = 禁用 |
+| `websocket.client.uri` | `ws://127.0.0.1:18091/ws` | 接入层**必填**键，须以 `ws://` 或 `wss://` 开头 |
+| `websocket.client.heartbeat-seconds` | `10` | 客户端同样发 ping（控制帧不上浮为消息）；默认 `30`，`0` = 禁用 |
+| `websocket.client.header.X-Demo-Client` | `aifei-websocket-demo` | 握手附加请求头的前缀键写法 |
+
+- 心跳：两端按各自间隔发 RFC6455 ping，收到 ping 自动回 pong；`1.5 × 间隔` 内未收到 pong 判连接丢失。
+  demo 用 10 秒而非默认 30 秒，便于现场确认心跳在工作。
+- 自动重连**无需配置**：断线且非用户 `close()` 时库内建自动重连（约 500 毫秒起、逐次翻倍、封顶约 30 秒、
+  20% 抖动、无限重试）；没有重连开关、次数上限或重连回调。
 
 ## 依赖说明
 
@@ -119,6 +122,6 @@ stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 - **只演示公共用法**：客户端与服务端均在装配入口注册，Service 用 `@Inject WebSocketClient` / `@Inject WebSocketServer` 取用；不引用内部实现，不改 `aifei-websocket`。
 - **进程内回环**：同一进程起服务端与客户端，本机回环完成建连、收发、心跳、断线自动重连演示；零外部服务、零 CDN。
 - **最小自写**：沿用官方同步 HIO 与 `RootPageService` 跳转页，只保留演示所需的监听器与页面；不引入额外前端构建工具。
-- **配置即语义**：端口、心跳、重连参数由 `app-config.txt` 显式给出，演示行为与 README 配置一一对应。
+- **配置即语义**：端口、心跳与握手附加请求头由 `app-config.txt` 的 5 类 websocket 键显式给出；心跳探测与自动重连是库的内置行为，demo 不提供开关。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

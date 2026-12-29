@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.websocket.internal.jdk;
+package cn.hg.aifei.websocket.internal;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -63,7 +63,7 @@ public class Rfc6455HandshakeTest {
     }
 
     /**
-     * 客户端请求头必须含 RFC6455 要求的Upgrade 头、版本 13 与附加请求头。
+     * 客户端请求头必须含 RFC6455 要求的 Upgrade 头、版本 13 与附加请求头。
      *
      * @throws IOException 写出失败
      */
@@ -193,6 +193,38 @@ public class Rfc6455HandshakeTest {
     }
 
     /**
+     * 缺少 {@code Upgrade: websocket} 或 {@code Connection: Upgrade} 的请求被拒。
+     *
+     * @throws IOException 解析失败
+     */
+    @Test
+    public void shouldRejectRequestMissingUpgradeHandshakeHeaders() throws IOException {
+        Rfc6455Handshake.Request withoutUpgrade = Rfc6455Handshake.readRequest(stream("GET /chat HTTP/1.1\r\n"
+                + "Connection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: " + RFC_KEY + "\r\n"
+                + "Sec-WebSocket-Version: 13\r\n"
+                + "\r\n"));
+        try {
+            Rfc6455Handshake.requireKey(withoutUpgrade);
+            fail("缺少 Upgrade 头的请求应被拒绝");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("websocket"));
+        }
+
+        Rfc6455Handshake.Request withoutConnection = Rfc6455Handshake.readRequest(stream("GET /chat HTTP/1.1\r\n"
+                + "Upgrade: websocket\r\n"
+                + "Sec-WebSocket-Key: " + RFC_KEY + "\r\n"
+                + "Sec-WebSocket-Version: 13\r\n"
+                + "\r\n"));
+        try {
+            Rfc6455Handshake.requireKey(withoutConnection);
+            fail("缺少 Connection: Upgrade 的请求应被拒绝");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Connection"));
+        }
+    }
+
+    /**
      * 服务端握手成功响应必须是 101 且带回算出的 Accept。
      *
      * @throws IOException 写出失败
@@ -215,11 +247,12 @@ public class Rfc6455HandshakeTest {
      */
     @Test
     public void shouldAcceptValidHandshakeResponse() throws IOException {
-        Rfc6455Handshake.Response response = Rfc6455Handshake.readResponse(stream("HTTP/1.1 101 Switching Protocols\r\n"
-                + "Upgrade: websocket\r\n"
-                + "Connection: Upgrade\r\n"
-                + "Sec-WebSocket-Accept: " + RFC_ACCEPT + "\r\n"
-                + "\r\n"));
+        Rfc6455Handshake.Response response = Rfc6455Handshake.readResponse(
+                stream("HTTP/1.1 101 Switching Protocols\r\n"
+                        + "Upgrade: websocket\r\n"
+                        + "Connection: Upgrade\r\n"
+                        + "Sec-WebSocket-Accept: " + RFC_ACCEPT + "\r\n"
+                        + "\r\n"));
         assertEquals(101, response.statusCode());
         assertEquals(RFC_ACCEPT, response.get("sec-websocket-accept"));
         Rfc6455Handshake.verifyResponse(response, RFC_ACCEPT);
@@ -250,9 +283,10 @@ public class Rfc6455HandshakeTest {
      */
     @Test
     public void shouldRejectMismatchedAccept() throws IOException {
-        Rfc6455Handshake.Response response = Rfc6455Handshake.readResponse(stream("HTTP/1.1 101 Switching Protocols\r\n"
-                + "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"
-                + "\r\n"));
+        Rfc6455Handshake.Response response = Rfc6455Handshake.readResponse(
+                stream("HTTP/1.1 101 Switching Protocols\r\n"
+                        + "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"
+                        + "\r\n"));
         try {
             Rfc6455Handshake.verifyResponse(response, "not-the-expected-accept");
             fail("Accept 不一致的响应应被拒绝");
@@ -268,9 +302,10 @@ public class Rfc6455HandshakeTest {
      */
     @Test
     public void shouldRejectMissingAccept() throws IOException {
-        Rfc6455Handshake.Response response = Rfc6455Handshake.readResponse(stream("HTTP/1.1 101 Switching Protocols\r\n"
-                + "Upgrade: websocket\r\n"
-                + "\r\n"));
+        Rfc6455Handshake.Response response = Rfc6455Handshake.readResponse(
+                stream("HTTP/1.1 101 Switching Protocols\r\n"
+                        + "Upgrade: websocket\r\n"
+                        + "\r\n"));
         try {
             Rfc6455Handshake.verifyResponse(response, RFC_ACCEPT);
             fail("缺少 Accept 的响应应被拒绝");

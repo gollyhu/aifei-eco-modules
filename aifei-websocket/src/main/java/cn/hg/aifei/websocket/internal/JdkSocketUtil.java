@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.websocket.internal.jdk;
+package cn.hg.aifei.websocket.internal;
 
 import java.io.Closeable;
 import java.io.IOException;

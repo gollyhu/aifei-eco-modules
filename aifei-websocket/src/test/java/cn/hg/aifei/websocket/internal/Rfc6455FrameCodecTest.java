@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.websocket.internal.jdk;
+package cn.hg.aifei.websocket.internal;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -382,10 +382,16 @@ public class Rfc6455FrameCodecTest {
 
         private int index;
 
+        /**
+         * 保存待读取的数据。
+         *
+         * @param data 数据
+         */
         private OneByteStream(byte[] data) {
             this.data = data;
         }
 
+        /** 逐字节读取。 */
         @Override
         public int read() {
             if (index >= data.length) {
@@ -394,6 +400,7 @@ public class Rfc6455FrameCodecTest {
             return data[index++] & 0xFF;
         }
 
+        /** 每次最多只给出 1 字节。 */
         @Override
         public int read(byte[] buffer, int offset, int length) {
             if (index >= data.length) {

@@ -7,9 +7,8 @@
 package cn.hg.aifei.websocket.demo.ws;
 
 import cn.hg.aifei.websocket.ClientListener;
-import cn.hg.aifei.websocket.Message;
 
-/** 客户端监听器演示实现：把建连、收发、断线与重连事件记入 {@link DemoEventLog}。 */
+/** 客户端监听器演示实现：把建连、收发、关闭与故障事件记入 {@link DemoEventLog}。 */
 public class DemoClientListener implements ClientListener {
 
     /**
@@ -27,64 +26,44 @@ public class DemoClientListener implements ClientListener {
     }
 
     /**
-     * 收到一条数据帧时记录一条日志。
+     * 收到一条文本消息时记录一条日志。
      *
-     * @param message 收到的消息；永不为 {@code null}
+     * @param text 收到的文本
      */
     @Override
-    public void onMessage(Message message) {
-        if (message.isText()) {
-            DemoEventLog.record("CLIENT_ON_MESSAGE", "收到文本: " + message.asText());
-        } else {
-            DemoEventLog.record("CLIENT_ON_MESSAGE", "收到二进制 " + message.size() + " 字节");
-        }
+    public void onText(String text) {
+        DemoEventLog.record("CLIENT_ON_TEXT", "收到文本: " + text);
     }
 
     /**
-     * 连接关闭时记录一条日志。
+     * 收到一条二进制消息时记录一条日志。
      *
-     * @param code 关闭码
-     * @param reason 关闭原因
-     * @param remote {@code true} 表示由对端发起
+     * @param bytes 收到的二进制内容
      */
     @Override
-    public void onClose(int code, String reason, boolean remote) {
-        DemoEventLog.record("CLIENT_ON_CLOSE",
-                "code=" + code + ", reason=" + reason + ", remote=" + remote);
+    public void onBinary(byte[] bytes) {
+        DemoEventLog.record("CLIENT_ON_BINARY", "收到二进制 " + bytes.length + " 字节");
+    }
+
+    /**
+     * 连接终结时记录一条日志。
+     *
+     * @param code 关闭码；无关闭帧时为 {@code -1}
+     * @param reason 关闭原因；不为 {@code null}
+     */
+    @Override
+    public void onClose(int code, String reason) {
+        DemoEventLog.record("CLIENT_ON_CLOSE", "code=" + code + ", reason=" + reason);
     }
 
     /**
      * 运行态故障时记录一条日志。
      *
-     * @param error 故障；已包装为 {@code WebSocketConnectionException}
+     * @param error 故障；已包装为 {@code WebSocketException}
      */
     @Override
     public void onError(Throwable error) {
         DemoEventLog.record("CLIENT_ON_ERROR",
                 error.getClass().getSimpleName() + ": " + error.getMessage());
-    }
-
-    /**
-     * 即将发起自动重连时记录一条日志，便于现场看到退避时长。
-     *
-     * @param attempt 重连次数，从 {@code 1} 起
-     * @param delayMillis 本次退避时长（毫秒）
-     */
-    @Override
-    public void onReconnect(int attempt, long delayMillis) {
-        DemoEventLog.record("CLIENT_ON_RECONNECT",
-                "第 " + attempt + " 次重连，退避 " + delayMillis + " 毫秒");
-    }
-
-    /**
-     * 连续重连失败、放弃重连时记录一条日志。
-     *
-     * @param attempts 已连续失败的次数
-     * @param lastError 最后一次失败的原因
-     */
-    @Override
-    public void onReconnectExhausted(int attempts, Throwable lastError) {
-        DemoEventLog.record("CLIENT_ON_RECONNECT_EXHAUSTED",
-                "连续失败 " + attempts + " 次，放弃重连，lastError=" + lastError);
     }
 }

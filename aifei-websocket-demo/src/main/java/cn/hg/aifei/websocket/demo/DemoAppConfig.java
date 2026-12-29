@@ -28,7 +28,7 @@ import cn.hg.aifei.websocket.demo.ws.DemoServerListener;
  *
  * <p>服务端插件与客户端插件**分别装配、各自独立**：服务端监听 {@code websocket.server.port}，客户端连接
  * {@code websocket.client.uri} 指向的同一端口路径，构成进程内回环，便于现场演示建连 / 收发 / 断线重连。
- * 两个监听器都是对象引用、配置里表达不了，因此经插件构造函数传入；本 demo 不使用对象编解码，故用 2 参构造器。</p>
+ * 两个监听器都是对象引用、配置里表达不了，因此经插件构造函数传入。</p>
  *
  * <p>配置错误的表现为应用启动失败（异常自 {@code Plugin.start()} 抛出），不会带着半套配置跑起来。</p>
  */

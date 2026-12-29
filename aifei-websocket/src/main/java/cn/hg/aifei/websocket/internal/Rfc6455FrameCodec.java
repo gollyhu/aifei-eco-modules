@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.websocket.internal.jdk;
+package cn.hg.aifei.websocket.internal;
 
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -18,7 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 
 /**
- * RFC6455 帧编解码的唯一定义点（§5.2 / §5.4 / §5.5），本类属内部实现、不是公共 API。
+ * RFC6455 帧编解码与关闭码常量的唯一定义点（§5.2 / §5.4 / §5.5），本类属内部实现、不是公共 API。
  *
  * <p>按 RFC6455：<b>客户端发帧必须掩码、服务端发帧不得掩码</b>，故解码侧按角色传 {@code requireMask}。
  * 分片聚合上限固定 16 MiB（超限以关闭码 {@code 1009} 表达），累加判定由 {@link JdkWebSocketConnection} 完成。
@@ -72,6 +72,16 @@ public final class Rfc6455FrameCodec {
     private static final int MAX_CONTROL_PAYLOAD = 125;
 
     /**
+     * 关闭码：正常关闭（用户主动关闭与关闭帧回显缺省时使用）。
+     */
+    public static final int CLOSE_NORMAL = 1000;
+
+    /**
+     * 关闭码：对端下线（服务端停止时向全部会话发出，即 RFC6455 的 GOING_AWAY）。
+     */
+    public static final int CLOSE_GOING_AWAY = 1001;
+
+    /**
      * 关闭码：协议错误。
      */
     public static final int CLOSE_PROTOCOL_ERROR = 1002;
@@ -87,7 +97,7 @@ public final class Rfc6455FrameCodec {
     public static final int CLOSE_MESSAGE_TOO_BIG = 1009;
 
     /**
-     * 无关闭码（关闭帧无载荷）时的取值。
+     * 无关闭码（关闭帧无载荷、握手失败或连接异常中断）时的取值。
      */
     public static final int NO_CLOSE_CODE = -1;
 
@@ -96,9 +106,14 @@ public final class Rfc6455FrameCodec {
      */
     private static final int MAX_CLOSE_REASON_BYTES = 123;
 
-    /** 类级复用避免每帧新建的开销；SecureRandom 线程安全。 */
+    /**
+     * 掩码随机数源；类级复用避免每帧新建，{@link SecureRandom} 线程安全。
+     */
     private static final SecureRandom MASK_RANDOM = new SecureRandom();
 
+    /**
+     * 禁止创建工具类实例。
+     */
     private Rfc6455FrameCodec() {
     }
 
@@ -354,6 +369,13 @@ public final class Rfc6455FrameCodec {
 
         private final byte[] payload;
 
+        /**
+         * 保存一个已解码的帧。
+         *
+         * @param opcode 帧 opcode
+         * @param fin 是否为消息的最后一帧
+         * @param payload 已去掩码的载荷
+         */
         private Frame(int opcode, boolean fin, byte[] payload) {
             this.opcode = opcode;
             this.fin = fin;
@@ -389,7 +411,7 @@ public final class Rfc6455FrameCodec {
     }
 
     /**
-     * 帧级协议错误：携带应映射的关闭码，由 {@link JdkWebSocketConnection} 统一转为关闭帧与 {@code onClose}。
+     * 帧级协议错误：携带应映射的关闭码，由 {@link JdkWebSocketConnection} 统一转为关闭帧与关闭回调。
      */
     public static final class ProtocolException extends IOException {
 

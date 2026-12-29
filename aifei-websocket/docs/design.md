@@ -1,1216 +1,392 @@
 # aifei-websocket 设计文档
 
-本文是 `aifei-websocket` 的设计事实来源：定位、契约与验收以本文为准。面向使用者（安装 / 用法 / 配置）的说明另见 `README.md`；面向开发代理的约束另见模块 `AGENTS.md`。
+本文是 `aifei-websocket` 契约、内部结构与设计取舍的事实来源。用法与配置示例见 [README.md](../README.md)，测试分层与用例清单见 [testing.md](testing.md)，开发约束见 [AGENTS.md](../AGENTS.md)。
 
----
+## 定位与边界
 
-## 1. 模块定位与设计原则
+`aifei-websocket` 为 aifei 应用补齐 WebSocket 双向通信能力，含两个**独立装配、独立生命周期、不共用接口**的子能力：
 
-### 1.1 定位
+- **客户端**（`WebSocketClient`）：主动出站连接第三方 WebSocket 服务，收发文本 / 二进制消息；心跳与断线自动重连内建。
+- **服务端**（`WebSocketServer`）：让 aifei 应用接受 WebSocket 连接、管理会话、广播消息；心跳内建。
 
-`aifei-websocket` 是 Aifei 的**基础能力模块**：为 Aifei 应用补齐框架未覆盖的 WebSocket 基础能力，含两个子能力：
+明确不做（边界）：
 
-- **client（客户端能力）**：应用主动出站连接第三方 WS 服务，含心跳保活与自动重连。
-- **server（服务端能力）**：Aifei 应用接收 WS 连接，管理会话与广播。
+- 不做发送队列、背压、投递保证与重试补偿；非 `OPEN` 发送直接失败并丢弃，缓冲与补发由业务侧表达（README「深入使用」给出可直接复制的业务示例）。
+- 服务端只支持明文 `ws`（监听地址固定为通配地址，无证书 / 私钥配置），需要 TLS 时由前置代理终结；客户端支持 `ws` 与 `wss`。
+- 不做 `permessage-deflate` 压缩、`Sec-WebSocket-Protocol` 子协议协商与扩展协商。
+- 服务端不做空闲会话回收，由业务用 `sessions()` + 自己的活跃度判定与定时任务表达。
+- 不做多后端 / SPI / 注册表 / `type` 配置：传输层唯一内建实现（纯 JDK），`WebSocketUtil` 与两个插件直接构造实现类。
+- 不做鉴权、签名、重连终态与重连回调。
 
-**WebSocket 不在 Aifei 框架白名单内**（框架自身零第三方依赖、服务端为 Undertow）。因此本模块是**自研能力模块**：传输层基于 `java.net.Socket` / `javax.net.ssl.SSLSocket` 自实现 RFC6455，**运行时零第三方依赖**；公共 API 零第三方类型、零框架类型。
+### 公共面收敛纪律
 
-### 1.4 公共面收敛纪律（硬约束）
+- 根包 `cn.hg.aifei.websocket` 的公共类型**精确 9 个**（由架构门禁 `publicSurfaceExact` 断言）；另有装配包 `cn.hg.aifei.websocket.aifei` 的两个插件类。新增、改名或删除公共类型须先过设计决策。
+- 公共 API 零第三方类型、零框架类型；`cn.aifei.*` 只允许出现在 `aifei` 装配包。
+- `internal` 包是实现细节，不是承诺 API：其类可以 `public`（供跨包调用），消费方不得引用。
+- 不设 `spi` 包，不引入 `ServiceLoader` 或任何注册机制。
 
-| # | 纪律 |
-| --- | --- |
-| 1 | **公共 API 零第三方类型**：全模块**禁止**出现 `org.java_websocket.*`（旧版 Java-WebSocket 后端已删除） |
-| 2 | **公共 API 零框架类型**：`cn.aifei.*`（除本模块 `cn.hg.aifei.websocket.*`）只允许出现在 `cn.hg.aifei.websocket.aifei` 接入包 |
-| 3 | 根包公共类型**逐个列出并说明职责**（现为 15 个）；新增公共类型须先更新本文契约 |
-| 4 | **零第三方运行时依赖**：仅 `cn.aifei:aifei`（`provided`）；传输自实现，消费方无需自带任何传输库 |
-| 5 | Java 8 语法与 API；主 JAR class major version = 52 |
-| 6 | 每类规则只有一个定义点（校验 / 退避 / 状态迁移 / 回调保护 / 会话登记 / 编解码） |
+### 设计原则
 
-> 第 1、2 条由架构门禁测试 `ArchitectureBoundaryTest` 强制（见 §6.8），不得放宽或绕过。
+- **先想怎么用，再想怎么实现**：对外只有两个可观察量——连接是否存在与 `isOpen()`；用户不需要记忆状态枚举与合法迁移顺序，`connect()` / `close()` / `start()` / `stop()` 一律幂等。
+- **行为内置而非配置**：心跳默认开启（30 秒）、客户端断线自动重连且无限重试、广播自动跳过不可用会话。
+- **单一关闭收敛点**：所有连接终结路径收敛到一处，保证 `onClose` 恰好一次、`reason` 永不为 `null`。
+- **失败语义统一**：运行态故障只有 `WebSocketException`；参数与配置错误为 `IllegalArgumentException`；连接未就绪时发送为 `IllegalStateException`。
+- **每类规则唯一定义点**：见「唯一定义点」，实现类不得复制。
 
-### 1.5 设计原则六条
-
-1. **接口极简、实现无关**：使用者只依赖根包接口与 `WebSocketUtil` 工厂；通过 `@Inject` 取装配好的实例。
-2. **内建传输、零依赖**：传输实现唯一且内建（`internal.jdk`，自实现 RFC6455），**无 SPI 扩展点、无 `type` 配置**；使用者只面对根包接口，换实现不是使用场景。
-3. **双向解耦**：client 与 server 各自独立装配、独立生命周期，只装其中一个不需要另一个。
-4. **行为契约可测**：状态机、退避、重连联动、空闲回收等全部精确到「可写断言」的程度。
-5. **保持极简**：不做未被需求驱动的抽象；一次性的小能力不引入多余层次。
-6. **兼容 Java 8**：代码、依赖与公开 API 均以 Java 8 为基线。
-
----
-
-## 2. 术语表
-
-对齐 aifei-cache「实例名 / 缓存名 / 命名空间」三层命名的清晰度，本模块各层各管一件事：
+## 术语
 
 | 术语 | 含义 | 归属 |
 | --- | --- | --- |
-| **子能力名** | `client` / `server`：模块内的两个子能力 | §1.1 |
-| **消息** | `Message`：一次 WS 数据载荷，文本或二进制二选一 | 根包 |
-| **编解码器** | `MessageCodec`：业务对象 ↔ `Message` 的转换实现，由消费方注入 | 根包 |
+| **子能力** | `client` / `server`：模块内两个独立子能力，不共用接口 | 根包 |
 | **会话** | `WebSocketSession`：服务端侧一条已建立的连接 | 根包 |
-| **会话标识** | `WebSocketSession.id()`：服务端实例内唯一、连接存续期间稳定的字符串 | 实现层生成 |
-| **连接状态** | `ConnectionState`：`CONNECTING` / `OPEN` / `CLOSING` / `CLOSED`，客户端与会话共用 | 根包 |
-| **心跳** | RFC6455 ping/pong **控制帧**，由传输层（`internal.jdk`）按 `heartbeatSeconds` 自动收发；不进入 `Message` | 传输层 |
-| **探活超时** | 传输层在 `1.5 × heartbeatSeconds` 内未收到 pong 即判定连接丢失并关闭 | 传输层 |
-| **自动重连** | 客户端在连接丢失后按**指数退避 + 抖动**重新建连；**用户主动 `close()` 不触发** | 客户端 |
-| **空闲会话** | 服务端侧长时间未收到任何入站帧的会话，按 `sessionIdleTimeoutSeconds` 回收 | 服务端 |
+| **会话标识** | `WebSocketSession.id()`：进程内自增十进制字符串，连接存续期间稳定、不复用 | `internal.JdkWebSocketSession` |
+| **连接对象** | `JdkWebSocketConnection`：一条连接的传输内核，每次建连新建、不可复用 | `internal` |
+| **心跳** | RFC6455 ping / pong **控制帧**，两端按 `heartbeat-seconds` 自动收发；不上浮为消息、不产生回调 | `internal.JdkWebSocketConnection` |
+| **探活超时** | `1.5 × heartbeat-seconds` 内未收到 pong 即判定连接丢失并收敛 | `internal.JdkWebSocketConnection` |
+| **自动重连** | 客户端在连接终结且用户未 `close()` 时按退避无限重试 | `internal.JdkWebSocketClient` |
+| **无关闭帧** | 连接终结时没有可用关闭帧（对端断开、握手失败、心跳超时等），回调 `code = -1` | 关闭收敛 |
+| **用户关闭标记** | 客户端 `close()` 置位、`connect()` 清除的标记，置位期间不安排自动重连 | `internal.JdkWebSocketClient` |
 
-> 术语在 README、design、AGENTS、代码注释中必须一致，不得各写一套叫法。
+## 公共接口
 
----
+### 类型清单
 
-## 3. 包结构设计
-
-```
-cn.hg.aifei.websocket                    根包：公共 API（零第三方类型 / 零框架类型，15 个公共类型）
-cn.hg.aifei.websocket.internal           非承诺 API：共享校验 / 保护 / 编解码工具（4 个）
-cn.hg.aifei.websocket.internal.jdk       非承诺 API：唯一内建传输实现（自实现 RFC6455，纯 JDK）
-cn.hg.aifei.websocket.aifei              接入包：aifei 装配入口（★ 唯一允许出现 cn.aifei.* 框架类型的包）
-```
-
-> **不再有 `spi` 包**：`MessageCodec` 已移入根包，`WebSocketProvider` / `AbstractWebSocketProvider` 随 provider 扩展点一并删除。
-> `internal.jdk` 属**内部实现**：不计入公共 API、不受兼容性承诺。其中实现类因装配需要可声明为 `public`，但**明确不是公共 API**，不得被消费方引用。
-
-### 3.1 根包公共类型（15 个，逐个说明职责）
-
-| 类型 | 修饰 | 职责 |
+| 类型 | 形态 | 职责 |
 | --- | --- | --- |
-| `WebSocketClient` | interface | 客户端能力接口：建连 / 发消息 / 关闭 / 状态自述 |
-| `ClientListener` | interface | 客户端回调：`onOpen` / `onMessage` / `onClose` / `onError` + 重连事件 |
-| `WebSocketServer` | interface | 服务端能力接口：启停 / 会话集合 / 广播 |
-| `ServerListener` | interface | 服务端回调：服务器级 + 会话级（会话随回调传入，不另立 `SessionListener`） |
-| `WebSocketSession` | interface | 服务端侧单条连接：标识 / 状态 / 收发 / 关闭 |
-| `ConnectionState` | enum | 连接状态枚举，客户端与会话共用 |
-| `Message` | final class | 文本 + 二进制统一消息载体（不可变） |
-| `WebSocketConfig` | abstract class | 两端公共配置：编解码器 / 心跳（**无 `type` 字段**） |
-| `ClientConfig` | final class | 客户端配置：URI / 连接超时 / 自动重连参数 / 请求头 |
-| `ServerConfig` | final class | 服务端配置：监听地址 / 端口 / 空闲回收 / 连接参数 |
-| `WebSocketException` | class | 运行态故障**基类**（非用户错误） |
-| `WebSocketConnectionException` | class | 建连、传输、收发失败（运行态故障） |
-| `WebSocketCodecException` | class | 编解码失败（运行态故障） |
-| `WebSocketUtil` | final class | 程序化工厂：由 `ClientConfig` / `ServerConfig` 创建客户端 / 服务端（免 Prop、免框架） |
-| `MessageCodec` | interface | 业务对象 ↔ `Message` 的编解码契约，由消费方实现并注入（**已从 `spi` 包移入根包**；`spi` 包已删除） |
+| `WebSocketClient` | 接口 | 客户端：建连、关闭、收发、是否可收发 |
+| `ClientListener` | 接口（5 个 `default` 方法） | 客户端回调：建连、文本、二进制、关闭、故障 |
+| `WebSocketServer` | 接口 | 服务端：启停、状态、端口、会话快照、广播 |
+| `ServerListener` | 接口（5 个 `default` 方法） | 服务端回调：会话打开、文本、二进制、会话关闭、故障 |
+| `WebSocketSession` | 接口 | 会话：标识、远端地址、是否可收发、发送、关闭 |
+| `ClientConfig` | `final` 类，静态工厂 + 链式 setter | 客户端配置：目标地址、心跳间隔、握手附加请求头 |
+| `ServerConfig` | `final` 类，静态工厂 + 链式 setter | 服务端配置：监听端口、心跳间隔 |
+| `WebSocketException` | `RuntimeException` 子类 | 唯一运行态故障类型 |
+| `WebSocketUtil` | `final` 类，私有构造，纯静态 | 程序化创建客户端 / 服务端实例 |
 
-### 3.2 `internal` 包（非承诺 API，4 个）
+装配包 `cn.hg.aifei.websocket.aifei`：`WebSocketClientPlugin`、`WebSocketServerPlugin`（两个 `Plugin` 实现）。
 
-| 类型 | 职责 |
+### WebSocketClient
+
+| 方法 | 契约 |
 | --- | --- |
-| `Backoff` | 指数退避 + 抖动的**纯函数**（可独立单测） |
-| `ListenerGuard` | 回调保护：吞掉监听器异常并转投 `onError`，保证不污染传输线程 |
-| `WebSocketValidator` | 参数 / 配置校验的**唯一定义点**（`requireType` 已删除） |
-| `MessageCodecs` | 业务对象 → `Message` 的编码入口，`send(Object)` / `broadcast(Object)` 的**唯一编解码定义点** |
+| `connect()` | 异步发起建连，不阻塞调用方；已有连接对象（建连中 / `OPEN` / 关闭中）时为无操作、不抛异常；发起前取消待定重连并清除用户关闭标记与退避计数 |
+| `close()` | 关闭当前连接（发关闭帧 `1000`、原因 `""`）并取消待定重连；置用户关闭标记，此后不再自动重连直到再次 `connect()`；无连接对象时只置标记；幂等 |
+| `send(String text)` / `send(byte[] bytes)` | 仅 `isOpen()` 时成功；`null` 抛 `IllegalArgumentException`；非 `OPEN` 抛 `IllegalStateException` 且消息丢弃（不排队）；写出失败抛 `WebSocketException` |
+| `isOpen()` | 当前连接已 `OPEN` 且可收发 |
 
-### 3.3 实现包 `internal.jdk`（非承诺 API，7 个）
+### ClientListener
 
-| 类型 | 职责 |
+所有方法均为 `default` 空实现，监听器按需覆写任意方法。
+
+| 回调 | 契约 |
 | --- | --- |
-| `Rfc6455Handshake` | HTTP Upgrade 握手的**唯一定义点**：客户端请求头生成与响应校验、服务端请求解析与 `Sec-WebSocket-Accept` 计算（`Base64(SHA1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))`） |
-| `Rfc6455FrameCodec` | 帧编解码的**唯一定义点**：opcode / FIN / 掩码、7 / 16 / 64 位长度字段、控制帧处理、分片（`continuation`）聚合（含 16 MiB 上限） |
-| `JdkSocketUtil` | Socket 创建与连接超时、`wss` 的 `SSLSocket` 与**主机名校验**、远端地址格式化、安全关闭 |
-| `JdkWebSocketConnection` | 单条连接的传输体：读线程收帧 / 写侧发帧、心跳调度与探活、关闭握手与关闭码映射 |
-| `JdkWebSocketClient` | 客户端实现：状态机、发送前置校验、编解码与自动重连编排都在本类；每次建连新建连接对象 |
-| `JdkWebSocketServer` | 服务端实现：会话登记 / 注销、广播、空闲回收与启停都在本类；`ServerSocket` 接受连接并登记会话 |
-| `JdkWebSocketSession` | 会话实现：包装 `JdkWebSocketConnection`，以进程内静态原子计数生成会话标识 |
-
-> 类名以最终实现为准；本包内**不得**出现任何第三方类型，也不得出现 `cn.aifei.*` 框架类型。
-> 旧版 `javawebsocket` 包（`JavaWebSocketProvider` / `JavaWebSocketClient` / `JavaWebSocketServer` / `JavaWebSocketSession` / `JavaWebSocketSupport`）已随 Java-WebSocket 依赖一并删除。
-
-### 3.4 接入包 `aifei`（3 个）
-
-| 类型 | 修饰 | 职责 |
-| --- | --- | --- |
-| `WebSocketClientPlugin` | public | 客户端装配入口：读 `Prop` → 构建 JDK 实现 → 建连 → `@Inject` 注册 |
-| `WebSocketServerPlugin` | public | 服务端装配入口：读 `Prop` → 构建 JDK 实现 → 启动 → `@Inject` 注册 |
-| `WebSocketConfigLoader` | 包级私有 | `Prop` → `WebSocketConfig` 的**唯一定义点**（键名与解析集中于此；**不再读 `websocket.client.type` / `websocket.server.type`**） |
-
-### 3.5 门禁断言对象（第三方 / 框架类型分布与公共面）
-
-| 类型族 | 允许出现的包 | 断言 |
-| --- | --- | --- |
-| `org.java_websocket.*` | **全模块禁止**（旧版 Java-WebSocket 后端已删除） | `ArchitectureBoundaryTest#noJavaWebsocketReference` |
-| `cn.aifei.*`（除 `cn.hg.aifei.websocket.*`） | 仅 `cn.hg.aifei.websocket.aifei` | `ArchitectureBoundaryTest#frameworkOnlyInBridgePackage` |
-| `java.sql.*` | **全模块禁止**（不再检查 Undertow，见 §6.8 注） | `ArchitectureBoundaryTest#noSqlReference` |
-| 接入包 `cn.hg.aifei.websocket.aifei`（存在性） | 必须存在且非空（`WebSocketClientPlugin.java` / `WebSocketServerPlugin.java` 齐备）；且根包公共类型**精确 15 个**、**不存在 `spi` 包** | `ArchitectureBoundaryTest#aifeiBridgePackageExists` + `#publicSurfaceExact` |
-
----
-
-## 4. 公共接口契约
-
-> 全部签名以 **Java 8** 为准。公共成员必须书写 javadoc（`@param` / `@return` / `@throws`），本文只给契约要点。
-
-### 4.1 客户端：`WebSocketClient`
-
-```java
-public interface WebSocketClient {
-
-    void connect();
-
-    void close();
-
-    void close(int code, String reason);
-
-    void send(String text);
-
-    void send(byte[] bytes);
-
-    void send(Object payload);
-
-    ConnectionState state();
-
-    boolean isOpen();
-
-    String remoteAddress();
-}
-```
-
-**契约**
-
-- `connect()`：**异步**。立即返回，建连结果经 `ClientListener` 回调。状态 `CLOSED → CONNECTING →`（成功）`OPEN` /（失败）`CLOSED`。
-  - 允许从 `CLOSED`（含初始态、以及先前被关闭后）发起；**重复**在 `CONNECTING` / `OPEN` / `CLOSING` 期间调用抛 `IllegalStateException`（用户错误）。
-  - 每次调用都**新建传输连接对象**（连接对象不可复用）。
-- `close()`：**异步、幂等**。发出正常关闭握手（关闭码 `1000`），状态 `→ CLOSING → CLOSED`；已在 `CLOSED` 时为无操作；在 `CONNECTING` 期间调用则中止本次建连并回到 `CLOSED`。**`close()` 之后不得再触发自动重连**。
-- `close(int code, String reason)`：带关闭码与原因的关闭。`code` 必须在 `[1000, 4999]`，否则抛 `IllegalArgumentException`。
-- `send(String)` / `send(byte[])`：**仅 `OPEN` 时成功**；否则抛 `IllegalStateException`（用户错误），消息**不进任何队列、被丢弃**。参数为 `null` 抛 `IllegalArgumentException`。
-- `send(Object payload)`：经 `internal.MessageCodecs` 用配置的 `MessageCodec` 编码为 `Message` 再发送；未配置编解码器时抛 `IllegalStateException`（aifei 装配路径由 §4.12 的 3 参构造器配置）；编码失败抛 `WebSocketCodecException`。
-  - `payload` 为 `null` 抛 `IllegalArgumentException`。
-- `state()`：当前连接状态（见 §6.4）。
-- `isOpen()`：`state() == OPEN` 的便捷方法。
-- `remoteAddress()`：远端地址的字符串形式（如 `192.0.2.10:54321`）；未连接返回 `null`。
-- **线程安全**：本接口所有方法可从任意线程调用（含回调线程，见 §6.7）。
-- **阻塞等待**：不提供 `connectBlocking` / `closeBlocking`；调用方用 `ClientListener` + `CountDownLatch` 自行等待（README 给出示例）。
-
-### 4.2 客户端回调：`ClientListener`
-
-```java
-public interface ClientListener {
-
-    void onOpen();
-
-    void onMessage(Message message);
-
-    void onClose(int code, String reason, boolean remote);
-
-    void onError(Throwable error);
-
-    default void onReconnect(int attempt, long delayMillis) {
-    }
-
-    default void onReconnectExhausted(int attempts, Throwable lastError) {
-    }
-}
-```
-
-**契约**
-
-- `onOpen`：连接（含重连）建立成功时触发一次；**每次成功建连都会触发**。
-- `onMessage`：收到一条文本或二进制数据帧时触发；参数永不为 `null`。
-- `onClose`：连接关闭时触发一次。`remote` 为 `true` 表示由对端发起。**无论是否重连、无论用户主动还是异常（含初始握手失败），都恰好触发一次**；所有连接尝试的终结都走同一条关闭收敛路径，无可用关闭帧时 `code = -1`。
-- `onError`：运行态故障（连接失败、传输 IO 错误、协议错误）触发；参数为 `WebSocketConnectionException`（对底层异常类型的包装，**不外泄第三方类型**）。
-- `onReconnect(int attempt, long delayMillis)`：**默认空实现**。即将进行第 `attempt` 次重连（从 `1` 起）且已算出退避时长 `delayMillis` 时触发。
-- `onReconnectExhausted(int attempts, Throwable lastError)`：**默认空实现**。连续 `attempts` 次重连仍失败、放弃重连时触发一次；此后不再重试，直到再次显式 `connect()`。
-- **触发次序**：一次连接丢失的完整回调次序为 `onError`（若有）`→ onClose → onReconnect`（若重连）`→`（成功）`onOpen` /（耗尽）`onReconnectExhausted`。
-- **监听器异常**：回调内抛出的异常被 `ListenerGuard` 捕获并转投 `onError`，**不传播到传输线程**（后续回调不受影响）。
-
-### 4.3 服务端：`WebSocketServer`
-
-```java
-public interface WebSocketServer {
-
-    void start();
-
-    void stop();
-
-    boolean isStarted();
-
-    int port();
-
-    Collection<WebSocketSession> sessions();
-
-    void broadcast(String text);
-
-    void broadcast(byte[] bytes);
-
-    void broadcast(Object payload);
-}
-```
-
-**契约**
-
-- `start()`：绑定并开始接受连接。`CONFIG` 中 `port = 0` 表示由系统分配随机端口，实际端口经 `port()` 读取。重复 `start()` 抛 `IllegalStateException`。
-- `stop()`：停止接受新连接，向全部会话发出关闭帧（关闭码 `1001`，即 RFC6455 的 GOING_AWAY）并释放监听端口。**幂等**；未启动时为无操作。底层 `InterruptedException` 被包装为 `WebSocketException`（不抛受检异常）。
-- `isStarted()`：是否已启动且未停止。
-- `port()`：实际绑定端口；未启动返回 `0`。
-- `sessions()`：当前**已登记**会话的**不可变快照**；可能包含正在关闭中的会话。
-- `broadcast(String)` / `broadcast(byte[])`：向**全部会话**广播；对**已关闭会话静默跳过**（不抛异常）。无会话时为无操作。参数为 `null` 抛 `IllegalArgumentException`。
-- `broadcast(Object payload)`：经 `internal.MessageCodecs` 用服务端配置的编解码器编码后广播；未配置编解码器抛 `IllegalStateException`（aifei 装配路径由 §4.12 的 3 参构造器配置）；编码失败抛 `WebSocketCodecException`；`payload` 为 `null` 抛 `IllegalArgumentException`。
-- **线程安全**：所有方法可从任意线程调用；**禁止在服务端回调内调用 `stop()`**（见 §6.7）。
-
-### 4.4 服务端回调：`ServerListener`
-
-```java
-public interface ServerListener {
-
-    void onOpen(WebSocketSession session);
-
-    void onMessage(WebSocketSession session, Message message);
-
-    void onClose(WebSocketSession session, int code, String reason, boolean remote);
-
-    default void onStart() {
-    }
-
-    default void onStop() {
-    }
-
-    default void onError(WebSocketSession session, Throwable error) {
-    }
-}
-```
-
-**契约**
-
-- `onOpen`：新会话登记完成、可收发后触发一次。
-- `onMessage`：该会话收到一条数据帧时触发；典型的"回声"写法（在回调内 `session.send(text)`）安全。
-- `onClose`：会话注销前触发一次；`session` 仍可读取 `id()` / `remoteAddress()`，但 `send` 会失败。
-- `onStart()`：**默认空实现**。服务端绑定成功、开始接受连接时触发。
-- `onStop()`：**默认空实现**。服务端停止完成后触发。
-- `onError(WebSocketSession session, Throwable error)`：**默认空实现**。`session` 为相关会话；服务器级错误（`session == null`）时也为 `null`。
-- **不设独立 `SessionListener`**：会话级回调全部随 `session` 参数传入，独立接口会复制全部签名而无额外能力。
-- **监听器异常**：同 `ClientListener`，由 `ListenerGuard` 捕获并转投 `onError`。
-
-### 4.5 会话：`WebSocketSession`
-
-```java
-public interface WebSocketSession {
-
-    String id();
-
-    ConnectionState state();
-
-    boolean isOpen();
-
-    String remoteAddress();
-
-    void send(String text);
-
-    void send(byte[] bytes);
-
-    void send(Object payload);
-
-    void close();
-
-    void close(int code, String reason);
-}
-```
-
-**契约**
-
-- `id()`：本服务端实例内唯一、连接存续期间稳定的标识（实现层生成，格式不承诺）。
-- `state()` / `isOpen()`：该会话的连接状态；语义与客户端同源。
-- `remoteAddress()`：远端地址字符串；不可用时返回 `null`。
-- `send*`：**仅 `OPEN` 时成功**，否则抛 `IllegalStateException`；语义与 `WebSocketClient#send*` 一致（含 `send(Object)` 经 `MessageCodecs` 的编码规则）；`send(String)` / `send(byte[])` 参数为 `null` 抛 `IllegalArgumentException`。
-- `close()` / `close(int, String)`：关闭该会话；幂等；语义与客户端 `close*` 一致（关闭码范围 `[1000, 4999]`）。服务端侧**不做自动重连**。
-
-### 4.6 连接状态：`ConnectionState`
-
-```java
-public enum ConnectionState {
-    CONNECTING,
-    OPEN,
-    CLOSING,
-    CLOSED
-}
-```
-
-- 客户端与会话**共用**同一枚举。
-- 语义与 W3C / RFC6455 一致：`CONNECTING`（握手进行中）、`OPEN`（可收发）、`CLOSING`（关闭握手进行中）、`CLOSED`（已关闭或从未连接）。
-- > **命名说明**：统一使用 `ConnectionState` 以同时服务客户端与服务端会话，**不另立 `SessionState`**。
-
-### 4.7 消息：`Message`
-
-```java
-public final class Message {
-
-    public static Message text(String text);
-
-    public static Message binary(byte[] bytes);
-
-    public boolean isText();
-
-    public String asText();
-
-    public byte[] asBytes();
-
-    public int size();
-}
-```
-
-**契约**
-
-- **不可变**：`binary(byte[])` 对入参做**防御性拷贝**，`asBytes()` 返回**副本**；`text(String)` 要求非 `null`。
-- `isText()`：是否为文本消息。
-- `asText()`：返回文本内容；**二进制消息时抛 `IllegalStateException`**。
-- `asBytes()`：返回二进制内容；**文本消息时抛 `IllegalStateException`**。
-- `size()`：载荷字节数（文本为 UTF-8 编码后长度）。
-- `equals` / `hashCode` / `toString` 按「类型 + 内容」实现，便于测试断言。
-- **零第三方类型**：不暴露 `ByteBuffer`、不暴露任何 JSON 库类型。
-
-### 4.8 编解码：`MessageCodec`（根包）
-
-> **包位置**：`cn.hg.aifei.websocket.MessageCodec`。原属 `spi` 包，随 provider 扩展点删除后**移入根包**；本模块**不再有 `spi` 包**。
-
-```java
-public interface MessageCodec {
-
-    Message encode(Object payload);
-
-    <T> T decode(Message message, Class<T> type);
-}
-```
-
-**契约**
-
-- `encode`：业务对象 → 线缆消息（文本或二进制由实现决定）。`payload` 为 `null` 抛 `IllegalArgumentException`；编码失败抛 `WebSocketCodecException`。
-- `decode`：线缆消息 → 业务对象。`message` 或 `type` 为 `null` 抛 `IllegalArgumentException`；解码失败抛 `WebSocketCodecException`。
-- **本模块不内置任何 JSON 实现**（不引入 fastjson2 / jackson）。消费方自行实现（例如基于 `aifei-json`），经 `ClientConfig#setCodec` / `ServerConfig#setCodec` 注入。契约签名不含第三方类型，因此实现类可用任意库。
-
-### 4.9 配置：`WebSocketConfig` / `ClientConfig` / `ServerConfig`
-
-```java
-public abstract class WebSocketConfig {
-
-    public MessageCodec codec();
-
-    public int heartbeatSeconds();
-
-    public WebSocketConfig setCodec(MessageCodec codec);
-
-    public WebSocketConfig setHeartbeatSeconds(int seconds);
-}
-```
-
-- **子类协变覆写**：`ClientConfig` / `ServerConfig` 各自覆写 `setCodec` / `setHeartbeatSeconds` 并返回**具体配置类型**，与子类自身 setter 任意顺序混排都能继续链式调用（`new ClientConfig().setCodec(codec).setUri(uri)` 与 `new ClientConfig().setUri(uri).setCodec(codec)` 均可编译）。
-- **无 `type` 字段**（已删除）：传输实现唯一且内建，`WebSocketConfig` 不再持有后端类型，`setType` / `type()` 一并删除；`WebSocketConfigLoader` 不再读 `websocket.client.type` / `websocket.server.type` 两个键。基类仍为 `abstract class`，不可直接实例化。
-- `codec`：编解码器，可为 `null`（表示不使用对象编解码）。**两条注入路径**：程序化（`WebSocketUtil`）经 `setCodec` 注入；aifei 装配路径经 §4.12 的 **3 参构造器**注入（`WebSocketConfigLoader` 不解析 codec）。
-- `heartbeatSeconds`：心跳间隔（秒），`0` 表示禁用。取值范围 `[0, 2147483]`（上限保证 `heartbeatSeconds × 1000` 换算毫秒后不溢出 `int`；超限抛 `IllegalArgumentException`）。
-
-```java
-public final class ClientConfig extends WebSocketConfig {
-
-    // uri (String, 必填, ws:// 或 wss://)
-    // connectTimeoutMillis (int, 默认 5000, 范围 [1, ...])
-    // autoReconnect (boolean, 默认 false)
-    // maxRetries (int, 默认 5, 范围 [1, 2147483])          连续失败重试上限
-    // initialRetryDelayMillis (long, 默认 500, 范围 [1, ...])
-    // maxRetryDelayMillis (long, 默认 30000, 范围 [>= initialRetryDelayMillis])
-    // retryJitterRatio (double, 默认 0.2, 范围 [0.0, 1.0])
-    // headers (Map<String,String>, 默认空; 握手附加请求头)
-
-    public String uri();
-    public ClientConfig setUri(String uri);
-    public int connectTimeoutMillis();
-    public ClientConfig setConnectTimeoutMillis(int millis);
-    public boolean isAutoReconnect();
-    public ClientConfig setAutoReconnect(boolean autoReconnect);
-    public int maxRetries();
-    public ClientConfig setMaxRetries(int maxRetries);
-    public long initialRetryDelayMillis();
-    public ClientConfig setInitialRetryDelayMillis(long millis);
-    public long maxRetryDelayMillis();
-    public ClientConfig setMaxRetryDelayMillis(long millis);
-    public double retryJitterRatio();
-    public ClientConfig setRetryJitterRatio(double ratio);
-    public Map<String, String> headers();
-    public ClientConfig setHeaders(Map<String, String> headers);
-
-    @Override public ClientConfig setCodec(MessageCodec codec);
-    @Override public ClientConfig setHeartbeatSeconds(int seconds);
-}
-```
-
-```java
-public final class ServerConfig extends WebSocketConfig {
-
-    // host (String, 默认 "0.0.0.0")
-    // port (int, 默认 0 = 由系统分配随机端口, 范围 [0, 65535])
-    // reuseAddress (boolean, 默认 true)
-    // sessionIdleTimeoutSeconds (int, 默认 0 表示禁用, 范围 [0, ...])
-    // maxPendingConnections (int, 默认 -1 表示不设置, 范围 [-1, 65535])
-
-    public String host();
-    public ServerConfig setHost(String host);
-    public int port();
-    public ServerConfig setPort(int port);
-    public boolean isReuseAddress();
-    public ServerConfig setReuseAddress(boolean reuseAddress);
-    public int sessionIdleTimeoutSeconds();
-    public ServerConfig setSessionIdleTimeoutSeconds(int seconds);
-    public int maxPendingConnections();
-    public ServerConfig setMaxPendingConnections(int maxPendingConnections);
-
-    @Override public ServerConfig setCodec(MessageCodec codec);
-    @Override public ServerConfig setHeartbeatSeconds(int seconds);
-}
-```
-
-**契约**
-
-- 配置对象是**可变 POJO**，但只在「构建实例」时被读取一次；构建完成后**再修改配置对象不影响已构建的实例**（等价于装配后不可变）。
-- 字段级校验在 setter 内完成（`WebSocketValidator` 是唯一定义点）；跨字段校验（如 `maxRetryDelayMillis ≥ initialRetryDelayMillis`、`uri` 协议合法）在**构建时**完成。
-- **`ServerConfig.port` 的「必填」语义下沉到接入层**：API 层 `port` 默认 `0`（= 由系统分配随机端口），setter 仅校验 `[0, 65535]`，**不做必填判定**；配置键 `websocket.server.port` 缺失时由 `WebSocketConfigLoader` 抛错，表现为**应用启动失败**（见 §4.12）。
-
-### 4.10 工厂：`WebSocketUtil`
-
-```java
-public final class WebSocketUtil {
-
-    public static WebSocketClient createClient(ClientConfig config, ClientListener listener);
-
-    public static WebSocketServer createServer(ServerConfig config, ServerListener listener);
-
-    private WebSocketUtil() {
-    }
-}
-```
-
-**契约**
-
-- **直接构建内建 JDK 实现**（`internal.jdk.JdkWebSocketClient` / `JdkWebSocketServer`），不经任何注册表或 provider；与两个装配入口走同一条路径。
-- `config` / `listener` 为 `null` 抛 `IllegalArgumentException`。
-- 返回的实例**不会自动 `connect` / `start`**：由调用方决定（装配入口会替你 connect / start）。
-- 供「非 aifei 环境」或「程序化、多连接」场景使用；**程序化路径可自行创建任意多个实例**（aifei 装配路径为单客户端 + 单服务端，不引入实例名与 `use(name)` 门面）。
-- **对象编解码**经 `config.setCodec(...)` 注入；未配置时 `send(Object)` / `broadcast(Object)` 按 §4.1 / §4.3 抛 `IllegalStateException`（aifei 装配路径由 §4.12 的 3 参构造器配置）。
-
-### 4.11 异常模型
-
-```
-RuntimeException
-└─ WebSocketException                （运行态故障基类）
-   ├─ WebSocketConnectionException   （建连 / 传输 / 收发失败）
-   └─ WebSocketCodecException        （编解码失败）
-```
-
-**用户错误 vs 运行态故障的分线**
-
-| 类别 | 异常 | 触发场景（示例） |
-| --- | --- | --- |
-| **用户错误** | `IllegalArgumentException` | 参数为 `null`、`uri` 协议非法、`port` 越界、`retryJitterRatio` 越界、关闭码越界 |
-| **用户错误** | `IllegalStateException` | 重复 `connect`、`send` 时非 `OPEN`、未配置编解码器却调 `send(Object)`、`Message.asText()` 类型不符、重复 `start` |
-| **运行态故障** | `WebSocketConnectionException` | 建连失败、传输 IO 错误、协议错误（帧解码失败 / 分片超限等）、`send` 时传输层报错 |
-| **运行态故障** | `WebSocketCodecException` | `MessageCodec.encode` / `decode` 抛错 |
-| **运行态故障** | `WebSocketException` | 其它运行态故障（如 `stop` 时的线程中断包装） |
-
-- **不外泄第三方异常**：底层 `IOException` / `SSLException` / 协议错误一律包装为上述类型后再交给调用方或 `onError`。
-- 异常消息中**不得**包含任何第三方类型名（保证公共面零第三方类型）。
-
-### 4.12 装配入口：两个 `Plugin`
-
-```java
-public class WebSocketClientPlugin implements cn.aifei.plugin.Plugin {
-
-    // 2 参：不使用对象编解码（语义等价 codec = null）
-    public WebSocketClientPlugin(Prop prop, ClientListener listener);
-
-    // 3 参：注入 MessageCodec（对象编解码）
-    public WebSocketClientPlugin(Prop prop, ClientListener listener, MessageCodec codec);
-}
-```
-
-```java
-public class WebSocketServerPlugin implements cn.aifei.plugin.Plugin {
-
-    // 2 参：不使用对象编解码（语义等价 codec = null）
-    public WebSocketServerPlugin(Prop prop, ServerListener listener);
-
-    // 3 参：注入 MessageCodec（对象编解码）
-    public WebSocketServerPlugin(Prop prop, ServerListener listener, MessageCodec codec);
-}
-```
-
-**论证：为什么是两个入口而不是一个 `WebSocketPlugin`**
-
-- 两个子能力**生命周期独立**：只出站连第三方服务的应用不需要监听端口；只做服务端的应用不需要出站连接。合成一个入口会强制二者同时配置。
-- 配置域独立：`websocket.client.*` 与 `websocket.server.*` 互不依赖。
-- 与 aifei-cache「一个 `Plugin` = 一件被装配的事」的粒度一致：这里就是「装配一个客户端」+「装配一个服务端」两件事。
-- **每个入口各有 2 参 / 3 参两个构造器**：监听器与编解码器都是**对象引用**（`Prop` 里表达不了），因此都走构造参数；3 参版用于注入 `MessageCodec`。
-
-**`Plugin` 契约（对齐 aifei-cache，均实测自框架源码 `cn.aifei.plugin.Plugin`：仅 `start()` / `stop()` 两个方法）**
-
-- 构造函数**只保留 `Prop` / 监听器 / 编解码器的引用**（仅守卫 `null`），不解析、不校验、不建连、不监听端口，也不把 `codec` 写进配置对象；配置错误的表现是**应用启动失败**。
-- `websocket.server.port` 为**接入层必填键**：缺失时由 `WebSocketConfigLoader` 抛错，表现为**应用启动失败**（API 层 `port` 默认 `0` 表示随机端口，见 §4.9；「必填」只在接入层施加）。
-- `start()` 内：解析配置 → **若 `codec != null` 则先 `setCodec` 进配置对象** → 构建 JDK 实现 → **建连（客户端）/ 启动（服务端）** → 写入 `AopKit` 单例（使 `@Inject WebSocketClient` / `@Inject WebSocketServer` 生效）。
-- `start()` / `stop()` **幂等**；`stop()` 关闭对应实例。
-- 客户端监听器 / 服务端监听器分别为**构造参数**（配置里表达不了对象引用）；这是本模块相对 aifei-cache 的唯一形态差异。
-- **单实例**：aifei 装配路径每类注册**一个**单例（`@Inject WebSocketClient` / `@Inject WebSocketServer` 各一个），**不引入实例名与 `use(name)` 门面**；多连接 / 多实例场景走 `WebSocketUtil` 程序化路径。
-- **`MessageCodec` 同属对象引用，走同一条路**：两个 `Plugin` 各提供 **2 参 / 3 参两个构造器**：
-  - `(Prop prop, XxxListener listener)`：**语义等价于 `codec = null`**（不使用对象编解码）；此路径下 `send(Object)` / `broadcast(Object)` 会因未配置编解码器而抛 `IllegalStateException`。
-  - `(Prop prop, XxxListener listener, MessageCodec codec)`：用于注入 `MessageCodec`。**若在 aifei 装配路径需要对象编解码，必须使用 3 参构造器**。
-- `WebSocketConfigLoader` **不解析 codec**（codec 不由 `Prop` 表达），其 `codec()` 恒为 `null`；上述「编解码相关」断言的唯一展开点在本节，§4.1 / §4.3 / §6.5 只做指向。
-
----
-
-## 5. 内建传输实现：自实现 RFC6455（纯 JDK）
-
-> 本节是现行架构的传输层事实来源。
-
-### 5.1 定位与装配路径
-
-- 传输实现**唯一且内建**：`cn.hg.aifei.websocket.internal.jdk`，基于 `java.net.Socket` / `javax.net.ssl.SSLSocket` 自实现 RFC6455，**零第三方依赖**。
-- **无扩展点**：不存在 provider 接口、抽象基类与注册表；公共面不含任何传输后端抽象。
-- **装配路径直连实现**：`WebSocketUtil` 与 `WebSocketClientPlugin` / `WebSocketServerPlugin` 直接 `new` JDK 实现（`JdkWebSocketClient` / `JdkWebSocketServer`），不经任何注册表。
-- **内部实现声明**：`internal.jdk` 不计入公共 API、不受兼容性承诺；其中实现类因装配需要可声明为 `public`，但**明确不是公共 API**，消费方不得引用。原 `internal.WebSocketProviderRegistry`（组合根）已删除。
-
-### 5.2 HTTP Upgrade 握手
-
-| 项 | 约定 |
+| `onOpen()` | 每次建连成功（含自动重连成功）触发一次；回调时连接已 `OPEN`，可直接 `send` |
+| `onText(String text)` | 收到一条完整文本消息（分片已聚合、UTF-8 已校验）；连接已收敛时不上浮 |
+| `onBinary(byte[] bytes)` | 收到一条完整二进制消息（分片已聚合）；连接已收敛时不上浮 |
+| `onClose(int code, String reason)` | 每次连接尝试的终结恰好触发一次；`reason` 永不为 `null`（无原因时为 `""`）；没有可用关闭帧时 `code = -1`；回调时 `isOpen()` 为 `false` |
+| `onError(Throwable error)` | 运行态故障；`error` 一律为 `WebSocketException`（底层异常作为 cause） |
+
+### WebSocketServer
+
+| 方法 | 契约 |
 | --- | --- |
-| 计算式 | `Sec-WebSocket-Accept = Base64(SHA1(Sec-WebSocket-Key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))` |
-| 常量唯一定义点 | `internal.jdk.Rfc6455Handshake`（GUID 字面量与 SHA-1 / Base64 计算只在此出现一次） |
-| 客户端请求 | `GET` + `Upgrade: websocket` + `Connection: Upgrade` + `Sec-WebSocket-Key`（16 字节随机数 Base64）+ `Sec-WebSocket-Version: 13`；`ClientConfig#headers` 的附加请求头随请求发出 |
-| 客户端校验 | 响应必须是 **`101 Switching Protocols`**，且 `Sec-WebSocket-Accept` 与本地计算值一致；否则按**握手失败**收敛（`onError` + `onClose`，见 §6.1） |
-| 服务端校验 | 请求须为 `GET`、`Upgrade: websocket`、`Sec-WebSocket-Version: 13`、含 `Sec-WebSocket-Key`；校验通过回 `101` + `Sec-WebSocket-Accept`，否则回 HTTP `400` 并关闭该 Socket |
-| 失败语义 | 握手失败一律走「连接尝试终结」的同一条关闭收敛路径，`onClose` 恰好一次，`code = -1`；`heartbeatSeconds` / 空闲回收等配置在握手成功后才生效 |
+| `start()` | 绑定 `config.port()` 并开始接受连接；已启动时为无操作；绑定失败抛 `WebSocketException` |
+| `stop()` | 停止接受连接、释放监听端口、等待接受线程退出（至多 1000 毫秒），并向每个会话发关闭帧 `1001`、原因 `server going away`；未启动时为无操作；幂等 |
+| `isStarted()` | 已启动且未停止 |
+| `port()` | 实际绑定端口；未启动时为 `0`（配置 `0` 时由系统分配随机端口） |
+| `sessions()` | 当前已登记会话的不可变快照，按登记顺序 |
+| `broadcast(String text)` / `broadcast(byte[] bytes)` | 向全部会话发送；`null` 抛 `IllegalArgumentException`；非 `OPEN` 会话静默跳过；单个会话发送失败被跳过，不中断其余会话 |
 
-### 5.3 帧编解码
+### ServerListener
 
-`internal.jdk.Rfc6455FrameCodec` 是帧编解码的**唯一定义点**：
-
-| 项 | 约定 |
+| 回调 | 契约 |
 | --- | --- |
-| opcode | `0x0` continuation / `0x1` text / `0x2` binary / `0x8` close / `0x9` ping / `0xA` pong |
-| 掩码 | **客户端发必须掩码**（4 字节掩码键，按 RFC6455 异或）；**服务端发不掩码**；服务端收到**未掩码**的客户端帧按协议错误处理 |
-| 长度字段 | 7 位（`≤125`）/ 16 位（`126` → 后续 2 字节）/ 64 位（`127` → 后续 8 字节）**全支持**；64 位长度须校验其最高位为 `0` 且不超过聚合上限 |
-| 控制帧 | ping / pong / close 长度 `≤125` 且**不得分片**；收到 ping 时**自动回 pong**（载荷原样回带） |
-| 分片 | 完整支持 `continuation` 分片，并支持**控制帧穿插**在数据帧分片序列中间（控制帧须先于后续分片被处理） |
-| 分片聚合上限 | 内部固定 **16 MiB**（`16 × 1024 × 1024` 字节）。单条消息聚合后超过上限即以关闭码 **1009** 关闭连接；**不新增公共配置项** |
-| 上浮 | 文本消息聚合后按 UTF-8 解码 → `Message.text`；二进制 → `Message.binary`；**分片概念不上浮**（`onMessage` 只见完整消息） |
+| `onOpen(WebSocketSession session)` | 握手完成、会话登记入册后触发；回调时会话已 `OPEN`，且已在 `sessions()` 快照内 |
+| `onText(WebSocketSession session, String text)` | 收到该会话的一条完整文本消息 |
+| `onBinary(WebSocketSession session, byte[] bytes)` | 收到该会话的一条完整二进制消息 |
+| `onClose(WebSocketSession session, int code, String reason)` | 会话终结恰好一次；回调时会话仍在 `sessions()` 快照内，可读 `id()` 与 `remoteAddress()`；回调结束后会话从会话表移除 |
+| `onError(WebSocketSession session, Throwable error)` | 会话级故障携带会话；服务器级故障（握手失败、接受异常）`session` 为 `null`；`error` 一律为 `WebSocketException` |
 
-### 5.4 关闭握手与关闭码映射
+### WebSocketSession
 
-- **用户主动 `close()`**：发出关闭码 `1000` 的关闭帧；服务端 `stop()` 向会话发出 `1001`（GOING_AWAY）。
-- **收到对端关闭帧**：回发关闭帧（关闭码回带），随后关闭 Socket，并以对端关闭码上报 `onClose(code, reason, remote=true)`。
-- **错误 → 关闭码映射**（由 `JdkWebSocketConnection` 统一执行）：
-
-| 错误情形 | 关闭码 | 说明 |
-| --- | --- | --- |
-| 帧格式错误 / 掩码缺失或多余 / 非法 opcode / 控制帧分片 | `1002` | protocol error |
-| 文本消息载荷不是合法 UTF-8 | `1007` | invalid payload data |
-| 消息聚合超过 16 MiB 上限 | `1009` | message too big |
-
-- **无可用关闭帧**（连接中断、握手失败、IO 错误）：`onClose` 的 `code` 为 **`-1`**（`1006` 不用于对外上报，避免与「对端发来的关闭码」混淆）。关闭码取值范围的校验仍按 §4.1 / §4.5 的 `[1000, 4999]` 执行，定义点为 `WebSocketValidator#requireCloseCode`。
-
-### 5.5 心跳与探活
-
-- 由 `JdkWebSocketConnection` 按 `heartbeatSeconds` 周期发送 **ping 控制帧**；`heartbeatSeconds = 0` 表示禁用（默认）。
-- 在 **`1.5 × heartbeatSeconds`** 内未收到 pong 即判定连接丢失并关闭连接（走正常关闭收敛路径，触发 `onClose`）。
-- ping / pong **不上浮**为 `Message`、**不产生任何用户回调**；收到 ping 时自动回 pong。
-- **pong 计入服务端会话活跃**（供空闲回收判活）：收到 pong 时调用 `JdkWebSocketServer` 的活跃刷新入口，使「只回 pong、不发数据帧」的存活会话不被误判（见 §6.6）。
-- 客户端因心跳超时而中断的关闭，在开启 `autoReconnect` 时按 §6.3 触发重连。
-
-### 5.6 TLS（`wss`）
-
-| 端 | 支持 | 约定 |
-| --- | --- | --- |
-| 客户端 | `ws` 与 `wss` | `wss` 经 `SSLSocketFactory` 创建 `SSLSocket` 后**必须启用主机名校验**（`SSLParameters#setEndpointIdentificationAlgorithm("HTTPS")`），不得只完成 TLS 握手而跳过身份校验；校验失败按建连失败收敛 |
-| 服务端 | **仅 `ws`** | 不提供证书 / 私钥 / `SSLContext` 配置；`wss` 服务端属**未支持的公共 API 扩展**，如未来需要须先更新本文契约 |
-
-### 5.7 明确不实现
-
-| 能力 | 结论 | 理由 |
-| --- | --- | --- |
-| `permessage-deflate` 扩展 | 不实现 | 握手时不声明该扩展；收到服务端声明该扩展时按未协商处理 |
-| `Sec-WebSocket-Protocol` 子协议协商 | 不实现 | 公共接口无表达子协议的能力（无相关配置与 API），不予引入 |
-
-### 5.8 无后端标识 / 后端类型
-
-- 传输实现唯一且内建（`internal.jdk`），不存在可替换后端：**不提供**后端标识常量、`backendType()` 自述方法或 provider 扩展点。
-- `WebSocketConfig` 不持有 `type` 字段，`setType` / `type()` 一并删除；`WebSocketConfigLoader` 不读 `websocket.client.type` / `websocket.server.type` 两个配置键。
-
----
-
-## 6. 行为契约
-
-### 6.1 建连与关闭语义
-
-| 场景 | 行为 |
+| 方法 | 契约 |
 | --- | --- |
-| 初始态（新建实例） | `state() == CLOSED`；未发起任何连接 |
-| `connect()`（`CLOSED` 时） | `CLOSED → CONNECTING`，异步建连；成功 `→ OPEN` 并触发 `onOpen`，失败 `→ CLOSED` 并触发 `onError`（若开启自动重连则进入重连流程） |
-| `connect()`（`CONNECTING` / `OPEN` / `CLOSING` 时） | 抛 `IllegalStateException` |
-| 握手成功 | `CONNECTING → OPEN`，`onOpen` |
-| 握手失败（含初始握手） | `CONNECTING → CLOSED`，触发 `onError`；**所有连接尝试的终结（含初始握手失败）都走同一条关闭收敛路径，保证 `onClose` 恰好一次**，自动重连据此续推；无可用关闭帧时 `code = -1` |
-| `close()`（`OPEN` / `CONNECTING` 时） | `→ CLOSING → CLOSED`；置「用户主动关闭」标记，**终止一切待定的重连**；关闭完成触发 `onClose` |
-| `close()`（`CLOSED` 时） | 无操作（幂等），**不再触发** `onClose` |
-| `close()`（`CLOSING` 时） | 无操作（幂等） |
-| 对端关闭 / 传输错误 | `OPEN → CLOSED`，触发 `onClose`（`remote=true` 表示对端发起）；非用户主动关闭且开启自动重连时进入重连 |
-| `send()` 于 `CONNECTING` / `CLOSING` / `CLOSED` | 抛 `IllegalStateException`；**消息不进队列、直接丢弃**（见 §6.6） |
-| `close()` 之后再次 `connect()` | 允许；`attempt` 计数复位，可重新建连（"用户主动关闭不重连"仅在 `close()` 之后**自动**生效，显式 `connect()` 不受限） |
+| `id()` | 会话标识：进程内自增十进制字符串，不复用；`onClose` 回调内仍可读 |
+| `remoteAddress()` | 对端地址，形如 `host:port`；不可用时为 `null`；`onClose` 回调内仍可读 |
+| `isOpen()` | 会话已建立且可收发 |
+| `send(String text)` / `send(byte[] bytes)` | 与客户端 `send` 同语义：非 `OPEN` 抛 `IllegalStateException` 且消息丢弃；`null` 抛 `IllegalArgumentException`；写出失败抛 `WebSocketException` |
+| `close()` | 关闭该会话（发关闭帧 `1000`、原因 `""`）；幂等 |
 
-> **关闭收敛统一路径**：无论「握手成功后关闭」还是「初始握手失败」，连接尝试的终结都收敛到同一条关闭路径，**`onClose` 恰好一次**；缺少可用关闭帧时以 `code = -1` 表达（见 §4.2）。
+### ClientConfig
 
-### 6.2 心跳保活
+- `of(String uri)`：唯一创建入口；`uri` 为 `null` 或空白抛 `IllegalArgumentException`；协议（`ws://` / `wss://`）在创建客户端实例（`WebSocketUtil.createClient`）时校验。
+- `uri()`：目标地址。
+- `heartbeatSeconds()`：心跳间隔（秒），**默认 `30`**，`0` 表示禁用。
+- `setHeartbeatSeconds(int seconds)`：值域 `[0, 2147483]`，越界抛 `IllegalArgumentException`；返回本对象。
+- `headers()`：握手附加请求头的只读视图（不为 `null`）。
+- `setHeaders(Map<String, String> headers)`：做副本保存；`headers` 为 `null`、头名或头值为 `null`、头名含 `:`、头名或头值含 CR / LF 均抛 `IllegalArgumentException`；返回本对象。
+- 默认值只在本类定义，配置读取方不重复声明。
 
-- **参数**：`heartbeatSeconds`（客户端与服务端各自配置）。`0` = 禁用，是本模块的**默认值**（默认关闭，需显式配置开启）。
-- **机制**：由传输层（`internal.jdk`）自行实现 RFC6455 **ping/pong 控制帧**：按 `heartbeatSeconds` 为周期发出 ping，并期望在 **`1.5 × heartbeatSeconds`** 内收到 pong（细节见 §5.5）。客户端与服务端**都**按各自的 `heartbeatSeconds` 执行。
-- **ping/pong 归属**：
-  - **客户端主动 ping**：客户端按周期发出 ping，维持连接穿越代理 / NAT 的保活，并借 pong 判定服务端存活。
-  - **服务端探活**：服务端同样按周期发 ping，未按时收到 pong 的会话被判为死连接并关闭。
-  - **控制帧不上浮**：ping / pong **不**作为 `Message` 投递给 `onMessage`，也不产生任何监听器回调；**收到 ping 时自动回 pong**。它们是传输层的内部机制。
-- **pong 计入活跃（服务端活跃刷新）**：pong 不上浮为 `Message`，但服务端传输在收到 pong 帧时调用活跃刷新入口 `JdkWebSocketServer#refreshSessionActivity`，把 pong 计入会话活跃时间（供 §6.6 空闲回收判活），使「只回 pong、不发数据帧的存活会话」不被误判。该结论的实证责任落在测试批次 **B5**：`LoopbackTest` 须包含「静默但正常回 pong 的会话在超过空闲阈值后仍未被回收」的用例。
-- **超时判活**：在 `1.5 × heartbeatSeconds` 内未收到对端 pong 即判定连接丢失，由传输层关闭连接（触发 `onClose`）。
-- **与自动重连的联动**：连接丢失检测触发的关闭走正常 `onClose` 路径，因此**客户端在开启自动重连时会对心跳超时导致的中断执行重连**（若无心跳，则依赖 TCP 层最终报错，发现更慢）。
-- **不做应用层心跳报文**（仅用 RFC6455 协议层 ping/pong 控制帧，不留应用层心跳扩展点）；`heartbeatSeconds` 的单位是**秒**（避免毫秒 → 秒的取整歧义）。
+### ServerConfig
 
-### 6.3 自动重连
+- `of(int port)`：唯一创建入口；`port` 取值 `[0, 65535]`，`0` 表示由系统分配随机端口；越界抛 `IllegalArgumentException`。
+- `port()`：监听端口。
+- `heartbeatSeconds()`：心跳间隔（秒），**默认 `30`**，`0` 表示禁用。
+- `setHeartbeatSeconds(int seconds)`：值域 `[0, 2147483]`，越界抛 `IllegalArgumentException`；返回本对象。
+- 监听地址固定为通配地址，不提供 host、TLS、空闲超时等字段。
 
-仅**客户端**具备；服务端不重连（会话断了就是断了）。
+### WebSocketException
 
-**参数（`ClientConfig`）与默认值**
+唯一异常类型，`RuntimeException` 子类，构造器为 `WebSocketException(String message)` 与 `WebSocketException(String message, Throwable cause)`。运行态故障（建连 / 握手失败、写出失败、心跳超时、端口绑定失败、停止时等待被中断）一律以本类型上抛或经 `onError` 回调，底层异常作为 cause；异常消息不包含第三方类型名。
 
-| 参数 | 默认值 | 含义 |
-| --- | --- | --- |
-| `autoReconnect` | `false` | 是否自动重连（默认关闭，显式开启） |
-| `maxRetries` | `5` | 连续失败重试上限 |
-| `initialRetryDelayMillis` | `500` | 首次重试延迟（毫秒） |
-| `maxRetryDelayMillis` | `30000` | 单次重试延迟上限（毫秒） |
-| `retryJitterRatio` | `0.2` | 抖动比例，取值 `[0.0, 1.0]` |
+### WebSocketUtil
 
-**退避算法（指数退避 + 抖动）** —— 定义点为 `internal.Backoff`：
+- `createClient(ClientConfig config, ClientListener listener)`：参数 `null` 或 `config` 的目标地址协议不是 `ws://` / `wss://` 抛 `IllegalArgumentException`；返回初始未连接的客户端实例，不自动 `connect()`。
+- `createServer(ServerConfig config, ServerListener listener)`：参数 `null` 抛 `IllegalArgumentException`；返回初始未启动的服务端实例，不自动 `start()`。
+- 两个方法直接构造内建实现，不经任何注册表或 provider。
 
-```
-delayMillis(attempt, initial, max, jitter, r)      // attempt 从 1 起；r ∈ [0.0, 1.0)
-    base   = initial * 2^(attempt-1)               // 溢出保护：一旦超过 max 直接取 max
-    capped = min(base, max)
-    factor = 1 - jitter + 2 * jitter * r
-    return round(capped * factor)
-```
+## 配置模型
 
-- 结果下界 `capped × (1 - jitter)`，上界 `capped × (1 + jitter)`；`r` 由实现的伪随机源提供（测试可注入固定序列）。
-- 默认参数下（`r` 取中值）延迟序列约为：`500 / 1000 / 2000 / 4000 / 8000` 毫秒。
-- **溢出保护**：`2^(attempt-1)` 在 `attempt` 较大时溢出，实现必须用「逐次左移并检查是否已 ≥ max」的方式计算，禁止直接做 `long` 位移后比较。
+配置只在 `aifei` 装配包读取（`WebSocketConfigLoader`），定义点恰好 5 个；配置对象默认值只在 `ClientConfig` / `ServerConfig` 定义，未配置的键不改动配置对象。键名与格式属契约，不得更改。
 
-**重连流程与终态**
-
-1. 连接丢失（`onClose` 且**非用户主动关闭**）且 `autoReconnect == true` 且 `attempt < maxRetries` → `attempt++`，算出 `delayMillis`，触发 `onReconnect(attempt, delayMillis)`，在客户端**自有调度线程**上延迟执行下一次 `connect()`。
-2. 重连成功（`onOpen`）→ `attempt` **复位为 0**。
-3. 连续失败达到 `maxRetries` → 进入**终态**：`state() == CLOSED`，触发一次 `onReconnectExhausted(maxRetries, lastError)`，**停止重连**；直到调用方**显式** `connect()`（会复位 `attempt`）才重新开始。
-4. **用户主动 `close()` → 永不触发重连**（硬约束）：`close()` 置「用户主动关闭」标记并取消待定重连任务；该标记在下次显式 `connect()` 时清除。
-5. 重连执行**不在传输回调线程内**（避免在传输自身的 I/O 线程内重入而失败），一律经调度线程发起。
-
-### 6.4 连接状态机
-
-```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> CONNECTING : connect()
-    CONNECTING --> OPEN : 握手成功
-    CONNECTING --> CLOSED : 握手失败
-    OPEN --> CLOSING : close()
-    OPEN --> CLOSED : 对端关闭 / 出错 / 心跳超时
-    CLOSING --> CLOSED : 关闭完成
-    CLOSED --> CONNECTING : 自动重连（仅客户端，且非用户主动关闭）
-```
-
-**合法迁移表**
-
-| 当前 | 事件 | 目标 |
-| --- | --- | --- |
-| `CLOSED` | `connect()` | `CONNECTING` |
-| `CONNECTING` | 握手成功 | `OPEN` |
-| `CONNECTING` | 握手失败 / `close()` | `CLOSED` |
-| `OPEN` | `close()` | `CLOSING` |
-| `OPEN` | 对端关闭 / 传输错误 / 心跳超时 | `CLOSED` |
-| `CLOSING` | 关闭完成 | `CLOSED` |
-| `CLOSED` | 自动重连发起 | `CONNECTING` |
-
-**非法迁移的处理**
-
-- `CONNECTING` / `OPEN` / `CLOSING` 期间 `connect()`：抛 `IllegalStateException`（不改变状态）。
-- `CLOSED` 期间 `close()`：无操作（幂等，不抛异常）。
-- 任何时刻 `send()` 而当前非 `OPEN`：抛 `IllegalStateException`（不改变状态）。
-- 状态变更必须是**原子**的（实现层使用同步或原子引用）；并发事件下以「先到者胜，后到者按上表裁剪」为准则，不得出现 `OPEN` 与 `CLOSED` 同时可见以外的中间态泄漏。
-
-### 6.5 消息收发
-
-- **文本与二进制都支持**：`send(String)` / `send(byte[])` / 收到的 `Message` 均如此。
-- **收到消息**：文本帧 → `Message.text`，二进制帧 → `Message.binary`；分片帧由 `Rfc6455FrameCodec` 聚合（含控制帧穿插）后一次性上浮（不暴露分片概念，见 §5.3）。
-- **发送队列与背压**：**本模块不提供自有发送队列与背压**。
-  - `send*` 仅在 `OPEN` 时成功，否则抛 `IllegalStateException` 且消息被丢弃。
-  - 是否在没有可用连接时「排队」由**调用方**决定（例如在自动重连期间，调用方自行缓冲业务消息，待 `onOpen` 后重放）。这样避免在模块内引入无界队列与背压策略。
-  - 传输层自身可能对已发出的帧有写缓冲，但其语义不在本模块契约内。
-- **发送失败的处理**：
-  - 状态不符 → `IllegalStateException`（不进入传输层）。
-  - 传输层报错（例如连接在发送瞬间中断）→ 包装为 `WebSocketConnectionException` 抛出；随后连接状态由封闭路径收敛（`onClose`）。
-- `send(Object)` / `broadcast(Object)` 的编码统一经 `internal.MessageCodecs`（业务对象 → `Message` 的唯一定义点）；编码失败 → `WebSocketCodecException`，消息不发出；未配置编解码器时抛 `IllegalStateException`（aifei 装配路径由 §4.12 的 3 参构造器配置）。
-
-### 6.6 服务端会话管理
-
-- **会话登记**：连接握手完成后由实现层生成 `id`（`JdkWebSocketSession` 的进程内静态原子计数）登记；**`onClose` 回调先触发，随后注销会话**（与会话级回调可见状态保持一致：`onClose` 内 `send` 会失败）。
-- **`sessions()`**：返回当前登记会话的不可变快照。
-- **广播语义**：向快照内全部会话发送；**对已关闭 / 正在关闭的会话静默跳过**（不抛异常、不中断广播）。
-- **空闲会话回收**（`sessionIdleTimeoutSeconds`，默认 `0` = 禁用）：
-  - 定义：「空闲」= 会话在 `sessionIdleTimeoutSeconds` 内**没有任何入站帧**（数据帧与 pong 控制帧都算活跃）。
-  - **pong 计入活跃（可观测性）**：服务端传输在收到 pong 帧时调用活跃刷新入口 `JdkWebSocketServer#refreshSessionActivity`，使「只回 pong、不发数据帧的存活会话」**不被**空闲回收误判（硬契约，见 §5.5）。该结论的实证责任落在测试批次 **B5**：`LoopbackTest` 须包含「静默但正常回 pong 的会话在超过空闲阈值后仍未被回收」的用例。
-  - 实现：服务端持有单线程调度器，按 `max(1, sessionIdleTimeoutSeconds)` 秒为周期扫描，某会话空闲时长 ≥ 阈值即以关闭码 `1000`（正常关闭）关闭并注销。
-  - 最坏情况回收延迟约为 `2 × sessionIdleTimeoutSeconds`（扫描周期 + 阈值），此点写入 README。
-  - 与心跳的关系：心跳检测的是**死连接**（不回 pong），空闲回收检测的是**活着但不说话**的连接；两者独立、可同时启用。
-
-### 6.7 统一约定（线程 / 回调 / 安全）
-
-| 项 | 约定 |
-| --- | --- |
-| **线程安全** | 根包全部类型的方法均可从任意线程并发调用 |
-| **回调执行线程** | 客户端回调在**传输实现的读线程**上执行；服务端回调在**连接各自的读线程 / 接受线程**上执行；重连调度在**客户端自有调度线程**上执行 |
-| **回调内再调 `send` / `close`** | **允许且安全**（客户端与服务端会话均支持；服务端"回调内回声"是推荐写法） |
-| **回调内调 `connect()`** | 禁止（可能重入传输 I/O 线程）；自动重连已由调度线程完成 |
-| **回调内调 `server.stop()`** | 禁止（`stop` 会 join 接受线程，可能死锁）；如需停止，投递到外部线程 |
-| **回调阻塞** | 回调内**不得**做耗时阻塞操作；耗时任务请自行投递到业务线程池 |
-| **回调不得抛异常** | 允许抛，但会被 `ListenerGuard` 捕获并转投 `onError`，不会中断传输线程 |
-| **回调顺序** | 单连接的 `onOpen` / `onMessage` / `onClose` 顺序保证；`onClose` 恰好一次 |
-| **`null` 参数** | 非空参数传 `null` 抛 `IllegalArgumentException` |
-
-### 6.8 架构门禁（可写测试的断言）
-
-`ArchitectureBoundaryTest` 断言（扫描 `src/main/java` 下全部 `.java`）：
-
-1. 全模块**不出现** `org.java_websocket`（旧版 Java-WebSocket 后端已删除，无任何包可豁免）。
-2. `import cn.aifei.` 且**不是** `import cn.hg.aifei.websocket.` 的语句**只**出现在 `cn/hg/aifei/websocket/aifei/` 下（框架类型只允许出现在接入包）。
-3. 全模块不出现 `import java.sql.`（**不再检查** `io.undertow.`）。
-4. 接入包存在且非空，`WebSocketClientPlugin.java` / `WebSocketServerPlugin.java` 齐备。
-5. **根包公共类型精确 15 个**，且**不存在 `spi` 包**。
-
-> 与 aifei-weixin 的 `KernelBindingTest` 同源纪律：**不得**为兼容错误用法而放宽断言。
-> 第 3 条移除 Undertow 检查的原因：传输层改为自实现后，模块内已无任何引入 `io.undertow.*` 的动因，该断言成为冗余；**`java.sql.*` 的禁令保留**（本模块不承担数据库职责）。
-
----
-
-## 7. Maven 依赖（零第三方运行时依赖）
-
-### 7.1 `aifei-websocket/pom.xml`
-
-```xml
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
-
-    <groupId>io.github.gollyhu</groupId>
-    <artifactId>aifei-websocket</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-    <packaging>jar</packaging>
-
-    <name>aifei-websocket</name>
-    <description>WebSocket client/server capability for aifei applications.</description>
-
-    <properties>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <aifei.version>1.1.2</aifei.version>
-        <junit.version>4.13.2</junit.version>
-    </properties>
-
-    <dependencies>
-        <!-- 框架内核：provided，消费方自带，不向下游传递 -->
-        <dependency>
-            <groupId>cn.aifei</groupId>
-            <artifactId>aifei</artifactId>
-            <version>${aifei.version}</version>
-            <scope>provided</scope>
-        </dependency>
-
-        <!-- 同仓工具：握手 SHA-1 复用 crypto.CryptoUtil；optional，不向下游传递 -->
-        <dependency>
-            <groupId>io.github.gollyhu</groupId>
-            <artifactId>aifei-tools</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-        <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <version>${junit.version}</version>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.15.0</version>
-                <configuration>
-                    <source>${maven.compiler.source}</source>
-                    <target>${maven.compiler.target}</target>
-                    <encoding>${project.build.sourceEncoding}</encoding>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
-            </plugin>
-        </plugins>
-    </build>
-</project>
-```
-
-**依赖清单与理由**
-
-| 坐标 | 版本 | scope / optional | 用途 |
+| 配置键 | 必填 | 未配置时 | 规范 |
 | --- | --- | --- | --- |
-| `cn.aifei:aifei` | 1.1.2 | `provided` | `Plugin` / `Prop` / `AopKit`（对齐 aifei-weixin：消费方自带） |
-| `io.github.gollyhu:aifei-tools` | 1.0.0-SNAPSHOT | `optional` | 握手 SHA-1 复用 `crypto.CryptoUtil`（`Rfc6455Handshake`）；不向下游传递 |
-| `junit:junit` | 4.13.2 | `test` | 单元 / 契约 / 回环测试 |
+| `websocket.client.uri` | 是 | 启动失败 | 目标地址；缺失抛 `websocket config invalid: websocket.client.uri=, reason=value is required` |
+| `websocket.client.heartbeat-seconds` | 否 | 沿用默认 `30` | 心跳间隔（秒），`0` 禁用；非整数或越界即启动失败 |
+| `websocket.client.header.<name>` | 否 | 无附加请求头 | 握手附加请求头，`<name>` 为前缀后的非空段；可多行；取值非 `null` 才收集 |
+| `websocket.server.port` | 是 | 启动失败 | 监听端口（`0` 为随机端口）；缺失抛同格式错误 |
+| `websocket.server.heartbeat-seconds` | 否 | 沿用默认 `30` | 心跳间隔（秒），`0` 禁用；非整数或越界即启动失败 |
 
-- **Java 8 编译目标**：`source` / `target` = `1.8`，主 JAR class major version = 52。
-- **零第三方运行时依赖**：传输层为纯 JDK 自实现（`java.net.Socket` / `javax.net.ssl.SSLSocket`）；`aifei-tools` 为同仓可选工具（仅握手 SHA-1），不属第三方库，消费方按需引入。
-- 模块**不使用任何日志门面**（无 SLF4J 依赖）：运行态故障经异常与 `onError` 回调上浮，不落第三方日志。
-- **发布 profile**：本期不含 Maven Central 发布 profile（无 `central-release`、无 GPG、无 Central Portal 配置）；只保证 `mvn clean install` 装入本地仓库供消费方使用。
+校验与错误：
 
-### 7.2 `aifei-websocket-demo/pom.xml`
+- 必填键缺失与整数键非整数由读取方抛 `IllegalArgumentException`，消息格式为 `websocket config invalid: <键>=<值>, reason=<原因>`，`reason` 取 `value is required` / `must be an integer`。
+- 取值本身非法（地址空白、地址协议不符、端口越界、心跳越界）由 `ClientConfig` / `ServerConfig` / 客户端构造期校验抛 `IllegalArgumentException`（如 `heartbeatSeconds must be in [0, 2147483] but was ...`、`uri must start with ws:// or wss:// but was ...`）。
+- 上述异常都自 `Plugin.start()` 抛出，表现为应用启动失败，不会注册半成品实例。
+- 前置空值校验：配置读取的 `prop`、两个插件构造器的 `prop` 与 `listener` 为 `null` 时抛 `IllegalArgumentException`。
 
-```xml
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
+## 装配与生命周期
 
-    <groupId>io.github.gollyhu</groupId>
-    <artifactId>aifei-websocket-demo</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-    <packaging>jar</packaging>
+### aifei 应用：两个插件
 
-    <name>aifei-websocket-demo</name>
-    <description>本地回环示例：验证 aifei-websocket 建连 / 收发 / 断线重连</description>
+- `WebSocketClientPlugin(Prop prop, ClientListener listener)` 与 `WebSocketServerPlugin(Prop prop, ServerListener listener)` 是 `cn.aifei.core.Plugin` 实现，**各只有一个两参数构造器**（监听器是对象引用，配置里表达不了，故经构造器传入）。构造期只做非空校验并持有引用。
+- `start()`（`synchronized`，幂等）：已持有实例则直接返回；否则依次执行「读取 `Prop` 得到配置对象 → `WebSocketUtil.create*` → `connect()` / `start()` → `AopKit.get().addSingletonObject(WebSocketClient.class | WebSocketServer.class, 实例)`」。任一步失败都抛出异常，不注册单例。
+- `stop()`（`synchronized`，幂等）：未持有实例则直接返回；否则客户端调 `close()`、服务端调 `stop()`。实例引用保留，重复 `stop()` 为无操作。
+- 应用侧通过 `@Inject WebSocketClient` / `@Inject WebSocketServer` 取用装配入口注册的单例；客户端单例在插件 `start()` 内已发起建连（异步）。
+- 需要多条出站连接或多个监听端口时，用 `WebSocketUtil` 自建实例并自行持有引用；它们与插件注册的单例互不影响。
 
-    <properties>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <aifei.version>1.1.2</aifei.version>
-        <undertow.version>2.2.39.Final</undertow.version>
-        <log4j.version>2.26.0</log4j.version>
-    </properties>
+### 服务顺序
 
-    <dependencies>
-        <dependency>
-            <groupId>cn.aifei</groupId>
-            <artifactId>aifei</artifactId>
-            <version>${aifei.version}</version>
-        </dependency>
+插件按注册顺序 `start()`。同进程回环（如 demo）须先注册服务端插件、再注册客户端插件，使客户端首次建连即能成功；顺序相反时首次建连失败会进入自动重连，服务端启动后仍会连上。
 
-        <dependency>
-            <groupId>io.github.gollyhu</groupId>
-            <artifactId>aifei-websocket</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
-        </dependency>
+## 行为契约
 
-        <dependency>
-            <groupId>io.undertow</groupId>
-            <artifactId>undertow-core</artifactId>
-            <version>${undertow.version}</version>
-        </dependency>
+### 连接状态机（内部）
 
-        <dependency>
-            <groupId>org.apache.logging.log4j</groupId>
-            <artifactId>log4j-core</artifactId>
-            <version>${log4j.version}</version>
-        </dependency>
-    </dependencies>
+- 状态是 `internal.JdkWebSocketConnection` 的**私有枚举** `State { CONNECTING, OPEN, CLOSING, CLOSED }`，不对外暴露，也没有公共状态类型。
+- 对外可观察量只有两个：连接对象是否存在（客户端 `connection == null` 即未连接）与 `isOpen()`（连接状态为 `OPEN`）。
+- 迁移：`CONNECTING → OPEN`（握手成功）；`CONNECTING → CLOSED`（建连 / 握手失败，或建连期间被关闭；不写关闭帧，按无关闭帧收敛）；`OPEN → CLOSING → CLOSED`（本端关闭或故障收敛）；`OPEN → CLOSED`（对端关闭帧、读循环结束、协议错误、心跳超时）；`CLOSING` / `CLOSED` 时再 `close` 为无操作。
+- 状态迁移在连接状态锁内完成；数据帧、控制帧与关闭帧的写出共用同一写锁，保证帧边界不交错。
 
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.15.0</version>
-                <configuration>
-                    <source>${maven.compiler.source}</source>
-                    <target>${maven.compiler.target}</target>
-                    <encoding>${project.build.sourceEncoding}</encoding>
-                    <!-- 保留方法参数名，否则 action 参数名退化为 arg0，反射注入取不到值 -->
-                    <parameters>true</parameters>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
-</project>
-```
+### 幂等语义
 
-> demo 组织方式对齐 `aifei-sentinel-demo`：`DemoApp` → `Aifei.start(DemoAppConfig)`，自写 HIO + 一个 Service，Windows 批处理 `start-demo.bat` / `stop-demo.bat`，`app-config.txt` 提供端口与 `websocket.*` 配置；demo 内自带一个**本地回环服务端**（用本模块 server 能力）与一个**本地客户端**（用本模块 client 能力），可现场演示建连、收发、以及杀掉服务端触发断线重连。
+| 入口 | 幂等行为 |
+| --- | --- |
+| `client.connect()` | 已有连接对象（任何状态，含建连中与关闭中）时无操作；否则取消待定重连、清用户关闭标记与退避计数、新建连接对象并异步建连 |
+| `client.close()` | 置用户关闭标记、取消待定重连、关闭当前连接；无连接对象时只置标记；重复调用无副作用 |
+| `server.start()` | 已启动时无操作；启停由独立生命周期锁串行化 |
+| `server.stop()` | 未启动时无操作；重复调用无副作用 |
+| `session.close()` / 连接关闭 | `CLOSING` / `CLOSED` 时无操作 |
 
-### 7.3 消费方额外需要提供的依赖
+`client.close()` 同步收敛：返回时当前连接已终结、连接对象引用已清空（`onClose` 在调用线程内已触发一次），因此随后 `connect()` 会新建连接。
 
-**无。** 传输层为纯 JDK 自实现，模块**零第三方运行时依赖**，消费方除 `cn.aifei:aifei` 外无需自带任何传输库，也无需自带日志绑定（README 已同步）。
+### 关闭收敛与 onClose
 
----
+`finish(code, reason)` 是连接终结的唯一收敛点：置 `CLOSED`、释放套接字与心跳任务，并在「已上报」标记保护下触发恰好一次关闭回调。各关闭来源与上报值：
 
-## 9. 用例建模
+| 关闭来源 | 关闭帧 | 回调 `(code, reason)` |
+| --- | --- | --- |
+| `client.close()` | `1000`，`""` | `(1000, "")` |
+| `session.close()` | `1000`，`""` | `(1000, "")` |
+| `server.stop()` 关闭在册会话 | `1001`，`server going away` | `(1001, "server going away")` |
+| 对端关闭帧（含关闭码） | 回显同码、空原因 | 对端 code / reason |
+| 对端关闭帧（无关闭码） | 回显空载荷 | `(-1, "")` |
+| 对端直接断开、读循环 EOF、建连 / 握手失败、心跳超时、传输故障 | 不发关闭帧 | `(-1, "")` |
+| 协议错误 `1002` / 非法 UTF-8 `1007` / 聚合超限 `1009` | 发出对应码 | 对应码，`""` |
 
-### 9.1 客户端建连时序
+- `reason` 在收敛点归一：来源传 `null` 时回调侧收到 `""`。
+- 故障收敛（`fail`）：先以 `WebSocketException` 触发 `onError`；若连接已 `OPEN` 且映射出关闭码（`1002` / `1007` / `1009`）则发关闭帧，再 `finish` 上报；连接已在 `CLOSING` / `CLOSED` 或已上报时不再上报（本端关闭后不重复回调）。
+- 关闭回调前已释放套接字与心跳，但保留套接字引用：`session.remoteAddress()` 在 `onClose` 回调内仍可读。
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant App as 应用
-    participant Kit as WebSocketUtil
-    participant C as JdkWebSocketClient
-    participant H as Rfc6455Handshake
-    participant T as JdkWebSocketConnection
-    participant L as ClientListener
+### 心跳
 
-    App->>Kit: createClient(config, listener)
-    Kit->>C: new JdkWebSocketClient(config, listener)（不经注册表）
-    C-->>App: WebSocketClient（state=CLOSED）
-    App->>C: connect()
-    C->>C: CLOSED -> CONNECTING
-    C->>T: doConnect()：每次建连新建连接对象
-    T->>H: 发送 Upgrade 请求（Key / Version 13 / 附加头）
-    H-->>T: 校验 101 与 Sec-WebSocket-Accept
-    T-->>C: handleOpen()
-    C->>C: CONNECTING -> OPEN
-    C->>L: onOpen()
-    T-->>C: 收帧：Rfc6455FrameCodec 解码（含分片聚合）
-    C->>L: onMessage(Message)
-    App->>C: send("hi")
-    C->>T: doSendText：编码为掩码帧后写出
-```
+- 客户端与服务端连接共用同一实现，周期为 `heartbeat-seconds`；`0` 禁用；默认由配置对象给出 `30`。
+- 启用心跳时按 200 毫秒节拍检查：距上次发 ping 达到周期则写出一次空载荷 ping；`now - lastPong > 1.5 × 周期` 判连接丢失，走故障收敛（`onError(WebSocketException("heartbeat timeout: no pong received"))` → `onClose(-1, "")`）。
+- 收到 ping 自动回 pong（回显原载荷）；收到 pong 刷新最近 pong 时间；ping / pong 不上浮为消息、不产生 `onText` / `onBinary` 回调。
+- 心跳在连接 `OPEN` 后启动（客户端握手成功、服务端会话登记后），关闭时取消。
+- 心跳超时后客户端（未被用户 `close()` 时）按自动重连策略继续尝试。
 
-### 9.2 客户端心跳与断线重连时序（含退避）
+### 内置自动重连（仅客户端）
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant App as 应用
-    participant C as JdkWebSocketClient
-    participant T as JdkWebSocketConnection
-    participant B as Backoff
-    participant S as 重连调度线程
-    participant L as ClientListener
+- 触发条件：连接终结且用户未调用 `close()`；`connect()` 与 `close()` 会取消待定重连。
+- 退避：`Backoff.delayMillis(attempt, r) = min(500ms × 2^(attempt-1), 30s) × (1 - 0.2 + 0.4r)`，`r ∈ [0, 1)` 由 `ThreadLocalRandom` 给出。即首次约 400~600 毫秒、逐次翻倍、基值封顶 30 秒（约 24~36 秒）。
+- **无限重试**：无次数上限、无终态、无重连回调；每次重连失败表现为一次 `onError(WebSocketException)` + 一次 `onClose(-1, "")`。
+- 计数：每次安排重连前自增；任一连接建连成功即复位为 0。
+- 调度：在类级单线程守护调度器上安排，不在收发线程内发起重连；调度任务执行时若用户已 `close()` 或已有连接对象则放弃。
+- 重连期间不缓存、不重放消息（发送不排队）。
 
-    Note over C,T: state=OPEN，heartbeatSeconds>0
-    loop 每 heartbeatSeconds
-        T->>T: 发 ping；1.5×heartbeatSeconds 内等 pong
-    end
-    Note over T: 超时未收到 pong，判定连接丢失
-    T-->>C: handleError(IOException)
-    T-->>C: handleClose(code, reason, remote=false)
-    C->>C: OPEN -> CLOSED
-    C->>L: onClose(code, reason, false)
-    alt autoReconnect=true 且非用户主动关闭 且 attempt < maxRetries
-        C->>B: delayMillis(attempt, initial, max, jitter, r)
-        B-->>C: delayMillis
-        C->>L: onReconnect(attempt, delayMillis)
-        C->>S: schedule(delayMillis)
-        S->>C: 触发建连（新建连接对象）
-        C->>T: doConnect()（重新握手）
-        T-->>C: handleOpen()
-        C->>C: CONNECTING -> OPEN，attempt=0
-        C->>L: onOpen()
-    else attempt 达到 maxRetries
-        C->>L: onReconnectExhausted(maxRetries, lastError)
-        Note over C: 终态 CLOSED，停止重连
-    else 用户主动 close()
-        C->>C: 置用户关闭标记，取消待定重连
-        Note over C: 不重连
-    end
-```
+### 会话与广播
 
-### 9.3 服务端接收连接与消息分发时序
+- 登记：服务端握手校验通过、回 101 后创建会话对象（`id` 由进程级原子计数自增），先登记入表再触发 `onOpen`（因此 `onOpen` 中 `sessions()` 已含本会话），随后启动读循环与心跳。
+- 会话表按登记顺序保存在链式映射中，由会话锁保护；`sessions()` 返回不可变快照，持锁期间不做 I/O 与回调。
+- 注销：会话终结时先触发 `onClose`（此时仍在表内），再从表移除。
+- 广播：遍历会话快照，跳过非 `OPEN` 会话，单会话发送异常被跳过；`null` 参数抛 `IllegalArgumentException`。
+- 服务端停止：置停止状态、关闭监听套接字、等待接受线程退出（至多 1000 毫秒，被中断时恢复中断位并抛 `WebSocketException`），再对快照中的每个会话发起 `1001 server going away` 关闭（关闭回调在 `stop()` 的调用线程内执行）。
+- 服务端不做空闲回收。
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant App as 应用
-    participant S as WebSocketServerPlugin
-    participant Srv as JdkWebSocketServer
-    participant T as JdkWebSocketConnection
-    participant Cli as 远端客户端
-    participant L as ServerListener
+### 发送语义
 
-    App->>S: plugins.add(new WebSocketServerPlugin(prop, listener))
-    App->>S: start()
-    S->>Srv: WebSocketUtil.createServer(config, listener)
-    S->>Srv: start()：ServerSocket 绑定并开始接受连接
-    Srv->>L: onStart()
-    S->>S: AopKit 注册 WebSocketServer 单例
+- 仅 `OPEN` 可发：数据帧在写锁内编码、写出并立即刷新。
+- 非 `OPEN`（含无连接对象）时 `send` 抛 `IllegalStateException`，消息丢弃、不排队、不补发；`send` 不做连接等待。
+- `null` 参数抛 `IllegalArgumentException`；写出 `IOException` 包装为 `WebSocketException("failed to send frame", cause)`。
+- 控制帧（pong、心跳 ping、关闭回显）写出失败被忽略（尽力而为），由读循环或心跳探活收敛连接。
+- 帧掩码：客户端发出的帧必须掩码，服务端发出的帧不得掩码。
 
-    Cli->>T: TCP 连接 + Upgrade 握手（ws）
-    T->>T: Rfc6455Handshake 校验并回 101
-    T->>Srv: handleSessionOpen(session)
-    Srv->>Srv: JdkWebSocketSession 生成 id -> 登记会话
-    Srv->>L: onOpen(session)
+### 异常模型
 
-    Cli->>T: 文本/二进制帧（可分片、可穿插控制帧）
-    T->>T: Rfc6455FrameCodec 解码聚合
-    T->>Srv: handleSessionMessage(session, Message)
-    Srv->>Srv: 刷新会话活跃时间
-    Srv->>L: onMessage(session, Message)
-    Note over L,Srv: 回调内可直接 session.send(...) 回声
+| 异常 | 产生位置 | 语义 |
+| --- | --- | --- |
+| `IllegalArgumentException` | 构造器、`ClientConfig` / `ServerConfig` 的 `of` / `set*`、`WebSocketUtil.create*`、`send(null)` / `broadcast(null)`、配置读取 | 参数或配置非法 |
+| `IllegalStateException` | `client.send`、`session.send`（`broadcast` 内单会话发送遇到时跳过） | 连接非 `OPEN`（消息丢弃） |
+| `WebSocketException` | `server.start()` 绑定失败、`server.stop()` 等待被中断、发送写出失败、连接故障（经 `onError`） | 运行态故障 |
 
-    Cli->>T: pong 帧
-    T->>Srv: refreshSessionActivity(session)（pong 计入活跃）
+- `onError` 的 `error` 一律为 `WebSocketException`，非该类型的底层异常（`IOException`、协议错误等）统一包装为 `WebSocketException` 并以 cause 携带。
+- 回调抛出的任何异常由 `ListenerGuard` 捕获并转投 `onError`；`onError` 自身再抛错被吞掉（它是最末端的故障出口，保护传输线程）。
 
-    App->>Srv: broadcast("notice")
-    Srv->>T: 经会话发送（跳过已关闭会话）
+### 线程模型
 
-    Cli-->>T: 关闭帧 / 断开
-    T->>Srv: handleSessionClose(session, code, reason, remote)
-    Srv->>L: onClose(session, code, reason, remote)
-    Srv->>Srv: 注销会话
-```
+全部工作线程为守护线程：
 
-### 9.4 类图（公共面 + 内建实现）
+| 线程名 | 数量 | 职责 |
+| --- | --- | --- |
+| `aifei-websocket-client-N` | 每条客户端连接 | 建连 → 握手 → `onOpen` → 读循环（同一线程顺序执行） |
+| `aifei-websocket-reconnect-N` | 进程级 1 个（类级调度器，永不关闭） | 重连调度 |
+| `aifei-websocket-accept` | 每个服务端实例 | 接受连接循环 |
+| `aifei-websocket-connection-<port>` | 每条入站连接 | 握手、建会话、启动读循环 |
+| `aifei-websocket-reader-N` | 每条服务端连接 | 读循环 |
+| `aifei-websocket-heartbeat-N` | 进程级 2 个（调度 1 个 + 写出 1 个） | 心跳节拍检查（200 毫秒固定延迟）与 ping 写出 |
 
-```mermaid
-classDiagram
-    direction LR
+- 回调线程：客户端回调在建连 / 读线程；服务端 `onOpen` 在连接初始化线程，`onText` / `onBinary` 在读线程，`onClose` 在触发关闭的线程（读线程、`stop()` 调用线程或心跳线程）；`client.close()` 触发的 `onClose` 在调用线程。
+- 锁：连接状态锁与写锁分离（写锁只包住单帧写出）；服务端生命周期锁与会话锁分离，避免停止时等待关闭回调与会话登记成环。持锁不做 I/O、不回调。
+- 回调内允许：`send`、`close`、客户端回调内 `connect()`（只新建连接对象并启动新线程，不阻塞）。
+- 回调内禁止：耗时阻塞（会挡住同线程后续收发）；服务端回调内调用 `server.stop()`（停止流程等待会话关闭与接受线程，会与回调线程成环）。
+- `ListenerGuard` 保证监听器异常不中断传输线程。
 
-    class WebSocketClient {
-        <<interface>>
-        +connect()
-        +close()
-        +close(int, String)
-        +send(String)
-        +send(byte[])
-        +send(Object)
-        +state() ConnectionState
-        +isOpen() boolean
-        +remoteAddress() String
-    }
-    class ClientListener {
-        <<interface>>
-        +onOpen()
-        +onMessage(Message)
-        +onClose(int, String, boolean)
-        +onError(Throwable)
-        +onReconnect(int, long)
-        +onReconnectExhausted(int, Throwable)
-    }
-    class WebSocketServer {
-        <<interface>>
-        +start()
-        +stop()
-        +isStarted() boolean
-        +port() int
-        +sessions() Collection
-        +broadcast(String)
-        +broadcast(byte[])
-        +broadcast(Object)
-    }
-    class ServerListener {
-        <<interface>>
-        +onOpen(WebSocketSession)
-        +onMessage(WebSocketSession, Message)
-        +onClose(WebSocketSession, int, String, boolean)
-        +onStart()
-        +onStop()
-        +onError(WebSocketSession, Throwable)
-    }
-    class WebSocketSession {
-        <<interface>>
-        +id() String
-        +state() ConnectionState
-        +isOpen() boolean
-        +send(String)
-        +send(byte[])
-        +send(Object)
-        +close()
-        +close(int, String)
-    }
-    class ConnectionState {
-        <<enumeration>>
-        CONNECTING
-        OPEN
-        CLOSING
-        CLOSED
-    }
-    class Message {
-        +text(String) Message
-        +binary(byte[]) Message
-        +isText() boolean
-        +asText() String
-        +asBytes() byte[]
-        +size() int
-    }
-    class WebSocketConfig {
-        <<abstract>>
-        +codec() MessageCodec
-        +heartbeatSeconds() int
-    }
-    note for WebSocketConfig "无 type 字段：传输实现唯一且内建，无 backendType()"
-    class ClientConfig {
-        +uri() String
-        +isAutoReconnect() boolean
-        +maxRetries() int
-    }
-    class ServerConfig {
-        +host() String
-        +port() int
-        +sessionIdleTimeoutSeconds() int
-    }
-    class WebSocketException
-    class WebSocketConnectionException
-    class WebSocketCodecException
-    class WebSocketUtil {
-        +createClient(ClientConfig, ClientListener) WebSocketClient
-        +createServer(ServerConfig, ServerListener) WebSocketServer
-    }
-    class MessageCodec {
-        <<interface>>
-        +encode(Object) Message
-        +decode(Message, Class) T
-    }
-    class JdkWebSocketClient {
-        <<internal.jdk>>
-        +doConnect()
-        +doSendText(String)
-        +doSendBinary(byte[])
-        +doClose(int, String)
-        +doRemoteAddress() String
-    }
-    class JdkWebSocketServer {
-        <<internal.jdk>>
-        +doStart()
-        +doStop()
-        +doPort() int
-    }
+### 传输层（RFC6455）
 
-    ClientConfig --|> WebSocketConfig
-    ServerConfig --|> WebSocketConfig
-    WebSocketConnectionException --|> WebSocketException
-    WebSocketCodecException --|> WebSocketException
-    JdkWebSocketClient ..|> WebSocketClient
-    JdkWebSocketServer ..|> WebSocketServer
+- **握手**：客户端生成 16 字节随机 Key（Base64），发送 `GET <target> HTTP/1.1` + `Host` + `Upgrade: websocket` + `Connection: Upgrade` + `Sec-WebSocket-Key` + `Sec-WebSocket-Version: 13` + 配置的附加请求头；服务端校验方法为 `GET`、`Upgrade` 含 `websocket`、`Connection` 含 `Upgrade`、版本为 `13`、存在非空 Key，通过则回 `101 Switching Protocols` 与 `Sec-WebSocket-Accept`，否则回 `400 Bad Request` 并关闭连接；客户端校验状态为 `101` 且 `Sec-WebSocket-Accept` 与本地计算值一致。`Sec-WebSocket-Accept = Base64(SHA-1(key + GUID))`，`GUID = 258EAFA5-E914-47DA-95CA-C5AB0DC85B11`，摘要用 JDK `MessageDigest`（SHA-1）。握手头块（单行与整块）上限 16384 字节；头名按小写建索引、大小写不敏感取值。
+- **帧**：opcode 支持 `0x0` 延续、`0x1` 文本、`0x2` 二进制、`0x8` 关闭、`0x9` ping、`0xA` pong；长度为 7 位（≤125）/ 16 位（≤65535）/ 64 位三档；控制帧载荷 ≤125 字节且必须 FIN；客户端发出的帧必须掩码、服务端发出的帧不得掩码，读方向不符合即协议错误。
+- **分片**：文本 / 二进制首帧加延续帧序列聚合，控制帧可穿插在分片序列中间（先于聚合处理）；聚合上限 16 MiB，超出以 `1009` 关闭；延续帧无起始帧、分片未结束又起始新数据帧均为协议错误 `1002`。
+- **文本**：按 UTF-8 严格解码，非法序列以 `1007` 关闭。
+- **关闭帧**：载荷为 2 字节大端关闭码 + UTF-8 原因；原因超过 123 字节时截断（关闭载荷总长上限 125）；空载荷视为无关闭码（`-1`）。
+- **客户端地址与 TLS**：`ws` / `wss` 默认端口 80 / 443，路径缺省 `/`，保留 query；非默认端口时 `Host` 头带 `:port`；`wss` 使用 `SSLSocket` 并启用 HTTPS 端点主机名校验（`SSLParameters#setEndpointIdentificationAlgorithm("HTTPS")` + `startHandshake()`）；建连超时 5000 毫秒；连接建立后开启 `TCP_NODELAY`。
 
-    WebSocketClient ..> ConnectionState
-    WebSocketClient ..> Message
-    WebSocketSession ..> ConnectionState
-    WebSocketClient ..> ClientListener
-    WebSocketServer ..> ServerListener
-    ServerListener ..> WebSocketSession
-    ClientListener ..> Message
-    ServerListener ..> Message
-    WebSocketConfig ..> MessageCodec
-    WebSocketUtil ..> JdkWebSocketClient
-    WebSocketUtil ..> JdkWebSocketServer
-```
+## 内部结构与文件清单
 
-### 9.5 状态机（补充图）
+### 根包 `cn.hg.aifei.websocket`（9 个文件）
 
-见 §6.4 的 `stateDiagram-v2`。
+| 文件 | 职责 |
+| --- | --- |
+| `WebSocketClient.java` | 客户端接口 |
+| `ClientListener.java` | 客户端回调接口（全 `default`） |
+| `WebSocketServer.java` | 服务端接口 |
+| `ServerListener.java` | 服务端回调接口（全 `default`） |
+| `WebSocketSession.java` | 会话接口 |
+| `ClientConfig.java` | 客户端配置与默认心跳 30 秒 |
+| `ServerConfig.java` | 服务端配置与默认心跳 30 秒 |
+| `WebSocketException.java` | 唯一运行态异常 |
+| `WebSocketUtil.java` | 程序化工厂 |
 
----
+### `cn.hg.aifei.websocket.internal`（10 个文件）
+
+| 文件 | 职责 |
+| --- | --- |
+| `WebSocketValidator.java` | 参数与配置值校验（心跳、URI、协议前缀、端口、请求头） |
+| `Backoff.java` | 重连退避常量与计算（纯函数、无溢出） |
+| `ListenerGuard.java` | 客户端 / 服务端回调调用保护，异常转投 `onError` |
+| `JdkSocketUtil.java` | Socket 创建与连接超时、`wss` 主机名校验、地址格式化、安全关闭 |
+| `Rfc6455Handshake.java` | 握手读写与校验、`Sec-WebSocket-Accept` 计算；内部类 `Request` / `Response` |
+| `Rfc6455FrameCodec.java` | 帧编解码、opcode 与关闭码常量、关闭载荷、严格 UTF-8；内部类 `Frame` / `ProtocolException` |
+| `JdkWebSocketConnection.java` | 连接内核（两端共用）：状态机、读循环、分片聚合、心跳、关闭收敛；私有枚举 `State` |
+| `JdkWebSocketClient.java` | 客户端实现：连接对象管理、发送前置校验、内置自动重连、事件入口 |
+| `JdkWebSocketServer.java` | 服务端实现：接受循环、会话表、广播、启停；内部类 `ConnectionInitializer` |
+| `JdkWebSocketSession.java` | 会话实现：会话标识生成、委托连接对象收发与关闭 |
+
+### `cn.hg.aifei.websocket.aifei`（3 个文件）
+
+| 文件 | 职责 |
+| --- | --- |
+| `WebSocketConfigLoader.java` | 包级私有；5 个配置定义点的键名、解析与错误格式 |
+| `WebSocketClientPlugin.java` | 客户端装配插件：解析配置 → 创建 → `connect()` → 注册 `@Inject` 单例 |
+| `WebSocketServerPlugin.java` | 服务端装配插件：解析配置 → 创建 → `start()` → 注册 `@Inject` 单例 |
+
+### 包边界与门禁
+
+`src/test/java/cn/hg/aifei/websocket/ArchitectureBoundaryTest.java` 扫描 `src/main/java` 全部 `.java`（依赖面与协议保留项另读 `pom.xml` 与对应源文件；因此必须在模块根目录执行），断言 10 条且不得放宽：
+
+1. `noJavaWebsocketReference`：全模块不出现 `org.java_websocket`；
+2. `frameworkOnlyInBridgePackage`：`import cn.aifei.*`（除 `cn.hg.aifei.websocket.*`）只允许出现在 `cn/hg/aifei/websocket/aifei/`；
+3. `noSqlReference`：全模块不出现 `import java.sql.`；
+4. `aifeiBridgePackageExists`：接入包存在且含 `WebSocketClientPlugin.java` / `WebSocketServerPlugin.java`；
+5. `publicSurfaceExact`：根包公共类型精确 9 个、名单固定，且不存在 `spi` 包；
+6. `singleExceptionType`：根包只有 `WebSocketException.java` 一个异常类型；
+7. `internalPackageFlattened`：`internal` 为单层包且非空，不存在 `internal.jdk` 子包；
+8. `legacyTypesRemoved`：已删除的 7 个历史类型文件不再出现；
+9. `noAifeiToolsOrTransportDependency`：`pom.xml` 不含 `aifei-tools` 与 `java-websocket`；
+10. `wssHostnameVerificationRetained`：`JdkSocketUtil` 保留 `setEndpointIdentificationAlgorithm("HTTPS")`。
+
+## 唯一定义点
+
+| 规则 | 唯一定义点 |
+| --- | --- |
+| 参数与配置值校验（心跳区间、URI、协议前缀、端口、请求头） | `internal.WebSocketValidator` |
+| 重连退避的初始值、上限、抖动比例与计算 | `internal.Backoff` |
+| 回调异常隔离与转投 `onError` | `internal.ListenerGuard` |
+| 5 个配置键名、解析与配置错误消息格式 | `aifei.WebSocketConfigLoader` |
+| 心跳默认值 30 秒 | `ClientConfig` / `ServerConfig`（各自定义，读取方不重复） |
+| 连接状态迁移与统一关闭收敛 | `internal.JdkWebSocketConnection`（`finish` / `fail`） |
+| 「未连接」表达、用户关闭标记与重连调度 | `internal.JdkWebSocketClient` |
+| 服务端会话表登记 / 注销、启停与广播跳过规则 | `internal.JdkWebSocketServer` |
+| 会话标识生成 | `internal.JdkWebSocketSession` |
+| `Sec-WebSocket-Accept` 计算与握手校验项 | `internal.Rfc6455Handshake` |
+| 帧编解码、opcode、长度边界、关闭码、关闭载荷与严格 UTF-8 | `internal.Rfc6455FrameCodec` |
+| Socket 创建 / 连接超时 / `wss` 主机名校验 / 地址格式化 / 关闭 | `internal.JdkSocketUtil` |
+| 装配入口次序（读配置 → 创建 → 启动 → 注册单例） | `aifei.WebSocketClientPlugin` / `aifei.WebSocketServerPlugin` |
+
+## Maven 依赖
+
+- 子模块不设 parent，通过 `dependencyManagement` 导入根 `aifei-eco-bom`（`<aifei.eco.bom.version>`）统一版本。
+- 依赖恰两条：`cn.aifei:aifei`（`provided`，消费方应用自带，不向下游传递）与 `junit:junit`（`test`）。
+- **运行时零第三方依赖**：传输层只用 JDK（`java.net.Socket` / `javax.net.ssl.SSLSocket` / `MessageDigest` / `Base64`），不引传输库、不引日志绑定、不引 `aifei-tools`。
+- Java 8 基线（`source` / `target` 均为 `1.8`）。
+- 发布：`central-release` profile 绑定 `maven-gpg-plugin`（`verify` 阶段签名）与 `central-publishing-maven-plugin`（`autoPublish=false`、`waitUntil=validated`、发布服务器 id 取自 `central.publishing.server.id`）；`distributionManagement` 只声明 `central-portal-snapshots` 快照仓库，release 由 central-publishing 插件以 bundle 提交，不经 `maven-deploy-plugin`。元数据（licenses / organization / developers / scm）在 `pom.xml` 内声明，许可证与仓库根 `LICENSE` 一致（Apache License 2.0）。
+- 消费方除 `cn.aifei:aifei` 外无需自带任何依赖。
+
+## 验收与约束说明
+
+- 验证在 `aifei-websocket` 模块根目录执行：`mvn clean verify`（必须 0 failure / 0 error）。架构门禁 `ArchitectureBoundaryTest` 依赖相对路径扫描源码，必须在模块目录内执行；用例总数与严格度登记见 [本地验证与发布](../docs/本地验证与发布.md)。
+- 公共行为改动必须同步本文件与 [README.md](../README.md)，并补齐对应测试；测试分层、用例清单与契约测试机制以 [testing.md](testing.md) 为准。
+- 门禁断言不得删除、放宽或绕过；公共类型数量、包边界、依赖 scope 的变更须先过设计决策。
+- 改动前必读项与约束红线见模块 [AGENTS.md](../AGENTS.md)。
 
 ## 极简设计取舍
 
-- 客户端与服务端是两个独立子能力，契约、装配与生命周期各自独立，不为了统一而造超级接口。
-- 传输层只有 `internal.jdk` 一个实现（基于 JDK 自实现 RFC6455），不配置后端类型、不保留 SPI 或抽象骨架。
-- 默认行为刻意保守：心跳 / 自动重连默认关闭；不设发送队列、背压与重放，非 `OPEN` 发送直接抛 `IllegalStateException`。
-- 状态机、帧编解码、握手与重连退避集中在 `internal`，公共面只暴露会话、回调与配置入口；公共面零第三方 / 零框架类型。
-- 不做集群、离线消息、持久化等未需求能力；不预置扩展点或未使用的配置键。
+- **公共面 9 类型 + 2 装配入口**：消息回调直接以 `String` / `byte[]` 表达，不设消息对象（`Message`）与编解码器抽象（`MessageCodec`）；连接状态机内部化，不暴露状态枚举（`ConnectionState`）；异常只留 `WebSocketException` 一个类型。
+- **回调与参数收敛**：客户端监听器只有 `onOpen` / `onText` / `onBinary` / `onClose(code, reason)` / `onError`；服务端监听器为对应的会话版；`onClose` 不带 `remote` 参数（`reason` 永不为 `null`，无关闭帧 `code = -1`）；全部方法 `default`，最小监听器只覆写需要的方法；监听器不设生命周期回调（无 `onStart` / `onStop`），也没有任何重连回调。
+- **行为内置**：心跳默认开启（30 秒）、客户端断线自动重连且无限重试（退避常量固定于 `internal.Backoff`，20% 抖动）；配置面收敛到 5 个定义点，不提供自动重连开关、重试次数、退避参数、连接超时、会话空闲超时、监听地址与后端类型等配置项。
+- **关闭与启停幂等**：`connect()` / `close()` / `start()` / `stop()` 重复调用无副作用；`close()` 只留无参形式，关闭码由本端按场景决定（本端 `1000`、服务端停止 `1001`）。
+- **服务端不做空闲回收**：业务用 `sessions()` 快照 + 自己的活跃度判定与定时任务表达，库内不引入「活跃度」概念与扫描线程。
+- **无发送队列**：非 `OPEN` 发送直接失败，缓冲与重放在业务侧用一个队列加 `onOpen` 冲刷表达。
+- **唯一传输实现**：无 provider、注册表、`type` 配置与 SPI；需要多条连接或多个监听端口时用 `WebSocketUtil` 新建实例。
+- **规则单点**：校验、退避、回调保护、握手、帧编解码、关闭收敛、会话标识、配置读取各只有一处定义，见「唯一定义点」。
 
 完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

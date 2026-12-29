@@ -4,20 +4,19 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.websocket.internal.jdk;
+package cn.hg.aifei.websocket.internal;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import cn.hg.aifei.websocket.ClientConfig;
 import cn.hg.aifei.websocket.ClientListener;
-import cn.hg.aifei.websocket.ConnectionState;
-import cn.hg.aifei.websocket.Message;
 import cn.hg.aifei.websocket.WebSocketClient;
+import cn.hg.aifei.websocket.WebSocketException;
 import cn.hg.aifei.websocket.WebSocketUtil;
 import java.io.Closeable;
 import java.io.IOException;
@@ -36,8 +35,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
 /**
- * 连接传输体的行为测试：分片聚合、控制帧穿插、自动回 pong、心跳探活超时、
- * 协议错误映射与关闭竞态。
+ * 单条连接传输体的行为测试：分片聚合、控制帧穿插、自动回 pong、心跳探活超时、
+ * 协议错误映射（1002 / 1007 / 1009）与关闭竞态。
  *
  * <p>对端由 {@link FakeEndpoint} 扮演：它是一条裸 {@link Socket}，手工完成握手后直接收发帧，从而可以精确
  * 构造分片序列、非法帧与「永不回 pong」等场景；被测侧一律经公共工厂 {@link WebSocketUtil} 创建。</p>
@@ -69,17 +68,17 @@ public class JdkWebSocketConnectionTest {
             endpoint.send(Rfc6455FrameCodec.OPCODE_CONTINUATION, false, bytes("lo "));
             endpoint.send(Rfc6455FrameCodec.OPCODE_CONTINUATION, true, bytes("World"));
 
-            Message message = listener.messages.poll(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-            assertNotNull("分片消息应在超时内聚合上浮", message);
-            assertTrue(message.isText());
-            assertEquals("Hello World", message.asText());
+            String text = listener.texts.poll(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            assertNotNull("分片消息应在超时内聚合上浮", text);
+            assertEquals("Hello World", text);
 
             Rfc6455FrameCodec.Frame pong = endpoint.readFrame();
             assertEquals(Rfc6455FrameCodec.OPCODE_PONG, pong.opcode());
             assertArrayEquals(bytes("ping-1"), pong.payload());
 
             Thread.sleep(300L);
-            assertEquals("分片只应上浮一条完整消息", 1, listener.messageCount.get());
+            assertEquals("分片只应上浮一条完整消息", 1, listener.textCount.get());
+            assertEquals("ping / pong 不得上浮为消息", 0, listener.binaryCount.get());
         } finally {
             client.close();
             endpoint.close();
@@ -106,7 +105,8 @@ public class JdkWebSocketConnectionTest {
             Rfc6455FrameCodec.Frame pong = endpoint.readFrame();
             assertEquals(Rfc6455FrameCodec.OPCODE_PONG, pong.opcode());
             assertArrayEquals(bytes("heartbeat"), pong.payload());
-            assertEquals(0, listener.messageCount.get());
+            assertEquals(0, listener.textCount.get());
+            assertEquals(0, listener.binaryCount.get());
         } finally {
             client.close();
             endpoint.close();
@@ -134,8 +134,10 @@ public class JdkWebSocketConnectionTest {
             long elapsedMillis = System.currentTimeMillis() - startedMillis;
 
             assertEquals("无关闭帧时关闭码应为 -1", -1, listener.lastCloseCode);
+            assertEquals("关闭原因不得为 null", "", listener.lastCloseReason);
             assertNotNull("心跳超时应转投 onError", listener.lastError.get());
-            assertSame(ConnectionState.CLOSED, client.state());
+            assertTrue("运行态故障应为 WebSocketException", listener.lastError.get() instanceof WebSocketException);
+            assertFalse("心跳超时后连接应不可收发", client.isOpen());
             assertTrue("关闭时机应在 1.5 倍心跳周期附近，实际 " + elapsedMillis + "ms", elapsedMillis < 3500L);
         } finally {
             client.close();
@@ -144,7 +146,7 @@ public class JdkWebSocketConnectionTest {
     }
 
     /**
-     * 收到对端关闭帧：回显关闭码，并以对端关闭码与原因上报 {@code onClose}（{@code remote = true}）。
+     * 收到对端关闭帧：回显关闭码，并以对端关闭码与原因上报 {@code onClose}。
      *
      * @throws Exception 建连或收发失败
      */
@@ -164,7 +166,7 @@ public class JdkWebSocketConnectionTest {
             assertTrue(listener.closeLatch.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
             assertEquals(4001, listener.lastCloseCode);
             assertEquals("bye", listener.lastCloseReason);
-            assertTrue("对端发起的关闭 remote 应为 true", listener.lastCloseRemote);
+            assertFalse(client.isOpen());
 
             Rfc6455FrameCodec.Frame echo = endpoint.readFrame();
             assertEquals(Rfc6455FrameCodec.OPCODE_CLOSE, echo.opcode());
@@ -234,7 +236,61 @@ public class JdkWebSocketConnectionTest {
     }
 
     /**
-     * 关闭竞态：本端 {@code close()} 与对端关闭帧并发时，{@code onClose} 恰好一次且收敛到 {@code CLOSED}。
+     * 没有前置数据帧的延续帧按协议错误处理（关闭码 {@code 1002}）。
+     *
+     * @throws Exception 建连失败
+     */
+    @Test
+    public void shouldCloseWithProtocolErrorOnUnexpectedContinuation() throws Exception {
+        FakeEndpoint endpoint = new FakeEndpoint();
+        RecordingListener listener = new RecordingListener();
+        WebSocketClient client = WebSocketUtil.createClient(config(endpoint.uri(), 0), listener);
+        try {
+            client.connect();
+            endpoint.awaitAccepted(TIMEOUT_MILLIS);
+            assertTrue(listener.openLatch.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+
+            endpoint.send(Rfc6455FrameCodec.OPCODE_CONTINUATION, true, bytes("orphan"));
+
+            assertTrue(listener.closeLatch.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+            assertEquals(Rfc6455FrameCodec.CLOSE_PROTOCOL_ERROR, listener.lastCloseCode);
+            assertNotNull(listener.lastError.get());
+            assertEquals("协议错误不得上浮为消息", 0, listener.textCount.get());
+        } finally {
+            client.close();
+            endpoint.close();
+        }
+    }
+
+    /**
+     * 文本帧载荷不是合法 UTF-8 时以关闭码 {@code 1007} 关闭，且不上浮非法文本。
+     *
+     * @throws Exception 建连失败
+     */
+    @Test
+    public void shouldCloseWithInvalidPayloadOnBadUtf8Text() throws Exception {
+        FakeEndpoint endpoint = new FakeEndpoint();
+        RecordingListener listener = new RecordingListener();
+        WebSocketClient client = WebSocketUtil.createClient(config(endpoint.uri(), 0), listener);
+        try {
+            client.connect();
+            endpoint.awaitAccepted(TIMEOUT_MILLIS);
+            assertTrue(listener.openLatch.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+
+            endpoint.send(Rfc6455FrameCodec.OPCODE_TEXT, true, new byte[] {(byte) 0xC3, 0x28});
+
+            assertTrue(listener.closeLatch.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+            assertEquals(Rfc6455FrameCodec.CLOSE_INVALID_PAYLOAD, listener.lastCloseCode);
+            assertNotNull(listener.lastError.get());
+            assertEquals("非法文本不得上浮", 0, listener.textCount.get());
+        } finally {
+            client.close();
+            endpoint.close();
+        }
+    }
+
+    /**
+     * 关闭竞态：本端 {@code close()} 与对端关闭帧并发时，{@code onClose} 恰好一次、连接收敛为不可收发。
      *
      * @throws Exception 建连失败
      */
@@ -251,6 +307,7 @@ public class JdkWebSocketConnectionTest {
             final CountDownLatch start = new CountDownLatch(1);
             Thread closer = new Thread(new Runnable() {
 
+                /** 与对端关闭帧并发地关闭本端连接。 */
                 @Override
                 public void run() {
                     awaitQuietly(start);
@@ -265,7 +322,8 @@ public class JdkWebSocketConnectionTest {
             assertTrue(listener.closeLatch.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
             Thread.sleep(500L);
             assertEquals("onClose 必须恰好一次", 1, listener.closeCount.get());
-            assertSame(ConnectionState.CLOSED, client.state());
+            assertFalse(client.isOpen());
+            assertNull("并发关闭不应上浮错误", listener.lastError.get());
         } finally {
             client.close();
             endpoint.close();
@@ -280,10 +338,7 @@ public class JdkWebSocketConnectionTest {
      * @return 客户端配置
      */
     private static ClientConfig config(String uri, int heartbeatSeconds) {
-        ClientConfig config = new ClientConfig();
-        config.setUri(uri);
-        config.setHeartbeatSeconds(heartbeatSeconds);
-        return config;
+        return ClientConfig.of(uri).setHeartbeatSeconds(heartbeatSeconds);
     }
 
     /**
@@ -335,6 +390,7 @@ public class JdkWebSocketConnectionTest {
             serverSocket = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
             Thread acceptor = new Thread(new Runnable() {
 
+                /** 接受一次建连并完成握手。 */
                 @Override
                 public void run() {
                     acceptAndHandshake();
@@ -398,15 +454,14 @@ public class JdkWebSocketConnectionTest {
             return Rfc6455FrameCodec.decode(in, true);
         }
 
+        /** 关闭对端套接字与监听套接字。 */
         @Override
         public void close() {
             closeQuietly(socket);
             closeQuietly(serverSocket);
         }
 
-        /**
-         * 接受一次建连并完成握手。
-         */
+        /** 接受一次建连并完成握手。 */
         private void acceptAndHandshake() {
             try {
                 Socket accepted = serverSocket.accept();
@@ -454,40 +509,49 @@ public class JdkWebSocketConnectionTest {
 
         final CountDownLatch closeLatch = new CountDownLatch(1);
 
-        final BlockingQueue<Message> messages = new LinkedBlockingQueue<>();
+        final BlockingQueue<String> texts = new LinkedBlockingQueue<String>();
 
-        final AtomicInteger messageCount = new AtomicInteger();
+        final AtomicInteger textCount = new AtomicInteger();
+
+        final AtomicInteger binaryCount = new AtomicInteger();
 
         final AtomicInteger closeCount = new AtomicInteger();
 
-        final AtomicReference<Throwable> lastError = new AtomicReference<>();
+        final AtomicReference<Throwable> lastError = new AtomicReference<Throwable>();
 
         volatile int lastCloseCode = Integer.MIN_VALUE;
 
         volatile String lastCloseReason;
 
-        volatile boolean lastCloseRemote;
-
+        /** 记录建连成功。 */
         @Override
         public void onOpen() {
             openLatch.countDown();
         }
 
+        /** 收集文本消息并计数。 */
         @Override
-        public void onMessage(Message message) {
-            messageCount.incrementAndGet();
-            messages.add(message);
+        public void onText(String text) {
+            textCount.incrementAndGet();
+            texts.add(text);
         }
 
+        /** 统计二进制消息。 */
         @Override
-        public void onClose(int code, String reason, boolean remote) {
+        public void onBinary(byte[] bytes) {
+            binaryCount.incrementAndGet();
+        }
+
+        /** 记录关闭码与关闭原因。 */
+        @Override
+        public void onClose(int code, String reason) {
             lastCloseCode = code;
             lastCloseReason = reason;
-            lastCloseRemote = remote;
             closeCount.incrementAndGet();
             closeLatch.countDown();
         }
 
+        /** 记录最近一次运行态故障。 */
         @Override
         public void onError(Throwable error) {
             lastError.set(error);

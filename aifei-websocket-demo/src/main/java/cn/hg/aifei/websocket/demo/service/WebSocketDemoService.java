@@ -10,7 +10,6 @@ import cn.aifei.aop.Inject;
 import cn.aifei.core.Para;
 import cn.aifei.core.Path;
 import cn.aifei.eco.arch.Out;
-import cn.hg.aifei.websocket.ConnectionState;
 import cn.hg.aifei.websocket.WebSocketClient;
 import cn.hg.aifei.websocket.WebSocketServer;
 import cn.hg.aifei.websocket.WebSocketSession;
@@ -91,8 +90,8 @@ public class WebSocketDemoService {
             return missing;
         }
         if (!client.isOpen()) {
-            return Out.fail("客户端当前未连接（state=" + client.state()
-                    + "），无法发送；请先等待自动重连或调用 /websocket/demo/client/connect");
+            return Out.fail("客户端当前未连接（isOpen=false），无法发送；请等待自动重连成功后重试，"
+                    + "或调用 /websocket/demo/client/connect");
         }
         DemoEventLog.record("DEMO_CLIENT_SEND", "通过客户端发送: " + text);
         try {
@@ -148,7 +147,8 @@ public class WebSocketDemoService {
     }
 
     /**
-     * 停止服务端，用于演示断线：服务端停掉后客户端会触发 {@code onClose}，并按指数退避自动重连。
+     * 停止服务端，用于演示断线：服务端停掉后客户端会触发 {@code onError} 与 {@code onClose}，
+     * 随后按内置退避自动重连。
      *
      * @return 操作结果；未启动时返回失败
      */
@@ -166,13 +166,13 @@ public class WebSocketDemoService {
         } catch (RuntimeException e) {
             return Out.fail("服务端停止失败: " + describe(e));
         }
-        return Out.ok("服务端已停止；客户端将触发 onClose 并按指数退避自动重连");
+        return Out.ok("服务端已停止；客户端将触发 onClose 并按内置退避自动重连");
     }
 
     /**
-     * 手动发起客户端建连；仅当客户端处于 {@code CLOSED} 时允许。
+     * 手动发起客户端建连；{@code connect()} 幂等，已连接或建连中时调用无效果。
      *
-     * @return 操作结果；状态不是 {@code CLOSED} 时返回失败
+     * @return 操作结果
      */
     @Path("client/connect")
     public Out connectClient() {
@@ -180,15 +180,12 @@ public class WebSocketDemoService {
         if (missing != null) {
             return missing;
         }
-        if (client.state() != ConnectionState.CLOSED) {
-            return Out.fail("客户端当前状态为 " + client.state() + "，仅 CLOSED 时允许 connect()");
-        }
         try {
             client.connect();
         } catch (RuntimeException e) {
             return Out.fail("客户端建连失败: " + describe(e));
         }
-        return Out.ok("已发起建连（异步），请稍后查看 /websocket/demo/state");
+        return Out.ok("已请求建连（异步，重复调用无效果）；请稍后查看 /websocket/demo/state");
     }
 
     /**
@@ -213,9 +210,8 @@ public class WebSocketDemoService {
     /** 组装现场快照：两端状态、会话清单与事件日志。 */
     private Map<String, Object> stateMap() {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("clientState", client.state().name());
+        data.put("clientState", client.isOpen() ? "OPEN" : "CLOSED");
         data.put("clientOpen", client.isOpen());
-        data.put("clientRemoteAddress", client.remoteAddress());
 
         data.put("serverStarted", server.isStarted());
         data.put("serverPort", server.port());
@@ -226,7 +222,7 @@ public class WebSocketDemoService {
         for (WebSocketSession session : sessions) {
             Map<String, Object> item = new LinkedHashMap<String, Object>();
             item.put("id", session.id());
-            item.put("state", session.state().name());
+            item.put("open", session.isOpen());
             item.put("remoteAddress", session.remoteAddress());
             sessionList.add(item);
         }

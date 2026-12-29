@@ -209,7 +209,7 @@
                     <tr><td><code>/websocket/demo/broadcast?text=notice</code></td><td>服务端向全部会话广播</td></tr>
                     <tr><td><code>/websocket/demo/server/stop</code></td><td>停掉 demo WS 服务端（demo 客户端随即断线并自动重连）</td></tr>
                     <tr><td><code>/websocket/demo/server/start</code></td><td>重启 demo WS 服务端（demo 客户端自动回到 OPEN）</td></tr>
-                    <tr><td><code>/websocket/demo/client/connect</code></td><td>手动建连（仅 demo 客户端 <code>CLOSED</code> 时可用）</td></tr>
+                    <tr><td><code>/websocket/demo/client/connect</code></td><td>手动发起 demo 客户端建连（<code>connect()</code> 幂等，已连接时无效果）</td></tr>
                     <tr><td><code>/websocket/demo/client/disconnect</code></td><td>手动关闭 demo 客户端（之后不再自动重连）</td></tr>
                     </tbody>
                 </table>

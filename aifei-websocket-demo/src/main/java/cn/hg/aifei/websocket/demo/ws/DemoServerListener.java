@@ -6,11 +6,10 @@
 
 package cn.hg.aifei.websocket.demo.ws;
 
-import cn.hg.aifei.websocket.Message;
 import cn.hg.aifei.websocket.ServerListener;
 import cn.hg.aifei.websocket.WebSocketSession;
 
-/** 服务端监听器演示实现：记录会话级事件，并对每条收到的帧回声回同一会话。 */
+/** 服务端监听器演示实现：记录会话级事件，并把每条收到的内容回声回同一会话。 */
 public class DemoServerListener implements ServerListener {
 
     /**
@@ -31,57 +30,48 @@ public class DemoServerListener implements ServerListener {
     }
 
     /**
-     * 收到一条数据帧时记录一条日志，并把同一内容回声回该会话。
+     * 收到一条文本消息时记录一条日志，并把同一内容回声回该会话。
      *
      * @param session 来源会话
-     * @param message 收到的消息；永不为 {@code null}
+     * @param text 收到的文本
      */
     @Override
-    public void onMessage(WebSocketSession session, Message message) {
-        if (message.isText()) {
-            DemoEventLog.record("SERVER_ON_MESSAGE", "session=" + session.id() + ", 文本: " + message.asText());
-        } else {
-            DemoEventLog.record("SERVER_ON_MESSAGE",
-                    "session=" + session.id() + ", 二进制 " + message.size() + " 字节");
-        }
-        echo(session, message);
+    public void onText(WebSocketSession session, String text) {
+        DemoEventLog.record("SERVER_ON_TEXT", "session=" + session.id() + ", 文本: " + text);
+        echo(session, text, null);
     }
 
     /**
-     * 会话关闭前记录一条日志。
+     * 收到一条二进制消息时记录一条日志，并把同一内容回声回该会话。
+     *
+     * @param session 来源会话
+     * @param bytes 收到的二进制内容
+     */
+    @Override
+    public void onBinary(WebSocketSession session, byte[] bytes) {
+        DemoEventLog.record("SERVER_ON_BINARY",
+                "session=" + session.id() + ", 二进制 " + bytes.length + " 字节");
+        echo(session, null, bytes);
+    }
+
+    /**
+     * 会话终结时记录一条日志。
      *
      * @param session 被关闭的会话
-     * @param code 关闭码
-     * @param reason 关闭原因
-     * @param remote {@code true} 表示由对端发起
+     * @param code 关闭码；无关闭帧时为 {@code -1}
+     * @param reason 关闭原因；不为 {@code null}
      */
     @Override
-    public void onClose(WebSocketSession session, int code, String reason, boolean remote) {
+    public void onClose(WebSocketSession session, int code, String reason) {
         DemoEventLog.record("SERVER_ON_CLOSE",
-                "session=" + session.id() + ", code=" + code + ", reason=" + reason + ", remote=" + remote);
+                "session=" + session.id() + ", code=" + code + ", reason=" + reason);
     }
 
     /**
-     * 服务端绑定成功、开始接受连接时记录一条日志。
-     */
-    @Override
-    public void onStart() {
-        DemoEventLog.record("SERVER_ON_START", "服务端已启动，开始接受连接");
-    }
-
-    /**
-     * 服务端停止完成后记录一条日志。
-     */
-    @Override
-    public void onStop() {
-        DemoEventLog.record("SERVER_ON_STOP", "服务端已停止");
-    }
-
-    /**
-     * 服务器级或会话级运行态故障时记录一条日志。
+     * 会话级或服务器级运行态故障时记录一条日志。
      *
      * @param session 相关会话；服务器级故障时为 {@code null}
-     * @param error 故障
+     * @param error 故障；已包装为 {@code WebSocketException}
      */
     @Override
     public void onError(WebSocketSession session, Throwable error) {
@@ -91,17 +81,19 @@ public class DemoServerListener implements ServerListener {
     }
 
     /**
-     * 把收到的消息原样回声回该会话；会话已关闭等运行态故障只记日志，不向外抛。
+     * 把收到的内容原样回声回该会话；{@code text} 非 {@code null} 时回声文本，否则回声二进制。
+     * 会话已关闭等运行态故障只记日志，不向外抛。
      *
      * @param session 来源会话
-     * @param message 待回声的消息
+     * @param text 待回声的文本；与 {@code bytes} 二选一
+     * @param bytes 待回声的二进制；与 {@code text} 二选一
      */
-    private void echo(WebSocketSession session, Message message) {
+    private void echo(WebSocketSession session, String text, byte[] bytes) {
         try {
-            if (message.isText()) {
-                session.send(message.asText());
+            if (text != null) {
+                session.send(text);
             } else {
-                session.send(message.asBytes());
+                session.send(bytes);
             }
             DemoEventLog.record("SERVER_ECHO", "session=" + session.id() + " 回声完成");
         } catch (RuntimeException e) {

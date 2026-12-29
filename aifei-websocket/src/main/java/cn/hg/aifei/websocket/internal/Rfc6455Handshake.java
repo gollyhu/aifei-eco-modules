@@ -4,15 +4,15 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.websocket.internal.jdk;
+package cn.hg.aifei.websocket.internal;
 
-import cn.hg.aifei.tools.crypto.CryptoException;
-import cn.hg.aifei.tools.crypto.CryptoUtil;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
@@ -26,7 +26,8 @@ import java.util.Map;
  *
  * <p>{@code Sec-WebSocket-Accept} 的计算式为
  * {@code Base64(SHA1(Sec-WebSocket-Key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))}，GUID 字面量与 SHA-1 /
- * Base64 计算只在本类出现。本类属内部实现，不是公共 API。</p>
+ * Base64 计算只在本类出现，算法由 JDK 的 {@link MessageDigest} 与 {@link Base64} 承担。本类属内部实现，
+ * 不是公共 API。</p>
  *
  * <p>线程安全：本类无状态（随机数源是线程安全的 {@link SecureRandom}），方法可被多线程并发调用。</p>
  */
@@ -67,9 +68,6 @@ public final class Rfc6455Handshake {
      */
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private static final String MISSING_TOOLS =
-            "缺少可选依赖 io.github.gollyhu:aifei-tools；使用本能力时消费方须显式声明";
-
     /**
      * 禁止创建工具类实例。
      */
@@ -99,28 +97,12 @@ public final class Rfc6455Handshake {
         if (key == null) {
             throw new IllegalArgumentException("key can not be null");
         }
-        return acceptViaTools(key);
-    }
-
-    private static String acceptViaTools(String key) throws IOException {
         try {
-            return AcceptHolder.accept(key + GUID);
-        } catch (NoClassDefFoundError e) {
-            throw new IOException(MISSING_TOOLS, e);
-        }
-    }
-
-    /**
-     * 隔离 tools 异常类型引用：可选依赖缺失时本类仍可加载，缺失错误由上层助手收敛。
-     */
-    private static final class AcceptHolder {
-        private static String accept(String text) throws IOException {
-            try {
-                return CryptoUtil.sha1Base64(text);
-            } catch (CryptoException e) {
-                throw new IOException("SHA-1 is not available",
-                        e.getCause() != null ? e.getCause() : e);
-            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-1");
+            byte[] sha1 = digest.digest((key + GUID).getBytes(StandardCharsets.US_ASCII));
+            return Base64.getEncoder().encodeToString(sha1);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("SHA-1 is not available", e);
         }
     }
 
@@ -361,6 +343,12 @@ public final class Rfc6455Handshake {
 
         private final Map<String, String> headers;
 
+        /**
+         * 保存已解析的请求行与请求头。
+         *
+         * @param startLine 请求行原文
+         * @param headers 小写头名到取值的映射
+         */
         private Request(String startLine, Map<String, String> headers) {
             this.startLine = startLine;
             this.headers = headers;
@@ -415,6 +403,12 @@ public final class Rfc6455Handshake {
 
         private final Map<String, String> headers;
 
+        /**
+         * 保存已解析的状态码与响应头。
+         *
+         * @param statusCode HTTP 状态码
+         * @param headers 小写头名到取值的映射
+         */
         private Response(int statusCode, Map<String, String> headers) {
             this.statusCode = statusCode;
             this.headers = headers;

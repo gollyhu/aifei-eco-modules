@@ -94,9 +94,9 @@ Aifei 项目的生态补充，提供多种生态能力模块。
 
 为 aifei 应用补齐框架未覆盖的 WebSocket 双向基础能力，含客户端与服务端两个独立子能力。
 
-- 客户端出站连接第三方 WS 服务（心跳保活 / 自动重连），服务端接收 WS 连接（会话管理 / 广播），两者分别装配、各自独立
-- 公共 API 零第三方类型、零框架类型；传输层为内建唯一 JDK 实现（自实现 RFC6455），无 `type` 配置与后端 SPI
-- 心跳与自动重连**默认关闭**（`heartbeat-seconds = 0` / `auto-reconnect = false`），需显式开启
+- 客户端出站连接第三方 WS 服务（内置心跳保活与自动重连），服务端接收 WS 连接（会话管理 / 广播），两者分别装配、各自独立
+- 公共 API 零第三方类型、零框架类型：根包 9 个公共类型（客户端 / 服务端各 4 个接口 + 配置、异常、工厂）；传输层为内建唯一 JDK 实现（自实现 RFC6455），无 `type` 配置与后端 SPI
+- 心跳**默认开启**（`heartbeat-seconds` 默认 30 秒，`0` 禁用）、客户端断线**内置自动重连**（500 毫秒起翻倍封顶 30 秒、20% 抖动、无限重试，无重连回调）；`connect()` / `close()` / `start()` / `stop()` 幂等；配置面仅 5 个键
 - 不提供发送队列 / 背压：非 `OPEN` 时 `send*` 抛 `IllegalStateException` 且消息被丢弃，缓冲与重放由调用方处理
 - 运行时零第三方依赖：消费方无需自带传输库与日志绑定
 - 详细用法见 [aifei-websocket/README.md](aifei-websocket/README.md)，设计文档见 [docs/design.md](aifei-websocket/docs/design.md)

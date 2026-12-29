@@ -7,7 +7,6 @@
 package cn.hg.aifei.websocket.internal;
 
 import cn.hg.aifei.websocket.ClientListener;
-import cn.hg.aifei.websocket.Message;
 import cn.hg.aifei.websocket.ServerListener;
 import cn.hg.aifei.websocket.WebSocketSession;
 
@@ -16,7 +15,7 @@ import cn.hg.aifei.websocket.WebSocketSession;
  * 不向传输线程传播，从而保证一次回调失败不影响后续回调与底层 I/O。
  *
  * <p>客户端与服务端两套监听器各有一组入口。转投 {@code onError} 时若 {@code onError} 自身再抛错，
- * 已无处可投，只能就地吞掉（本模块内部无日志依赖，不落日志）。钩子按参数类型区分两套监听器。</p>
+ * 已无处可投，只能就地吞掉（本模块内部无日志依赖，不落日志）。本类属内部实现，不是公共 API。</p>
  */
 public final class ListenerGuard {
 
@@ -40,14 +39,28 @@ public final class ListenerGuard {
     }
 
     /**
-     * 受保护地触发客户端 {@code onMessage}。
+     * 受保护地触发客户端 {@code onText}。
      *
      * @param listener 客户端监听器
-     * @param message 收到的消息
+     * @param text 收到的文本
      */
-    public static void onMessage(ClientListener listener, Message message) {
+    public static void onText(ClientListener listener, String text) {
         try {
-            listener.onMessage(message);
+            listener.onText(text);
+        } catch (Throwable error) {
+            onError(listener, error);
+        }
+    }
+
+    /**
+     * 受保护地触发客户端 {@code onBinary}。
+     *
+     * @param listener 客户端监听器
+     * @param bytes 收到的二进制内容
+     */
+    public static void onBinary(ClientListener listener, byte[] bytes) {
+        try {
+            listener.onBinary(bytes);
         } catch (Throwable error) {
             onError(listener, error);
         }
@@ -59,11 +72,10 @@ public final class ListenerGuard {
      * @param listener 客户端监听器
      * @param code 关闭码
      * @param reason 关闭原因
-     * @param remote 是否由对端发起
      */
-    public static void onClose(ClientListener listener, int code, String reason, boolean remote) {
+    public static void onClose(ClientListener listener, int code, String reason) {
         try {
-            listener.onClose(code, reason, remote);
+            listener.onClose(code, reason);
         } catch (Throwable error) {
             onError(listener, error);
         }
@@ -84,36 +96,6 @@ public final class ListenerGuard {
     }
 
     /**
-     * 受保护地触发客户端 {@code onReconnect}。
-     *
-     * @param listener 客户端监听器
-     * @param attempt 重连次数
-     * @param delayMillis 本次退避时长（毫秒）
-     */
-    public static void onReconnect(ClientListener listener, int attempt, long delayMillis) {
-        try {
-            listener.onReconnect(attempt, delayMillis);
-        } catch (Throwable error) {
-            onError(listener, error);
-        }
-    }
-
-    /**
-     * 受保护地触发客户端 {@code onReconnectExhausted}。
-     *
-     * @param listener 客户端监听器
-     * @param attempts 已连续失败的次数
-     * @param lastError 最后一次失败的原因
-     */
-    public static void onReconnectExhausted(ClientListener listener, int attempts, Throwable lastError) {
-        try {
-            listener.onReconnectExhausted(attempts, lastError);
-        } catch (Throwable error) {
-            onError(listener, error);
-        }
-    }
-
-    /**
      * 受保护地触发服务端 {@code onOpen}。
      *
      * @param listener 服务端监听器
@@ -128,15 +110,30 @@ public final class ListenerGuard {
     }
 
     /**
-     * 受保护地触发服务端 {@code onMessage}。
+     * 受保护地触发服务端 {@code onText}。
      *
      * @param listener 服务端监听器
      * @param session 来源会话
-     * @param message 收到的消息
+     * @param text 收到的文本
      */
-    public static void onMessage(ServerListener listener, WebSocketSession session, Message message) {
+    public static void onText(ServerListener listener, WebSocketSession session, String text) {
         try {
-            listener.onMessage(session, message);
+            listener.onText(session, text);
+        } catch (Throwable error) {
+            onError(listener, session, error);
+        }
+    }
+
+    /**
+     * 受保护地触发服务端 {@code onBinary}。
+     *
+     * @param listener 服务端监听器
+     * @param session 来源会话
+     * @param bytes 收到的二进制内容
+     */
+    public static void onBinary(ServerListener listener, WebSocketSession session, byte[] bytes) {
+        try {
+            listener.onBinary(session, bytes);
         } catch (Throwable error) {
             onError(listener, session, error);
         }
@@ -149,39 +146,12 @@ public final class ListenerGuard {
      * @param session 被关闭的会话
      * @param code 关闭码
      * @param reason 关闭原因
-     * @param remote 是否由对端发起
      */
-    public static void onClose(ServerListener listener, WebSocketSession session, int code, String reason, boolean remote) {
+    public static void onClose(ServerListener listener, WebSocketSession session, int code, String reason) {
         try {
-            listener.onClose(session, code, reason, remote);
+            listener.onClose(session, code, reason);
         } catch (Throwable error) {
             onError(listener, session, error);
-        }
-    }
-
-    /**
-     * 受保护地触发服务端 {@code onStart}。
-     *
-     * @param listener 服务端监听器
-     */
-    public static void onStart(ServerListener listener) {
-        try {
-            listener.onStart();
-        } catch (Throwable error) {
-            onError(listener, null, error);
-        }
-    }
-
-    /**
-     * 受保护地触发服务端 {@code onStop}。
-     *
-     * @param listener 服务端监听器
-     */
-    public static void onStop(ServerListener listener) {
-        try {
-            listener.onStop();
-        } catch (Throwable error) {
-            onError(listener, null, error);
         }
     }
 
