@@ -39,14 +39,15 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 
 扫描根为 `src/main/java`（相对路径），故**须在模块目录内执行**，否则用例直接失败并提示。
 
-### 3.2 `SaTokenConfigLoaderTest`（5 例）
+### 3.2 `SaTokenConfigLoaderTest`（6 例）
 
 | 用例 | 断言 |
 |---|---|
-| `mapsConfiguredKeysToConfig` | `sa-token-test.txt` 中 18 个键全部映射到对应 getter |
+| `mapsConfiguredKeysToConfig` | `sa-token-test.txt` 中 38 个键全部映射到对应 getter（含枚举、布尔、数字与字符串） |
 | `keepsSaTokenDefaultsWhenKeysAbsent` | 空配置下保持 Sa-Token 官方默认值 |
 | `failsFastOnInvalidNumber` | 数值非法抛 `IllegalArgumentException`，消息含出错键名 |
 | `failsFastOnInvalidBoolean` | 布尔非法抛 `IllegalArgumentException`，消息含出错键名 |
+| `failsFastOnInvalidEnum` | 枚举非法抛 `IllegalArgumentException`，消息含出错键名 |
 | `rejectsNullProp` | 传入 null 立即拒绝 |
 
 ### 3.3 `PathPatternMatcherTest`（9 例）
@@ -70,7 +71,7 @@ mvn test                 # 快速迭代可只跑 test 阶段（本模块无 veri
 | `invokesActionWhenPathIsExcluded` | 命中 exclude 时不执行鉴权并放行 |
 | `invokesActionWhenIncludeNotMatched` | 有 include 规则但未命中时放行 |
 | `invokesActionWhenAuthPasses` | 命中 include 且鉴权通过后进入 action |
-| `convertsAuthFailureIntoHandlerResult` | 鉴权失败不进入 action，返回值来自 `SaTokenErrorHandler` |
+| `convertsAuthFailureIntoHandlerResult` | 鉴权失败不进入 action，返回值来自失败策略函数 |
 | `returnsBackResultCarriedByException` | `BackResultException` 的 `result` 作为 action 返回值 |
 | `propagatesNonSaTokenException` | 非 Sa-Token 异常继续向上传播，不被吞掉 |
 | `rejectsNullAuthChecker` | `setAuth(null)` 抛 `IllegalArgumentException` |

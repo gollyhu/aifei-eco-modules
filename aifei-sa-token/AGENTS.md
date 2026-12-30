@@ -12,10 +12,10 @@
 - **不得擅自更换上下文挂载点**（当前为装饰 `Dispatcher`），属设计决策（见 `docs/design.md` §4.1）。
 - 上下文清理必须在 `finally` 中完成（`clearContext` + `clearInput` + `clearExchange`），否则线程复用会串号。
 - 桥接对象（`SaRequest` / `SaResponse` / `SaStorage` 实现）必须无状态，请求相关数据放线程变量或 `exchange`；不得在桥接层调用 `exchange.endExchange()`（响应输出由消费方 IoHandler 统一负责）。
-- **唯一定义点**：配置映射（`SaTokenConfigLoader`）、异常分类（`SaTokenErrorUtil`）、路径匹配（`PathPatternMatcher`）、鉴权失败语义（`spi.SaTokenErrorHandler`）、超时换算与搜索分页（`CacheSaTokenDao`）；实现类不得复制。
+- **唯一定义点**：配置映射（`SaTokenConfigLoader`）、异常分类（`SaTokenInterceptor.translate`）、路径匹配（`PathPatternMatcher`）、默认鉴权失败语义（`SaTokenUndertowErrorHandler`）、超时换算与搜索分页（`CacheSaTokenDao`）；实现类不得复制。
 - **依赖 scope 锁定**：`cn.aifei:aifei` 与 `io.undertow:undertow-core` 保持 `provided`（不得改成 `compile` 向下游传递框架 JAR）；`io.github.gollyhu:aifei-cache` 保持 `optional`（不得把所有使用者运行时绑上缓存组件）；`cn.dev33:sa-token-core` 必须保持 `compile`（本模块已声明例外，见 `docs/design.md`：公共 API 签名暴露 `StpInterface` / `SaTokenDao` 等类型，改 `optional` / `provided` 会迫使消费方重复声明并在编译期缺类型）。
 - 未经设计决策，不得自行确定：失败响应的状态码语义、上下文清理顺序、路径匹配语义、插件启动/停止的还原范围、Sa-Token 超时值与缓存 TTL 的换算语义。
-- 公共 API 保持极简：不暴露 Undertow 与 Sa-Token 的内部数据结构，不新增转发型工具类。
+- 公共 API 保持极简：不暴露 Undertow 与 Sa-Token 的内部实现类型，不新增转发型工具类。
 
 ## 按任务阅读
 

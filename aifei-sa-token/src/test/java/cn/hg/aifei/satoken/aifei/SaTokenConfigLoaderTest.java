@@ -4,10 +4,14 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.satoken.internal;
+package cn.hg.aifei.satoken.aifei;
 
 import cn.aifei.util.Prop;
 import cn.dev33.satoken.config.SaTokenConfig;
+import cn.dev33.satoken.stp.parameter.enums.SaLogoutMode;
+import cn.dev33.satoken.stp.parameter.enums.SaLogoutRange;
+import cn.dev33.satoken.stp.parameter.enums.SaReplacedLoginExitMode;
+import cn.dev33.satoken.stp.parameter.enums.SaReplacedRange;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -44,6 +48,23 @@ public class SaTokenConfigLoaderTest {
         Assert.assertEquals(Boolean.TRUE, config.getDynamicActiveTimeout());
         Assert.assertEquals(5, config.getMaxTryTimes());
         Assert.assertEquals(Boolean.TRUE, config.getIsLastingCookie());
+        Assert.assertEquals(SaReplacedLoginExitMode.NEW_DEVICE, config.getReplacedLoginExitMode());
+        Assert.assertEquals(SaReplacedRange.ALL_DEVICE_TYPE, config.getReplacedRange());
+        Assert.assertEquals(SaLogoutMode.KICKOUT, config.getOverflowLogoutMode());
+        Assert.assertEquals(SaLogoutRange.ACCOUNT, config.getLogoutRange());
+        Assert.assertEquals(Boolean.TRUE, config.getIsLogoutKeepFreezeOps());
+        Assert.assertEquals(Boolean.TRUE, config.getIsLogoutKeepTokenSession());
+        Assert.assertEquals(Boolean.TRUE, config.getRightNowCreateTokenSession());
+        Assert.assertEquals(Boolean.TRUE, config.getAllowLoginIdColon());
+        Assert.assertEquals(Boolean.FALSE, config.getTokenSessionCheckLogin());
+        Assert.assertEquals(Boolean.TRUE, config.getCookieAutoFillPrefix());
+        Assert.assertEquals(3, config.getLogLevelInt());
+        Assert.assertEquals(Boolean.FALSE, config.getIsColorLog());
+        Assert.assertEquals("jwt-secret", config.getJwtSecretKey());
+        Assert.assertEquals("basic-value", config.getHttpBasic());
+        Assert.assertEquals("digest-value", config.getHttpDigest());
+        Assert.assertEquals(3600L, config.getSameTokenTimeout());
+        Assert.assertEquals(Boolean.TRUE, config.getCheckSameToken());
     }
 
     @Test
@@ -81,6 +102,21 @@ public class SaTokenConfigLoaderTest {
             Assert.fail("非法布尔值应抛出 IllegalArgumentException");
         } catch (IllegalArgumentException expected) {
             Assert.assertTrue(expected.getMessage().contains("sa-token.is-concurrent"));
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    @Test
+    public void failsFastOnInvalidEnum() throws IOException {
+        Path temp = Files.createTempFile("sa-token-invalid-enum", ".txt");
+        try {
+            Files.write(temp, "sa-token.overflow-logout-mode = unknown".getBytes(StandardCharsets.UTF_8));
+            SaTokenConfigLoader.parse(new Prop(temp.toFile()));
+            Assert.fail("非法枚举值应抛出 IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            Assert.assertTrue("异常信息应指明出错配置项",
+                    expected.getMessage().contains("sa-token.overflow-logout-mode"));
         } finally {
             Files.deleteIfExists(temp);
         }

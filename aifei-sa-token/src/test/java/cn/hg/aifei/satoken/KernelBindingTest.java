@@ -29,7 +29,7 @@ import java.util.stream.Stream;
  * ② io.undertow.* 只允许出现在 satoken/undertow 包
  * ③ cn.hg.aifei.cache.* 只允许出现在 satoken/dao 包
  * ④ 不存在 arch / sql 引用
- * ⑤ 根包不直接放置任何公共类型（均归属 aifei / undertow / dao / spi / internal）
+ * ⑤ 根包不直接放置任何公共类型（均归属 aifei / undertow / dao）
  * ⑥ 源码为 Java 8 语法与 API
  * ⑦ 测试源码离线：不得出现真实外网访问行为
  * </pre>

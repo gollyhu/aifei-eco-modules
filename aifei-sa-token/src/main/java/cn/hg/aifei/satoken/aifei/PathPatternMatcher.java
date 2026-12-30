@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.satoken.internal;
+package cn.hg.aifei.satoken.aifei;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * Ant 风格路径匹配器，用于替换 Sa-Token 默认的路由匹配策略。
  */
-public final class PathPatternMatcher {
+final class PathPatternMatcher {
 
     /** 需要正则转义的字符集合 */
     private static final String SPECIAL = "\\[](){}.+^$|";
@@ -29,7 +29,7 @@ public final class PathPatternMatcher {
      * @return 匹配器实例
      * @throws IllegalArgumentException 表达式为空
      */
-    public static PathPatternMatcher of(String expr) {
+    static PathPatternMatcher of(String expr) {
         if (expr == null || expr.trim().isEmpty()) {
             throw new IllegalArgumentException("path expression can not be blank.");
         }
@@ -53,7 +53,7 @@ public final class PathPatternMatcher {
      * @param path 请求路径，可为空
      * @return 匹配返回 true，否则返回 false
      */
-    public boolean matches(String path) {
+    boolean matches(String path) {
         return path != null && pattern.matcher(path).matches();
     }
 

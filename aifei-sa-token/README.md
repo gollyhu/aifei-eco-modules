@@ -121,9 +121,16 @@ sa-token.is-write-header = true
 sa-token.token-prefix = Bearer
 ```
 
-常用键：`token-name`、`timeout`、`active-timeout`、`dynamic-active-timeout`、`is-concurrent`、`is-share`、`max-login-count`、`max-try-times`、`is-read-body` / `is-read-header` / `is-read-cookie`、`is-lasting-cookie`、`is-write-header`、`token-style`、`token-prefix`、`data-refresh-period`、`auto-renew`、`is-print`、`is-log`、`log-level`、`curr-domain`。
+常用键（键名与 Sa-Token 官方一致，未列出的键保持官方默认值）：
 
-取值非法会**在应用启动时**直接报错并指明出错键名，不会静默降级。
+- 认证与会话：`token-name`、`timeout`、`active-timeout`、`dynamic-active-timeout`、`is-concurrent`、`is-share`、`replaced-login-exit-mode`、`replaced-range`、`max-login-count`、`overflow-logout-mode`、`max-try-times`、`logout-range`、`is-logout-keep-freeze-ops`、`is-logout-keep-token-session`、`right-now-create-token-session`、`allow-login-id-colon`
+- 令牌读写：`is-read-body` / `is-read-header` / `is-read-cookie`、`is-lasting-cookie`、`is-write-header`、`token-style`、`token-prefix`、`cookie-auto-fill-prefix`
+- 运行与日志：`data-refresh-period`、`token-session-check-login`、`auto-renew`、`is-print`、`is-log`、`log-level`、`log-level-int`、`is-color-log`、`curr-domain`、`same-token-timeout`、`check-same-token`
+- 其他：`jwt-secret-key`、`http-basic`、`http-digest`
+
+枚举项填写常量名，大小写与连字符不敏感（如 `replaced-login-exit-mode = OLD_DEVICE`）；`log-level` 与 `log-level-int` 是同一语义的两种写法，同时配置时以 `log-level-int` 为准。
+
+取值非法（数字、布尔、枚举无法解析）会**在应用启动时**直接报错并指明出错键名，不会静默降级。
 
 ## 鉴权失败响应
 

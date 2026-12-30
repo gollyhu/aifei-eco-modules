@@ -7,7 +7,6 @@
 package cn.hg.aifei.satoken.aifei;
 
 import cn.aifei.plugin.Plugin;
-import cn.hg.aifei.satoken.internal.SaTokenConfigLoader;
 import cn.aifei.util.Prop;
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.config.SaTokenConfig;

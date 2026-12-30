@@ -4,7 +4,7 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.satoken.internal;
+package cn.hg.aifei.satoken.aifei;
 
 import org.junit.Assert;
 import org.junit.Test;

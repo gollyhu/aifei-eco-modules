@@ -23,13 +23,10 @@ aifei 的两个特征使常见接法都不成立：
 
 ```
 aifei-sa-token/src/main/java/cn/hg/aifei/satoken/
-├── spi/    SaTokenErrorHandler      鉴权失败策略（零 aifei 依赖）
-│           SaTokenAuthChecker       鉴权动作（零 aifei 依赖）
-├── internal/  SaTokenConfigLoader   Prop→SaTokenConfig 的唯一定义点
-│              PathPatternMatcher    Ant 风格路径匹配（非承诺 API）
 ├── aifei/  SaTokenPlugin            装配入口
-│           SaTokenInterceptor       唯一鉴权拦截器（路径鉴权 + 方法注解校验）
-│           SaTokenErrorUtil          异常分类转换（唯一定义点）
+│           SaTokenInterceptor       唯一鉴权拦截器（路径鉴权 + 方法注解校验 + 异常转换）
+│           SaTokenConfigLoader      配置映射（包内私有，唯一定义点）
+│           PathPatternMatcher       Ant 风格路径匹配（包内私有）
 ├── dao/    CacheSaTokenDao          持久层：唯一 import cn.hg.aifei.cache.* 的包
 └── undertow/                        桥接层：唯一 import io.undertow.* 的包
             SaTokenUndertowDispatcher
@@ -42,8 +39,6 @@ aifei-sa-token/src/main/java/cn/hg/aifei/satoken/
 
 根包不直接放置任何类型：装配入口 `SaTokenPlugin` 归入 `aifei` 包，公共面全部落在上述子包内。
 
-依赖方向单向：`aifei` / `dao` / `undertow` → `internal` / `spi`；`internal` 与 `spi` 不反向依赖上层。
-
 `aifei`、`dao`、`undertow` 三个包**互不依赖**：接入层（拦截器）不绑定具体 Web Server，持久层也不引用 Web Server 与拦截器。
 
 ### 3.2 架构约束
@@ -54,7 +49,7 @@ aifei-sa-token/src/main/java/cn/hg/aifei/satoken/
 - `io.undertow.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.undertow` 包；
 - `cn.hg.aifei.cache.*` 的 import 只允许出现在 `cn.hg.aifei.satoken.dao` 包；
 - `cn.aifei.vip.*`、`java.sql.*` 零引用；
-- 根包不直接放置任何类型，所有公共类型归属 `aifei` / `undertow` / `dao` / `spi` / `internal` 子包。
+- 根包不直接放置任何类型，所有公共类型归属 `aifei` / `undertow` / `dao` 子包。
 
 第 2、3 条遵循同一思路：把对具体实现的依赖**收拢到单一包**，使边界可见、可测、可演进。
 
@@ -144,18 +139,18 @@ public void init(Handler<I, O> handler) {
 
 ### 4.5 接入层：`SaTokenInterceptor`
 
-`SaTokenInterceptor` 是模块**唯一**的鉴权拦截器，默认同时承担路径鉴权与方法注解校验两层。判断顺序：路径命中 → 注解校验（可关闭）→ 自定义 `SaTokenAuthChecker` → 进入 action。
+`SaTokenInterceptor` 是模块**唯一**的鉴权拦截器，默认同时承担路径鉴权与方法注解校验两层。判断顺序：路径命中 → 注解校验（可关闭）→ 自定义 `SaFunction` 鉴权动作 → 进入 action。
 
 ```java
 @Override
 public void intercept(Invocation inv) throws Exception {
     try {
         if (matched() && checkAnnotation(inv)) {
-            auth.check();
+            auth.run();
         }
         inv.invoke();
     } catch (Exception e) {
-        if (!SaTokenErrorUtil.translate(inv, e, errorHandler)) {
+        if (!translate(inv, e)) {
             throw e;
         }
     }
@@ -167,15 +162,15 @@ public void intercept(Invocation inv) throws Exception {
 - 只做方法注解鉴权时不调用 `addInclude` 与 `setAuth`（注解层默认生效）；只做路径鉴权时用 `setAnnotationCheck(false)` 关闭注解层。
 - `setAuth(null)` 抛 `IllegalArgumentException`；规则列表不对外暴露。
 
-### 4.6 异常转换：`SaTokenErrorUtil`
+### 4.6 异常转换
 
-三类异常分派，由唯一拦截器 `SaTokenInterceptor` 使用：
+三类异常分派在 `SaTokenInterceptor` 内完成（私有方法 `translate`）：
 
 | 异常 | 处理 |
 |---|---|
 | `StopMatchException` | 不处理（返回 `false`）；正常流程已在注解检查阶段消化，仅业务 action 抛出时向上传播 |
 | `BackResultException` | 取其 `result` 作为 action 返回值 |
-| 其余 `SaTokenException` | 交给 `SaTokenErrorHandler`，返回值经 `inv.setReturnValue` 渲染 |
+| 其余 `SaTokenException` | 交给失败策略 `Function<SaTokenException, Object>`，返回值经 `inv.setReturnValue` 渲染 |
 
 **关键点**：策略的返回值直接作为 action 返回值，**策略本身抛出的异常则照常向上传播**。这样默认策略可以"置状态码并返回 null"，自定义策略也可以返回消费方自己的 `Out.fail(...)`。
 
@@ -279,12 +274,7 @@ public void onStart() {
 
 ### 5.1 鉴权失败策略
 
-```java
-@FunctionalInterface
-public interface SaTokenErrorHandler {
-    Object handle(SaTokenException e);
-}
-```
+策略类型为 `Function<SaTokenException, Object>`，由 `SaTokenInterceptor` 构造器接收，不新增自建函数接口。
 
 默认实现 `SaTokenUndertowErrorHandler.defaultHandler()`：`NotLoginException` → 401，其余 `SaTokenException` → 403，返回 `null`。
 
@@ -296,14 +286,13 @@ new SaTokenInterceptor(e -> Out.fail(OutCode.NOT_LOGIN))
 
 ### 5.2 鉴权动作
 
-```java
-@FunctionalInterface
-public interface SaTokenAuthChecker {
-    void check() throws Exception;
-}
-```
+鉴权动作直接使用 Sa-Token 的 `SaFunction`（`void run()`），不新增自建函数接口：
 
-不直接复用 Sa-Token 的函数类型，避免把其函数接口类型暴露进消费方装配代码。
+```java
+new SaTokenInterceptor(SaTokenUndertowErrorHandler.defaultHandler())
+        .addInclude("/admin/**")
+        .setAuth(() -> StpUtil.checkLogin());
+```
 
 ### 5.3 上下文生命周期
 
@@ -328,20 +317,38 @@ dispatch(exchange)
 | `sa-token.timeout` | token 有效期（秒） |
 | `sa-token.active-timeout` | 最低活跃频率（秒） |
 | `sa-token.dynamic-active-timeout` | 是否启用动态 active-timeout，按剩余有效期动态调整活跃频率；false 可节省缓存请求次数 |
-| `sa-token.max-try-times` | 创建 token 时保证唯一性的最高循环次数（-1 表示不循环尝试、直接使用） |
-| `sa-token.is-lasting-cookie` | 是否为持久 Cookie（临时 Cookie 关闭浏览器即失效，持久 Cookie 重新打开后仍有效） |
 | `sa-token.is-concurrent` | 是否允许同账号多地登录 |
 | `sa-token.is-share` | 多人登录同账号是否共用 token |
-| `sa-token.max-login-count` | 同账号最大登录数 |
+| `sa-token.replaced-login-exit-mode` | `is-concurrent=false` 时新旧设备谁放弃会话（`OLD_DEVICE` / `NEW_DEVICE`） |
+| `sa-token.replaced-range` | `is-concurrent=false` 时顶人下线的范围（`CURR_DEVICE_TYPE` / `ALL_DEVICE_TYPE`） |
+| `sa-token.max-login-count` | 同账号最大登录数（-1 表示不限） |
+| `sa-token.overflow-logout-mode` | 超出最大登录数时的下线方式（`LOGOUT` / `KICKOUT` / `REPLACED`） |
+| `sa-token.max-try-times` | 创建 token 时保证唯一性的最高循环次数（-1 表示不循环尝试、直接使用） |
 | `sa-token.is-read-body` / `is-read-header` / `is-read-cookie` | token 的读取来源开关 |
+| `sa-token.is-lasting-cookie` | 是否为持久 Cookie（临时 Cookie 关闭浏览器即失效，持久 Cookie 重新打开后仍有效） |
 | `sa-token.is-write-header` | 登录后是否把 token 写入响应头 |
+| `sa-token.logout-range` | 注销范围（`TOKEN` / `ACCOUNT`），仅在 `StpUtil.logout()` 时有效 |
+| `sa-token.is-logout-keep-freeze-ops` | token 被冻结后是否保留其操作权（允许调用注销 API） |
+| `sa-token.is-logout-keep-token-session` | 注销 token 后是否保留其 Token-Session |
+| `sa-token.right-now-create-token-session` | 登录时是否立即创建 Token-Session（false 为首次调用 `getTokenSession()` 时创建） |
+| `sa-token.allow-login-id-colon` | 是否允许 loginId 包含冒号（`:`） |
 | `sa-token.token-style` / `token-prefix` | token 风格与提交前缀 |
 | `sa-token.data-refresh-period` | 内置 DAO 清理过期数据的间隔（秒） |
+| `sa-token.token-session-check-login` | 获取 Token-Session 时是否必须登录 |
 | `sa-token.auto-renew` | 是否自动续签活跃时间 |
+| `sa-token.cookie-auto-fill-prefix` | Cookie 模式是否自动填充 token 前缀 |
 | `sa-token.is-print` / `is-log` / `log-level` | 日志与版本输出 |
+| `sa-token.log-level-int` | 日志等级整数值（1=trace、2=debug、3=info、4=warn、5=error、6=fatal），与 `log-level` 联动 |
+| `sa-token.is-color-log` | 是否打印彩色日志 |
+| `sa-token.jwt-secret-key` | JWT 密钥，仅集成 JWT 相关模块时生效 |
+| `sa-token.http-basic` / `http-digest` | HTTP Basic / Digest 认证的默认账号密码（`账号:密码`） |
 | `sa-token.curr-domain` | 当前项目网络地址 |
+| `sa-token.same-token-timeout` | Same-Token 有效期（秒） |
+| `sa-token.check-same-token` | 是否校验 Same-Token（部分 RPC 插件有效） |
 
-**取值非法即启动失败**：数字项、布尔项解析失败会抛 `IllegalArgumentException` 并指明出错键名与期望格式，不留半装配状态。
+枚举项按常量名配置，大小写与连字符不敏感（`old-device` 与 `OLD_DEVICE` 等价）。`log-level` 与 `log-level-int` 是同一语义的两种写法，同时配置时以 `log-level-int` 为准。
+
+**取值非法即启动失败**：数字项、布尔项、枚举项解析失败会抛 `IllegalArgumentException` 并指明出错键名与期望格式，不留半装配状态。
 
 ## 7. 风险与规避
 
@@ -361,6 +368,7 @@ dispatch(exchange)
 ## 极简设计取舍
 
 - 单一鉴权拦截器 `SaTokenInterceptor` 合并方法注解与路径规则，只保留一个控制开关 `setAnnotationCheck`；不再另设注解拦截器。
+- 公共面收敛为 5 个类型：`SaTokenPlugin`、`SaTokenInterceptor`、`SaTokenUndertowDispatcher`、`SaTokenUndertowErrorHandler`、`CacheSaTokenDao`；函数式回调直接复用 JDK `Function` 与 Sa-Token `SaFunction`，不新增自建函数接口；配置映射与路径匹配为 `aifei` 包内私有实现。
 - 上下文接线集中在装饰 `Dispatcher` 的 `SaTokenUndertowDispatcher`，不改 HIO；请求、响应、登录态与清理一次完成。
 - 持久层以 `CacheSaTokenDao` 委托 `SaTokenDao`，复用 `aifei-cache`（`optional`），不在模块内新建存储、引入 JDBC 或暴露缓存类型。
 - 不做用户体系、登录页、权限管理后台、UI 或业务扩展；鉴权失败响应只有标准 HTTP 状态与「200 + 业务码」两种明确语义。

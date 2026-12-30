@@ -6,11 +6,12 @@
 
 package cn.hg.aifei.satoken.undertow;
 
-import cn.hg.aifei.satoken.spi.SaTokenErrorHandler;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.SaTokenException;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.StatusCodes;
+
+import java.util.function.Function;
 
 /**
  * Undertow 场景下的鉴权失败策略默认实现工厂。
@@ -22,7 +23,7 @@ public final class SaTokenUndertowErrorHandler {
      *
      * @return 鉴权失败策略
      */
-    public static SaTokenErrorHandler defaultHandler() {
+    public static Function<SaTokenException, Object> defaultHandler() {
         return e -> {
             HttpServerExchange exchange = SaTokenUndertowContext.getExchange();
             if (exchange != null) {
