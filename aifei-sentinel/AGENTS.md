@@ -4,14 +4,24 @@
 
 ## 专属硬约束
 
-- 保持 `SentinelKit` 门面极简，业务代码零 Sentinel 类型；它只提供装配期生命周期方法 `loadRules(Prop)` / `shutdown()`，不提供业务期入口。`SentinelRuleLoader` / `SentinelRuleWriter` 为 `core` 包级内部类型，不在公共面。
-- 业务代码只注册 `SentinelInterceptor`、实现 `SentinelBlockHandler`，不引用 `Entry`、`FlowRule`、`BlockException` 等 Sentinel 类型。
+- **公共面精确 5 个顶层 public 类型**：`aifei.SentinelPlugin`、`aifei.SentinelInterceptor`、`spi.SentinelBlockHandler`、`spi.SentinelBlockReason`、`annotation.SentinelResource`；根包为空。增删公共类型或公共方法必须先过设计决策，并同步 `KernelBindingTest` 的公共面精确集合与签名门禁。
+- **唯一装配期入口**是 `SentinelPlugin(Prop)`：`start()` 幂等、`stop()` 释放数据源与回写并还原注入的系统属性、启动失败先回滚再原样抛出（不留半装配）。不提供手工装配门面（无 `SentinelKit` 式静态入口），业务代码不写 `onStart` / `onStop` 调用 SDK 生命周期。
+- `SentinelRuleLoader` 与 `SentinelRuleWriter` 位于 `aifei` 包并保持**包级私有**：唯一生产调用方是同包的 `SentinelPlugin`，不得为跨包访问放开为 public，也不新建 `internal` 层次。
+- 业务代码零 Sentinel 类型：`SentinelBlockHandler` 只接收自建的 `SentinelBlockReason` 五值（`FLOW` / `DEGRADE` / `SYSTEM` / `PARAM_FLOW` / `AUTHORITY`），`spi` 与 `annotation` 包零 aifei 内核依赖、零 Sentinel 类型。
+- `SentinelInterceptor` 只需 `intercept` 对外：`reasonOf` 保持包级（同包测试直接断言），`argsOf` / `resourceOf` 保持 `protected` 钩子；覆盖 `resourceOf` 后注解与资源名缓存均不生效。
+- 埋点实参契约：Proxy 路径取构造期实参；AOP 路径按形参有效 `@Para(name)`（非空白且不等于 `Para.UNSET`）从 `Input` 按声明类型取值，**所有形参都取到非 null 才携带实参，否则返回空数组**（热点规则不生效但放行，不抛异常、不用占位值）。不得改成「部分取到也带上」或「缺值抛异常」。
 - `cn.aifei.aop.*` 与 `cn.aifei.core.*` 只允许出现在 `cn.hg.aifei.sentinel.aifei` 包。
 - `cn.aifei.vip.*`、`io.undertow.*`、`java.sql.*` 零引用。
 - `sentinel-transport-*` 不得硬引用，只能在运行时反射探测。
 - 两种运行模式互斥，不得同时启用规则文件热读与回写。
 - `SentinelInterceptor` 中 `entry` 与 `entry.exit` 必须成对，`exit` 放在 `finally`。
-- 未经设计决策，不得自行确定资源名规则、模式分流条件、fail-fast 行为或回写策略。
+- 配置键固定 5 个：`sentinel.rules.file`、`sentinel.rules.refreshMs`、`sentinel.dashboard.server`、`sentinel.app.name`、`sentinel.rules.writable`。**`sentinel.enable` 已移除**：关闭治理 = 不注册插件，不得再引入总开关键或等价的「插件空转」开关。`sentinel.rules.refreshMs` 仅在本地模式且规则文件为物理文件时生效：空白 / 非数字取默认 3000，`<= 0` 或超出 `Integer.MAX_VALUE` 必须在启动期抛含键名与原值的 `IllegalStateException`（不得把校验留给 Sentinel 数据源或直接强转 int）；Dashboard 模式不启热读、不校验该键。
+- 系统属性 `csp.sentinel.dashboard.server` / `project.name` 只在 Dashboard 模式由插件启动注入、`stop()` 或失败回滚时还原（原值为 `null` 则清除）；不得在业务期改写，也不得省略还原。
+- **依赖 scope 已声明现状**（变更须先改 `docs/design.md` 与本条）：
+  - `com.alibaba.csp:sentinel-core`、`sentinel-parameter-flow-control`、`sentinel-datasource-extension` 为已登记的 `compile` 例外（范围与理由见 [2.3 依赖设计](docs/design.md#23-依赖设计)）；
+  - `com.alibaba.csp:sentinel-transport-simple-http` 为 `provided + optional`（仅反射探测）；
+  - `com.alibaba.fastjson2:fastjson2` 为 `provided`，由 `SentinelRuleLoader.ensureFastjson()` 在插件启动与 `load` / `watch` 入口探测，缺失抛带依赖坐标的 `IllegalStateException`；不得删探测退化为 `NoClassDefFoundError`。
+- 未经设计决策，不得自行确定资源名规则、模式分流条件、fail-fast 行为、回写策略或 `SentinelBlockReason` 映射（含兜底值）。
 
 ## 按任务阅读
 
@@ -19,15 +29,16 @@
 
 | 任务范围 | 必读内容 |
 | --- | --- |
-| 改依赖、公共面或门禁断言 | [transport 依赖策略](docs/design.md#63-transport-依赖策略)、[3 依赖设计](docs/design.md#33-依赖设计)、[2 架构约束](docs/design.md#32-架构约束)、[1 架构门禁 KernelBindingTest](docs/testing.md#31-架构门禁-kernelbindingtest) |
-| 改配置、装配或生命周期 | [配置项与注入时序](docs/design.md#7-配置项与注入时序)、[运行模式（两种，互斥）](docs/design.md#6-运行模式两种互斥) |
-| 改测试、用例或验证命令 | [运行方式](docs/testing.md#4-运行方式)、[测试分层](docs/testing.md#2-测试分层)、[测试原则](docs/testing.md#1-测试原则)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
-| 改 README 接入与对外用法 | [配置与注入](README.md#配置与注入)、[快速接入](README.md#快速接入) |
+| 改依赖、公共面或门禁断言 | [5.3 transport 依赖策略](docs/design.md#53-transport-依赖策略)、[2.3 依赖设计](docs/design.md#23-依赖设计)、[2.2 架构约束](docs/design.md#22-架构约束)、[3.1 架构门禁 KernelBindingTest](docs/testing.md#31-架构门禁-kernelbindingtest) |
+| 改配置、装配或生命周期 | [3.5 装配入口：SentinelPlugin](docs/design.md#35-装配入口sentinelplugin)、[6. 配置项与注入时序](docs/design.md#6-配置项与注入时序)、[5. 运行模式（两种，互斥）](docs/design.md#5-运行模式两种互斥)、[4.5 系统属性](docs/design.md#45-系统属性) |
+| 改热点参数、实参或降级原因 | [4.4 埋点实参（热点参数）](docs/design.md#44-埋点实参热点参数)、[4.3 降级策略与封禁原因](docs/design.md#43-降级策略与封禁原因) |
+| 改测试、用例或验证命令 | [4. 运行方式](docs/testing.md#4-运行方式)、[2. 测试分层](docs/testing.md#2-测试分层)、[1. 测试原则](docs/testing.md#1-测试原则)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
+| 改 README 接入与对外用法 | [配置键总表](README.md#配置键总表)、[5 分钟快速开始](README.md#5-分钟快速开始)、[注意事项与技术难点](README.md#注意事项与技术难点) |
 | 审查架构极简取舍或做交付前复核 | [极简设计取舍](docs/design.md#极简设计取舍)、[极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
 
 ## 验证与交付
 
-**命令一律在模块目录内执行**：`cd aifei-sentinel && mvn test`（单元 + 门禁测试）；发布前 `mvn clean verify`（打包并检查 JAR、源码包与 Java 8 字节码）。测试全部离线，不启动 HTTP、不连 Dashboard、不连库；transport 缺失、Dashboard 端到端等分支由 `docs/testing.md` 第 5 节列明，需人工验证。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
+**命令一律在模块目录内执行**：`cd aifei-sentinel && mvn test`（单元 + 门禁测试）；发布前 `mvn clean verify`（打包并检查 JAR、源码包与 Java 8 字节码）。测试全部离线，不启动 HTTP、不连 Dashboard、不连库；transport 缺失、Dashboard 端到端、demo 真实请求链路等分支由 `docs/testing.md` 第 5 节列明，需人工验证。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
 
@@ -42,7 +53,8 @@
 
 ## 极简约束
 
-- 保持 `SentinelKit` 仅为装配期门面（`loadRules` / `shutdown`）；业务代码零 Sentinel 类型；不得新增业务期入口或公共类型。
-- 唯一拦截器 + 唯一 `SentinelBlockHandler` SPI；新治理能力经既有埋点与规则类型扩展，不得复制 `entry` / `entry.exit` 或另设拦截器。
-- 两种运行模式互斥，不得同时启用；`sentinel-transport-*` 不得硬引用，只能运行时反射探测。
-- 规则加载 / 回写、资源名与降级判定各保持唯一定义点；`exit` 必须位于 `finally`，`cn.aifei.aop.*` / `cn.aifei.core.*` 只在 `aifei` 包。完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。
+- 公共面固定 5 个类型（插件 + 拦截器 + 降级 SPI 与原因枚举 + 资源注解），根包为空；装配只经 `SentinelPlugin` 的 `start` / `stop`，不新增业务期入口、静态门面或配置键。
+- 唯一拦截器 + 唯一 `SentinelBlockHandler` SPI；新治理能力经既有埋点、规则类型与 `SentinelBlockReason` 扩展，不得复制 `entry` / `entry.exit` 或另设拦截器。
+- 热点参数默认经 `@Para` 自动取实参，消费方零覆盖；缺值统一空实参安全放行，不得引入占位值或为此新增配置键。
+- 两种运行模式互斥，不得同时启用；`sentinel-transport-*` 不得硬引用，只能运行时反射探测；`fastjson2` 保持 `provided` 并以启动期探测给出可读错误。
+- 规则加载 / 回写、资源名、封禁原因与降级判定各保持唯一定义点；`exit` 必须位于 `finally`，`cn.aifei.aop.*` / `cn.aifei.core.*` 只在 `aifei` 包，`SentinelRuleLoader` / `SentinelRuleWriter` 保持包级私有。完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

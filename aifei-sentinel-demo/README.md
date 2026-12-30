@@ -126,12 +126,17 @@ stop-demo.bat               :: 按端口 80 找到监听进程并结束（与启
 | 依赖 | 版本 | 说明 |
 | --- | --- | --- |
 | `cn.aifei:aifei` | `1.1.2` | aifei 框架（demo 自带） |
-| `io.github.gollyhu:aifei-sentinel` | `1.0.0` | 本 SDK |
+| `cn.aifei:aifei-enjoy` | `1.1.2` | 主页面视图的模板渲染 |
+| `cn.aifei:aifei-json` | `1.1.2` | aifei 的 JSON 适配（随带 `fastjson2`） |
+| `cn.aifei:aifei-undertow` | `1.1.2` | Undertow 服务适配 |
+| `cn.aifei:aifei-log` | `1.1.2` | 日志适配（`Log4jLogFactory`） |
+| `cn.aifei:aifei-db` | `1.1.2` | aifei 官方子构件（pom 声明，随框架带入） |
+| `io.github.gollyhu:aifei-sentinel` | `1.0.0-SNAPSHOT` | 本 SDK |
 | `com.alibaba.csp:sentinel-transport-simple-http` | `1.8.8` | **仅 Dashboard 模式**需要（连接官方控制台） |
 | `io.undertow:undertow-core` | `2.2.39.Final` | HIO 的 Web 容器 |
 | `org.apache.logging.log4j:log4j-core` | `2.26.0` | 日志实现 |
 
-注：`aifei-sentinel` 内 `sentinel-transport-simple-http` 为 `provided`（仅反射探测），Dashboard 模式由本 demo 显式引入。
+注：`aifei-sentinel` 内 `sentinel-transport-simple-http` 为 `provided`（仅反射探测），Dashboard 模式由本 demo 显式引入；`fastjson2` 同为 `provided`，本 demo 经 `aifei-json` 传递自带。
 
 ## 极简设计
 

@@ -4,12 +4,11 @@
  * https://gitee.com/gollyhu
  */
 
-package cn.hg.aifei.sentinel.core;
+package cn.hg.aifei.sentinel.aifei;
 
 import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.aifei.proxy.Callback;
-import cn.hg.aifei.sentinel.aifei.SentinelInterceptor;
 import com.alibaba.csp.sentinel.datasource.FileRefreshableDataSource;
 import org.junit.Assert;
 import org.junit.Test;
@@ -26,15 +25,18 @@ import java.util.List;
  */
 public class SentinelRuleWatchTest {
 
+    /** 被埋点的目标方法：资源名取默认「全限定类名#run」。 */
     public static class Svc {
+        /** 业务方法：返回 ok 供断言放行。 */
         public String run() {
             return "ok";
         }
     }
 
     private static final String RESOURCE = Svc.class.getName() + "#run";
-    private static final SentinelInterceptor INTERCEPTOR = new SentinelInterceptor(e -> "blocked");
+    private static final SentinelInterceptor INTERCEPTOR = new SentinelInterceptor(reason -> "blocked");
 
+    /** 写入 QPS=0 规则后命中限流，改文件为 QPS=1000 后等待刷新即放行。 */
     @Test
     public void testRuleHotReload() throws Exception {
         Path file = Files.createTempFile("sentinel-rules", ".json");
@@ -54,11 +56,13 @@ public class SentinelRuleWatchTest {
         }
     }
 
+    /** 把单条 flowRules 规则写入规则文件。 */
     private static void write(Path file, double count) throws Exception {
         String json = "{\"flowRules\":[{\"resource\":\"" + RESOURCE + "\",\"grade\":1,\"count\":" + count + "}]}";
         Files.write(file, json.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** 经真实拦截器调用目标方法并返回最终返回值。 */
     private static Object invoke() throws Exception {
         Svc target = new Svc();
         Method m = Svc.class.getMethod("run");

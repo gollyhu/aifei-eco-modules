@@ -11,7 +11,7 @@ import cn.aifei.util.Prop;
 /**
  * demo 侧运行态配置镜像：缓存装配期载入的配置源，供 {@code SentinelDemoService.state()} 读取模式与规则文件。
  *
- * <p>只是展示用的只读镜像：配置的解析与校验由 {@code SentinelKit.loadRules(Prop)} 负责，本类不参与规则加载。
+ * <p>只是展示用的只读镜像：配置的解析与校验由 {@code SentinelPlugin} 装配时负责，本类不参与规则加载。
  * 由 {@link DemoAppConfig#config(cn.aifei.config.Settings)} 在装配早期调用 {@link #init(Prop)} 写入一次，
  * 其余类只读静态 getter。</p>
  */

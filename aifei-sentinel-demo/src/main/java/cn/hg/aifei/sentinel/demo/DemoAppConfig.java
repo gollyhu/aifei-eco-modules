@@ -19,10 +19,10 @@ import cn.aifei.log.log4j.Log4jLogFactory;
 import cn.aifei.server.undertow.UndertowServer;
 import cn.aifei.util.Prop;
 import cn.aifei.util.PropKit;
-import cn.hg.aifei.sentinel.core.SentinelKit;
-import cn.hg.aifei.sentinel.demo.aifei.DemoSentinelInterceptor;
+import cn.hg.aifei.sentinel.aifei.SentinelInterceptor;
+import cn.hg.aifei.sentinel.aifei.SentinelPlugin;
 
-/** 装配中心：自写 HIO + Sentinel 拦截器 + 规则加载（两种运行模式由配置文件决定） */
+/** 装配中心：自写 HIO + Sentinel 插件与拦截器（两种运行模式由配置文件决定） */
 public class DemoAppConfig implements AifeiConfig<In, Out> {
 
     /** 切换配置文件的系统属性名 */
@@ -38,6 +38,7 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
 
     Prop p;
 
+    /** 载入配置源并搭建 HIO：配置源同时供 Sentinel 插件与运行态端点读取。 */
     @Override
     public void config(Settings<In, Out> settings) {
         // 用 -Ddemo.config=app-config-dashboard.txt 切换为 Dashboard 模式
@@ -48,27 +49,18 @@ public class DemoAppConfig implements AifeiConfig<In, Out> {
         settings.addHandler(new IoHandler(p.getBoolean("printAction", false), "view"));
     }
 
-    @Override
-    public void config(Routes routes) {
-        // 限流拦截器放最前：被限流的请求不再走后续拦截器
-        routes.scan("cn.hg.aifei.sentinel.demo", new DemoSentinelInterceptor(e -> Out.fail(OutCode.RATE_LIMIT)));
-    }
-
+    /** 注册 Sentinel 插件完成规则装配；启动期失败（如缺 app.name）直接抛出，不带病启动。 */
     @Override
     public void config(Plugins plugins) {
-        // demo 无数据库 / 缓存插件
-    }
-
-    @Override
-    public void onStart() {
-        SentinelKit.loadRules(p);
+        plugins.add(new SentinelPlugin(p));
         String mode = DemoRuntimeConfig.isDashboardMode() ? "Dashboard" : "本地(local)";
         System.out.println("[aifei-sentinel-demo] Sentinel 模式: " + mode
                 + "，规则文件: " + p.get(RULES_FILE_KEY, DEFAULT_RULES_FILE));
     }
 
+    /** 扫描演示包挂上 Sentinel 拦截器：放最前，被限流的请求不再进入后续拦截器。 */
     @Override
-    public void onStop() {
-        SentinelKit.shutdown();
+    public void config(Routes routes) {
+        routes.scan("cn.hg.aifei.sentinel.demo", new SentinelInterceptor(reason -> Out.fail(OutCode.RATE_LIMIT)));
     }
 }
