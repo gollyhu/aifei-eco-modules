@@ -83,10 +83,10 @@ public interface IdGenerator {
 | 失败 | 运行期不可用时抛 `IdException`（时钟回拨超阈、号段存储失败、workerId 租约丢失等，§7.5）；**永不返回 0、永不降级** |
 | 冻结 | 返回值的**位语义属已发布数据格式**，不得在后续版本变更 |
 
-- **不声明 `throws`**：`IdException` 是 `RuntimeException`，不写 `throws` 以免污染使用方签名（与 `LockKit` / `CacheKit` 口径一致）。
+- 不声明 `throws`：`IdException` 是 `RuntimeException`，不写 `throws` 以免污染使用方签名（与 `LockKit` / `CacheKit` 口径一致）。
 - 唯一实现：`internal.SnowflakeIdGenerator` / `internal.SegmentIdGenerator`（**实现类不进公共面**）。
 - 取用方式：`IdKit`（主通道）或 `@Inject IdGenerator`（`IdPlugin#start` 注册的单例）。业务可在自身单测中自行 `new` 一个实现（接口无装配依赖）。
-- **命名依据**：策略接口用名词性后缀 `-Generator`（对齐 `TraceIdGenerator`、`trace` 模块先例），不属 `Util` / `Kit` 判定范围。
+- 命名依据：策略接口用名词性后缀 `-Generator`（对齐 `TraceIdGenerator`、`trace` 模块先例），不属 `Util` / `Kit` 判定范围。
 
 ### 5.2 `IdKit`（公共静态门面，`final`）
 
@@ -107,8 +107,8 @@ public final class IdKit {
 | `nextId()` | 返回当前装配的生成器产出的下一个 ID（等价 `IdHolder.snapshot().nextId()`） | `IllegalStateException`：`IdPlugin` 未 `start()` 或已 `stop()`；`IdException`：生成器运行期不可用 |
 | `nextIdStr()` | `nextId()` 的十进制字符串形态（`Long.toString`），供前端 / JSON 使用 | 同上 |
 
-- **命名依据**：`Kit`（有状态门面）——它操作 Plugin 装配的运行期对象（生成器 + workerId 租约 + 号段游标），未装配时调用即失败。与 `aifei-trace` 的 `TraceKit`（无装配期、永不抛未装配异常）是**两种门面形态**，README 必须分写。
-- **零格式化规则旁落**：`long → 十进制字符串`的转换是**唯一定义点**（本类 `nextIdStr`），其它任何地方不得自拼（门禁 ⑬ 只约束配置键，本条靠 §6.3 唯一定义点表 + 评审）。
+- 命名依据：`Kit`（有状态门面）：它操作 Plugin 装配的运行期对象（生成器 + workerId 租约 + 号段游标），未装配时调用即失败。与 `aifei-trace` 的 `TraceKit`（无装配期、永不抛未装配异常）是**两种门面形态**，README 必须分写。
+- 零格式化规则旁落：`long → 十进制字符串`的转换是**唯一定义点**（本类 `nextIdStr`），其它任何地方不得自拼（门禁 ⑬ 只约束配置键，本条由 §6.3 唯一定义点表约束）。
 - 内部只持有 `IdHolder`（`internal`）的静态调用，无实例状态，线程安全。
 
 ### 5.3 `IdException`（唯一模块异常）
@@ -122,7 +122,7 @@ public final class IdException extends RuntimeException {
 }
 ```
 
-javadoc **必须显著声明**（原文照写）：
+javadoc **必须明确声明**（原文照写）：
 
 > 本异常**由模块内部抛出**，业务方只 `catch`、**不要** `new`。构造器为 `public` 是因为 `IdException` 消息模板定义点 `internal.IdErrors` 与公共类型不同包（Java 包私有语义所限），并非对外构造入口；消息必然携带定位信息（配置键与原值 / workerId / 键名 / 时间戳）。
 
@@ -163,9 +163,9 @@ public class IdPlugin implements Plugin {
 
 「根包公共类型」= `src/main/java/cn/hg/aifei/id/` 目录**直接子级 `.java` 文件**（不含子包）：
 
-`IdGenerator.java` / `IdKit.java` / `IdException.java` —— **精确 3 个**。
+`IdGenerator.java` / `IdKit.java` / `IdException.java`：**精确 3 个**。
 
-「装配包公共类型」= `src/main/java/cn/hg/aifei/id/aifei/` 目录**直接子级 `.java` 文件**：`IdPlugin.java` —— **精确 1 个**。
+「装配包公共类型」= `src/main/java/cn/hg/aifei/id/aifei/` 目录**直接子级 `.java` 文件**：`IdPlugin.java`，**精确 1 个**。
 
 「`internal` 包」不计数（非承诺 API），但**不得**出现被根包引用的公共契约类型；`internal` 内全部类型为 `public` 或包级可见由实现决定，不影响门禁 ④。
 
@@ -262,8 +262,8 @@ cn.hg.aifei.id.internal     实现层（非承诺 API）：配置 / 错误 / 命
 | 可用年限 | `EPOCH + 2^41 ms` ≈ **2093 年 9 月**；越界抛 `IdException` |
 | 组合公式 | `((now - EPOCH) << 22)` 按位或 `((long) workerId << 12)` 按位或 `sequence`（三段无重叠，等价于标准位拼接） |
 | `nextId()` 步骤 | ①（`synchronized`）`now = clock.getAsLong()`；② `now < EPOCH` → 抛（场景 3）；③ `now < lastTimestamp` → 回拨处理（§7.2）；④ `now == lastTimestamp` → `sequence = (sequence + 1) & MAX_SEQUENCE`，为 0 则等下一毫秒；否则 `sequence = 0`；⑤ `now - EPOCH` 超 41 位 → 抛（场景 4）；⑥ `lastTimestamp = now`，返回组合值 |
-| 时刻源 | 构造参数 `LongSupplier clock`（默认 `System::currentTimeMillis`，**包级构造**供测试注入假时钟）——这是本模块唯一的时刻采样点，也是回拨用例可测的前提 |
-| 构造期校验 | 构造期即 `source.acquire()` 并校验 `workerId ∈ [0, 1023]`，越界**复用消息 N**（`worker id must be in [0, 1023], but was: v`）——两种来源（`cache` / `lock`）统一在雪花构造期拦截，取号与取模本身不再各自校验 |
+| 时刻源 | 构造参数 `LongSupplier clock`（默认 `System::currentTimeMillis`，**包级构造**供测试注入假时钟）：这是本模块唯一的时刻采样点，也是回拨用例可测的前提 |
+| 构造期校验 | 构造期即 `source.acquire()` 并校验 `workerId ∈ [0, 1023]`，越界**复用消息 N**（`worker id must be in [0, 1023], but was: v`）：两种来源（`cache` / `lock`）统一在雪花构造期拦截，取号与取模本身不再各自校验 |
 | 等待粒度 | `WAIT_INTERVAL_MS = 1L`：`waitNextMillis(target)` 以 `Thread.sleep(1)` 自旋采样，直到时钟读数 `>= target`（回拨 ≤5ms 与「序列耗尽等下一毫秒」共用同一私有方法）；等待中被中断即恢复中断位并抛（场景 6 / 消息 F） |
 | 冻结声明 | 位布局、EPOCH、`long` 语义为**已发布数据格式**（根 `AGENTS.md`「已发布的数据格式不得更改」），不得变更；`IdKit#nextIdStr` 只是同一 `long` 的十进制表示，不改变位布局 |
 
@@ -278,7 +278,7 @@ now < lastTimestamp ?
                  └─ 等待被中断 → 恢复中断位并抛 IdException（场景 6）
 ```
 
-- **数据格式冻结的含义**：因为位布局与 EPOCH 冻结、且「回拨追上后沿用同一毫秒分支」，任意两个相邻 ID 的大小关系与时间关系保持可解释——运维可按 ID 反推毫秒时间戳与 workerId（`id >> 22`、`(id >> 12) & 0x3FF`），排障口径在版本间稳定。
+- 数据格式冻结的含义：因为位布局与 EPOCH 冻结、且「回拨追上后沿用同一毫秒分支」，任意两个相邻 ID 的大小关系与时间关系保持可解释：运维可按 ID 反推毫秒时间戳与 workerId（`id >> 22`、`(id >> 12) & 0x3FF`），排障口径在版本间稳定。
 - **不换 workerId**，因此 `cache` 与 `lock` 两种来源在同一回拨场景下行为一致。
 
 ### 7.3 workerId 来源
@@ -289,8 +289,8 @@ now < lastTimestamp ?
 | `lock` | 按 `n = 0..1023` 升序 `LockKit#tryLock(IdNames.workerLockName(n), lease)`（立即尝试、不等待），首个成功即持有；同时启动续期线程 | 续期成功 → `true`；`renew()` 返回 `false` 或抛 `LockException` → 置 `false` 并 `log.error`（日志门面未装配时跳过记录） | 中断线程 + `Lock#release()` | 依赖 `aifei-lock`+`aifei-cache`；**全部占用即启动失败**（不等待：租约按进程生命周期持有，等待通常无意义，快速失败更利于运维）；续期丢失后**不可自愈**（重号不可逆，宁可停机） |
 
 - 两来源都实现 `WorkerIdSource`，雪花生成器只依赖 `acquire()` / `healthy()`；`nextId()` 每次先读 `healthy()`（`volatile` 读，未持有锁时也安全），`false` 即抛 `IdException`（场景 5）。
-- **共享缓存前提**：默认 `cache` 来源与号段都需要 `CachePlugin` 先于 `IdPlugin` 且共享缓存后端在线；`id.worker.source=lock` 还需 `LockPlugin` 先于 `IdPlugin`。
-- **可选依赖缺失**：`IdDeps` 在 `start()` 探测 → `IdException`（场景 12/13/14），不降级。
+- 共享缓存前提：默认 `cache` 来源与号段都需要 `CachePlugin` 先于 `IdPlugin` 且共享缓存后端在线；`id.worker.source=lock` 还需 `LockPlugin` 先于 `IdPlugin`。
+- 可选依赖缺失：`IdDeps` 在 `start()` 探测 → `IdException`（场景 12/13/14），不降级。
 
 ### 7.4 号段策略（`internal.SegmentIdGenerator`）
 
@@ -673,9 +673,9 @@ sequenceDiagram
 
 ## 10. 架构门禁设计（`ArchitectureBoundaryTest`）
 
-- **位置 / 机制**：`src/test/java/cn/hg/aifei/id/ArchitectureBoundaryTest.java`；`Files.walk(Paths.get("src/main/java"))` 收集全部 `.java`，按**源码文本**断言（路径分隔符归一化为 `/`，注释剥离后再匹配字面量）。
-- **执行位置**：**必须在 `aifei-id/` 根目录**（依赖相对路径 `src/main/java`），不得放宽断言。
-- **关键常量**：
+- 位置 / 机制：`src/test/java/cn/hg/aifei/id/ArchitectureBoundaryTest.java`；`Files.walk(Paths.get("src/main/java"))` 收集全部 `.java`，按**源码文本**断言（路径分隔符归一化为 `/`，注释剥离后再匹配字面量）。
+- 执行位置：**必须在 `aifei-id/` 根目录**（依赖相对路径 `src/main/java`），不得放宽断言。
+- 关键常量：
 
 ```java
 private static final Path   SOURCE_ROOT = Paths.get("src/main/java");
@@ -713,7 +713,7 @@ private static final Set<String> EXPECTED_BRIDGE_TYPES_SET = new LinkedHashSet<>
 | ⑬ | `configKeysOnlyInIdConfig` | 字面量 `"id.` 只允许出现在 `internal/IdConfig.java`，且 `KEY_*` 配置键集合精确为 6 个 | 配置键硬编码散落 / 悄悄增删配置键 |
 | ⑭ | `testSourcesOfflineOnly` | 扫描 `src/test/java`：`http://` / `https://` 字面量的 host 只能是 `127.0.0.1` 或 `localhost`（注释先剥离） | 测试联网 |
 
-- **⑩ 片段清单备注**：锁名前缀由 `IdNames.LOCK_NAME_PREFIX = IdConfig.KEY_PREFIX + "worker."` 拼装，源码中不存在 `"id.worker."` 整体字面量，故 ⑩ 只锁 `"__ID__"` / `"segment."` / `"worker"` 3 个片段；`"id.` 前缀仍由 ⑬ 锁在 `IdConfig`。
+- ⑩ 片段清单备注：锁名前缀由 `IdNames.LOCK_NAME_PREFIX = IdConfig.KEY_PREFIX + "worker."` 拼装，源码中不存在 `"id.worker."` 整体字面量，故 ⑩ 只锁 `"__ID__"` / `"segment."` / `"worker"` 3 个片段；`"id.` 前缀仍由 ⑬ 锁在 `IdConfig`。
 - `"id.` 前缀仍由 ⑬ 锁在 `IdConfig`，配置键集合精确 6 个；门禁**不得为兼容错误用法而放宽或绕过**，新增例外必须先改本文公共面契约再改断言。
 - 门禁外的构建期断言：主 JAR 全部 class major = 52（`javap -verbose` 抽查）、`mvn dependency:tree` 只出现 §11.2 允许清单。
 
@@ -730,9 +730,9 @@ private static final Set<String> EXPECTED_BRIDGE_TYPES_SET = new LinkedHashSet<>
 | `io.github.gollyhu:aifei-lock:1.0.0-SNAPSHOT` | **`optional`** | `LockKit#tryLock` / `Lock#renew` / `Lock#release`（`id.worker.source=lock`）。不传递，缺失时按 §7.5 场景 14 启动期失败 |
 | `junit:junit:4.13.2` | `test` | 单元测试与架构门禁 |
 
-- **零第三方**：不引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止）、不引入 jedis / fury（`aifei-cache` 侧已 `optional`，本模块不直接使用）。
-- **传递项**：`io.github.gollyhu:aifei-cache` 自身以 `optional` 声明了 `cn.aifei:aifei`；本模块已直接以 `provided` 声明内核，按最近优先解析后依赖树中只出现顶层 `provided` 一条（属框架而非第三方，不构成对「零第三方」的破坏，清单见 §11.2）。
-- **零 DB**：全模块禁 `import java.sql.`。
+- 零第三方：不引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止）、不引入 jedis / fury（`aifei-cache` 侧已 `optional`，本模块不直接使用）。
+- 传递项：`io.github.gollyhu:aifei-cache` 自身以 `optional` 声明了 `cn.aifei:aifei`；本模块已直接以 `provided` 声明内核，按最近优先解析后依赖树中只出现顶层 `provided` 一条（属框架而非第三方，不构成对「零第三方」的破坏，清单见 §11.2）。
+- 零 DB：全模块禁 `import java.sql.`。
 - `aifei-cache` / `aifei-lock` 的 `optional` 语义必须写入 README：**不引则对应配置不可用**（不是「功能降级」而是「启动失败」）。
 - pom 对齐 `aifei-lock/pom.xml` 模板：`maven-compiler-plugin`（`source`/`target` 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`，门禁依赖相对路径）。
 
@@ -763,32 +763,32 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 
 ## 13. `aifei-id-demo`（示例工程，平级目录，不随模块发布）
 
-- **位置**：`aifei-id-demo/`（仓库根、与 `aifei-id/` 平级）；依赖 `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` + `cn.aifei:aifei`（demo 自带，验证模块 `provided` 口径）。
-- **端口**：**18140**（18100 mq / 18110 job / 18120 http / 18130 trace 顺延；已核对仓库内 18140 未被任何文件占用）。
-- **形态**：`aifei-trace-demo` 同款——零构建 Aifei 静态层单页（`src/main/webapp/view/id/index.html` + `assets/{js,css,lib}`，Vue 走本地 `assets/lib`）+ 自写 HIO（包名 **`cn.aifei.eco.arch`**，从 `aifei-trace-demo` 复制）+ 自带 `LogFactory`（`cn.hg.aifei.id.demo.console.{ConsoleLog, ConsoleLogFactory}`）+ `IdDemoService` + `DemoAppConfig` + `start-demo.bat` / `stop-demo.bat` / `start-demo-segment.bat`。
-- **HIO 口径（实现期落地记录）**：本模块 HIO 源自 **`aifei-trace-demo`**；2026-12 包名收敛后，全仓 14 个 demo 的 HIO 统一落 **`cn.aifei.eco.arch`**（原 `cn.hg.aifei.<module>.demo.arch` / `cn.aifei.demo.common.arch` 两套并存的历史形态作废）。包名统一不等于内容统一：各模块类内容仍各自演进（本模块 8 类，job / sentinel 形态 11 类），不互相同步。
-- **日志实现（相对 §13 初稿的增量）**：`DemoAppConfig.config(Settings)` 内 `settings.setLogFactory(new ConsoleLogFactory())`——内核默认 `NoLogFactory` **每次取日志即抛**，而 `IdPlugin#start()` 的 INFO（策略 + workerId）需要真实 `LogFactory`；`ConsoleLog` 以 `System.out` 落地，demo 仍**零日志绑定**。
-- **装配**：`DemoAppConfig.config(Plugins)` → `plugins.add(new IdPlugin(prop))`；`app-config.txt` 含 `id.strategy=snowflake`、`id.worker.source=cache`（或 `lock`）；`app-config-segment.txt` 含 `id.strategy=segment`、`id.segment.step=200`；两者均须接入支持 CAS 的共享缓存后端（如 Redis）并在 `IdPlugin` 前装配 `CachePlugin`，`lock` 来源还需 `LockPlugin`。
+- 位置：`aifei-id-demo/`（仓库根、与 `aifei-id/` 平级）；依赖 `io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` + `cn.aifei:aifei`（demo 自带，验证模块 `provided` 口径）。
+- 端口：**18140**（18100 mq / 18110 job / 18120 http / 18130 trace 顺延；已核对仓库内 18140 未被任何文件占用）。
+- 形态：`aifei-trace-demo` 同款：零构建 Aifei 静态层单页（`src/main/webapp/view/id/index.html` + `assets/{js,css,lib}`，Vue 走本地 `assets/lib`）+ 自写 HIO（包名 **`cn.aifei.eco.arch`**，从 `aifei-trace-demo` 复制）+ 自带 `LogFactory`（`cn.hg.aifei.id.demo.console.{ConsoleLog, ConsoleLogFactory}`）+ `IdDemoService` + `DemoAppConfig` + `start-demo.bat` / `stop-demo.bat` / `start-demo-segment.bat`。
+- HIO 口径：本模块 HIO 与 `aifei-trace-demo` 同源，全仓 14 个 demo 的 HIO 统一落在 `cn.aifei.eco.arch` 包。包名统一不等于内容统一：各模块类内容各自演进（本模块 8 类，job / sentinel 形态 11 类），互不同步。
+- 日志实现：`DemoAppConfig.config(Settings)` 内 `settings.setLogFactory(new ConsoleLogFactory())`。内核默认 `NoLogFactory` 每次取日志即抛，而 `IdPlugin#start()` 的 INFO（策略 + workerId）需要真实 `LogFactory`；`ConsoleLog` 以 `System.out` 落地，demo 仍零日志绑定。
+- 装配：`DemoAppConfig.config(Plugins)` → `plugins.add(new IdPlugin(prop))`；`app-config.txt` 含 `id.strategy=snowflake`、`id.worker.source=cache`（或 `lock`）；`app-config-segment.txt` 含 `id.strategy=segment`、`id.segment.step=200`；两者均须接入支持 CAS 的共享缓存后端（如 Redis）并在 `IdPlugin` 前装配 `CachePlugin`，`lock` 来源还需 `LockPlugin`。
 - **端点契约**（全部 `GET`，`/id/demo/...` 命名空间；**HTTP 状态恒 200，语义由业务 `code` 承载**，信封 `code` / `data` + 消息双字段 `msg` 与 `message`）：
 
 | 端点 | `data` 内容 | 数据来源 |
 | --- | --- | --- |
 | `GET /id/demo/page` | 页面（静态层） | `view/id/index.html` |
 | `GET /id/demo/next` | `{ id: "字符串形态", firstSeen: true }`（`id` **必须是字符串**，19 位 `long` 在 JS 中会丢精度） | `IdKit.nextIdStr()` |
-| `GET /id/demo/batch?size=2000` | `{ size, unique, duplicated, first, last, costMillis }` —— 多线程并发生成 + `ConcurrentHashMap` 去重计数 | `IdKit.nextIdStr()` |
-| `GET /id/demo/segment?size=450` | `{ step, generated, segments: [{ index, start, end, count }], currentSegment }` —— demo **按 ID 值与自身已知 step 自算**段边界（`index = (id - 1) / step`）；`index` / `start` / `end` / `currentSegment` 由 `long` 派生，**一律以字符串下发**（避免 JS 大整数精度丢失），`count` / `step` / `generated` 仍为整数 | `IdKit.nextIdStr()` + demo 配置 |
-| `GET /id/demo/state` | `{ installed, strategy, step }` —— `installed` 由「调用 `IdKit.nextId()` 是否抛 `IllegalStateException`」判定；策略与号段长度取 **demo 自身配置**（模块不提供状态查询 API） | demo 自身配置 + `IdKit` 可用性探测 |
+| `GET /id/demo/batch?size=2000` | `{ size, unique, duplicated, first, last, costMillis }`：多线程并发生成 + `ConcurrentHashMap` 去重计数 | `IdKit.nextIdStr()` |
+| `GET /id/demo/segment?size=450` | `{ step, generated, segments: [{ index, start, end, count }], currentSegment }`：demo **按 ID 值与自身已知 step 自算**段边界（`index = (id - 1) / step`）；`index` / `start` / `end` / `currentSegment` 由 `long` 派生，**一律以字符串下发**（避免 JS 大整数精度丢失），`count` / `step` / `generated` 仍为整数 | `IdKit.nextIdStr()` + demo 配置 |
+| `GET /id/demo/state` | `{ installed, strategy, step }`：`installed` 由「调用 `IdKit.nextId()` 是否抛 `IllegalStateException`」判定；策略与号段长度取 **demo 自身配置**（模块不提供状态查询 API） | demo 自身配置 + `IdKit` 可用性探测 |
 
-- **页面要展示的 4 个内容**：
+- 页面要展示的 4 个内容：
   1. **雪花单号生成**：点一次生成一个 ID，显示字符串值、长度、以及「末 12 位（序列号）/ 中间 10 位（workerId）」的位拆解（demo 自算，用于直观解释 §7.1 位布局）。
   2. **并发批量生成去重校验**：一次生成 2000 个，展示 `size / unique / duplicated`（必须 `duplicated == 0`）、耗时、首尾值。
   3. **号段耗尽与新号段获取过程**：号段模式下连续生成跨段（`step=200` 起），页面以「段」为行展示当前已用段与新取段的边界（`start / end / count`），可见「耗尽 → 取段 → 继续」的过程。
   4. **装配状态**：显示 `strategy`、`step`、`installed`，以及共享缓存后端前提说明（`CachePlugin` 先于 `IdPlugin`；生效 workerId 见 `IdPlugin` 启动日志）。
-- **后端前提**：页面零外网请求；共享缓存后端须在线（如 Redis），`snowflake`（默认 `cache` 来源）与 `segment` 均通过 `CachePlugin` 使用该后端。
-- **硬约束**：workerId / 段边界等展示值由 **demo 自算或取自 demo 自身配置**，**不是模块能力**；demo **不得**为此要求模块新增状态 API。
-- **信封别名（实现期落地记录）**：`cn/aifei/eco/arch/Out` 增 `getMessage()` 别名——同一消息值在 JSON 中**同时输出 `msg` 与 `message`**，前端按 `envelope.msg || envelope.message` 兼容读取（本文端点契约写 `message`，HIO 原字段名为 `msg`，故二者恒同值同出）。
-- **端口**：**18140**；`start-demo.bat`（`id.strategy=snowflake` + `id.worker.source=cache`，`id.segment.step` 取默认 1000）与 `start-demo-segment.bat`（`id.strategy=segment` + `id.segment.step=200`）二者同端口不可并存（顺序演示），均须先启动共享缓存后端。
-- **不经过原型与 QA 基线门禁**。
+- 后端前提：页面零外网请求；共享缓存后端须在线（如 Redis），`snowflake`（默认 `cache` 来源）与 `segment` 均通过 `CachePlugin` 使用该后端。
+- 硬约束：workerId / 段边界等展示值由 **demo 自算或取自 demo 自身配置**，**不是模块能力**；demo **不得**为此要求模块新增状态 API。
+- 信封别名：`cn/aifei/eco/arch/Out` 提供 `getMessage()` 别名，同一消息值在 JSON 中同时输出 `msg` 与 `message`，前端按 `envelope.msg || envelope.message` 兼容读取（本文端点契约写 `message`，HIO 原字段名为 `msg`，二者恒同值同出）。
+- 端口：**18140**；`start-demo.bat`（`id.strategy=snowflake` + `id.worker.source=cache`，`id.segment.step` 取默认 1000）与 `start-demo-segment.bat`（`id.strategy=segment` + `id.segment.step=200`）二者同端口不可并存（顺序演示），均须先启动共享缓存后端。
+- 页面：demo 单页直接实装，不经原型基线。
 
 ---
 
@@ -814,7 +814,7 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 
 ---
 
-> **一句话总览**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` 单模块 —— 根包 **3 个公共类型**（`IdGenerator` / `IdKit` / `IdException`）+ 装配包 **1 个**（`IdPlugin`）+ **11 个 `internal`** 非承诺实现。雪花 = `1+41+10+12`、EPOCH `2024-01-01Z`、4096/ms、回拨 ≤5ms 等待 / >5ms 失败、workerId 两来源（`cache` 默认取模 / `lock` 租约续期）；号段 = step 默认 1000、单 buffer、`synchronized` 同步取段、回退即 fail-fast、唯一落共享缓存。零 DB、无 HTTP 面、无第三方、无 provider；共享缓存后端须在线且支持 CAS，`aifei-cache` / `aifei-lock` 均 `optional` 且缺失即启动期可读失败。
+> **一句话总览**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT` 单模块：根包 **3 个公共类型**（`IdGenerator` / `IdKit` / `IdException`）+ 装配包 **1 个**（`IdPlugin`）+ **11 个 `internal`** 非承诺实现。雪花 = `1+41+10+12`、EPOCH `2024-01-01Z`、4096/ms、回拨 ≤5ms 等待 / >5ms 失败、workerId 两来源（`cache` 默认取模 / `lock` 租约续期）；号段 = step 默认 1000、单 buffer、`synchronized` 同步取段、回退即 fail-fast、唯一落共享缓存。零 DB、无 HTTP 面、无第三方、无 provider；共享缓存后端须在线且支持 CAS，`aifei-cache` / `aifei-lock` 均 `optional` 且缺失即启动期可读失败。
 
 ## 极简设计取舍
 
@@ -824,10 +824,10 @@ mvn dependency:tree                               # 断言：仅 11.2 允许清�
 - 失败处理只有 fail-fast 一条路径（`IdException`），不做无锁降级、不返回 0、不静默重试，也不提供状态查询 / 管理接口；14 条架构门禁不降级，第 13 条加严为精确 6 个配置键。
 - 零第三方依赖、零日志绑定；`aifei-cache` / `aifei-lock` 保持 `optional`，不把可选能力变为强依赖。
 
-**契约变更与授权记录**：用户明确授权原地极简重写，允许突破 1.0.0 已发布冻结契约与 `aifei-id/AGENTS.md` 硬约束，逐项如下：
-1. 总体路线：原地极简重写，允许突破已发布配置键 / 异常消息 / 公共面口径冲突的冻结约束；门禁不降级、强度同步登记。
-2. 生成策略：保留雪花 + 号段双策略，不删任一策略；雪花位布局、EPOCH、同步与回拨策略主动保留。
-3. workerId / 跨实例协调：保留共享协调 `cache` / `lock`，据此删除 `config` 静态来源与 `local` 号段存储等零配置 / 进程内分支。
-4. 门禁与 demo：删除随功能消失的门禁（14 条门禁方法名一条未删），保留剩余门禁原有强度并同步登记；demo 保留并改造。
+**与 1.0.0 的契约差异**（1.0.0 已发布口径与本节冲突时，以本文为准）：
+1. 配置键、异常消息与公共面口径按本章收敛，冻结契约的判定以本文与 `docs/testing.md` 的断言为准。
+2. 生成策略保留雪花 + 号段双策略；雪花位布局、EPOCH、同步与回拨策略不变。
+3. workerId / 跨实例协调保留共享协调 `cache` / `lock` 两来源，不提供 `config` 静态来源与 `local` 号段存储。
+4. 14 条架构门禁方法名与强度不变，强度登记同步到 `docs/本地验证与发布.md` §2.1。
 
 完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。

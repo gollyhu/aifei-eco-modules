@@ -373,7 +373,7 @@
 
 ## 验收与约束说明
 
-- 验证在 `aifei-websocket` 模块根目录执行：`mvn clean verify`（必须 0 failure / 0 error）。架构门禁 `ArchitectureBoundaryTest` 依赖相对路径扫描源码，必须在模块目录内执行；用例总数与严格度登记见 [本地验证与发布](../docs/本地验证与发布.md)。
+- 验证在 `aifei-websocket` 模块根目录执行：`mvn clean verify`（必须 0 failure / 0 error）。架构门禁 `ArchitectureBoundaryTest` 依赖相对路径扫描源码，必须在模块目录内执行；用例总数与严格度登记见 [本地验证与发布](../../docs/本地验证与发布.md)。
 - 公共行为改动必须同步本文件与 [README.md](../README.md)，并补齐对应测试；测试分层、用例清单与契约测试机制以 [testing.md](testing.md) 为准。
 - 门禁断言不得删除、放宽或绕过；公共类型数量、包边界、依赖 scope 的变更须先过设计决策。
 - 改动前必读项与约束红线见模块 [AGENTS.md](../AGENTS.md)。

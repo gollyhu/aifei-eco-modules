@@ -32,7 +32,7 @@ mvn test -Dtest=MqConfigTest#shouldDefaultToMemoryWhenTypeAbsent   # 单方法
 | `XxxMessageBusContractTest`（6 个） | 契约实现（集成） | 各后端继承共同底线；**默认关闭**；差异断言不入基类 |
 | `XxxConfigValidationTest`（6 个） | 单元（默认可执行） | 缺必填键时构造期在建连之前以 `MqException` 失败；rabbitmq 另覆盖 `ssl.*`（5 例），`memory` 无后端键故无此类 |
 
-### 实测计数
+### 用例计数
 
 `mvn clean verify` → **`Tests run: 149 / Failures: 0 / Errors: 0 / Skipped: 60`**：执行 **89**（门禁 7 + 单元 72 + 配置校验 10）+ 跳过 **60**（6 个集成契约类各 10）；6 个后端子类继承的 10 例与基类 `MessageBusContractTest` 的 10 个方法为同一批代码（`MemoryMessageBusContractTest` 另继承一次，故该批在默认构建中只执行 1 份）。
 
@@ -65,7 +65,7 @@ mvn test "-Dtest=RedisStreamMessageBusContractTest" "-Dredisstream.integration=t
 - **开关名与连接参数须与 `pom.xml` 的 `systemPropertyVariables` 逐字一致**；PowerShell 下 `-D` 必须整体加引号。
 - **自清理**：每个用例用随机 topic / 消费组 / 客户端标识隔离，`@After` 关闭总线；broker 侧自动创建的 topic 无法经客户端删除，命名带随机前缀便于运维清理。
 - **失败位置随后端而异**：`mqtt` / `mqtt5` / `rabbitmq` 启动期 fail-fast（`newBus()` 即建连）；`rocketmq` / `kafka` / `redisstream` 懒连接（故障延迟到首个收发）——**不得**把「建总线未报错」当作「后端可达」。
-- **验证状态**：**仅 `rabbitmq` 已真机验证**（2026-11-06，CloudAMQP，RabbitMQ 4.3.6）；`rocketmq` / `mqtt` / `mqtt5` / `kafka` / `redisstream` **未做真机 broker 验证**，其集成用例须在具备环境后自行开启并回填结果。默认 `mvn clean verify` 的 `Skipped: 60` 即这 6 类各 10 条。
+- **验证状态**：**仅 `rabbitmq` 已真机验证**（2026-11-06，CloudAMQP，RabbitMQ 4.3.6）；`rocketmq` / `mqtt` / `mqtt5` / `kafka` / `redisstream` **未做真机 broker 验证**，其集成用例须在具备环境后自行开启确认。默认 `mvn clean verify` 的 `Skipped: 60` 即这 6 类各 10 条。
 
 ## 新增约定
 

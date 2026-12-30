@@ -6,9 +6,9 @@
 
 ## 1. 测试原则
 
-- **不 mock 被测实现**：Caffeine 后端用真实 `CaffeineCache` / `CaffeineCounter`；Redis 集成用例连真实 Redis（默认关闭）。
-- **契约只断言一次**：与存储无关的哨兵语义、`loader` 校验顺序、TTL 上下限、物理 key 拼装集中在 `CacheContractTest`；两后端共享的行为不在各自测试类里重复断言。
-- **门禁自动化、用例独立幂等**：公共面大小、门面完整性、冻结数据格式由测试断言，不依赖人工 review；用例不依赖执行顺序，可重复运行，Redis 用例用随机前缀并在结束时按前缀 `SCAN` + `UNLINK` 自清理。
+- 不 mock 被测实现：Caffeine 后端用真实 `CaffeineCache` / `CaffeineCounter`；Redis 集成用例连真实 Redis（默认关闭）。
+- 契约只断言一次：与存储无关的哨兵语义、`loader` 校验顺序、TTL 上下限、物理 key 拼装集中在 `CacheContractTest`；两后端共享的行为不在各自测试类里重复断言。
+- 门禁自动化、用例独立幂等：公共面大小、门面完整性、冻结数据格式由测试断言，不依赖人工 review；用例不依赖执行顺序，可重复运行，Redis 用例用随机前缀并在结束时按前缀 `SCAN` + `UNLINK` 自清理。
 
 ## 2. 测试分层与文件清单
 
@@ -38,15 +38,15 @@
 
 ### 结构用例 vs 行为用例
 
-- **行为用例**（契约、门面、后端读写、并发回归等）：断言的是可观察行为，与 `internal` 结构无关，**断言零改动**。
-- **结构用例**（仅 5 个，结构改造时只同步装配写法）：`CacheManagerTest`（`register(name, new CacheProviders.Instance(cache, uniqueName))`）、`CacheProvidersTest`（由原管理器测试改名，改测 `CacheProviders.getProvider` / `supportedTypes()` / `Provider#build`）、`CachePluginTest`（仅主实例注册一处包成 `Instance`）、`CaffeineCacheTest`（仅 `shouldNotDeclareUniqueNameCapability` 改断言 `Instance#uniqueName()` 为 `null`）、`RedisCacheIntegrationTest`（仅移除 `instanceof` 断言，保留 `uniqueName()` 断言）。
-- **改写纪律**：只改装配与能力传递的写法，不改用例名、不改断言与异常消息文本；`FacadeMirrorTest` 的公共面、门面与构造面门禁原样保留。内部精简（`RedisConfig` 配置项表 + `AbstractCache` 写路径模板）同样只改配置构造写法：5 个测试类（`RedisConfigClientConfigTest`、`RedisConfigUniqueNameTest`、`RedisCacheIntegrationTest`、`RedisCacheCasTest`、`RedisCounterTest`）改用 `RedisConfig#read(prop, prefix)` 构造配置，断言、用例名与用例数零改动。
+- 行为用例（契约、门面、后端读写、并发回归等）：断言可观察行为，与 `internal` 结构无关，断言零改动。
+- 结构用例（5 个，结构变动时只同步装配写法）：`CacheManagerTest`（注册时把实例包成 `CacheProviders.Instance`）、`CacheProvidersTest`（`CacheProviders.getProvider` / `supportedTypes()` / `Provider#build`）、`CachePluginTest`（主实例注册处包成 `Instance`）、`CaffeineCacheTest`（`shouldNotDeclareUniqueNameCapability` 断言 `Instance#uniqueName()` 为 `null`）、`RedisCacheIntegrationTest`（断言 `uniqueName()`，不做 `instanceof` 判定）。
+- 改写纪律：只改装配与能力传递的写法，不改用例名、断言与异常消息文本；`FacadeMirrorTest` 的公共面、门面与构造面门禁原样保留。构造 `RedisConfig` 的 5 个测试类（`RedisConfigClientConfigTest`、`RedisConfigUniqueNameTest`、`RedisCacheIntegrationTest`、`RedisCacheCasTest`、`RedisCounterTest`）一律用 `RedisConfig#read(prop, prefix)`，不用 setter。
 
 ## 3. 契约测试机制
 
 - `CacheContractTest` **不是抽象基类**：它用 `new CaffeineCache(new CaffeineConfig()…)` 直接构造被测实例（实现类的公共构造面只有配置对象构造，见 `docs/design.md`「实现类的可构造面」），因为断言的是与存储无关的契约（哨兵、`loader` 校验顺序、TTL 上下限），换后端不改变结论。两后端的**真实差异**（如 `getTtl` 对无过期键的处理、`clear` 与名称集合的交互、是否支持条件操作）写在各自后端测试类，并在 `docs/design.md` 的「跨实现契约：共同底线与允许差异」中登记；`CacheContractTest` 只覆盖共同底线。
 - `FacadeMirrorTest` 用反射比对签名，新增 `Cache` / `Counter` 方法时若忘记同步门面会直接失败；`namespace()` / `supportsCas()` 属**刻意不镜像**项，反向用例固定该决定。
-- **条件操作不做 mock、哨兵名冻结**：`RedisClient` 是 class 且构造器私有，本模块不引入 Mockito（见 `design.md` 附 A），因此改为三条互补断言：① 包私有 ARGV 装配点的返回字节（离线）；② Lua 常量文本（离线）；③ 「每次调用只发一条 `EVAL`」由集成用例的 `INFO commandstats` 差值证明。`SentinelDefinitionPointTest` 钉住哨兵的全限定名 —— 哨兵类型与包名属**冻结数据格式**，改动会破坏存量 Redis 数据。
+- 条件操作不做 mock、哨兵名冻结：`RedisClient` 是 class 且构造器私有，本模块不引入 Mockito（见 `design.md` 附 A），因此改为三条互补断言：① 包私有 ARGV 装配点的返回字节（离线）；② Lua 常量文本（离线）；③ 「每次调用只发一条 `EVAL`」由集成用例的 `INFO commandstats` 差值证明。`SentinelDefinitionPointTest` 钉住哨兵的全限定名；哨兵类型与包名属**冻结数据格式**，改动会破坏存量 Redis 数据。
 
 ## 4. 门禁与冻结格式断言
 
@@ -88,13 +88,13 @@ Redis 集成用例**默认关闭**（`pom.xml` 的 `redis.integration=false`，�
 
 ## 7. 未覆盖项与作用边界
 
-- **回源单飞只覆盖单个 JVM；`keys` 为弱一致快照**：跨实例不收敛，多实例部署时每个 JVM 各自装载一次（`docs/design.md`「行为契约」已登记，非缺陷）；`keys` 的字典序排序由 `internal.AbstractCache` 统一完成，跨实例并发写入下相邻两次分页的 `offset` / `limit` 顺序不保证强一致。
-- **TTL 精度与 `resp3` 协商**：Caffeine 侧依赖其自身的过期精度，Redis 侧为毫秒级，不对跨后端精度做统一断言；`resp3` 与连接协议协商只在配置对象层离线断言（`RedisConfigClientConfigTest` 断言构建出的客户端配置的协议取值，不验证真实 `HELLO` 握手，握手行为由 Jedis 决定）。
-- **条件操作只在共享后端有语义；未接入的后端无测试**：Caffeine 侧仅断言「抛 `UnsupportedOperationException`」，误删 / 误续期 / 字节匹配 / 故障分类全部由 Redis 集成用例覆盖，默认构建不下结论；`docs/design.md`「暂不支持」一节的场景（分布式锁、Lua、pub/sub、ZSet / HLL / Bitmap、pipeline、精确滑动窗口、fail-open 等）无测试，因其不在能力范围内。
+- 回源单飞只覆盖单个 JVM；`keys` 为弱一致快照：跨实例不收敛，多实例部署时每个 JVM 各自装载一次（`docs/design.md`「行为契约」已登记，非缺陷）；`keys` 的字典序排序由 `internal.AbstractCache` 统一完成，跨实例并发写入下相邻两次分页的 `offset` / `limit` 顺序不保证强一致。
+- TTL 精度与 `resp3` 协商：Caffeine 侧依赖其自身的过期精度，Redis 侧为毫秒级，不对跨后端精度做统一断言；`resp3` 与连接协议协商只在配置对象层离线断言（`RedisConfigClientConfigTest` 断言构建出的客户端配置的协议取值，不验证真实 `HELLO` 握手，握手行为由 Jedis 决定）。
+- 条件操作只在共享后端有语义；未接入的后端无测试：Caffeine 侧仅断言「抛 `UnsupportedOperationException`」，误删 / 误续期 / 字节匹配 / 故障分类全部由 Redis 集成用例覆盖，默认构建不下结论；`docs/design.md`「暂不支持」一节的场景（分布式锁、Lua、pub/sub、ZSet / HLL / Bitmap、pipeline、精确滑动窗口、fail-open 等）无测试，因其不在能力范围内。
 
 ## 8. 新增测试约定
 
 1. **修缺陷先固化回归；规则不复制**：已修复的缺陷必须有对应用例（如 `CaffeineConcurrencyRegressionTest`）；测试不得复制被测的校验规则（TTL 上下限、名称合法性），应引用被测常量或直接断言契约。
 2. **契约改动双后端；冻结格式加固定向量**：触及共同底线的改动，同时在 `CacheContractTest` 与两后端测试类确认，两后端确有差异时先更新 `docs/design.md` 的「允许差异」清单再写断言；哨兵类型、物理 key 格式、Fury 字节格式变更必须补固定向量用例，并在 `docs/design.md` 记录决策。
-3. **门禁不放宽；集成开关纪律**：新增公共类型须同步更新 `FacadeMirrorTest` 的期望集合并说明设计依据，不得为绕过断言而改写断言；新增外部依赖用例沿用 `redis.integration` 模式 —— 默认关闭、开启后连不上必须失败。
+3. **门禁不放宽；集成开关纪律**：新增公共类型须同步更新 `FacadeMirrorTest` 的期望集合并说明设计依据，不得为绕过断言而改写断言；新增外部依赖用例沿用 `redis.integration` 模式：默认关闭，开启后连不上必须失败。
 4. **断言写法与离线缝**：涉及序列化字节的契约只断言「字节相等/不等」（固定向量），不断言 `toString()` 文本；涉及 Lua 的契约断言「脚本常量包含哪些关键字」+「离线可测的装配点」，不 mock 客户端；新增能力声明方法时同步接口 javadoc、`FacadeMirrorTest` 的 `CACHE_CONTRACT_ONLY`（若刻意不镜像）与实现行为一致性用例；离线可测的缝只允许包内可见的纯函数（如 `RedisCache.casExpectedBytes`、`RedisCounter.parseCounterValue`、`RedisConfig.createClientConfig`），不得为测试引入 mock 或公共注入口。

@@ -18,8 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 进程内通道管理器（实例注册表，非缓存出口）：按通道标识保存客户端实例，并维护默认通道与共享装配状态。
  *
- * <p>命名对齐 aifei-pay 的 {@code PayChannelManager} 与 aifei-sms 的 {@code SmsChannelManager}：
- * 按名取实例的注册表统一以 {@code XxxChannelManager} 命名并位于 {@code internal} 包。
+ * <p>命名对齐 aifei-ijpay 的 {@code IjpayChannelManager} 与 aifei-sms 的 {@code SmsChannelRegistry}：
+ * 按名取实例的注册表位于 {@code internal} 包。
  * 模块不自建线程池、不持久化；{@code started} 为共享状态标志，停止后所有门面调用经此标志失败
  * （即使注入的单例对象仍被持有）。</p>
  */

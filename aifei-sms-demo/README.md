@@ -1,6 +1,6 @@
 # aifei-sms-demo
 
-`aifei-sms` 的演示工程（**不发布**）：端口 **18180**，离线可跑、零外网、零真实短信。发送经 mock `SmsBlend` 返回预设 `SmsResponse`，回执经真实 `SmsHandler` 验签解析。
+`aifei-sms` 的演示工程（不发布）：端口 18180，离线可跑、零外网、零真实短信。发送经 mock `SmsBlend` 返回预设 `SmsResponse`，回执经真实 `SmsHandler` 验签解析。
 
 ## 启动
 
@@ -33,17 +33,17 @@ http://localhost:18180/
 
 ## 端点
 
-信封 `code` / `data` / `msg`，HTTP 状态恒 200（回执 Handler 端点除外，按 §8 响应契约返回 200/403/404/500）：
+信封 `code` / `data` / `msg`，HTTP 状态恒 200（回执 Handler 端点除外，按库 `docs/design.md` 的响应契约返回 200/403/404/500）：
 
-- `GET /sms/demo/page` — 页面
-- `POST /sms/demo/send` — body `{channel, phone, templateId, variables}`
-- `GET /sms/demo/channels` — `{channels, default}`
-- `GET /sms/demo/config-error` — `{error}`
-- `GET /sms/demo/dependency-missing` — `{error}`
-- `POST /sms/callback/{channel}` — 真实回执 Handler（form 或 JSON body + `signature`）
-- `GET /sms/demo/receipts` — `{receipts: [...]}`
-- `GET /sms/demo/state` — `{sms4jAvailable, version, channels}`
-- `POST /sms/demo/reset` / `POST /sms/demo/receipt-sign` — 空态复位 / 回执签名辅助
+- `GET /sms/demo/page`：页面
+- `POST /sms/demo/send`：body `{channel, phone, templateId, variables}`
+- `GET /sms/demo/channels`：`{channels, default}`
+- `GET /sms/demo/config-error`：`{error}`
+- `GET /sms/demo/dependency-missing`：`{error}`
+- `POST /sms/callback/{channel}`：真实回执 Handler（form 或 JSON body + `signature`）
+- `GET /sms/demo/receipts`：`{receipts: [...]}`
+- `GET /sms/demo/state`：`{sms4jAvailable, version, channels}`
+- `POST /sms/demo/reset` / `POST /sms/demo/receipt-sign`：空态复位 / 回执签名辅助
 
 ## 零外网说明
 
@@ -51,9 +51,9 @@ http://localhost:18180/
 
 ## 极简设计
 
-- **只演示公共用法**：发送经 `SmsKit` → `Sms4jClient` → mock `SmsBlend`，回执经真实 `SmsHandler` 验签解析；不改 `aifei-sms`。
-- **离线可跑**：mock 发送内核 + 本地内存链路，零外网、零真实短信；配置错误与依赖缺失消息由库内真实构造。
-- **单页六场景**：模板发送、多通道切换、配置错误态、依赖缺失态、回执接收（含错误签名 403）、空态集中一页；前端零构建工具、零 CDN。
-- **示例专用代码最小**：只保留 mock 内核与签名回调生成等必要演示逻辑，不包装额外框架。
+- 只演示公共用法：发送经 `SmsKit` → `Sms4jClient` → mock `SmsBlend`，回执经真实 `SmsHandler` 验签解析；不改 `aifei-sms`。
+- 离线可跑：mock 发送内核 + 本地内存链路，零外网、零真实短信；配置错误与依赖缺失消息由库内真实构造。
+- 单页六场景：模板发送、多通道切换、配置错误态、依赖缺失态、回执接收（含错误签名 403）、空态集中一页；前端零构建工具、零 CDN。
+- 示例专用代码最小：只保留 mock 内核与签名回调生成等必要演示逻辑，不包装额外框架。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

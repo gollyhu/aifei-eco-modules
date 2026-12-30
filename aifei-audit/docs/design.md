@@ -1,7 +1,7 @@
 # aifei-audit 设计文档（契约事实来源）
 
 > 坐标 `io.github.gollyhu:aifei-audit:1.0.0-SNAPSHOT`；单包 `cn.hg.aifei.audit`；Java 8（class major 52）；`cn.aifei:aifei:1.1.2` 为 `provided`；零第三方 compile / runtime 依赖。
-> 本文口径：公共面、事件模型、采集链路、失败隔离与门禁判据均由本文定稿；需求见 `prd.md`，验证见 `testing.md`。
+> 本文是契约事实来源：公共面、事件模型、采集链路、失败隔离与门禁判据均以本文为准；测试用例见 `testing.md`。
 
 ---
 
@@ -109,17 +109,17 @@ result errorCode errorMessage elapsedMillis traceId tenantId terminal access ser
 
 ## 7. 门禁与验证
 
-`MinimalBoundaryTest`（G-01~G-06）把上述纪律做成可执行断言：公共面精确集合、时钟 / 事件号单点、日志与框架引用落点、无副作用与生态引用、Java 8 与 pom 依赖边界、事件构造单点与分类值对象只读。测试清单见 `testing.md`。
+`MinimalBoundaryTest` 把上述纪律做成 6 组可执行断言：公共面精确集合、时钟 / 事件号单点、日志与框架引用落点、无副作用与生态引用、Java 8 与 pom 依赖边界、事件构造单点与分类值对象只读。用例清单见 `testing.md`。
 
 ## 极简设计取舍
 
-- **单包 6 文件取代四包**：`spi` / `aifei` / `internal` 三层与内部类型全部删除，改为单包 6 文件、6 个 public 顶层类型；消费方只记一个包名与 6 个类型。
-- **零配置键取代 10 键**：`audit.enabled` 由 `Plugin.stop()` 替代，`fail-fast` 恒隔离，`scan.*` 随扫描校验删除；装配只剩 `new AuditPlugin()` 与三个 supplier。
-- **注解六属性承担取证**：`action` / `desc` / `args` / `mask` / `type` / `out` 覆盖动作码、描述、入参摘要、按位脱敏、动作类型与返回值摘要；摘要能力不靠配置开关与全局开关，也不靠扩展点自取。
-- **无事件构造扩展点**：删除可插拔的事件构造接口、上下文只读接口与默认实现三个类型，`AuditKit#event` 是唯一组装点；接入只有 `routes.scan(..., new AuditInterceptor())` 一种，拦截器无状态、隐式无参构造。
-- **AuditEvent 保持 21 字段与分类构造**：这是唯一保留的「重量级」部分，理由是事件是落库契约，字段与分类构造已由使用方确认。
-- **两态取代三态**：未启动、已停止、启动时无落点三者在运行期可观测行为一致（不产事件、不抛、不重复记日志），不再区分「已启动无落点」的独立告警口径。
-- **删除 `AuditException`**：未装配即静默返回，参数非法抛 `IllegalArgumentException`，不再有模块自有异常类型。
-- **合并隔离入口**：摘要 / 组装 / 组装异常隔离 / 落点交付与隔离收敛为 `AuditKit` 内的私有方法 + `AuditInterceptor` 的一处 `try/catch`，一次失败恰一条 WARN 的口径不变。
+- 单包 6 个文件、6 个 public 顶层类型：没有 `spi` / `aifei` / `internal` 子包，也没有包内实现类；消费方只需记一个包名与 6 个类型。
+- 零配置键：装配只有 `new AuditPlugin()` 与三个 supplier；停采由 `Plugin.stop()` 承担，失败隔离恒生效，没有 `audit.*` 键、没有 `fail-fast` 分支、扫描规则随 `routes.scan` 校验。
+- 注解六属性承担取证：`action` / `desc` / `args` / `mask` / `type` / `out` 覆盖动作码、描述、入参摘要、按位脱敏、动作类型与返回值摘要；摘要能力不靠配置开关与全局开关，也不靠扩展点自取。
+- 无事件构造扩展点：`AuditKit#event` 是唯一组装点，没有可插拔的事件构造接口与上下文只读接口；接入只有 `routes.scan(..., new AuditInterceptor())` 一种，拦截器无状态、隐式无参构造。
+- `AuditEvent` 保持 21 字段与分类构造：事件是落库契约，字段顺序与分类构造固定，值对象只作构造参数载体。
+- 两态语义：未启动、已停止、启动时无落点三者在运行期可观测行为一致（不产事件、不抛、不重复记日志），不区分「已启动无落点」的独立告警口径。
+- 无模块自有异常类型：未装配即静默返回，参数非法抛 `IllegalArgumentException`。
+- 隔离入口合并：摘要 / 组装 / 组装异常隔离 / 落点交付与隔离收敛为 `AuditKit` 内的私有方法加 `AuditInterceptor` 的一处 `try/catch`，一次失败恰一条 WARN。
 
 完整准则见 [极简设计准则](../../docs/极简设计准则.md)。

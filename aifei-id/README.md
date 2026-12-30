@@ -2,7 +2,7 @@
 
 ## 1. 定位与场景
 
-业务需要「下单号」「流水号」「主键」这类**全局不重复、还能按大小排序**的整数 ID，但把雪花算法抄来抄去、号段方案每次重写，是每个项目都要交一次学费的事。`aifei-id` 把两代生成策略做成开箱可用的 SDK：
+业务需要「下单号」「流水号」「主键」这类全局不重复、还能按大小排序的整数 ID。`aifei-id` 把两代生成策略做成开箱可用的 SDK：
 
 | 能力 | 适合什么 |
 | --- | --- |
@@ -33,8 +33,8 @@ public class OrderAppConfig implements AifeiConfig<In, Out> {
     @Override
     public void config(Plugins plugins) {
         Prop prop = PropKit.use("app-config.txt");
-        plugins.add(new CachePlugin(cacheProp));   // 必须早于 IdPlugin
-        plugins.add(new IdPlugin(prop));           // 默认雪花 + cache 来源
+        plugins.add(new CachePlugin(prop));   // 必须早于 IdPlugin
+        plugins.add(new IdPlugin(prop));      // 默认雪花 + cache 来源
     }
 }
 ```
@@ -53,7 +53,7 @@ public class OrderService {
 
 跑通后即可观测：每次调用得到一个 19 位以内的十进制数字，相邻两次调用递增；启动日志里会出现一行以 `aifei-id started, strategy: snowflake` 开头的记录，并给出生效的 workerId。
 
-> 忘了装配就在业务里调用 `IdKit`？会立刻抛 `IllegalStateException`（见 7.1 异常对照），不会静默返回 0 —— 让问题停在第一次调用，而不是留到数据对账。
+> 未装配就调用 `IdKit` 会立刻抛 `IllegalStateException`（见 7.1 异常对照），不返回 0。
 
 ## 3. 常用用法
 
@@ -133,9 +133,9 @@ id.worker.leaseMillis=30000
 ```java
 @Override
 public void config(Plugins plugins) {
-    plugins.add(new CachePlugin(cacheProp));   // 共享缓存后端（如 Redis）
-    plugins.add(new LockPlugin(lockProp));     // 分布式锁
-    plugins.add(new IdPlugin(prop));           // 按 0..1023 升序抢占一个号并续期
+    plugins.add(new CachePlugin(prop));   // 共享缓存后端（如 Redis）
+    plugins.add(new LockPlugin());        // 分布式锁，无参构造
+    plugins.add(new IdPlugin(prop));      // 按 0..1023 升序抢占一个号并续期
 }
 ```
 
@@ -191,7 +191,7 @@ public class OrderService {
 }
 ```
 
-会影响这段业务的语义：字符串形态就是同一个 `long` 的十进制表示，不改变位布局，也不改变唯一性——库里的列仍建议用 `BIGINT`。
+会影响这段业务的语义：字符串形态就是同一个 `long` 的十进制表示，不改变位布局，也不改变唯一性；库里的列仍建议用 `BIGINT`。
 
 ### 场景五：本地开发与演示（接入共享缓存）
 
@@ -250,27 +250,27 @@ id.segment.key=payment-flow
 
 ### 5.4 组合生态模块做可观测
 
-模块自身只记录一条启动 INFO（策略 + workerId），不做指标上报。需要 QPS、失败率、号段切换次数等观测时，在业务侧包装 `IdGenerator` 或对 `IdKit` 调用埋点，接入消费方已有的指标 / 监控系统（如 Micrometer、日志埋点）自行实现——ID 生成在整条链路上本就不是瓶颈。
+模块自身只记录一条启动 INFO（策略 + workerId），不做指标上报。需要 QPS、失败率、号段切换次数等观测时，在业务侧包装 `IdGenerator` 或对 `IdKit` 调用埋点，接入消费方已有的指标 / 监控系统（如 Micrometer、日志埋点）自行实现；ID 生成不是整条链路的瓶颈。
 
 ## 6. 注意事项与技术难点
 
 **部署警告（上线前逐条确认）：**
 
-- **`cache` 模式取模会回绕**：`workerId = (计数 - 1) % 1024`，同一 TTL 窗口（默认 365 天）内累计冷启动超过 1024 次就会与仍在运行的实例撞号。用启动日志里记录的 workerId 做对账，扩容频繁时优先用 `lock`。
-- **`lock` 模式租约丢失不可自愈**：续期失败后每次取号都抛 `IdException`，须重启该实例并排查锁后端（见场景一）。
-- **停机后 `@Inject IdGenerator` 仍留在容器里**：框架没有单例注销 API，`stop()` 只让 `IdKit` 不可用（抛 `IllegalStateException`）。停机后请改用 `IdKit` 判断可用性，不要继续持有注入的引用发号。
-- **号段 TTL 默认 365 天，闲置过期后从「静默重号」变成「显式失败」**：计数器过期归零后，第一次取段会因「新段起点不大于上次段末端」抛 `IdException`（消息 I）。处置：换一个 `id.segment.key`，或把该计数器手工置回高位；活跃进程每次取段都会续期，不会过期。
+- `cache` 模式取模会回绕：`workerId = (计数 - 1) % 1024`，同一 TTL 窗口（默认 365 天）内累计冷启动超过 1024 次就会与仍在运行的实例撞号。用启动日志里记录的 workerId 做对账，扩容频繁时优先用 `lock`。
+- `lock` 模式租约丢失不可自愈：续期失败后每次取号都抛 `IdException`，须重启该实例并排查锁后端（见场景一）。
+- 停机后 `@Inject IdGenerator` 仍留在容器里：框架没有单例注销 API，`stop()` 只让 `IdKit` 不可用（抛 `IllegalStateException`）。停机后请改用 `IdKit` 判断可用性，不要继续持有注入的引用发号。
+- 号段 TTL 默认 365 天，闲置过期后从「静默重号」变成「显式失败」：计数器过期归零后，第一次取段会因「新段起点不大于上次段末端」抛 `IdException`（消息 I）。处置：换一个 `id.segment.key`，或把该计数器手工置回高位；活跃进程每次取段都会续期，不会过期。
 
 **其它技术要点：**
 
-- **运行期永不降级**：时钟回拨超阈、号段存储失败、租约丢失都直接抛 `IdException`，不返回 0、不回退本地、不静默重试。继续发号等于重号，失败是唯一正确的行为。
-- **时钟回拨策略**：回拨 ≤ 5ms（NTP 微调、GC 抖动量级）在内部等时钟追上后按同一毫秒继续（序列号 +1，不重号）；> 5ms 视为系统性时钟故障，直接失败且**不换 workerId**。
-- **单节点每毫秒上限 4096**：超出即等下一毫秒；41 位毫秒可用到约 2093 年，越界直接失败。位布局与纪元（2024-01-01Z）是**冻结数据格式**，不提供配置项，升级不会改变已落库 ID 的解释。
-- **可选依赖是「要么能用要么启动失败」，不是功能降级**：默认 `cache` 来源与号段都依赖 `aifei-cache` 的共享缓存；不引 `aifei-lock` 就用不了 `lock` 来源。缺失时启动期抛出带具体坐标的 `IdException`，不会退回本地实现。
-- **缓存后端必须是共享存储**：本地缓存后端（Caffeine）不支持条件操作，启动期校验 `supportsCas()==true` 不通过即拒绝装配，雪花默认来源与号段都受影响。
-- **不支持命名实例**：一个进程只应有一个 workerId，一个 workerId 只能对应一个生成器；两个生成器共享一个号必然重号。
-- **没有状态查询 API**：生效策略与 workerId 只出现在启动日志里；这是刻意的，避免为运维定位新增公共类型。
-- **零第三方依赖**：`aifei`（`provided`）+ `aifei-cache` / `aifei-lock`（`optional`）+ `junit`（`test`），不引入任何日志绑定与 DB 驱动。
+- 运行期永不降级：时钟回拨超阈、号段存储失败、租约丢失都直接抛 `IdException`，不返回 0、不回退本地、不静默重试。继续发号等于重号，失败是唯一正确的行为。
+- 时钟回拨策略：回拨 ≤ 5ms（NTP 微调、GC 抖动量级）在内部等时钟追上后按同一毫秒继续（序列号 +1，不重号）；> 5ms 视为系统性时钟故障，直接失败且**不换 workerId**。
+- 单节点每毫秒上限 4096：超出即等下一毫秒；41 位毫秒可用到约 2093 年，越界直接失败。位布局与纪元（2024-01-01Z）是**冻结数据格式**，不提供配置项，升级不会改变已落库 ID 的解释。
+- 可选依赖是「要么能用要么启动失败」，不是功能降级：默认 `cache` 来源与号段都依赖 `aifei-cache` 的共享缓存；不引 `aifei-lock` 就用不了 `lock` 来源。缺失时启动期抛出带具体坐标的 `IdException`，不会退回本地实现。
+- 缓存后端必须是共享存储：本地缓存后端（Caffeine）不支持条件操作，启动期校验 `supportsCas()==true` 不通过即拒绝装配，雪花默认来源与号段都受影响。
+- 不支持命名实例：一个进程只应有一个 workerId，一个 workerId 只能对应一个生成器；两个生成器共享一个号必然重号。
+- 没有状态查询 API：生效策略与 workerId 只出现在启动日志里；这是刻意的，避免为运维定位新增公共类型。
+- 零第三方依赖：`aifei`（`provided`）+ `aifei-cache` / `aifei-lock`（`optional`）+ `junit`（`test`），不引入任何日志绑定与 DB 驱动。
 
 ## 7. 参考
 
@@ -305,27 +305,27 @@ id.segment.key=payment-flow
 
 - **启动报 `aifei-id requires module aifei-cache ...` 或 `aifei-cache backend is not a shared store ...`**：先装配 `CachePlugin` 并接入支持 CAS 的共享缓存后端（如 Redis）；默认 `cache` 来源与号段都要求后端在线，不提供本地退化。
 - **启动报 `... is not ready, start it before IdPlugin`**：`plugins.add` 顺序不对，`CachePlugin` / `LockPlugin` 要放在 `IdPlugin` 之前。
-- **取号报 `IdGenerator not installed ...`**：`IdPlugin` 没装配、没启动，或已停机。
+- 取号报 `IdGenerator not installed ...`：`IdPlugin` 没装配、没启动，或已停机。
 - **取号报 `clock moved backwards beyond tolerance`**：宿主时钟被改回或虚拟机暂停恢复，先修时钟再重启（模块不换 workerId）。
-- **取号报 `segment rolled back`**：号段计数器过期或被人清空，换 `id.segment.key` 或把计数器手工置回高位。
-- **ID 看起来「不连续」**：正常。雪花在毫秒边界跳跃，号段跨实例有空洞、崩溃会丢弃当前段剩余号；契约只保证唯一与单调。
-- **前端显示末位是 0**：用了数字形态的 19 位 ID，改用 `IdKit.nextIdStr()`。
+- 取号报 `segment rolled back`：号段计数器过期或被人清空，换 `id.segment.key` 或把计数器手工置回高位。
+- ID 看起来「不连续」：正常。雪花在毫秒边界跳跃，号段跨实例有空洞、崩溃会丢弃当前段剩余号；契约只保证唯一与单调。
+- 前端显示末位是 0：用了数字形态的 19 位 ID，改用 `IdKit.nextIdStr()`。
 
 ### 7.3 文档索引
 
-- **公共面与行为契约**：`docs/design.md`——公共 API 签名、位布局与数据格式、回拨与号段语义、异常消息表。
-- **开发约束**：本模块 `AGENTS.md`——包边界与架构门禁、唯一定义点。
-- **坐标与依赖口径**：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT`（`packaging=jar`，Java 8）；`cn.aifei:aifei` 为 `provided`，`aifei-cache` / `aifei-lock` 为 `optional`。
-- **示例工程**：`aifei-id-demo/`（平级目录、端口 18140），需本机 Redis 在线且 `CachePlugin` 先于 `IdPlugin`，演示单号生成、并发批量去重、号段换段与装配状态。
+- 公共面与行为契约：`docs/design.md`，含公共 API 签名、位布局与数据格式、回拨与号段语义、异常消息表。
+- 开发约束：本模块 `AGENTS.md`，含包边界与架构门禁、唯一定义点。
+- 坐标与依赖口径：`io.github.gollyhu:aifei-id:1.0.0-SNAPSHOT`（`packaging=jar`，Java 8）；`cn.aifei:aifei` 为 `provided`，`aifei-cache` / `aifei-lock` 为 `optional`。
+- 示例工程：`aifei-id-demo/`（平级目录、端口 18140），需本机 Redis 在线且 `CachePlugin` 先于 `IdPlugin`，演示单号生成、并发批量去重、号段换段与装配状态。
 
 ## 极简设计
 
-- **一个接口**：业务只依赖 `IdGenerator.nextId()`，取用走 `IdKit`，失败统一为 `IdException`；装配入口 `IdPlugin` 在 `aifei` 包，非承诺 API。
-- **两种策略由配置选**：雪花（默认，`1+41+10+12`，EPOCH `2024-01-01Z`）与号段；换策略不改业务代码，位布局与 EPOCH 不暴露为配置。
-- **workerId 两来源**：`cache`（默认，`aifei-cache` 共享计数取模）/ `lock`（`aifei-lock` 抢占租约），按部署形态选择，不必引入 `aifei-lock`。
-- **号段唯一落共享缓存**：不提供本地退化，启动期校验共享后端（`supportsCas()==true`）；业务代码与雪花一致。
-- **失败不降级**：时钟回拨 ≤5ms 等待追上、>5ms 抛 `IdException`；号段回退 fail-fast；永不返回 0、不回退本地、不静默重试。
-- **依赖按需**：零第三方；`aifei-cache` / `aifei-lock` 均为 `optional`，默认 `cache` 来源与号段要求共享缓存后端在线，`aifei-lock` 仅在 `lock` 来源时引入。
-- **不提供多余面**：不做状态查询接口、管理 API、UUID / 短链 / 业务前缀编码。
+- 一个接口：业务只依赖 `IdGenerator.nextId()`，取用走 `IdKit`，失败统一为 `IdException`；装配入口 `IdPlugin` 在 `aifei` 包，非承诺 API。
+- 两种策略由配置选：雪花（默认，`1+41+10+12`，EPOCH `2024-01-01Z`）与号段；换策略不改业务代码，位布局与 EPOCH 不暴露为配置。
+- workerId 两来源：`cache`（默认，`aifei-cache` 共享计数取模）/ `lock`（`aifei-lock` 抢占租约），按部署形态选择，不必引入 `aifei-lock`。
+- 号段唯一落共享缓存：不提供本地退化，启动期校验共享后端（`supportsCas()==true`）；业务代码与雪花一致。
+- 失败不降级：时钟回拨 ≤5ms 等待追上、>5ms 抛 `IdException`；号段回退 fail-fast；永不返回 0、不回退本地、不静默重试。
+- 依赖按需：零第三方；`aifei-cache` / `aifei-lock` 均为 `optional`，默认 `cache` 来源与号段要求共享缓存后端在线，`aifei-lock` 仅在 `lock` 来源时引入。
+- 不提供多余面：不做状态查询接口、管理 API、UUID / 短链 / 业务前缀编码。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

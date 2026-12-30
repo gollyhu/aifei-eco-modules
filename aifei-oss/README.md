@@ -1,16 +1,16 @@
 # aifei-oss
 
-为 [aifei](https://aifei.cn) 应用补齐**多平台对象 / 文件存储**能力的接入 SDK，基于成熟的 [X File Storage](https://x-file-storage.dromara.org) 二次封装。
+为 [aifei](https://aifei.cn) 应用提供多平台对象 / 文件存储能力，基于 [X File Storage](https://x-file-storage.dromara.org) 二次封装。
 
-一行配置即可把文件存到本地磁盘、FTP / SFTP，或阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等存储平台（本模块白名单 20 项，X File Storage 生态覆盖 30+ 平台）；业务代码只依赖统一接口，换存储平台不改代码。
+一行配置即可把文件存到本地磁盘、FTP / SFTP，或阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等存储平台：本模块白名单 20 项，X File Storage 生态覆盖 30+ 平台。业务代码只依赖统一接口，换存储平台不改代码。
 
 ## 特性
 
-- **多平台**：本地 / FTP / SFTP / 阿里云 OSS / 腾讯云 COS / 华为云 OBS / 七牛 / MinIO / AWS S3 / Azure / Google Cloud 等（由 X File Storage 提供）。
-- **统一接口**：上传（输入流、固定覆盖）/ 下载（惰性对象）/ 删除（幂等）/ 签名 URL。
-- **多平台共存**：`@Inject OssClient` 用默认平台，`OssKit.use("name")` 按平台取用。
-- **实现无关**：公共 API 不暴露 X File Storage 与云厂商 SDK 类型（公共类型固定 5 个）。
-- **Java 8**：编译目标与产物均为 Java 8。
+- 多平台：本地 / FTP / SFTP / 阿里云 OSS / 腾讯云 COS / 华为云 OBS / 七牛 / MinIO / AWS S3 / Azure / Google Cloud 等，由 X File Storage 提供。
+- 统一接口：上传（输入流、固定覆盖）、下载（惰性对象）、删除（幂等）、签名 URL。
+- 多平台共存：`@Inject OssClient` 用默认平台，`OssKit.use("name")` 按平台取用。
+- 实现无关：公共 API 不暴露 X File Storage 与云厂商 SDK 类型，公共类型固定 5 个。
+- Java 8：编译目标与产物均为 Java 8。
 
 ## 依赖
 
@@ -22,11 +22,11 @@
 </dependency>
 ```
 
-- **`x-file-storage-core` 由本模块传递引入**（`compile` 依赖），消费方无需再声明可正常使用。
-- **各云厂商 SDK 需消费方按需自带**（例如阿里云 `com.aliyun.oss:aliyun-sdk-oss`、AWS `com.amazonaws:aws-java-sdk-s3`、MinIO `io.minio:minio`）。仅使用本地存储时无需引入任何云 SDK。
+- `x-file-storage-core` 由本模块传递引入（`compile` 依赖），消费方无需再声明。
+- 各云厂商 SDK 由消费方按需自带，例如阿里云 `com.aliyun.oss:aliyun-sdk-oss`、AWS `com.amazonaws:aws-java-sdk-s3`、MinIO `io.minio:minio`。只用本地存储时无需任何云 SDK。
 - aifei 框架（`cn.aifei:aifei`）为 `provided`，由应用自带。
 
-> **Java 8 说明**：X File Storage 官方文档中的「JDK 11+」指其**自身构建环境**要求；其发布 jar 的字节码为 Java 8，可被 Java 8 应用直接依赖运行。aifei-oss 与消费方均无需升级 JDK。
+X File Storage 官方文档中的「JDK 11+」指其自身构建环境要求；其发布 jar 的字节码为 Java 8，可被 Java 8 应用直接依赖运行，aifei-oss 与消费方均无需升级 JDK。
 
 ## 快速开始
 
@@ -109,10 +109,10 @@ public class FileService {
 
 ## 常见问题
 
-- **启动报错 `oss has not been initialized` / `unknown oss platform`**：确认已 `plugins.add(new OssPlugin(prop))`，且 `oss.default-platform` 指向已声明的平台。
-- **启动报错 `no oss platform configured`**：至少声明一个 `oss.<name>.type`。
-- **启动报 `oss build storage service failed`**：该平台的云厂商 SDK 未引入（例如用 MinIO 需自带 `io.minio:minio`），请按需自带。
-- **`generatePresignedUrl` 抛异常**：当前平台不支持签名 URL，或 `ttlSeconds` 不大于 0。
+- 启动报错 `oss has not been initialized` / `unknown oss platform`：确认已 `plugins.add(new OssPlugin(prop))`，且 `oss.default-platform` 指向已声明的平台。
+- 启动报错 `no oss platform configured`：至少声明一个 `oss.<name>.type`。
+- 启动报错 `oss build storage service failed`：该平台的云厂商 SDK 未引入，例如 MinIO 需自带 `io.minio:minio`。
+- `generatePresignedUrl` 抛异常：当前平台不支持签名 URL，或 `ttlSeconds` 不大于 0。
 
 ## 文档
 
@@ -122,10 +122,10 @@ public class FileService {
 
 ## 极简设计
 
-- **五个公共类型**：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssException`；不暴露 X File Storage 与任何云厂商 SDK 类型。
-- **一行配置切平台**：`oss.<name>.type` 选择本地、FTP / SFTP、阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等 20 个白名单平台；换平台不改业务代码。
-- **两种取用**：`@Inject OssClient` 使用默认平台，`OssKit.use(name)` 取命名平台；多平台共存不新增公共注册表类型。
-- **定位与覆盖语义明确**：对象一律用对象路径字符串定位（如 `upload/2026/a.png`），不依赖底层 URL；上传仅输入流入口、同名路径固定覆盖，下载返回按次读取的惰性对象。
-- **依赖按需**：各云厂商 SDK 由消费方自带，仅本地存储时零云 SDK；内核 `x-file-storage-core` 是唯一登记的 `compile` 例外。
+- 公共类型固定 5 个：`OssClient` / `OssKit` / `OssFileInfo` / `OssObject` / `OssException`，不暴露 X File Storage 与任何云厂商 SDK 类型。
+- 一行配置切平台：`oss.<name>.type` 选择本地、FTP / SFTP、阿里云 OSS、腾讯云 COS、华为云 OBS、MinIO、AWS S3 等 20 个白名单平台，换平台不改业务代码。
+- 两种取用：`@Inject OssClient` 使用默认平台，`OssKit.use(name)` 取命名平台；多平台共存不新增公共注册表类型。
+- 对象一律用对象路径字符串定位（如 `upload/2026/a.png`），不依赖底层 URL；上传仅输入流入口，同名路径固定覆盖，下载返回按次读取的惰性对象。
+- 云厂商 SDK 由消费方自带，仅本地存储时零云 SDK；内核 `x-file-storage-core` 是唯一登记的 `compile` 例外。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -15,7 +15,7 @@
 - `sentinel-transport-*` 不得硬引用，只能在运行时反射探测。
 - 两种运行模式互斥，不得同时启用规则文件热读与回写。
 - `SentinelInterceptor` 中 `entry` 与 `entry.exit` 必须成对，`exit` 放在 `finally`。
-- 配置键固定 5 个：`sentinel.rules.file`、`sentinel.rules.refreshMs`、`sentinel.dashboard.server`、`sentinel.app.name`、`sentinel.rules.writable`。**`sentinel.enable` 已移除**：关闭治理 = 不注册插件，不得再引入总开关键或等价的「插件空转」开关。`sentinel.rules.refreshMs` 仅在本地模式且规则文件为物理文件时生效：空白 / 非数字取默认 3000，`<= 0` 或超出 `Integer.MAX_VALUE` 必须在启动期抛含键名与原值的 `IllegalStateException`（不得把校验留给 Sentinel 数据源或直接强转 int）；Dashboard 模式不启热读、不校验该键。
+- 配置键固定 5 个：`sentinel.rules.file`、`sentinel.rules.refreshMs`、`sentinel.dashboard.server`、`sentinel.app.name`、`sentinel.rules.writable`。**没有总开关**（不存在 `sentinel.enable`）：关闭治理 = 不注册插件，不得引入总开关键或等价的「插件空转」开关。`sentinel.rules.refreshMs` 仅在本地模式且规则文件为物理文件时生效：空白 / 非数字取默认 3000，`<= 0` 或超出 `Integer.MAX_VALUE` 必须在启动期抛含键名与原值的 `IllegalStateException`（不得把校验留给 Sentinel 数据源或直接强转 int）；Dashboard 模式不启热读、不校验该键。
 - 系统属性 `csp.sentinel.dashboard.server` / `project.name` 只在 Dashboard 模式由插件启动注入、`stop()` 或失败回滚时还原（原值为 `null` 则清除）；不得在业务期改写，也不得省略还原。
 - **依赖 scope 已声明现状**（变更须先改 `docs/design.md` 与本条）：
   - `com.alibaba.csp:sentinel-core`、`sentinel-parameter-flow-control`、`sentinel-datasource-extension` 为已登记的 `compile` 例外（范围与理由见 [2.3 依赖设计](docs/design.md#23-依赖设计)）；
@@ -41,15 +41,6 @@
 **命令一律在模块目录内执行**：`cd aifei-sentinel && mvn test`（单元 + 门禁测试）；发布前 `mvn clean verify`（打包并检查 JAR、源码包与 Java 8 字节码）。测试全部离线，不启动 HTTP、不连 Dashboard、不连库；transport 缺失、Dashboard 端到端、demo 真实请求链路等分支由 `docs/testing.md` 第 5 节列明，需人工验证。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

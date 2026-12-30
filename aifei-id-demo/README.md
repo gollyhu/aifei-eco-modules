@@ -1,6 +1,6 @@
 # aifei-id-demo
 
-`io.github.gollyhu:aifei-id` 的**示例工程**（**示例工程，不发布**）：演示雪花与号段两种发号策略，覆盖单号生成、并发去重、号段换段与装配状态四个场景；需本机 Redis 在线。
+`io.github.gollyhu:aifei-id` 的示例工程（不发布）：演示雪花与号段两种发号策略，覆盖单号生成、并发去重、号段换段与装配状态四个场景；需本机 Redis 在线。
 
 - HTTP 端口 **18140**（回环访问 `localhost`），依赖本机 Redis（127.0.0.1:6379）、零 CDN
 - 单页入口 `http://localhost:18140/`（根路径返回 200 跳转页，meta refresh 进入 `/id/demo/page`；页面模板 `src/main/webapp/view/id/index.html`，本地 Vue）
@@ -20,7 +20,7 @@ cd ../aifei-id-demo
 
 ## 两个启动脚本（互斥，勿同时运行）
 
-本 demo 提供两份启动脚本，**共用 18140 端口，同一时刻只能运行一个**；切换前先用 `stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS）停掉正在运行的那个。
+两份启动脚本共用 18140 端口，同一时刻只能运行一个；切换前先用 `stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS）停掉正在运行的那个。
 
 | 脚本 | 策略 | 配置文件 | 关键配置 |
 | --- | --- | --- | --- |
@@ -64,23 +64,13 @@ stop-demo.bat            :: 按端口 18140 找到监听进程并结束，Window
 - `id.*` 键（`id.strategy` / `id.worker.source` / `id.worker.leaseMillis` / `id.segment.step` / `id.segment.key` / `id.state.ttlMillis`）的含义与合法取值见 [aifei-id README 配置节](../aifei-id/README.md)；解析与校验在 `IdPlugin.start()` 完成，配置有误即应用启动失败；`cache.type` / `cache.jedis.uri` 由 `CachePlugin` 解析。
 - 非 `id.*` 的演示开关 `enjoyDevMode=true` 仅控制模板热加载。
 - HTTP 端口不在配置文件里，由启动脚本的 `-Dundertow.port=18140` 传入。
-- **装配与运行态读取分离**：`DemoAppConfig` 只负责装配；`DemoRuntimeConfig` 在装配期缓存 `id.*` 的只读镜像（`init(Prop)` + 静态 getter），供 `IdDemoService` 展示与段边界计算。
-
-## 停止
-
-```bat
-stop-demo.bat    :: 按端口 18140 找到监听进程并结束，Windows
-```
-
-```bash
-./stop-demo.sh    # 按端口 18140 找到监听进程并结束，Linux / macOS
-```
+- 装配与运行态读取分离：`DemoAppConfig` 只负责装配；`DemoRuntimeConfig` 在装配期缓存 `id.*` 的只读镜像（`init(Prop)` + 静态 getter），供 `IdDemoService` 展示与段边界计算。
 
 ## 极简设计
 
-- **两个脚本、两种策略**：雪花与号段各用一份配置和启停脚本，同端口 18140 互斥运行；演示端点只调用 `IdKit` / `IdGenerator` 公共面，不触碰内部实现。
-- **最小配置**：两份配置共用同一组 `cache.type=jedis` / `cache.jedis.uri`；雪花配 `id.strategy=snowflake` + `id.worker.source=cache`，号段配 `id.strategy=segment` + `id.segment.step=200`；不为 demo 新增配置键。
-- **四个场景一页看完**：单号生成、并发去重、号段换段、装配状态直接呈现在同页，页面零 CDN、零构建工具。
-- **共享后端前提**：需本机 Redis 在线且 `CachePlugin` 先于 `IdPlugin`；不给 demo 加额外存储或降级路径。
+- 两个脚本、两种策略：雪花与号段各用一份配置和启停脚本，同端口 18140 互斥运行；演示端点只调用 `IdKit` / `IdGenerator` 公共面，不触碰内部实现。
+- 最小配置：两份配置共用同一组 `cache.type=jedis` / `cache.jedis.uri`；雪花配 `id.strategy=snowflake` + `id.worker.source=cache`，号段配 `id.strategy=segment` + `id.segment.step=200`；不为 demo 新增配置键。
+- 四个场景一页看完：单号生成、并发去重、号段换段、装配状态直接呈现在同页，页面零 CDN、零构建工具。
+- 共享后端前提：需本机 Redis 在线且 `CachePlugin` 先于 `IdPlugin`；不给 demo 加额外存储或降级路径。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

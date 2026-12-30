@@ -1,15 +1,15 @@
 # aifei-http-demo
 
-`io.github.gollyhu:aifei-http` 的**示例工程**（应用工程，非库），用真实装配的 `@Inject HttpClient` 请求
-**本机自己的回环端点**，现场演示出站 HTTP 的四类能力：统一超时、统一重试、统一拦截、统一编解码（含资源名）。
+`io.github.gollyhu:aifei-http` 的示例工程（应用工程，非库），用真实装配的 `@Inject HttpClient` 请求
+本机自己的回环端点，演示出站 HTTP 的四类能力：统一超时、统一重试、统一拦截、统一编解码（含资源名）。
 
 - 端口 **18120**（`aifei-job-demo` 占 18110）；IDEA 直接启动未带 `-Dundertow.port` 时落在 Undertow 默认 **80**
 - 依赖 `io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT` + `cn.aifei:aifei:1.1.2`（`aifei-http` 以 `provided` 声明，消费方自带）
 - 页面入口：`http://127.0.0.1:18120/`（根路径返回 200 跳转页，meta refresh 进入 `/http/demo/page`；静态层：`view/http/index.html` + `assets/{js,css}` + 本地全局 Vue，零 CDN）
 
-## ★ 全程零外网声明
+## 全程零外网
 
-**本 demo 的任何请求目标都只能是 `127.0.0.1:<port>` 自身**（`<port>` 跟随 `-Dundertow.port`，缺失取 80）：
+本 demo 的任何请求目标都只能是 `127.0.0.1:<port>` 自身（`<port>` 跟随 `-Dundertow.port`，缺失取 80）：
 
 1. 演示端点请求的 URL 一律由回环基址拼出：未显式配置 `demo.self-base-url` 时按 `-Dundertow.port` 推导为 `http://127.0.0.1:<port>`（host 恒为 `127.0.0.1`，不读 `undertow.host`），显式配置（非空）时以配置值为准，请同样指向本机回环地址；
 2. 「连接被拒」演示打的是 `http://127.0.0.1:1/...`（本机未监听端口），仍属回环；
@@ -79,7 +79,7 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18120 -Dundertow.host=0.0.0.0 
 
 > 「空态」是纯前端行为（首次进入不残留上次结果），数据结构已由 `send` 的 `request` / `response` / `error` 三段支撑。
 
-## 演示步骤（页面未就绪时可先用 curl 验证）
+## 演示步骤（可直接用 curl 验证）
 
 ```bat
 curl.exe -s "http://127.0.0.1:18120/http/demo/state"
@@ -111,9 +111,9 @@ curl.exe -s "http://127.0.0.1:18120/http/demo/echo/state/reset"
 
 ## 极简设计
 
-- **只演示统一客户端**：所有请求经真实装配的 `@Inject HttpClient` 发往本机回环，不手写 `HttpURLConnection`，不改 `aifei-http`。
-- **回环自证**：超时、重试、拦截、gzip、资源名都用本机端点现场观察，全程零外网、零外部服务；外部地址在入口直接拒绝。
-- **最小装配**：一个插件 + 少量 `http.*` 配置即可演示；前端原生 + 本地 Vue、零 CDN、零构建工具。
-- **示例代码即用法**：端点只做「拼请求 → 调客户端 → 返回结果」，不引入额外封装层；服务端部分仅为提供靶子端点。
+- 只演示统一客户端：所有请求经真实装配的 `@Inject HttpClient` 发往本机回环，不手写 `HttpURLConnection`，不改 `aifei-http`。
+- 回环自证：超时、重试、拦截、gzip、资源名都用本机端点现场观察，全程零外网、零外部服务；外部地址在入口直接拒绝。
+- 最小装配：一个插件 + 少量 `http.*` 配置即可演示；前端原生 + 本地 Vue、零 CDN、零构建工具。
+- 示例代码即用法：端点只做「拼请求 → 调客户端 → 返回结果」，不引入额外封装层；服务端部分仅为提供靶子端点。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

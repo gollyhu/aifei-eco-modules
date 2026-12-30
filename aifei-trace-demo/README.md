@@ -1,6 +1,6 @@
 # aifei-trace-demo
 
-`io.github.gollyhu:aifei-trace` 的**示例工程**（**示例工程，不发布**）：全程离线演示链路贯通能力——TraceId 绑定与 `finally` 清理、日志 `[traceId] ` 前缀、线程池手动传递、请求头提取与回退生成。
+`io.github.gollyhu:aifei-trace` 的示例工程（不发布）：全程离线演示链路贯通能力：TraceId 绑定与 `finally` 清理、日志 `[traceId] ` 前缀、线程池手动传递、请求头提取与回退生成。
 
 - HTTP 端口 **18130**（回环访问 `localhost`），零外部服务、零外网、零 CDN
 - 单页入口 `http://localhost:18130/`（根路径返回 200 跳转页，meta refresh 进入 `/trace/demo/page`；页面模板 `src/main/webapp/view/demo/index.html`，本地 Vue）
@@ -56,9 +56,9 @@ stop-demo.bat     :: 按端口 18130 找到监听进程并结束，Windows
 
 ## 极简设计
 
-- **只演示库的公共用法**：链路展示、日志前缀、线程池传递、请求头提取与回退都由 `TraceKit` / `TraceLogFactory` / `TraceHandler` 公开面完成，不改 `aifei-trace`。
-- **最小装配**：应用 `AppConfig` 中设置日志工厂并挂第一个 `TraceHandler`，其余沿用同步 HIO；不引入额外中间件。
-- **单页可核**：四类演示集中在一个页面与少量 GET 端点，前端本地 Vue、零 CDN、零构建工具。
-- **失败 / 回退口径真实**：提取失败与空白输入的回退生成直接由库给出，demo 不伪造结果。
+- 只演示库的公共用法：链路展示、日志前缀、线程池传递、请求头提取与回退都由 `TraceKit` / `TraceLogFactory` / `TraceHandler` 公开面完成，不改 `aifei-trace`。
+- 最小装配：应用 `AppConfig` 中设置日志工厂并挂第一个 `TraceHandler`，其余沿用同步 HIO；不引入额外中间件。
+- 单页可核：四类演示集中在一个页面与少量 GET 端点，前端本地 Vue、零 CDN、零构建工具。
+- 失败 / 回退口径真实：提取失败与空白输入的回退生成直接由库给出，demo 不伪造结果。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -126,7 +126,7 @@ public Out detail(@Para(name = "id", defaultValue = "0") int id) {
 ```
 
 `paramIdx` 是**方法形参下标**（从 0 开始），与 `@Para` 名一一对应：
-`paramIdx = 0` 统计第一个形参 `id` 的实参值。实参取不到时（形参没有 `@Para`、请求里缺该参数、或该参数类型不是 `String` / `int` / `long` / `double` / `boolean` / `BigDecimal`）本次调用不携带实参：**热点规则不生效但调用照常放行**，既不抛异常，也不会拿占位值（如 0）参与统计。
+`paramIdx = 0` 统计第一个形参 `id` 的实参值。实参取不到时（形参没有 `@Para`、请求里缺该参数、或该参数类型不是 `String` / `int` / `long` / `double` / `boolean` / `BigDecimal`）该次调用不携带实参：**热点规则不生效但调用照常放行**，既不抛异常，也不会拿占位值（如 0）参与统计。
 
 上面示例里的 `@Para(defaultValue = "0")` 只作用于方法调用本身（请求缺 `id` 时方法仍收到 0）：SDK 取实参时只按名读请求入参，**不套默认值**，所以请求缺 `id` 时即使标了 `defaultValue` 也不携带实参（热点规则不生效但放行）。
 
@@ -319,7 +319,7 @@ protected Object[] argsOf(Invocation inv) {
 }
 ```
 
-返回空数组表示本次调用不携带实参（热点规则不生效、调用放行）。
+返回空数组表示该次调用不携带实参（热点规则不生效、调用放行）。
 
 ### 降级时读调用上下文
 
@@ -347,7 +347,7 @@ public class MethodAwareInterceptor extends SentinelInterceptor {
 
 ## 注意事项与技术难点
 
-- **总开关已移除**：不再有 `sentinel.enable`。要关闭流量治理，不注册 `new SentinelPlugin(...)` 即可（拦截器内没有任何规则时全部放行）；只注册插件而不注册拦截器则不会产生任何埋点。
+- **没有总开关**：不存在 `sentinel.enable` 之类的键。要关闭流量治理，不注册 `new SentinelPlugin(...)` 即可（拦截器内没有任何规则时全部放行）；只注册插件而不注册拦截器则不会产生任何埋点。
 - **启动期失败位置（fail-fast）**：缺少 `fastjson2`、`sentinel.rules.refreshMs` 非法（`<= 0` 或超出 `2147483647`）、配了 `sentinel.dashboard.server` 却没引 `sentinel-transport-simple-http`、Dashboard 模式缺 `sentinel.app.name`，都在插件启动时抛 `IllegalStateException`，消息含缺的键名、非法值或依赖坐标。启动失败前已做的装配会回滚（关热读/回写、还原系统属性），不会留下半装配状态。
 - **系统属性生命周期**：Dashboard 模式下插件启动注入 `csp.sentinel.dashboard.server` 与 `project.name`，`stop()` 时还原为装配前的值（原本未设置的清除）；`stop()` 只关数据源与回写并还原属性，不清空 Sentinel 进程级静态规则。同一 JVM 请只装配一个 `SentinelPlugin`。
 - **注入时机**：系统属性由插件在端口开始接收请求之前注入，早于任何业务埋点，不需要再手工找「最早的时机」。
@@ -417,7 +417,7 @@ key 存在即覆盖该类规则（空数组即清空该类规则），key 缺省
 
 - **两件事**：注册 `SentinelInterceptor` + 实现 `SentinelBlockHandler` 降级策略；业务代码不出现任何 Sentinel 类型。
 - **一处埋点、五种能力**：流控、熔断、热点参数、系统保护、黑白名单共用同一埋点，差异只在规则类型；不为每种能力新增拦截器或 API。
-- **装配只由插件承担**：`SentinelPlugin` 只有 `start()` / `stop()`，规则装配、属性注入与释放全在插件生命周期内完成，不再提供手工装配门面；启动失败自动回滚，停止还原系统属性。
+- **装配只由插件承担**：`SentinelPlugin` 只有 `start()` / `stop()`，规则装配、属性注入与释放全在插件生命周期内完成，不提供手工装配门面；启动失败自动回滚，停止还原系统属性。
 - **降级原因自建枚举**：`SentinelBlockReason` 五值取代把 Sentinel 封禁异常类型暴露给业务。
 - **运行模式互斥**：本地规则文件热读与 Dashboard 推送二选一，由是否配置控制台地址决定；切换不改业务代码。
 - **热点参数默认可用**：形参标注 `@Para` 即自动取实参，不需要为热点参数维护自定义拦截器；取不到值时安全放行。

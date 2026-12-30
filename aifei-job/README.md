@@ -2,11 +2,11 @@
 
 给 aifei 应用补齐**应用内定时任务**：业务只写一个方法 + 一个注解，调度、并发控制、异常隔离与停机收敛由模块统一负责。
 
-- **适合**：应用内的周期任务（固定频率 / 固定延迟）与 cron 定点任务；需要统一配置与优雅停机的场景。
-- **不适合**：分布式调度（选主 / 分片 / 任务分发）、工作流与 DAG 编排、批处理框架、任务管理后台、动态脚本任务、任务传参（v1 均不做）。
+- 适合：应用内的周期任务（固定频率 / 固定延迟）与 cron 定点任务；需要统一配置与优雅停机的场景。
+- 不适合：分布式调度（选主 / 分片 / 任务分发）、工作流与 DAG 编排、批处理框架、任务管理后台、动态脚本任务、任务传参（v1 均不做）。
 - 坐标：`io.github.gollyhu:aifei-job:1.0.0-SNAPSHOT`（单 `jar`，**库模块**，不是应用工程）
 - 包名：`cn.hg.aifei.job`｜技术基线：**Java 8**（语法与 API 双约束，主 JAR class major = 52）
-- 调度内核：JDK `ScheduledThreadPoolExecutor` 上的**单飞自续排模型**——每个任务始终至多一个待触发实例，执行结束后重算下次延迟并重排，**不重叠、不堆叠、不补跑是结构属性**；cron 解析委托 Quartz `CronExpression`（唯一用途）
+- 调度内核：JDK `ScheduledThreadPoolExecutor` 上的**单飞自续排模型**：每个任务始终至多一个待触发实例，执行结束后重算下次延迟并重排，**不重叠、不堆叠、不补跑是结构属性**；cron 解析委托 Quartz `CronExpression`（唯一用途）
 - 构建本模块需 Maven 3.6+（`maven-compiler-plugin` 3.15.0 的最低要求）
 
 ## 目录
@@ -124,7 +124,7 @@ public class DemoJob {
 | `initialDelay` 未到即停机 / 错过该点 | 不触发、不补跑、不分发任何事件 |
 | 唤醒线程因 GC / 系统调度延迟取到已到期任务 | 照常提交（**延迟执行，不是补跑、不分发 `SKIPPED`**），`lastStart` 取实际开始时刻，节拍随之后移 |
 | 任务耗时超过间隔 | 结束后按「上次开始 + 间隔」重算；已过时间点不补跑，按跳过规则分发事件 |
-| **任务抛异常** | **就地隔离**：捕获并记录堆栈（含 `Error`），不影响其他任务与后续触发；本轮不重试；续排不受影响 |
+| **任务抛异常** | **就地隔离**：捕获并记录堆栈（含 `Error`），不影响其他任务与后续触发；本次触发不重试；续排不受影响 |
 | 任务在队列等待 | 等待**不计入** `lastStart`（`lastStart` = 任务体实际开始执行的时刻） |
 | 应用停机 | 停止新触发 → 等待在途任务至固定 10 秒上限 → 超时 `shutdownNow()`，未执行任务分发 `SKIPPED` 并留日志 |
 | 未设置触发属性 / 多个触发属性 / 非法 cron | 配置错误，**启动即失败**（指出任务名与属性名 / 表达式原文） |
@@ -181,8 +181,8 @@ public class ReportJob {
 
 线程模型（**不可配置**，是语义的一部分）：
 
-- **唤醒层**：`ScheduledThreadPoolExecutor`，**固定 1 线程**（`aifei-job-wake`），只做「提交到执行层」，微秒级返回 —— 长任务不会拖慢其他任务的到点唤醒。
-- **执行层**：`ThreadPoolExecutor`，`job.pool.size` 线程（`aifei-job-worker-N`）+ `job.pool.queue` 有界队列，拒绝策略固定为「不执行 + 抛 `RejectedExecutionException`」（`AbortPolicy`）。
+- 唤醒层：`ScheduledThreadPoolExecutor`，**固定 1 线程**（`aifei-job-wake`），只做「提交到执行层」，微秒级返回，长任务不会拖慢其他任务的到点唤醒。
+- 执行层：`ThreadPoolExecutor`，`job.pool.size` 线程（`aifei-job-worker-N`）+ `job.pool.queue` 有界队列，拒绝策略固定为「不执行 + 抛 `RejectedExecutionException`」（`AbortPolicy`）。
 - 两层线程均为 **daemon**：插件未 `stop()` 时不拖住 JVM 退出。
 
 ---
@@ -200,11 +200,11 @@ public class DemoJobListener implements JobListener {
 }
 ```
 
-- **监听器可选且是单例**：容器里没有 `JobListener` 实现时应用正常启动、任务照常触发，只是没有任何事件送达方（**不启动失败**）。多例（prototype）Bean → **启动失败**。
-- **须自行注册进容器**（如 `@Service`）：本模块不会替你 `new`；**未注册则无任何事件**。`start()` 按类型从容器取**一次**并长期持有 —— 启动后再往容器注册新实现**不会生效**。
+- 监听器可选且是单例：容器里没有 `JobListener` 实现时应用正常启动、任务照常触发，只是没有任何事件送达方（**不启动失败**）。多例（prototype）Bean → **启动失败**。
+- **须自行注册进容器**（如 `@Service`）：本模块不会替你 `new`；**未注册则无任何事件**。`start()` 按类型从容器取**一次**并长期持有，启动后再往容器注册新实现**不会生效**。
 - v1 **不支持多个监听器**：框架按类型注册，同类型重复注册会抛 `Singleton object already exists`，且没有 `@Order` / 按名通道。需要多路分发时，自行实现**一个** `JobListener` 做组合转发。
-- **同步回调**：`onEvent` 运行在**产生该事件的线程**上（执行层线程 / 唤醒层线程 / `stop()` 调用线程），没有异步派发、没有监听队列与监听线程池。因此必须：快速返回、无阻塞 IO 与长计算、线程安全（不同任务的事件可并发到达同一实例）、不依赖线程局部变量。
-- **慢监听器会拖慢全部任务的到点触发**：`STARTED` 回调在任务体之前同步执行，而唤醒层只有 1 个线程 —— 一次缓慢回调会推迟所有任务的到点唤醒。模块**不做回调超时中断**，耗时完全由使用方承担。
+- 同步回调：`onEvent` 运行在**产生该事件的线程**上（执行层线程 / 唤醒层线程 / `stop()` 调用线程），没有异步派发、没有监听队列与监听线程池。因此必须：快速返回、无阻塞 IO 与长计算、线程安全（不同任务的事件可并发到达同一实例）、不依赖线程局部变量。
+- 慢监听器会拖慢全部任务的到点触发：`STARTED` 回调在任务体之前同步执行，而唤醒层只有 1 个线程，一次缓慢回调会推迟所有任务的到点唤醒。模块**不做回调超时中断**，耗时完全由使用方承担。
 - 回调异常被捕获并记录，**不影响**任务执行与续排。
 - 顺序：同一任务的事件按 `STARTED → 终态` 串行到达。**事件流是唯一观测通道**：模块不保留最近终态、不提供公共观测面，需要任务状态请在监听器内自行缓存。
 
@@ -222,8 +222,8 @@ public class DemoJobListener implements JobListener {
 | `org.quartz-scheduler:quartz:2.3.2` | `compile` | 仅用于 `CronExpression`（表达式校验 + 下次触发计算）；**会向消费方传递** |
 | `org.slf4j:slf4j-api:1.7.30` | `compile` | **仅 Quartz 内部日志门面**；模块代码零 `org.slf4j.*` 引用 |
 
-- **消费方须自带 `aifei`**：本模块对它是 `provided`，**不传递**。只引核心 `cn.aifei:aifei` 时 `cn.aifei.log` 不在 classpath，运行期会以 `NoClassDefFoundError: cn/aifei/log/Log` 失败（早于任何可读错误）——看到这个错误先查依赖。
-- **Quartz 2.3.2 会向消费方传递**：若你的应用已有其它 Quartz 版本，请自行 `exclusion` 或**显式对齐版本**。Quartz 只被当作「表达式解析器 + 时刻计算器」使用，**不启动任何调度器、不建表、不连库**（`Scheduler` / `JobDetail` / `Trigger` / `JobDataMap` / JobStore / misfire 策略一概不用）。
+- 消费方须自带 `aifei`：本模块对它是 `provided`，**不传递**。只引核心 `cn.aifei:aifei` 时 `cn.aifei.log` 不在 classpath，运行期会以 `NoClassDefFoundError: cn/aifei/log/Log` 失败（早于任何可读错误），看到这个错误先查依赖。
+- Quartz 2.3.2 会向消费方传递：若你的应用已有其它 Quartz 版本，请自行 `exclusion` 或**显式对齐版本**。Quartz 只被当作「表达式解析器 + 时刻计算器」使用，**不启动任何调度器、不建表、不连库**（`Scheduler` / `JobDetail` / `Trigger` / `JobDataMap` / JobStore / misfire 策略一概不用）。
 - Quartz 的三个连接池 / JDBC 传递项（`com.mchange:c3p0` / `com.mchange:mchange-commons-java` / `com.zaxxer:HikariCP-java7`）已被本模块排空，不会传给你的应用。
 - 消费方**不得**把本模块带来的 `slf4j-api` 当作自身日志门面（本模块不承诺其日志语义）。
 - 本模块**不引入任何日志绑定**（`slf4j-simple` / `logback` / `log4j` / `commons-logging` 一律没有）。
@@ -247,7 +247,7 @@ public class DemoJobListener implements JobListener {
 - 消息**必含定位信息**（任务名 / 键名与原值 / 表达式原文），底层异常（如 Quartz `ParseException`）保留在 `getCause()`。
 - 任一环节失败都会**回滚**：已启动的调度停止，**不留半装配状态**。
 - `JobPlugin` 构造期 `prop == null` 同样抛 `IllegalArgumentException("prop can not be null")`（调用方编程错误，早于 `start()`）。
-- **运行期不抛它**：任务体异常、续排被拒、监听器回调异常一律就地捕获记录。
+- 运行期不抛它：任务体异常、续排被拒、监听器回调异常一律就地捕获记录。
 - 模块不提供观测面，也没有「未启动返回空集合」一类的例外语义。
 
 ### 6.2 停机：任务须自行响应中断
@@ -255,7 +255,7 @@ public class DemoJobListener implements JobListener {
 停机顺序固定：置停机标志 → 唤醒层停止新触发 → 执行层 `shutdown()`（已提交任务继续执行）→ 等待在途任务至**固定 10 秒上限** → 超时 `shutdownNow()` 并把未执行任务分发 `SKIPPED`。等待上限是模块常量，不提供配置键。
 
 - 停机期间**未到点**的待触发实例直接丢弃、不分发事件（属「停机期间错过」，不补跑）。
-- **模块不保证强制终止**：超时后只能靠**中断**提示在途任务。任务体必须自行检查中断标志 / 响应 `InterruptedException` 并及时返回，否则该任务会一直跑下去（线程是 daemon，「进程退出即停」）。
+- 模块不保证强制终止：超时后只能靠**中断**提示在途任务。任务体必须自行检查中断标志 / 响应 `InterruptedException` 并及时返回，否则该任务会一直跑下去（线程是 daemon，「进程退出即停」）。
 - 执行层 `shutdown()` 之后**已提交任务继续执行**属预期行为。
 
 ### 6.3 cron 只认 Quartz 6 段写法
@@ -274,10 +274,10 @@ public class DemoJobListener implements JobListener {
 
 ## 极简设计
 
-- **一个方法 + 一个注解**：业务只写无参任务方法并标注 `@Job` 的三个触发属性之一，调度、并发控制、异常隔离与停机收敛由模块统一负责。
-- **三个公共类型**：`@Job` + `JobEvent` + `JobListener`；没有观测门面、任务注册表、Builder 或管理 API，也不保留任务状态。
-- **语义靠模型保证**：单飞自续排让每任务恒至多一个待触发实例，不重叠、不堆叠、不补跑；不是靠配置开关约束。
-- **配置只 3 键**：cron 解析只借 Quartz `CronExpression`，不启动 Quartz 调度器、不建表、不连库。
-- **边界直说**：v1 不支持多实例互斥、任务传参、动态任务管理，也不提供公共观测面；多实例各跑一次，业务任务须自行幂等。
+- 一个方法 + 一个注解：业务只写无参任务方法并标注 `@Job` 的三个触发属性之一，调度、并发控制、异常隔离与停机收敛由模块统一负责。
+- 三个公共类型：`@Job` + `JobEvent` + `JobListener`；没有观测门面、任务注册表、Builder 或管理 API，也不保留任务状态。
+- 语义靠模型保证：单飞自续排让每任务恒至多一个待触发实例，不重叠、不堆叠、不补跑；不是靠配置开关约束。
+- 配置只 3 键：cron 解析只借 Quartz `CronExpression`，不启动 Quartz 调度器、不建表、不连库。
+- 边界直说：v1 不支持多实例互斥、任务传参、动态任务管理，也不提供公共观测面；多实例各跑一次，业务任务须自行幂等。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

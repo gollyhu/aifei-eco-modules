@@ -4,10 +4,10 @@
 
 ## 专属硬约束
 
-- **依赖**：`cn.aifei:aifei` 为 `provided`（消费方自带）；`io.github.gollyhu:aifei-cache`（BOM 管理为 `1.2.0-SNAPSHOT`）为 `optional`（不向下游传递；漏引入时 `internal.CacheLockStore` 类加载期即 `NoClassDefFoundError`）；不直接引入 Jedis，连接、编解码与 TTL 校验全部由 `aifei-cache` 负责。
-- **公共面收敛**：公共 API 零 `cn.aifei.*`、零第三方类型、零 `cn.hg.aifei.cache.*`；根包固定 3 类型 `Lock` / `LockKit` / `LockException`；`Lock` 为 final class，只暴露 `release()` / `renew()` / `close()`，不暴露 `token()` 与 `lease()`；新增公共类型须先过设计决策并同步门禁断言。
-- **非承诺 API**：`internal` / `aifei` 均属非承诺 API（实现类可声明 `public`，但不属公共 API，消费方不得引用）。
-- **契约类行为**：未经设计决策不得自行确定锁名规则、异常类型与消息、`cacheName` 常量、日志口径、CAS 比较语义。
+- 依赖：`cn.aifei:aifei` 为 `provided`（消费方自带）；`io.github.gollyhu:aifei-cache`（BOM 管理为 `1.2.0-SNAPSHOT`）为 `optional`（不向下游传递；漏引入时 `internal.CacheLockStore` 类加载期即 `NoClassDefFoundError`）；不直接引入 Jedis，连接、编解码与 TTL 校验全部由 `aifei-cache` 负责。
+- 公共面收敛：公共 API 零 `cn.aifei.*`、零第三方类型、零 `cn.hg.aifei.cache.*`；根包固定 3 类型 `Lock` / `LockKit` / `LockException`；`Lock` 为 final class，只暴露 `release()` / `renew()` / `close()`，不暴露 `token()` 与 `lease()`；新增公共类型须先过设计决策并同步门禁断言。
+- 非承诺 API：`internal` / `aifei` 均属非承诺 API（实现类可声明 `public`，但不属公共 API，消费方不得引用）。
+- 契约类行为：未经设计决策不得自行确定锁名规则、异常类型与消息、`cacheName` 常量、日志口径、CAS 比较语义。
 
 ## 门禁（`ArchitectureBoundaryTest`，不得放宽）
 
@@ -34,14 +34,14 @@
 
 ## 行为契约红线
 
-- **抢不到 ≠ 故障**：抢不到返回 `null` / `false`（DEBUG）；存储故障抛 `LockException`（ERROR），不得返回 `null`。
-- **异常 ≠ 丢失**：`LockException` 只表示「结果未知」；只有 `renew()` 返回 `false` 才是「确认丢失」；`release()` 重试安全，不推断锁状态。
-- **一次尝试**：锁只尝试一次，不内置等待、轮询或中断处理；等待与重试由业务决定，存储调用期间的中断由连接超时处理，可能包装为 `LockException`。
-- **`close()` 永不抛**：等价于 `release()` 并吞掉异常、只记 ERROR；需感知释放失败时显式调用 `release()`。
-- **`withLock`**：等价于 `tryLock(name, lease)` 成功后执行动作、`finally` 中 `close()`；抢不到返回 `null` 且不执行动作；动作异常原样传播且锁仍释放；加锁阶段存储故障照抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。
-- **装配**：`LockPlugin` 必须晚于 `CachePlugin`；主缓存实例经 `CacheLockStore.fromMainCache()` 取用；启动期只做一次无 I/O 能力查询，失败一律 `IllegalStateException`，不走运行期 `LockException` 包装规则；未装配时取用抛 `IllegalStateException`，禁止无锁降级。
-- **句柄**：不可变、身份比较、只对应一次持有；测试替身放 `LockStore` 层（`LockHolder.register(FakeLockStore)`），不 mock `Lock`。
-- **日志**：统一经 `cn.aifei.log.Log`，不引入日志绑定，禁止 `System.err` / `org.slf4j.*`；惰性获取 logger，日志门面未装配时跳过记录，不改变锁操作结果。
+- 抢不到 ≠ 故障：抢不到返回 `null` / `false`（DEBUG）；存储故障抛 `LockException`（ERROR），不得返回 `null`。
+- 异常 ≠ 丢失：`LockException` 只表示「结果未知」；只有 `renew()` 返回 `false` 才是「确认丢失」；`release()` 重试安全，不推断锁状态。
+- 一次尝试：锁只尝试一次，不内置等待、轮询或中断处理；等待与重试由业务决定，存储调用期间的中断由连接超时处理，可能包装为 `LockException`。
+- `close()` 永不抛：等价于 `release()` 并吞掉异常、只记 ERROR；需感知释放失败时显式调用 `release()`。
+- `withLock`：等价于 `tryLock(name, lease)` 成功后执行动作、`finally` 中 `close()`；抢不到返回 `null` 且不执行动作；动作异常原样传播且锁仍释放；加锁阶段存储故障照抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。
+- 装配：`LockPlugin` 必须晚于 `CachePlugin`；主缓存实例经 `CacheLockStore.fromMainCache()` 取用；启动期只做一次无 I/O 能力查询，失败一律 `IllegalStateException`，不走运行期 `LockException` 包装规则；未装配时取用抛 `IllegalStateException`，禁止无锁降级。
+- 句柄：不可变、身份比较、只对应一次持有；测试替身放 `LockStore` 层（`LockHolder.register(FakeLockStore)`），不 mock `Lock`。
+- 日志：统一经 `cn.aifei.log.Log`，不引入日志绑定，禁止 `System.err` / `org.slf4j.*`；惰性获取 logger，日志门面未装配时跳过记录，不改变锁操作结果。
 
 ## 按任务阅读
 
@@ -55,21 +55,12 @@
 
 ## 验证与交付
 
-- 非集成用例注入 `FakeLockStore`（缓存替身用动态代理实现 `Cache` + `CounterFactory`），不连真实 Redis；测试结束必须 `LockHolder.clear()`，涉及 cache 注册表的用例同时 `CacheManager.clear()`。
+- 非集成用例注入 `FakeLockStore`（缓存替身用动态代理实现 `Cache` + `CacheProviders.CounterSource`，只提供能力声明），不连真实 Redis；测试结束必须 `LockHolder.clear()`，涉及 cache 注册表的用例同时 `CacheManager.clear()`。
 - 测试须先在 `@BeforeClass` 调 `LogKit.get().setLogFactory(...)` 装配 Noop 日志实现（`src/test/java/.../support/NoopLogFactory`），不引入日志绑定依赖。
 - 集成测试默认关闭：`-Dredis.integration=true` 开启（地址 `-Dredis.uri`，缺省 `redis://127.0.0.1:6379/0`），开启后连不上必须失败。
 - 在 `aifei-lock/` 根目录执行：`mvn clean verify`；`mvn test -Dtest=LockKitTest#releaseIsIdempotent`；`mvn test -Dredis.integration=true`。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

@@ -1,14 +1,14 @@
 # aifei-excel-demo
 
-`io.github.gollyhu:aifei-excel` 的**示例工程**（不发布）：用真实读写演示 Excel 三类能力——上传解析、一次性导出、流式导出。所有数据来自真实读写：`/parse` 真实解析上传文件，`/export-*` 真实生成可打开的 xlsx。
+`io.github.gollyhu:aifei-excel` 的示例工程（不发布）：用真实读写演示 Excel 三类能力：上传解析、一次性导出、流式导出。所有数据来自真实读写：`/parse` 真实解析上传文件，`/export-*` 真实生成可打开的 xlsx。
 
-- HTTP 端口 **18150**（回环访问 `localhost`）
+- HTTP 端口 18150（回环访问 `localhost`）
 - 单页入口 `http://localhost:18150/`（根路径返回 200 跳转页，meta refresh 进入 `/excel/demo/page`；页面模板 `src/main/webapp/view/excel/index.html`，零 CDN）
 - 依赖 `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` + `com.alibaba:easyexcel:3.3.2`（见文末「依赖引入」）
 
 ## 前置：先把 aifei-excel 装入本地仓库
 
-`aifei-excel` 是库模块，需先在本仓库根目录执行（等价一行 `cd aifei-excel && mvn -q -DskipTests clean install`）：
+`aifei-excel` 是库模块，需先执行（等价一行 `cd aifei-excel && mvn -q -DskipTests clean install`）：
 
 ```bat
 cd aifei-excel
@@ -71,9 +71,9 @@ curl -F "file=@once.xlsx" "http://localhost:18150/excel/demo/parse?batchSize=500
 
 ## 极简设计
 
-- **真实读写闭环**：上传解析与两种导出都走库的公共 API（`ExcelUtil` / `ExcelSession`），不使用内部实现，也不为 demo 修改 `aifei-excel`。
-- **最小装配**：只引入 `aifei-excel` 与其 `optional` 内核 easyexcel，页面零 CDN、无前端构建工具。
-- **一页三能力**：解析、一次性导出、流式导出用同一套行模型与最少的端点表达，演示代码一眼可仿。
-- **不制造额外概念**：不包装 demo 级导出框架或通用文件服务，流所有权、异常与响应口径直接复用库的约定。
+- 真实读写：上传解析与两种导出都走库的公共 API（`ExcelUtil` / `ExcelSession`），不使用内部实现，也不为 demo 修改 `aifei-excel`。
+- 最小装配：只引入 `aifei-excel` 与其 `optional` 内核 easyexcel，页面零 CDN、无前端构建工具。
+- 一页三能力：解析、一次性导出、流式导出用同一套行模型与最少的端点表达，演示代码一眼可仿。
+- 不制造额外概念：不包装 demo 级导出框架或通用文件服务，流所有权、异常与响应口径直接复用库的约定。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

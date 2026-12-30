@@ -6,10 +6,9 @@
 
 ### 文档
 
-- 删除无引用的 `docs/prd.md`（1.1.0 一次性需求文档，内容在 `docs/design.md` 与本文 `[1.1.0]` 可查）。
-- 文档去重：`README.md` 为使用者唯一入口（接口通用规则、逐键配置表、配置规则要点）；`docs/design.md` 只保留设计级规则、决策与冻结契约；`AGENTS.md` 只保留约束与门禁。`docs/design.md` 附 B 清理历史对比叙述，限制条目不变。
-- 修正校验方法计数口径（12 个 = 2 个 `isValid*` + 10 个 `require*`）、`FacadeMirrorTest` 的 javadoc 常量引用、README 的 `Cache` 接口摘要（补两个 `keys` 重载）。
-- 删除已落地的 `docs/redesign.md` 重设计提案（决策已收录于 `docs/design.md`「重设计决策（1.2.0）」）；同步修正文档口径：`docs/design.md` 附 B 移除与正文重复的 9 条登记、决策段改为事实陈述，`docs/testing.md` 更新失效的 `keys` 顺序表述与版本注记，`README.md` 第三方依赖版本改指向仓库根 `pom.xml`（BOM）。
+- 文档分工：`README.md` 面向使用者（接口通用规则、逐键配置表、配置规则要点），`docs/design.md` 只保留设计级规则、决策与冻结契约，`AGENTS.md` 只保留约束与门禁，`docs/advanced.md` 承载进阶能力与配置全表。
+- 1.2.0 的结构收敛决策见 `docs/design.md`「重设计决策（1.2.0）」；`docs/design.md` 附 B 只登记已接受限制。
+- 版本注记与依赖版本以仓库根 `pom.xml`（BOM）为准。
 
 ### 非公共面与结构
 
@@ -28,7 +27,7 @@
 
 - **调用面兼容**：公共 API 面仍为 6 个类型，签名与方法数未变；冻结数据格式（空值哨兵、物理 key 格式、保留名与保留前缀、Fury 的 5 个 builder 参数）未变更，存量数据可直接读取，**无迁移步骤**。本版本的行为变化只有下方「`cache.jedis.resp3`」与「Counter 构造器的命名空间校验」两条。
 - **直接实例化实现类的代码需调整**：`caffeine` / `redis` 包属非承诺 API，若曾直接 `new CaffeineCache(long…)` / `new CaffeineCounter(…)` / `new RedisCache(config, namespace, ttlMillis, cacheNull)`，请改用配置对象构造 `new CaffeineCache(new CaffeineConfig()…)` / `new RedisCache(redisConfig)`（`Counter` 不单独创建，公共入口为 `CounterKit.use(...)` / `@Inject Counter`，派生由缓存实现 `CacheProviders.CounterSource#createCounter()` 完成）。编译期显式失败，不影响运行期。
-- **`cache.jedis.resp3` 的显式 `false` 语义变更**：此前显式 `false` 等同未配置（由 Jedis 自动协商，URI 的 `protocol` 参数生效）；现在显式 `false` 强制 RESP2，显式 `true` 强制 RESP3，未配置仍为自动协商。URI 中的 `protocol` 参数属基线，显式项优先。不需要 RESP2 时请**删除该键**而不是写 `false`。
+- **`cache.jedis.resp3` 的显式 `false` 语义变更**：1.1.0 中显式 `false` 等同未配置（由 Jedis 自动协商，URI 的 `protocol` 参数生效）；本版本显式 `false` 强制 RESP2，显式 `true` 强制 RESP3，未配置仍为自动协商。URI 中的 `protocol` 参数属基线，显式项优先。不需要 RESP2 时请**删除该键**而不是写 `false`。
 - **Counter 构造器的命名空间校验**：`CaffeineCounter` / `RedisCounter` 的命名空间由 `null` 检查改为与 `Cache` 同源的规则校验，非法值抛 `IllegalArgumentException`（`namespace can not be blank` / `namespace must not contain ':'`），不再抛 `NullPointerException`；含 `:` 的命名空间由被接受变为被拒绝。构造器属非承诺 API，正常使用经配置装配，不受影响。
 - **`RedisConfig` 链式 setter 删除（非承诺 API）**：`redis` 包属非承诺 API，直接调用 `new RedisConfig().host(...)` / `.uri(...)` 等链式 setter 的代码将编译失败；请改用配置键（`cache.jedis.*`，扩展实例为 `cache.<name>.jedis.*`）经 `RedisConfig#read(prop, prefix)` 装配（正常使用走 `CachePlugin` / `CacheProviders` 时无需改动）。配置键名、取值范围、错误消息与运行期行为均不变，**无迁移步骤**。`internal.CacheConfig` 的 `prefix` / `configKey` / `optionalText` / `optionalBoolean` / `optionalInt` / `configInvalidAt` 一并删除（`internal` 非承诺 API）。
 

@@ -70,12 +70,12 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 
 ## 测试环境约定
 
-- **超时宽容余量**：connect 侧 `+500ms`，read 侧 `+800ms`（`JdkHttpTransportTest.CONNECT_TOLERANCE_MILLIS` / `READ_TOLERANCE_MILLIS`），读侧**下界再留 `-50ms`**（`READ_START_TOLERANCE_MILLIS`：JDK 轮询前把剩余超时截断到整毫秒，读超时可能提前不到 1ms 触发，下界仍可区分「未等待就失败」）；超时耗时一律用 `System.nanoTime()` 计时（`currentTimeMillis` 粒度不足在 100ms 边界会误判）；超时用例只做单次等待，**不堆叠 `Thread.sleep`**。
-- **重试间隔**：所有会触发重试的用例都通过配置把 `http.retry-interval` 置 `0`，避免 200ms 级等待。
-- **连接拒绝**：用未监听的回环端口 `http://127.0.0.1:1/x` 制造 `ConnectException`，不依赖外部网络。
-- **日志**：模块唯一的记录点是「将重试」时的 `warn`；单测不引入任何日志绑定，故 `JdkHttpClientTest` / `JdkHttpTransportTest` 在类级换入 `support.NoOpLogFactory`（`LogKit` 可插拔），用例结束还原，避免影响其它测试类。生产环境的日志工厂由应用启动流程装配。
-- **AC-R-12 的演示域名**：门禁⑩禁止测试源码出现非回环 URL 字面量，故 `api.example.com` 按片段拼接（`"http" + "://" + "api.example.com"`）后交给 `internal.HttpResource` 做纯函数断言，断言值仍是固定字面量 `GET api.example.com/v1/orders`，**不发任何请求**。
-- **AC-R-19 的只读展示**：`HttpPluginTest#shouldNotWriteJvmGlobalProperties` 只读 `System.getProperty(...)` 做前后快照比对，不写任何全局属性。
+- 超时宽容余量：connect 侧 `+500ms`，read 侧 `+800ms`（`JdkHttpTransportTest.CONNECT_TOLERANCE_MILLIS` / `READ_TOLERANCE_MILLIS`），读侧**下界再留 `-50ms`**（`READ_START_TOLERANCE_MILLIS`：JDK 轮询前把剩余超时截断到整毫秒，读超时可能提前不到 1ms 触发，下界仍可区分「未等待就失败」）；超时耗时一律用 `System.nanoTime()` 计时（`currentTimeMillis` 粒度不足在 100ms 边界会误判）；超时用例只做单次等待，**不堆叠 `Thread.sleep`**。
+- 重试间隔：所有会触发重试的用例都通过配置把 `http.retry-interval` 置 `0`，避免 200ms 级等待。
+- 连接拒绝：用未监听的回环端口 `http://127.0.0.1:1/x` 制造 `ConnectException`，不依赖外部网络。
+- 日志：模块唯一的记录点是「将重试」时的 `warn`；单测不引入任何日志绑定，故 `JdkHttpClientTest` / `JdkHttpTransportTest` 在类级换入 `support.NoOpLogFactory`（`LogKit` 可插拔），用例结束还原，避免影响其它测试类。生产环境的日志工厂由应用启动流程装配。
+- AC-R-12 的演示域名：门禁⑩禁止测试源码出现非回环 URL 字面量，故 `api.example.com` 按片段拼接（`"http" + "://" + "api.example.com"`）后交给 `internal.HttpResource` 做纯函数断言，断言值仍是固定字面量 `GET api.example.com/v1/orders`，**不发任何请求**。
+- AC-R-19 的只读展示：`HttpPluginTest#shouldNotWriteJvmGlobalProperties` 只读 `System.getProperty(...)` 做前后快照比对，不写任何全局属性。
 
 ## 新增约定
 
@@ -122,7 +122,7 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 | `/http/demo/gzip` | `moduleGzip=true`、`echoSawAcceptEncoding=gzip`、`decompressed=true` |
 | `/http/demo/page` | 200（56184 B） |
 
-未验证项：本轮未做浏览器级（真实渲染、点击控件、空态 / 错误态视觉）复验，未跑 18120 之外的端口。
+未验证项：未做浏览器级（真实渲染、点击控件、空态 / 错误态视觉）复验，未跑 18120 之外的端口。
 
 ### 4. AC ↔ 用例 ↔ 结果
 
@@ -162,19 +162,19 @@ mvn dependency:tree                                 # 断言：aifei(provided) +
 
 | 检查项 | 结果 | 证据 |
 | --- | --- | --- |
-| Java 8 兼容 | ✅ | `source`/`target`=1.8；主 JAR 18 class 全 major 52；门禁⑧ 无 Java 8 后片段 |
-| 无分层污染 | ✅ | 主源仅根包 6 + `internal` 8 + `aifei` 1，无 Controller / Render / Repository / Mapper / DTO |
+| Java 8 兼容 | 通过 | `source`/`target`=1.8；主 JAR 18 class 全 major 52；门禁⑧ 无 Java 8 后片段 |
+| 无分层污染 | 通过 | 主源仅根包 6 + `internal` 8 + `aifei` 1，无 Controller / Render / Repository / Mapper / DTO |
 | HIO 完整 | 不适用 | 库模块无入站 HTTP 面（HIO 由 demo 承载） |
-| SQL 安全 | ✅（不适用） | 零 `java.sql.`、零动态 SQL、零 `.sql` 文件；门禁③ 真实生效 |
+| SQL 安全 | 通过（不适用） | 零 `java.sql.`、零动态 SQL、零 `.sql` 文件；门禁③ 真实生效 |
 | 生成器产物未被手改 | 不适用 | 无 `common/db/base/`、无 `ModelSet.java` |
 | 事务用法 | 不适用 | 模块无事务调用、无 `commit()` |
-| 能力边界 | ✅ | 仅 `HttpURLConnection`（`internal` 内）；无上传下载 / Cookie / Session / Excel / Admin 脚手架；公共面零 `cn.aifei.*` / `java.net.*` |
+| 能力边界 | 通过 | 仅 `HttpURLConnection`（`internal` 内）；无上传下载 / Cookie / Session / Excel / Admin 脚手架；公共面零 `cn.aifei.*` / `java.net.*` |
 
 **额外强制检查**：全模块**零** `System.setProperty` / `System.getProperties().put` / `http.maxConnections` / `http.keepAlive` 字面量（门禁④）；demo 源码只 import 库的 5 个公共类型（`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpException` / `HttpInterceptor`）+ `aifei.HttpPlugin`，未引用 `internal`；页面与 JS 零外部域名。
 
 ### 8. 遗留风险与未落实项
 
-1. demo 依赖本地仓库的 `aifei-http:1.0.0-SNAPSHOT.jar`，非 workspace 源码直连；**库改动后须先 `mvn install` 再验 demo**（本轮已按此顺序执行）。
+1. demo 依赖本地仓库的 `aifei-http:1.0.0-SNAPSHOT.jar`，非 workspace 源码直连；**库改动后须先 `mvn install` 再验 demo**。
 2. 门禁④「不得出现 `http.maxConnections` / `http.keepAlive` 字面量」只扫 `aifei-http/src/main/java`，不含 demo；demo 的只读展示因此不受拦（属已知边界而非缺陷）。
 3. 「断网环境」未做物理断网跑（本机回环可用，外部网络未隔离）；离线性结论来自「代码内 URL 全回环 + 全量用例 124 例无外网访问」的组合证据。
-4. 本轮未做浏览器级页面复验（见 §3 未验证项）。
+4. 未做浏览器级页面复验（见 §3 未验证项）。

@@ -54,7 +54,7 @@ public Out withdraw(Long userId, BigDecimal amount) {
 }
 ```
 
-- **锁粒度就是并发上限**：锁名写成 `user:withdraw`（丢了用户 ID）会让所有用户抢同一把锁，吞吐掉到单实例水平。
+- 锁粒度就是并发上限：锁名写成 `user:withdraw`（丢了用户 ID）会让所有用户抢同一把锁，吞吐掉到单实例水平。
 - 锁名要有稳定规则（`资源类型:资源 ID:动作`），跨实例才能对上同一把锁。
 
 ### 场景 3：多实例定时任务只跑一份
@@ -76,7 +76,7 @@ try (Lock lock = LockKit.tryLock("job:coupon:issue", Duration.ofSeconds(60))) {
 ```
 
 - 这是「选主」不是「调度」：本模块不做错峰、重试与补偿，任务必须能被下次运行兜住。
-- **锁不等于幂等**：锁过期、实例重启、任务重跑仍可能重复发券，发放侧要另有唯一键或幂等表。
+- 锁不等于幂等：锁过期、实例重启、任务重跑仍可能重复发券，发放侧要另有唯一键或幂等表。
 
 三个场景的共同点：锁把跨实例的并发冲突变成**一次明确的拒绝**，而拒绝之后重试、排队还是丢弃，始终由业务决定。
 
@@ -99,7 +99,7 @@ try (Lock lock = LockKit.tryLock("job:coupon:issue", Duration.ofSeconds(60))) {
 
 - 本模块要求 `aifei-cache` ≥ 1.1.0；源码期由 BOM 解析为 `1.2.0-SNAPSHOT`。
 - `cn.aifei:aifei` 为 `provided`，消费方应用自带（日志门面 `cn.aifei.log` 由它提供）。
-- **`aifei-cache` 为 `optional`，不向下游传递**：漏引入时 `cn.hg.aifei.lock.internal.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`，早于 `LockPlugin` 的启动校验，无法转成可读错误。
+- `aifei-cache` 为 `optional`，不向下游传递：漏引入时 `cn.hg.aifei.lock.internal.CacheLockStore` 在**类加载期**即 `NoClassDefFoundError`，早于 `LockPlugin` 的启动校验，无法转成可读错误。
 - 锁只对**共享存储**后端有意义：主缓存必须是 `jedis`。`caffeine` 后端会在启动期被能力校验拒绝（`lock backend is not a shared store`），因为进程内锁静默无互斥比报错更危险。
 
 ## 装配
@@ -114,7 +114,7 @@ public void config(Plugins plugins) {
 }
 ```
 
-启动期校验只有一次能力查询（无 I/O、不探活）：`supportsCas()` 为 `false` 时启动失败。存储故障推迟到首次加锁，由 `LockException` 承载。不想用锁就不要装配——不设 `lock.enabled`。
+启动期校验只有一次能力查询（无 I/O、不探活）：`supportsCas()` 为 `false` 时启动失败。存储故障推迟到首次加锁，由 `LockException` 承载。不想用锁就不要装配，不设 `lock.enabled`。
 
 ## 标准用法
 
@@ -192,9 +192,9 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 | CAS 成功 | `true` | `true` | 吞掉 | DEBUG |
 | 存储不可用 / 超时 / 序列化失败 | **抛 `LockException`** | **抛 `LockException`** | **不抛**（记 ERROR） | ERROR |
 
-- **异常 ≠ 丢失**：`LockException` 只表示「结果未知」，可重试或放弃并由租约自然过期兜底；只有 `renew()` 返回 `false` 才是「确认丢失」。
-- **`release()` 也遵守「异常 ≠ 丢失」**：抛异常只表示「是否删除未知」，重试安全（CAS 不会误删他人锁）。
-- **竞争失败与故障必须可区分**：抢不到锁返回 `null` / `false`（DEBUG），存储故障抛 `LockException`（ERROR）。
+- 异常 ≠ 丢失：`LockException` 只表示「结果未知」，可重试或放弃并由租约自然过期兜底；只有 `renew()` 返回 `false` 才是「确认丢失」。
+- `release()` 也遵守「异常 ≠ 丢失」：抛异常只表示「是否删除未知」，重试安全（CAS 不会误删他人锁）。
+- 竞争失败与故障必须可区分：抢不到锁返回 `null` / `false`（DEBUG），存储故障抛 `LockException`（ERROR）。
 - `LockException` 继承 `RuntimeException`，公共方法不声明 `throws`；参数非法抛 `IllegalArgumentException` 且不被包装（锁名为空、含空白、超过 128 字符，`lease < 1ms`，`withLock` 的 `action` 为 `null`）。
 - `close()` 永不抛异常：try-with-resources 退出时抛异常会抑制业务真实异常。需感知释放失败（告警）时显式调用 `release()` 并自行 try/catch。
 
@@ -215,10 +215,10 @@ CacheKit.use().clear("__LOCK__");                              // ✗ 清空锁�
 
 ## 极简设计
 
-- **三个公共类型**：`Lock`（不可变句柄）/ `LockKit`（门面）/ `LockException`；取用入口只有 `LockKit.tryLock`（一次尝试）与 `LockKit.withLock`（持锁执行）。
-- **零配置键、零新连接**：锁固定落在主缓存实例的保留分区 `__LOCK__`，复用 `aifei-cache` 既有连接；锁名与租约由调用显式传入。
-- **只依赖三条原子命令**：`SET NX PX` 加锁、Lua CAS 删除释放、Lua CAS 续期；其余行为不引入额外协议或抽象。
-- **语义边界直说**：只做跨实例互斥，不做分布式事务；不提供可重入、公平排队、读写锁、自动续期看门狗、锁丢失回调。
-- **失败不伪装**：抢不到返回 `null`（DEBUG），存储故障抛 `LockException`（ERROR）；`renew()` 返回 `false` 才是确认丢失。非共享后端装配即失败，不降级为无锁执行。
+- 三个公共类型：`Lock`（不可变句柄）/ `LockKit`（门面）/ `LockException`；取用入口只有 `LockKit.tryLock`（一次尝试）与 `LockKit.withLock`（持锁执行）。
+- 零配置键、零新连接：锁固定落在主缓存实例的保留分区 `__LOCK__`，复用 `aifei-cache` 既有连接；锁名与租约由调用显式传入。
+- 只依赖三条原子命令：`SET NX PX` 加锁、Lua CAS 删除释放、Lua CAS 续期；其余行为不引入额外协议或抽象。
+- 语义边界直说：只做跨实例互斥，不做分布式事务；不提供可重入、公平排队、读写锁、自动续期看门狗、锁丢失回调。
+- 失败不伪装：抢不到返回 `null`（DEBUG），存储故障抛 `LockException`（ERROR）；`renew()` 返回 `false` 才是确认丢失。非共享后端装配即失败，不降级为无锁执行。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

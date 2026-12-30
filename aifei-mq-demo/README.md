@@ -1,6 +1,6 @@
 # aifei-mq-demo
 
-`aifei-mq` 的多后端演示工程（**示例工程，不发布**）：在同一个进程内装配**多个**消息实例（主实例 `memory` + 三个命名实例），用 HTTP 端点与两个浏览器页面演示 **装配 → 发送 → 订阅消费** 的完整闭环，并以固定 topic + payload 内 `type` 路由键的方式演示「事件类型由消费侧分发」。
+`aifei-mq` 的多后端演示工程（**示例工程，不发布**）：在同一个进程内装配**多个**消息实例（主实例 `memory` + 三个命名实例），用 HTTP 端点与两个浏览器页面演示装配、发送、订阅消费的完整流程，并以固定 topic + payload 内 `type` 路由键的方式演示「事件类型由消费侧分发」。
 
 - 结构对齐 `aifei-sentinel-demo` / `aifei-websocket-demo`：`DemoApp` → `Aifei.start(DemoAppConfig)`，HIO 逐字同步自官方 `jfinal/aifei-eco`（包名本地化为 `cn.aifei.eco.arch`，版权块保留）+ 两个 Just Service（`service` 包）。
 - 消息客户端由 `MqPlugin` 注册为 `@Inject` 单例，Service 里 `@Inject MqClient` 取用；订阅则用静态门面 `MqKit.use().subscribe(...)` —— 两种取用方式都被演示。
@@ -12,7 +12,7 @@
 - [2. 演示页面](#2-演示页面)
 - [3. 演示端点](#3-演示端点)
 - [4. 演示脚本](#4-演示脚本)
-- [5. E2 事件演示](#5-e2-事件演示)
+- [5. 事件类型分发演示](#5-事件类型分发演示)
 - [6. 配置要点](#6-配置要点)
 - [7. 语义说明](#7-语义说明)
 - [8. 依赖说明](#8-依赖说明)
@@ -176,7 +176,7 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 | 依赖 | 用途 |
 | --- | --- |
 | `cn.aifei:aifei` | 框架内核（`aifei-mq` 内为 `provided`，消费方自带） |
-| `io.github.gollyhu:aifei-mq` | 消息能力（`MqPlugin` + 8 个公共类型 + 7 个后端实现） |
+| `io.github.gollyhu:aifei-mq` | 消息能力（`MqPlugin` + 6 个公共类型 + 7 个后端实现） |
 | `org.apache.rocketmq:rocketmq-client`<br>`org.eclipse.paho:org.eclipse.paho.client.mqttv3`<br>`org.eclipse.paho:org.eclipse.paho.mqttv5.client`<br>`com.rabbitmq:amqp-client`<br>`org.apache.kafka:kafka-clients`<br>`redis.clients:jedis` | 后端客户端：`aifei-mq` 以 `optional` 声明、不向下游传递，由 demo 自行声明以演示多后端切换 |
 | `io.undertow:undertow-core` | HTTP 命令式服务端（不用 Servlet） |
 | `org.apache.logging.log4j:log4j-core` | `Log4jLogFactory` 的运行时实现 |
@@ -187,13 +187,9 @@ topic 表达**稳定业务域**，事件类型放 payload 的 `type` 字段，�
 
 ## 9. 文档
 
-| 文档 | 性质 | 内容 |
-| --- | --- | --- |
-| `docs/aifei-mq-demo/prd.md` | 现行 | 需求与验收口径 |
-| `docs/aifei-mq-demo/design.md` | 现行 | 实例分片与页面契约设计 |
-| `docs/aifei-mq-demo/design-e2.md` | 现行 | E2 事件演示契约 |
-| `docs/aifei-mq-demo/ui-prototype.md` | 现行 | 页面原型与文案 |
-| `docs/archive/` | **历史快照，不再维护** | 验收测试报告 ×2、基线锁定件（其中仍保留改名前的旧类名，不回改） |
+| 文档 | 内容 |
+| --- | --- |
+| `docs/aifei-mq-demo/design.md` | 实例分片、事件演示与页面契约设计 |
 
 ## 极简设计
 

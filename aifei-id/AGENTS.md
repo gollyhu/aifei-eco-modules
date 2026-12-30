@@ -4,13 +4,13 @@
 
 ## 专属硬约束
 
-- **依赖**：pom 只允许 `cn.aifei:aifei`（`provided`）+ `io.github.gollyhu:aifei-cache` / `aifei-lock`（`optional`）+ `junit`（`test`）；不得新增依赖，不得引入任何日志绑定（`slf4j` / `logback` / `log4j` 禁止）；零 DB（全模块禁 `import java.sql.`）；不得出现 `ServiceLoader` / `META-INF/services` 或 `src/main/resources/META-INF/services/` 目录。
-- **禁改写 JVM 全局状态**：不得出现 `System.setProperty` / `System.getProperties().put` / `System.setErr` / `System.setOut`。
-- **异常分层固定**：`IdException`（模块启动期与运行期失败）、`IllegalArgumentException`（仅 `new IdPlugin(null)`）、`IllegalStateException`（仅 `IdKit` 未装配）。运行期**永不降级**：不返回 0、不回退本地、不静默重试。
-- **日志纪律**：只允许 `cn.aifei.log.Log.get(本类.class)` 且惰性获取（实例类在构造内、静态工具类在方法内；**禁止** `static` 字段持有 `Log`）。
-- **公共面精确**：根包 `cn.hg.aifei.id` 精确 3 个公共类型（`IdGenerator` / `IdKit` / `IdException`）；装配包 `cn.hg.aifei.id.aifei` 精确 1 个（`IdPlugin`）；均与 1.0.0 逐字一致、主动保留，不得增删改名。根包零框架类型、零第三方类型；`IdPlugin` 为唯一框架触点（非承诺 API），暴露 `cn.aifei.plugin.Plugin` / `cn.aifei.util.Prop` / `cn.aifei.aop.AopKit`。不提供 `SnowflakeConfig` / `SegmentConfig` 值对象、状态查询 API、命名实例（`id.names`）、provider 扩展点、UUID / 短链 / 业务前缀编码、指标上报。
-- **包结构与依赖方向**：根包 → 纯 JDK；`aifei` 包 → `internal` + `cn.aifei.plugin` / `cn.aifei.util.Prop` / `cn.aifei.aop.AopKit` / `cn.aifei.log.*`；`internal` → `cn.aifei.log.*` + `cn.hg.aifei.cache.*` / `cn.hg.aifei.lock.*`（可选依赖只在此出现）；任何文件不得 `import java.sql.*` 或第三方包。
-- **失败与配置变更落点**：新增失败路径必须同时落三处（`internal.IdErrors` 消息构造、`docs/design.md` 异常消息表、测试逐字断言）；新增配置键必须同时落三处（`internal.IdConfig` 常量与解析校验、`docs/design.md` 配置表、`README.md` 配置总览）；不得因 `aifei-id-demo` 需求要求模块新增公共 API（状态查询等由 demo 自算或取自身配置）。
+- 依赖：pom 只允许 `cn.aifei:aifei`（`provided`）+ `io.github.gollyhu:aifei-cache` / `aifei-lock`（`optional`）+ `junit`（`test`）；不得新增依赖，不得引入任何日志绑定（`slf4j` / `logback` / `log4j` 禁止）；零 DB（全模块禁 `import java.sql.`）；不得出现 `ServiceLoader` / `META-INF/services` 或 `src/main/resources/META-INF/services/` 目录。
+- 禁改写 JVM 全局状态：不得出现 `System.setProperty` / `System.getProperties().put` / `System.setErr` / `System.setOut`。
+- 异常分层固定：`IdException`（模块启动期与运行期失败）、`IllegalArgumentException`（仅 `new IdPlugin(null)`）、`IllegalStateException`（仅 `IdKit` 未装配）。运行期**永不降级**：不返回 0、不回退本地、不静默重试。
+- 日志纪律：只允许 `cn.aifei.log.Log.get(本类.class)` 且惰性获取（实例类在构造内、静态工具类在方法内；**禁止** `static` 字段持有 `Log`）。
+- 公共面精确：根包 `cn.hg.aifei.id` 精确 3 个公共类型（`IdGenerator` / `IdKit` / `IdException`）；装配包 `cn.hg.aifei.id.aifei` 精确 1 个（`IdPlugin`）；均与 1.0.0 逐字一致、主动保留，不得增删改名。根包零框架类型、零第三方类型；`IdPlugin` 为唯一框架触点（非承诺 API），暴露 `cn.aifei.plugin.Plugin` / `cn.aifei.util.Prop` / `cn.aifei.aop.AopKit`。不提供 `SnowflakeConfig` / `SegmentConfig` 值对象、状态查询 API、命名实例（`id.names`）、provider 扩展点、UUID / 短链 / 业务前缀编码、指标上报。
+- 包结构与依赖方向：根包 → 纯 JDK；`aifei` 包 → `internal` + `cn.aifei.plugin` / `cn.aifei.util.Prop` / `cn.aifei.aop.AopKit` / `cn.aifei.log.*`；`internal` → `cn.aifei.log.*` + `cn.hg.aifei.cache.*` / `cn.hg.aifei.lock.*`（可选依赖只在此出现）；任何文件不得 `import java.sql.*` 或第三方包。
+- 失败与配置变更落点：新增失败路径必须同时落三处（`internal.IdErrors` 消息构造、`docs/design.md` 异常消息表、测试逐字断言）；新增配置键必须同时落三处（`internal.IdConfig` 常量与解析校验、`docs/design.md` 配置表、`README.md` 配置总览）；不得因 `aifei-id-demo` 需求要求模块新增公共 API（状态查询等由 demo 自算或取自身配置）。
 
 ## 门禁（`ArchitectureBoundaryTest`，不得放宽）
 
@@ -41,13 +41,13 @@
 
 ## 行为契约红线
 
-- **雪花位布局（冻结数据格式）**：`[1 符号=0][41 毫秒][10 workerId][12 序列]`，`EPOCH = 1704067200000L`，`TIMESTAMP_SHIFT = 22`、`WORKER_ID_SHIFT = 12`，单节点 4096/ms；位布局与纪元不是配置项、发布后不得更改。
-- **时钟回拨**：≤ 5ms 在锁内等时钟追上，追上后按同一毫秒继续（序列号 +1）；> 5ms 抛 `IdException`；永不更换 workerId；时钟早于纪元、时间戳超 41 位同样失败。
-- **线程安全**：两个生成器 `nextId()` 均为 `synchronized`（锁对象 = 实例），不用 `AtomicLong` + CAS 自旋；`IdHolder` 用 `volatile` 引用。
-- **号段**：`value/max/lastMax` 三段状态，`value > max` 时锁内同步取段；`start <= lastMax` 即回退失败；单 buffer、无预取、无常驻线程；唯一落共享缓存，启动期校验 `supportsCas()==true`，无本地退化。
-- **workerId 两来源**：`cache`（默认，`aifei-cache` 计数器 `(计数 - 1) % 1024`，无租约，会回绕）、`lock`（`aifei-lock` 的 `0..1023` 升序 `tryLock` + 后台续期，全占用即启动失败，续期丢失不可自愈）；`CachePlugin` 必须先于 `IdPlugin`，`lock` 来源时 `LockPlugin` 也须在 `IdPlugin` 之前。
-- **失败 / 幂等 / 停机**：运行期不可用一律抛 `IdException` 并停止发号；装配失败回滚到未装配，不留半装配；`IdPlugin.start()` 重复调用直接返回，`stop()` 重复或未启动为空操作，`WorkerIdSource.acquire()` 幂等；`IdKit` 停机后立刻抛 `IllegalStateException`，AOP 容器单例不注销、停机后不得继续用注入引用发号。
-- **可选依赖缺失与共享后端前提**：`aifei-cache` 缺失或共享后端不在线 / 不支持 CAS（如本地 Caffeine）时启动期抛 `IdException`，`aifei-lock` 缺失同样抛带坐标的 `IdException`；不降级、不回退本地实现。
+- 雪花位布局（冻结数据格式）：`[1 符号=0][41 毫秒][10 workerId][12 序列]`，`EPOCH = 1704067200000L`，`TIMESTAMP_SHIFT = 22`、`WORKER_ID_SHIFT = 12`，单节点 4096/ms；位布局与纪元不是配置项、发布后不得更改。
+- 时钟回拨：≤ 5ms 在锁内等时钟追上，追上后按同一毫秒继续（序列号 +1）；> 5ms 抛 `IdException`；永不更换 workerId；时钟早于纪元、时间戳超 41 位同样失败。
+- 线程安全：两个生成器 `nextId()` 均为 `synchronized`（锁对象 = 实例），不用 `AtomicLong` + CAS 自旋；`IdHolder` 用 `volatile` 引用。
+- 号段：`value/max/lastMax` 三段状态，`value > max` 时锁内同步取段；`start <= lastMax` 即回退失败；单 buffer、无预取、无常驻线程；唯一落共享缓存，启动期校验 `supportsCas()==true`，无本地退化。
+- workerId 两来源：`cache`（默认，`aifei-cache` 计数器 `(计数 - 1) % 1024`，无租约，会回绕）、`lock`（`aifei-lock` 的 `0..1023` 升序 `tryLock` + 后台续期，全占用即启动失败，续期丢失不可自愈）；`CachePlugin` 必须先于 `IdPlugin`，`lock` 来源时 `LockPlugin` 也须在 `IdPlugin` 之前。
+- 失败 / 幂等 / 停机：运行期不可用一律抛 `IdException` 并停止发号；装配失败回滚到未装配，不留半装配；`IdPlugin.start()` 重复调用直接返回，`stop()` 重复或未启动为空操作，`WorkerIdSource.acquire()` 幂等；`IdKit` 停机后立刻抛 `IllegalStateException`，AOP 容器单例不注销、停机后不得继续用注入引用发号。
+- 可选依赖缺失与共享后端前提：`aifei-cache` 缺失或共享后端不在线 / 不支持 CAS（如本地 Caffeine）时启动期抛 `IdException`，`aifei-lock` 缺失同样抛带坐标的 `IdException`；不降级、不回退本地实现。
 
 ## 测试纪律
 
@@ -75,15 +75,6 @@
 在 `aifei-id/` 根目录执行：`mvn clean verify`；`mvn test -Dtest=ArchitectureBoundaryTest`；`mvn test -Dtest=SnowflakeIdGeneratorTest`；`mvn dependency:tree`（仅 `aifei(provided)` + `cache` / `lock(optional)` + `junit(test)`）。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

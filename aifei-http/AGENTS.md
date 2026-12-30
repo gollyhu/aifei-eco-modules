@@ -4,12 +4,12 @@
 
 ## 专属硬约束
 
-- **零第三方 / 零 DB**：pom 只允许 `cn.aifei:aifei`（`provided`）+ `junit`（`test`）；不得新增 `optional` / `compile` 第三方依赖；不得引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止）；全模块禁 `import java.sql.`、不依赖 `aifei-db`。
-- **传输实现只用 `HttpURLConnection`**：`java.net.HttpURLConnection` / `java.net.URL` 只允许出现在 `internal` 包（根包禁止）；不支持 HTTP/2、不做协议协商。
-- **禁改写 JVM 全局属性**：不得出现 `System.setProperty` / `System.getProperties().put`，不得出现 `http.maxConnections` / `http.keepAlive` 字面量（只读不写）。
+- 零第三方 / 零 DB：pom 只允许 `cn.aifei:aifei`（`provided`）+ `junit`（`test`）；不得新增 `optional` / `compile` 第三方依赖；不得引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止）；全模块禁 `import java.sql.`、不依赖 `aifei-db`。
+- 传输实现只用 `HttpURLConnection`：`java.net.HttpURLConnection` / `java.net.URL` 只允许出现在 `internal` 包（根包禁止）；不支持 HTTP/2、不做协议协商。
+- 禁改写 JVM 全局属性：不得出现 `System.setProperty` / `System.getProperties().put`，不得出现 `http.maxConnections` / `http.keepAlive` 字面量（只读不写）。
 - **无传输接口 / 无 provider / 无 SPI / 无 `META-INF/services`**：传输实现只有 `internal.JdkHttpTransport` 一个，由 `internal.JdkHttpClient` 内部新建；不得为单测注入而恢复传输接口或包级构造器、不得提供公开注册方法。
-- **公共面精确 6 类型**：根包 `cn.hg.aifei.http` 恰 `HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`；不得增删、不得改名，新增/变更须先改 `docs/design.md` §5 并过设计决策。公共面零第三方类型、零框架类型、零 JDK 传输类型（不出现 `cn.aifei.*`、`java.net.URL`、`HttpURLConnection`、`java.util.function.*`），不得出现 `internal` 包行话；`internal` / `aifei` 属非承诺 API，消费方不得引用。
-- **命名语义**：`HttpKit` 是有状态门面（依赖 `HttpPlugin.start()` 装配，未装配 / 已停止即失败）；本模块不提供 `HttpUtil`。
+- 公共面精确 6 类型：根包 `cn.hg.aifei.http` 恰 `HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`；不得增删、不得改名，新增/变更须先改 `docs/design.md` §5 并过设计决策。公共面零第三方类型、零框架类型、零 JDK 传输类型（不出现 `cn.aifei.*`、`java.net.URL`、`HttpURLConnection`、`java.util.function.*`），不得出现 `internal` 包行话；`internal` / `aifei` 属非承诺 API，消费方不得引用。
+- 命名语义：`HttpKit` 是有状态门面（依赖 `HttpPlugin.start()` 装配，未装配 / 已停止即失败）；本模块不提供 `HttpUtil`。
 
 ## 门禁（`ArchitectureBoundaryTest` + 行为门禁，不得放宽）
 
@@ -48,18 +48,18 @@
 
 ## 行为契约红线
 
-- **资源名**：默认 `METHOD + " " + host + path`（去 query、method 大写、host 含非默认端口、空 path 归一 `/`）；显式 `resource` 完全替代推导；一次 `exec()` 内冻结一次，重试各次与异常路径恒等。
-- **重试**：默认 0 次；**无全局重试次数键**，只能逐请求 `retry(times)` 开启，且仅 `GET` / `HEAD`（非幂等方法调用 `retry` 当场抛 `IllegalArgumentException`）；触发条件 = 网络层失败或 5xx；4xx / 3xx / 解码失败 / 解压失败 / 超限 / 非法 URL 不重试；固定退避 `http.retry-interval`（默认 200ms），无逐请求间隔、无指数、无抖动。
-- **拦截器**：`before` 正序、`after` 逆序，正常路径各恰一次；任 `before` 抛异常 → 后续不进入、不发送、不重试、异常原样抛出；只有 `before` 已成功返回者（含抛出者自身）收到 `after`；无短路、无返回值；同步在调用线程执行。
-- **非 2xx 不抛**：3xx / 4xx / 5xx 一律返回 `HttpResponse`，由业务读 `statusCode()`。
-- **超时**：仅 connect / read 两段；无整体 deadline、不可取消在途请求。
-- **请求头只有覆盖语义**：`header(name, values...)` 先移除同名头全部既有取值再写入；无值 / `null` 数组等价移除，空串是写入空值；不设追加方法。
-- **默认行为**：gzip 默认关（`http.gzip=true` 才发 `Accept-Encoding` 并解压）；无 Cookie 容器；固定不跟随重定向（3xx 原样返回）；未带 `User-Agent` 时补内置常量 `aifei-http/1.0.0`（逐请求 `header("User-Agent", ...)` 可覆盖）。
-- **响应体上限**：默认 8 MiB，作用于解压后字节数；超限抛 `HttpException`（消息含生效上限值），不截断。
-- **异常分类**：传输失败 / 配置非法 / 未装配 / 超限 / 解码失败 / 重试拒绝 → `HttpException`（`extends RuntimeException`，无受检异常外泄，底层异常在 `getCause()`）；调用方参数写错（null、负数、空白名）→ `IllegalArgumentException`。
-- **`HttpRequest` 可变且非线程安全**：鉴权类拦截器用 `header(...)`（覆盖）写入，重复写入同名头不会累积。
-- **keep-alive**：读完响应体后关闭流、不 `disconnect()`；仅异常 / 超限路径 `disconnect()`。
-- **日志**：一律 `cn.aifei.log.Log`，方法内 `Log.get(本类.class)`（禁 `static` 字段）；唯一记录点为「将重试」时 `warn` 一次。
+- 资源名：默认 `METHOD + " " + host + path`（去 query、method 大写、host 含非默认端口、空 path 归一 `/`）；显式 `resource` 完全替代推导；一次 `exec()` 内冻结一次，重试各次与异常路径恒等。
+- 重试：默认 0 次；**无全局重试次数键**，只能逐请求 `retry(times)` 开启，且仅 `GET` / `HEAD`（非幂等方法调用 `retry` 当场抛 `IllegalArgumentException`）；触发条件 = 网络层失败或 5xx；4xx / 3xx / 解码失败 / 解压失败 / 超限 / 非法 URL 不重试；固定退避 `http.retry-interval`（默认 200ms），无逐请求间隔、无指数、无抖动。
+- 拦截器：`before` 正序、`after` 逆序，正常路径各恰一次；任 `before` 抛异常 → 后续不进入、不发送、不重试、异常原样抛出；只有 `before` 已成功返回者（含抛出者自身）收到 `after`；无短路、无返回值；同步在调用线程执行。
+- 非 2xx 不抛：3xx / 4xx / 5xx 一律返回 `HttpResponse`，由业务读 `statusCode()`。
+- 超时：仅 connect / read 两段；无整体 deadline、不可取消在途请求。
+- 请求头只有覆盖语义：`header(name, values...)` 先移除同名头全部既有取值再写入；无值 / `null` 数组等价移除，空串是写入空值；不设追加方法。
+- 默认行为：gzip 默认关（`http.gzip=true` 才发 `Accept-Encoding` 并解压）；无 Cookie 容器；固定不跟随重定向（3xx 原样返回）；未带 `User-Agent` 时补内置常量 `aifei-http/1.0.0`（逐请求 `header("User-Agent", ...)` 可覆盖）。
+- 响应体上限：默认 8 MiB，作用于解压后字节数；超限抛 `HttpException`（消息含生效上限值），不截断。
+- 异常分类：传输失败 / 配置非法 / 未装配 / 超限 / 解码失败 / 重试拒绝 → `HttpException`（`extends RuntimeException`，无受检异常外泄，底层异常在 `getCause()`）；调用方参数写错（null、负数、空白名）→ `IllegalArgumentException`。
+- `HttpRequest` 可变且非线程安全：鉴权类拦截器用 `header(...)`（覆盖）写入，重复写入同名头不会累积。
+- keep-alive：读完响应体后关闭流、不 `disconnect()`；仅异常 / 超限路径 `disconnect()`。
+- 日志：一律 `cn.aifei.log.Log`，方法内 `Log.get(本类.class)`（禁 `static` 字段）；唯一记录点为「将重试」时 `warn` 一次。
 
 ## 专属纪律
 
@@ -84,15 +84,6 @@
 **命令在 `aifei-http/` 根目录执行**：`mvn clean verify`；`mvn test -Dtest=ArchitectureBoundaryTest`（仅门禁）；`mvn test -Dtest=HttpConfigTest`（单用例）；`mvn dependency:tree`（断言仅 `aifei(provided)` + `junit(test)`）。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

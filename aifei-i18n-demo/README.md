@@ -1,8 +1,8 @@
 # aifei-i18n-demo
 
-aifei-i18n 的示例工程（**示例工程，不发布**，版本 `1.0.0`），用**真实 Enjoy 引擎**渲染演示 `#i18n` 指令与语言包下发，全程离线（端口 18170）。
+aifei-i18n 的示例工程（不发布，版本 `1.0.0`），用真实 Enjoy 引擎渲染演示 `#i18n` 指令与语言包下发，全程离线（端口 18170）。
 
-> 启动前先把库安装到本地仓库：`cd ..\aifei-i18n && mvn -q -DskipTests clean install`。
+启动前先把库安装到本地仓库：`cd ..\aifei-i18n && mvn -q -DskipTests clean install`。
 
 ## 启动
 
@@ -16,7 +16,7 @@ stop-demo.bat         :: 按端口 18170 结束进程，Windows
 ./stop-demo.sh        # 同上，Linux / macOS
 ```
 
-验证地址：<http://localhost:18170/>——根路径返回 200 跳转页（meta refresh），自动进入 `/i18n/demo/page`；直达地址 <http://localhost:18170/i18n/demo/page>。
+验证地址：<http://localhost:18170/>，根路径返回 200 跳转页（meta refresh），自动进入 `/i18n/demo/page`；直达地址 <http://localhost:18170/i18n/demo/page>。
 
 ## 端点
 
@@ -36,7 +36,7 @@ stop-demo.bat         :: 按端口 18170 结束进程，Windows
 
 - `/editable` 只列 Db 表中已有 key；`/save` 只执行 `UPDATE`，不新增 key。
 - UPDATE 成功后立即 `I18nKit.refresh()` 清 TTL 缓存，否则 60 秒内仍读旧值。
-- 内存库 `DB_CLOSE_DELAY=-1` 随 JVM 存活、**重启复位**；需要持久化时把 `I18nDbSeed` 的 JDBC URL 改为文件库（如 `jdbc:h2:./i18n-demo-db;MODE=MySQL;DATABASE_TO_LOWER=TRUE`），建表与迁移逻辑不变。
+- 内存库 `DB_CLOSE_DELAY=-1` 随 JVM 存活、重启复位；需要持久化时把 `I18nDbSeed` 的 JDBC URL 改为文件库（如 `jdbc:h2:./i18n-demo-db;MODE=MySQL;DATABASE_TO_LOWER=TRUE`），建表与迁移逻辑不变。
 - SQL 全部参数化；若手工写 SQL 字面量，单引号须用 `''` 转义。
 
 ## 指令演示
@@ -73,9 +73,9 @@ stop-demo.bat         :: 按端口 18170 结束进程，Windows
 
 ## 极简设计
 
-- **只演示公共用法**：模板用真实 Enjoy 渲染 `#i18n` 指令，页面只调用 `I18nKit` / `FormatKit` 公开 API，演示代码不依赖内部实现。
-- **最小来源组合**：以 `i18n.sources = db,properties` 展示「db 优先、properties 兜底」和保存后刷新，不引入 Redis 等外部服务。
-- **单页可核**：语言包四字段 JSON、RTL iframe、金额格式化、请求头切换与编辑回填集中在少量端点，便于逐项核对。
-- **离线自包含**：数据种子随包迁入内存库，零外网、零 CDN、零前端构建工具；不做超出演示目标的前端框架。
+- 只演示公共用法：模板用真实 Enjoy 渲染 `#i18n` 指令，页面只调用 `I18nKit` / `FormatKit` 公开 API，演示代码不依赖内部实现。
+- 最小来源组合：以 `i18n.sources = db,properties` 展示「db 优先、properties 兜底」和保存后刷新，不引入 Redis 等外部服务。
+- 单页可核：语言包四字段 JSON、RTL iframe、金额格式化、请求头切换与编辑回填集中在少量端点，便于逐项核对。
+- 离线自包含：数据种子随包迁入内存库，零外网、零 CDN、零前端构建工具；不做超出演示目标的前端框架。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

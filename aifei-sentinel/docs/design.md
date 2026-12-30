@@ -277,7 +277,7 @@ new SentinelInterceptor(reason -> Out.fail(OutCode.RATE_LIMIT))
   3. 取 `inv.getMethod()` 的形参元数据（按声明类 / 方法用 `ClassValue` 缓存，内容为每个形参的**有效 `@Para` 名**与**声明类型**；有效指 `name()` 非空白且不等于 `Para.UNSET`）。
   4. 逐个形参按声明类型从 `Input` 按名取值：`String`→`getStr`，`int`/`Integer`→`getInt`，`long`/`Long`→`getLong`，`double`/`Double`→`getDouble`，`boolean`/`Boolean`→`getBoolean`，`BigDecimal`→`getBigDecimal`；其它类型不取值。
   5. **所有形参都取到非 `null` 值**才返回该数组；否则返回空数组。
-- **边界（行为可预测）**：任一形参无有效 `@Para`、`Input` 中缺值、或该参数类型不在支持范围时，本次调用不携带实参。空实参下 Sentinel 的 `ParamFlowChecker` 因下标越界直接放行：热点规则不生效、不抛异常、不触发空 key 风险、也不以占位值参与统计。需要不同取值规则（例如换算、组合键）时子类覆盖 `argsOf`。
+- **边界（行为可预测）**：任一形参无有效 `@Para`、`Input` 中缺值、或该参数类型不在支持范围时，该次调用不携带实参。空实参下 Sentinel 的 `ParamFlowChecker` 因下标越界直接放行：热点规则不生效、不抛异常、不触发空 key 风险、也不以占位值参与统计。需要不同取值规则（例如换算、组合键）时子类覆盖 `argsOf`。
 - **两种看起来「有值」但 SDK 取不到实参的情形**：`@Para(path = true)` 的路径形参（官方 HIO 的 `In` 只在按序号取值时返回路径参数，按名取值读的是 query / form 数据）与带 `@Para(defaultValue = …)` 而在请求里缺该参数的形参（默认值由内核的 `Argument` 在拦截器链跑完后补上，而 `argsOf` 只按名读 `Input`，`Input` 不套 `@Para` 默认值）都不从 `Input` 取到值 → 不携带实参（热点规则不生效但放行）。
 - AOP 路径（`routes.scan`）实参在拦截器链执行完毕后才解析，拦截器内 `inv.getArgs()` 为 `null`，由上述第 3 步起从 `Input` 取值；消费方不需要为此再写自定义拦截器。
 
@@ -296,12 +296,12 @@ Dashboard 模式把配置写进 Sentinel 原生读取的 JVM 系统属性：`csp
 | | 本地模式 | Dashboard 模式 |
 |---|---|---|
 | 触发条件 | 未配 `sentinel.dashboard.server` | 配了 `sentinel.dashboard.server` |
-| 文件 → 内存 | ✓ `watch()` 定时热读（仅物理文件） | ✗ 启动只 `load()` 一次 |
-| 内存 → 文件 | ✗ 不回写 | ✓ 自定义 property 回写（`sentinel.rules.writable` 可关） |
+| 文件 → 内存 | 有：`watch()` 定时热读（仅物理文件） | 无：启动只 `load()` 一次 |
+| 内存 → 文件 | 无：不回写 | 有：自定义 property 回写（`sentinel.rules.writable` 可关） |
 | 规则来源（运行时） | 规则文件 | Dashboard 推送 |
 | 规则文件角色 | source of truth | 持久化镜像 |
 | 适用 | 单机 / 独立实例 | 单机或集群（多实例各自连同一 Dashboard） |
-| 需要 transport | ✗ | ✓（消费方引入） |
+| 需要 transport | 不需要 | 需要（消费方引入） |
 
 **互斥的必要性**：Dashboard 模式若同时开热读与回写会形成回路——推送 → 内存变 → 回写文件 → 文件变 → 热读触发加载 → 内存变 → 再回写……故两种方向必须择一。
 
@@ -357,7 +357,7 @@ Dashboard ──推送──> 内存规则 ──> 流控生效
 | `sentinel.app.name` | 应用名（Dashboard 机器列表显示用）；**Dashboard 模式必填，缺失即报错** | — |
 | `sentinel.rules.writable` | 回写开关，仅值为 `false`（忽略大小写、trim）时关闭回写 | 非 `false` 即开启 |
 
-**不再有总开关**：关闭流量治理 = 不注册 `SentinelPlugin`（需要拦截器时可仅注册拦截器，无规则即全部放行）。
+**没有总开关**：关闭流量治理 = 不注册 `SentinelPlugin`（需要拦截器时可仅注册拦截器，无规则即全部放行）。
 
 **非法值的落点不同**：`sentinel.rules.refreshMs` 非法在启动期抛 `IllegalStateException`（消息含键名与原值）；规则 JSON 非法只在 `load(...)` 路径（classpath 资源与 Dashboard 初始加载）抛 `IllegalArgumentException` 并使启动回滚，本地模式物理文件走热读时由 Sentinel 数据源记日志、规则保持为空或上次有效值（见 3.3）。
 
@@ -391,7 +391,7 @@ Dashboard 模式下的启动顺序为：探测 transport → 校验并注入属�
 ## 极简设计取舍
 
 - 公共面收敛为 5 个类型：装配入口 `SentinelPlugin` + 拦截器 `SentinelInterceptor` + 降级 SPI `SentinelBlockHandler` 与自建原因枚举 `SentinelBlockReason` + 资源注解 `SentinelResource`；业务只注册拦截器并实现降级策略，不接触 Sentinel API。
-- 装配只有插件一个入口（`start` / `stop`），不保留「手工装配门面」；启停、失败回滚与系统属性还原全在插件生命周期内闭环，消费方不写 `onStart` / `onStop`。
+- 装配只有插件一个入口（`start` / `stop`），不提供「手工装配门面」；启停、失败回滚与系统属性还原全在插件生命周期内完成，消费方不写 `onStart` / `onStop`。
 - 五种治理能力复用同一埋点与 `entry` / `entry.exit` 成对封装（`exit` 在 `finally`），不按能力拆分拦截器或规则适配层；降级原因用枚举而非把封禁异常类型带进公共签名。
 - `SentinelRuleLoader` / `SentinelRuleWriter` 与唯一生产调用方 `SentinelPlugin` 同包并保持包级私有，不为跨包访问扩大公共面，也不新建 `internal` 层次。
 - 热点参数默认自动读 `@Para` 实参，消费方零覆盖；取不到值统一返回空实参（安全放行）而不是抛异常或填占位值，边界写进契约。

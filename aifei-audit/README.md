@@ -2,8 +2,8 @@
 
 注解式操作审计 SDK：把「谁在何时对什么做了什么、结果如何」采集为一条不可变事件，交给消费方自己实现的落点。
 
-- 坐标 `io.github.gollyhu:aifei-audit`｜单包 `cn.hg.aifei.audit`｜运行时 JDK 8 及以上
-- **零配置键、零存储、零线程池、零第三方运行时依赖**：只依赖框架内核 `cn.aifei:aifei`（`provided`，不向下游传递），日志经框架日志门面输出
+- 坐标 `io.github.gollyhu:aifei-audit`，单包 `cn.hg.aifei.audit`，运行时 JDK 8 及以上
+- 零配置键、零存储、零线程池、零第三方运行时依赖：只依赖框架内核 `cn.aifei:aifei`（`provided`，不向下游传递），日志经框架日志门面输出
 - 公共面恰 6 个顶层类型：`Audit`（注解）、`AuditEvent`（事件）、`AuditInterceptor`（采集拦截器）、`AuditKit`（手动埋点与事件组装唯一落点）、`AuditPlugin`（装配入口）、`AuditSink`（落点 SPI）
 
 ```xml
@@ -31,7 +31,7 @@ plugins.add(new AuditPlugin()
 routes.scan("com.example.biz", new AuditInterceptor());
 ```
 
-> **拦截器顺序是硬约束**：审计拦截器必须首个注册。顺序颠倒时审计完全失效（不是少记字段，而是一条都不记）。
+拦截器顺序是硬约束：审计拦截器必须首个注册。顺序颠倒时审计完全失效（不是少记字段，而是一条都不记）。
 
 ### 1.1 落点最小实现（唯一的必填 SPI）
 
@@ -49,7 +49,7 @@ public final class MyAuditSink implements AuditSink {
 }
 ```
 
-落点约束：在**业务方法所在线程**上被调用，须线程安全、不加锁、不回调业务方法（否则递归采集）；实现自身抛异常时按失败隔离处理（记一条模块日志），业务返回值与异常语义不变。
+落点约束：在业务方法所在线程上被调用，须线程安全、不加锁、不回调业务方法（否则递归采集）；实现自身抛异常时按失败隔离处理（记一条模块日志），业务返回值与异常语义不变。
 
 ### 1.2 采集范围：`@Audit` 六属性
 
@@ -83,11 +83,11 @@ public String cancel(String orderId, String token) { ... }
 - 默认只填动作码、描述、动作类型、结果、错误、事件号、时刻、耗时、`actorId`、`traceId`、`tenantId` 与显式声明的摘要，其余维度为 `null` 或空 map；`extensions` 永不为 `null`（空白键值条目丢弃、保留插入序、不可修改视图），`tenantId` 只经 `getTenantId()` 读取
 - 统计、检索与落库键一律取 `code()`（如 `DELETE` / `SUCCESS`），`label()` 只进展示层
 
-> **消费方不得自行 `new AuditEvent(...)`（测试除外）。** 7 参分类构造器为 `public` 只是 Java 跨包可见性的硬约束，自行构造会绕过模块对事件号与发生时刻的管控；事件只能经 `@Audit` 或 `AuditKit` 产生。
+消费方不得自行 `new AuditEvent(...)`（测试除外）。7 参分类构造器为 `public` 只是 Java 跨包可见性的硬约束，自行构造会绕过模块对事件号与发生时刻的管控；事件只能经 `@Audit` 或 `AuditKit` 产生。
 
 ## 3. 落点契约（必读）
 
-- 在**业务方法所在线程同步调用**：无线程池、无队列、无批量、无重试、无死信；**落点慢即业务慢**
+- 在业务方法所在线程同步调用：无线程池、无队列、无批量、无重试、无死信；落点慢即业务慢
 - `AuditSink` 同一时刻只能注册一个实现；需要按动作分发或运行期切换时，在自己的 sink 内实现「可切换委托 sink」（容器拒绝同类型二次注册）
 - 落点异常一律就地吞掉并记一条模块日志（无 `fail-fast` 开关），业务返回值与异常语义不变
 
@@ -122,7 +122,7 @@ AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事
 
 ## 7. 能力边界与已知限制
 
-模块不提供：审计存储与建表、查询展示 API、归档报表、采样、异步队列与背压、批量入库、失败重试、业务码失败判定、配置开关与热降级（用 `Plugin.stop()` 代替）、终端与渠道解析、多实例协调与全局事件号。**模块不提供任何查询接口**，展示页属示例工程。
+模块不提供：审计存储与建表、查询展示 API、归档报表、采样、异步队列与背压、批量入库、失败重试、业务码失败判定、配置开关与热降级（用 `Plugin.stop()` 代替）、终端与渠道解析、多实例协调与全局事件号。模块不提供任何查询接口，展示页属示例工程。
 
 | 已知限制 | 影响与规避 |
 | --- | --- |
@@ -134,16 +134,16 @@ AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事
 
 ## 8. 下线与回滚
 
-模块无外部存储、无后台线程，下线即「拆装配」：移除依赖 → 移除 `plugins.add(new AuditPlugin(...))` 与 `routes.scan(...)` 中的 `new AuditInterceptor()` → 移除容器内 `AuditSink` 注册。仅需临时停止采集时不必拆装配：对已注册的 `Plugin` 调用 `stop()`（幂等，生效快照即刻清除）。
+模块无外部存储、无后台线程，下线即拆装配：移除依赖 → 移除 `plugins.add(new AuditPlugin(...))` 与 `routes.scan(...)` 中的 `new AuditInterceptor()` → 移除容器内 `AuditSink` 注册。仅需临时停止采集时不必拆装配：对已注册的 `Plugin` 调用 `stop()`（幂等，生效快照即刻清除）。
 
 ## 极简设计
 
-- **单包 6 个文件**：6 个 public 顶层类型，无子包、无扩展点、无包内实现类；事件组装、摘要与截断、事件号、时钟、隔离与交付全部收敛在 `AuditKit`。
-- **两个业务入口**：声明式 `@Audit(action, desc, args, mask, type, out)` 与手动 `AuditKit.record*`，共用 `AuditKit` 这一个事件组装 / 事件号 / 时钟 / 隔离 / 交付实现点。
-- **租户是一等字段**：`tenantId` 归入 `Identity`、经 `getTenantId()` 读取，不藏在 `extensions` 里；来源经 `setTenantIdSupplier` 注入，不新增配置键。
-- **接入形态唯一**：拦截器无字段、隐式无参构造，`routes.scan(..., new AuditInterceptor())` 一种写法；没有构造扩展点，也没有第二个可注入实现。
-- **零配置、零开关**：装配只有无参构造与三个 supplier，无任何 `audit.*` 配置键、无 `fail-fast` 双分支；需要停采就 `stop()`。
-- **同步直写、明确取舍**：事件在业务线程同步交付落点，落点慢则业务慢；落点失败就地隔离并记一条 WARN，业务异常永远原样上抛。
-- **依赖克制**：零第三方运行时依赖、零 `java.sql`、零线程创建、零标准输出。
+- 单包 6 个文件：6 个 public 顶层类型，无子包、无扩展点、无包内实现类；事件组装、摘要与截断、事件号、时钟、隔离与交付全部收敛在 `AuditKit`。
+- 两个业务入口：声明式 `@Audit(action, desc, args, mask, type, out)` 与手动 `AuditKit.record*`，共用 `AuditKit` 这一个事件组装 / 事件号 / 时钟 / 隔离 / 交付实现点。
+- 租户是一等字段：`tenantId` 归入 `Identity`、经 `getTenantId()` 读取，不藏在 `extensions` 里；来源经 `setTenantIdSupplier` 注入，不新增配置键。
+- 接入形态唯一：拦截器无字段、隐式无参构造，`routes.scan(..., new AuditInterceptor())` 一种写法；没有构造扩展点，也没有第二个可注入实现。
+- 零配置、零开关：装配只有无参构造与三个 supplier，无任何 `audit.*` 配置键、无 `fail-fast` 双分支；需要停采就 `stop()`。
+- 同步直写、明确取舍：事件在业务线程同步交付落点，落点慢则业务慢；落点失败就地隔离并记一条 WARN，业务异常永远原样上抛。
+- 依赖克制：零第三方运行时依赖、零 `java.sql`、零线程创建、零标准输出。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

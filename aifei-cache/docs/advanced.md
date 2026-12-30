@@ -56,7 +56,7 @@ boolean renewed = cache.expireIfEquals("lock", "order:42", token, Duration.ofSec
 - 参数非法抛 `IllegalArgumentException`：`cacheName` 空白或含 `:`、`offset < 0`、`limit <= 0`、`matchType` 为 `null`。
 - 省略 `pattern` 与 `matchType` 的 `keys(cacheName, offset, limit)` 等价于不筛选。
 - 结果是弱一致快照：扫描期间的并发写入、过期或容量淘汰可能使相邻两次分页重叠或遗漏。键枚举只看键是否存在，`cacheNull = true` 写入的否定结果条目的 key 照常返回。
-- 开销随后端与键量而变：`jedis` 侧对物理 key 做 `SCAN` 全量收集（按 `matchType` 下推 glob 缩小收集范围）后再精确筛选与分页，键量大时开销显著，不适合高频调用；`caffeine` 侧遍历进程内条目。
+- 开销随后端与键量而变：`jedis` 侧对物理 key 做 `SCAN` 全量收集（按 `matchType` 下推 glob 缩小收集范围）后再精确筛选与分页，键量大时开销随之上升，不适合高频调用；`caffeine` 侧遍历进程内条目。
 
 ## 5. 同 JVM 回源单飞
 
@@ -152,7 +152,7 @@ JMX（3）与高级（1）：
 
 - 连接池上下限在启动期校验：`maxIdle ≤ maxTotal`、`minIdle ≤ maxTotal`、`minIdle ≤ maxIdle`（`maxTotal = -1` 时不参与比较）。
 - 未显式配置的键一律沿用底层默认值；`sslSocketFactory` / `sslParameters` / `hostnameVerifier` / `valueCodec` 没有配置出口。
-- 旧键语义不变：一个都不删、不改名、不改校验与报错。
+- 键名、范围校验与报错消息保持现状：不删键、不改名。
 
 ### 7.2 扩展实例（`cache.names` + `cache.{name}.*`，每实例 36 键）
 

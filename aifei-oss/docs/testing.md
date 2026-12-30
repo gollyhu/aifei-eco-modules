@@ -54,7 +54,7 @@
 
 ## 3. 运行
 
-**命令一律在模块根目录执行**（门禁依赖相对路径 `src/main/java`）：
+命令一律在模块根目录执行（门禁依赖相对路径 `src/main/java`）：
 
 ```bash
 cd aifei-oss && mvn clean verify          # 必须 0 failure / 0 error
@@ -72,7 +72,7 @@ MinIO 连接参数可用系统属性覆盖：`oss.minio.endpoint` / `oss.minio.a
 
 ## 4. 新增约定
 
-- 公共行为变更必须同步更新对应用例；已修复的缺陷必须固化为**回归测试**。
-- 测试须**独立且幂等**：`LocalStorageTest` 用 JUnit `TemporaryFolder` 自动清理临时目录，用例之间无顺序依赖。
+- 公共行为变更必须同步更新对应用例；已修复的缺陷必须固化为回归测试。
+- 测试须独立且幂等：`LocalStorageTest` 用 JUnit `TemporaryFolder` 自动清理临时目录，用例之间无顺序依赖。
 - 涉及真实外部服务（MinIO 等）的用例默认关闭；一旦开启，连不上必须使测试失败，不得静默跳过（命名对齐 `aifei-cache` 的 `redis.integration`）。
 - 新增平台实现时，应补一组「上传 / 下载 / 删除」的集成用例，并保证不联网的本地存储用例仍可独立运行。

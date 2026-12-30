@@ -1,14 +1,14 @@
 # aifei-email 测试文档
 
-本文给出测试分层、用例清单、离线手段与复现命令。判据：模块根目录 `mvn -o clean verify` **0 failure / 0 error**（87 例）。
+本文给出测试分层、用例清单、离线手段与复现命令。判据：模块根目录 `mvn -o clean verify` 0 failure / 0 error（87 例）。
 
 ## 一、测试分层
 
-测试共 11 个文件、**87 例**（7 个测试类 + 4 个支撑类）：
+测试共 11 个文件、87 例（7 个测试类 + 4 个支撑类）：
 
 | 层 | 测试类（例数） | 判据 |
 | --- | --- | --- |
-| 架构门禁 | `ArchitectureBoundaryTest`（14） | 全绿；按源码文本断言分层边界与唯一定义点，**不得删减或放宽**（清单见 [AGENTS.md](../AGENTS.md)） |
+| 架构门禁 | `ArchitectureBoundaryTest`（14） | 全绿；按源码文本断言分层边界与唯一定义点，不得删减或放宽（清单见 [AGENTS.md](../AGENTS.md)） |
 | 发送契约 | `SendContractTest`（15） | 纯文本 / HTML / 双正文 / 附件 / 命名通道 / 并发；捕获的 MIME 结构与内容逐项断言 |
 | 装配生命周期 | `PluginLifecycleTest`（9） | 启动可用、停止拒绝、双幂等、失败回滚、重装配跟随 |
 | 配置校验 | `ConfigValidationTest`（19） | 发现、键形状、通道名、选项白名单、必填、端口、TLS、默认通道；消息含键名与原值 |
@@ -18,7 +18,7 @@
 | 字节码 | `javap -verbose` 抽查（构建期人工） | `EmailClient` / `EmailKit` / `EmailPlugin` / `EmailDeps` 均 major 52 |
 | 依赖树 | `mvn -o dependency:tree`（构建期人工核对） | 仅 §7.2 允许清单 |
 
-**实测结果**（`aifei-email/` 内 `mvn -o clean verify`）：
+实测结果（`aifei-email/` 内 `mvn -o clean verify`）：
 
 ```text
 Tests run: 14, Failures: 0, Errors: 0  -- ArchitectureBoundaryTest
@@ -34,50 +34,50 @@ BUILD SUCCESS
 
 ## 二、离线与隔离手段
 
-- **捕获型 Transport**：`support/FakeEmailTransport` 实现 `SmtpEmailClient.Transport`，收集 `MimeMessage` 并 `writeTo` 后重解析，提供 `subject()` / `rawSubject()` / `fromAddress()` / `fromPersonal()` / `recipients(type)` / `bodyContentTypes()` / `plainBody()` / `htmlBody()` / `attachments()`（`Leaf`：`fileName()` / `contentType()` / `bytes()` / `text()` / `rawDisposition()`）与 `failWith(...)` / `clearFailure()` / `count()` / `last()` / `all()`。**不建立任何 SMTP 连接**。
-- **同包钩子**：`internal/smtp/TestHooks`（与库适配层同包，测试源码）调用包级注入点——`installTransport(...)` → `SmtpClientFactory.setTransport`、`resetTransport()` → 传 `null` 恢复默认发送、`require(ClassLoader)` → `EmailDeps.require(loader)`。
-- **隔离类加载器**：`support/IsolatedClassLoaders` 屏蔽 `javax.mail.*` / `javax.activation.*`，用于复现依赖缺失。
-- **配置构造**：`support/TestProps` 构造 `Prop`，键值经 `Properties` 直接写入。
-- **静态状态复位**：`EmailChannelManager`（通道注册表 + 默认通道 + `started`）与 `SmtpClientFactory.transport` 为进程内静态状态，**每个测试类 `@After` 必须 `EmailChannelManager.clear()` + `TestHooks.resetTransport()`**，故测试类必须串行执行（不得开启 surefire 并行）。
-- **门禁 ⑭**：测试源码 `http(s)://` 字面量 host 只允许 `127.0.0.1` / `localhost`。
+- 捕获型 Transport：`support/FakeEmailTransport` 实现 `SmtpEmailClient.Transport`，收集 `MimeMessage` 并 `writeTo` 后重解析，提供 `subject()` / `rawSubject()` / `fromAddress()` / `fromPersonal()` / `recipients(type)` / `bodyContentTypes()` / `plainBody()` / `htmlBody()` / `attachments()`（`Leaf`：`fileName()` / `contentType()` / `bytes()` / `text()` / `rawDisposition()`）与 `failWith(...)` / `clearFailure()` / `count()` / `last()` / `all()`。不建立任何 SMTP 连接。
+- 同包钩子：`internal/smtp/TestHooks`（与库适配层同包，测试源码）调用包级注入点：`installTransport(...)` → `SmtpClientFactory.setTransport`、`resetTransport()` → 传 `null` 恢复默认发送、`require(ClassLoader)` → `EmailDeps.require(loader)`。
+- 隔离类加载器：`support/IsolatedClassLoaders` 屏蔽 `javax.mail.*` / `javax.activation.*`，用于复现依赖缺失。
+- 配置构造：`support/TestProps` 构造 `Prop`，键值经 `Properties` 直接写入。
+- 静态状态复位：`EmailChannelManager`（通道注册表 + 默认通道 + `started`）与 `SmtpClientFactory.transport` 为进程内静态状态，每个测试类 `@After` 必须 `EmailChannelManager.clear()` + `TestHooks.resetTransport()`，故测试类必须串行执行（不得开启 surefire 并行）。
+- 门禁 ⑭：测试源码 `http(s)://` 字面量 host 只允许 `127.0.0.1` / `localhost`。
 
 ## 三、用例清单
 
-### `SendContractTest`（15 例）— AC-01 / AC-02 / AC-03
+### `SendContractTest`（15 例）
 
-| 用例 | 断言要点 | AC |
-| --- | --- | --- |
-| `sendsPlainTextWithRecipientsAndCopies` | 多收件人 / 抄送 / 密送进入 MIME；纯文本正文 `text/plain`；主题按 UTF-8 | AC-01 |
-| `sendsHtmlContentOnly` | 仅 `html` 时正文为 `text/html; charset=UTF-8` | AC-01 |
-| `sendsPlainAndHtmlAsAlternativeWithPlainFirst` | 双正文为 `multipart/alternative`，**`text/plain` 在前、`text/html` 在后** | AC-01 |
-| `sendsAttachmentBytesWithDecodedFileName` | 附件字节一致、文件名可还原、内容类型 `application/octet-stream`、顶层 `multipart/mixed` | AC-01 |
-| `encodesNonAsciiAttachmentNameWithRfc2047` | 中文附件名按 RFC 2047 编码，解码还原原名 | AC-01 |
-| `sendsPlainAndHtmlAndAttachmentAsMixedMultipart` | 正文（alternative）+ 附件共存时顶层为 `multipart/mixed`，结构顺序正确 | AC-01 |
-| `sendsMessageWithoutBody` | 无 `body` 无 `html` 时按空纯文本发送 | AC-01 |
-| `ignoresBlankAddressesAndEmptyAttachments` | 空白地址、`null` / 空数组附件在构建期被忽略，不产生多余部件 | AC-01 |
-| `encodesSubjectAndNickNameWithUtf8` | 主题与发件人显示名按 UTF-8 编码并还原 | AC-01 |
-| `rejectsNullMessageOnFacadeProxyAndClient` | `EmailKit.use().send(null)` / 注入代理 `send(null)` / 具体客户端 `send(null)` 均逐字 `message must not be null` | AC-07 |
-| `rejectsInvalidRecipientAddress` | `to` / `cc` / `bcc` 非法地址逐字 `invalid address: <raw>` | AC-07 |
-| `rejectsInvalidFromAddressAtStartup` | 发件地址非法在 `start()` 逐字 `invalid address: <raw>` | AC-07 |
-| `createsDistinctMimeMessagePerSend` | 每次 `send` 新建 `MimeMessage`，两次发送不共享同一实例 | §5.3 |
-| `sendsConcurrentlyWithoutCrossTalk` | 8 线程并发发送：各自字节 / 主题 / 收件人不串扰 | §5.3 |
-| `sendsThroughNamedChannelWithItsOwnSender` | 命名通道走自己的客户端与发件地址，`channelName()` 正确 | AC-02 |
+| 用例 | 断言要点 |
+| --- | --- |
+| `sendsPlainTextWithRecipientsAndCopies` | 多收件人 / 抄送 / 密送进入 MIME；纯文本正文 `text/plain`；主题按 UTF-8 |
+| `sendsHtmlContentOnly` | 仅 `html` 时正文为 `text/html; charset=UTF-8` |
+| `sendsPlainAndHtmlAsAlternativeWithPlainFirst` | 双正文为 `multipart/alternative`，`text/plain` 在前、`text/html` 在后 |
+| `sendsAttachmentBytesWithDecodedFileName` | 附件字节一致、文件名可还原、内容类型 `application/octet-stream`、顶层 `multipart/mixed` |
+| `encodesNonAsciiAttachmentNameWithRfc2047` | 中文附件名按 RFC 2047 编码，解码还原原名 |
+| `sendsPlainAndHtmlAndAttachmentAsMixedMultipart` | 正文（alternative）+ 附件共存时顶层为 `multipart/mixed`，结构顺序正确 |
+| `sendsMessageWithoutBody` | 无 `body` 无 `html` 时按空纯文本发送 |
+| `ignoresBlankAddressesAndEmptyAttachments` | 空白地址、`null` / 空数组附件在构建期被忽略，不产生多余部件 |
+| `encodesSubjectAndNickNameWithUtf8` | 主题与发件人显示名按 UTF-8 编码并还原 |
+| `rejectsNullMessageOnFacadeProxyAndClient` | `EmailKit.use().send(null)` / 注入代理 `send(null)` / 具体客户端 `send(null)` 均逐字 `message must not be null` |
+| `rejectsInvalidRecipientAddress` | `to` / `cc` / `bcc` 非法地址逐字 `invalid address: <raw>` |
+| `rejectsInvalidFromAddressAtStartup` | 发件地址非法在 `start()` 逐字 `invalid address: <raw>` |
+| `createsDistinctMimeMessagePerSend` | 每次 `send` 新建 `MimeMessage`，两次发送不共享同一实例 |
+| `sendsConcurrentlyWithoutCrossTalk` | 8 线程并发发送：各自字节 / 主题 / 收件人不串扰 |
+| `sendsThroughNamedChannelWithItsOwnSender` | 命名通道走自己的客户端与发件地址，`channelName()` 正确 |
 
-### `PluginLifecycleTest`（9 例）— AC-04 / AC-05
+### `PluginLifecycleTest`（9 例）
 
-| 用例 | 断言要点 | AC |
-| --- | --- | --- |
-| `startExposesDefaultAndNamedChannels` | 启动后 `use()` 为默认通道、`use(name)` 可用、`channels()` 含全部通道 | AC-04 |
-| `startIsIdempotent` | 连续两次 `start()` 不重建客户端、状态不叠加 | AC-04 |
-| `stopIsIdempotent` | 连续两次 `stop()` 无副作用，注册表为空 | AC-04 |
-| `stopRejectsFacadeProxyAndHeldClient` | 停止后 `use()` / `use(name)` / `channels()` / `send` / 代理 `channelName()` / 已持有客户端 `send` 均逐字 `notStarted`，且不触发投递 | AC-04 |
-| `failedStartLeavesNoResidueAndCanRecover` | 配置非法启动失败后：注册表空、默认通道空、`isStarted()` 为 false；修正配置后同一实例可重新装配并发送 | AC-05 |
-| `stopThenStartAppliesNewDefaultChannel` | 停止 → 改 `email.default-channel` → 重启后默认通道切换，原默认通道仍可经 `use(name)` 取用 | AC-04 |
-| `injectedSingletonDelegatesToDefaultChannel` | `@Inject` 单例（`AopKit` 取回）为 `DefaultEmailClientProxy`，`channelName()` 为默认通道 | AC-04 |
-| `injectedSingletonFollowsDefaultChannelAfterRestart` | 停止 → 换配置 → 重启后注入单例自动指向新默认通道，无需重启应用 | AC-05 |
-| `channelsReturnsImmutableSnapshot` | `channels()` 返回不可变快照，外部修改不影响注册表 | §5.1 |
+| 用例 | 断言要点 |
+| --- | --- |
+| `startExposesDefaultAndNamedChannels` | 启动后 `use()` 为默认通道、`use(name)` 可用、`channels()` 含全部通道 |
+| `startIsIdempotent` | 连续两次 `start()` 不重建客户端、状态不叠加 |
+| `stopIsIdempotent` | 连续两次 `stop()` 无副作用，注册表为空 |
+| `stopRejectsFacadeProxyAndHeldClient` | 停止后 `use()` / `use(name)` / `channels()` / `send` / 代理 `channelName()` / 已持有客户端 `send` 均逐字 `notStarted`，且不触发投递 |
+| `failedStartLeavesNoResidueAndCanRecover` | 配置非法启动失败后：注册表空、默认通道空、`isStarted()` 为 false；修正配置后同一实例可重新装配并发送 |
+| `stopThenStartAppliesNewDefaultChannel` | 停止 → 改 `email.default-channel` → 重启后默认通道切换，原默认通道仍可经 `use(name)` 取用 |
+| `injectedSingletonDelegatesToDefaultChannel` | `@Inject` 单例（`AopKit` 取回）为 `DefaultEmailClientProxy`，`channelName()` 为默认通道 |
+| `injectedSingletonFollowsDefaultChannelAfterRestart` | 停止 → 换配置 → 重启后注入单例自动指向新默认通道，无需重启应用 |
+| `channelsReturnsImmutableSnapshot` | `channels()` 返回不可变快照，外部修改不影响注册表 |
 
-### `ConfigValidationTest`（19 例）— AC-05
+### `ConfigValidationTest`（19 例）
 
 | 用例 | 断言要点 |
 | --- | --- |
@@ -101,7 +101,7 @@ BUILD SUCCESS
 | `ignoresKeysOutsideConfigPrefix` | 非 `email.` 前缀键不影响装配 |
 | `normalizesChannelConfigValues` | `host` / `from` / `nick-name` 去空白，空白 `username` 归一 `null` |
 
-### `DependencyMissingTest`（5 例）— AC-06
+### `DependencyMissingTest`（5 例）
 
 | 用例 | 断言要点 |
 | --- | --- |
@@ -111,7 +111,7 @@ BUILD SUCCESS
 | `isolatedLoaderReallyHidesMailCore` | 隔离加载器确实屏蔽 `javax.mail.Session`（验证隔离手段有效） |
 | `missingDependencyIsNeverSilent` | 探测失败不被吞掉，`start()` 直接抛异常且不留下装配状态 |
 
-### `ExceptionContractTest`（13 例）— AC-07（12 条消息逐字）
+### `ExceptionContractTest`（13 例，12 条消息逐字）
 
 | 用例 | 断言要点 |
 | --- | --- |
@@ -129,7 +129,7 @@ BUILD SUCCESS
 | `smtpErrorWithoutCauseMessageShowsPlaceholder` | cause 无可读消息时显示 `<empty>` |
 | `allTwelveMessagesAreVerbatim` | 12 条消息全部以 `email: ` 开头、逐字一致、不含 `javax.mail` / `com.sun.mail` / `javax.activation` 类名 |
 
-### `PublicApiContractTest`（12 例）— AC-08 / AC-09
+### `PublicApiContractTest`（12 例）
 
 | 用例 | 断言要点 |
 | --- | --- |
@@ -146,32 +146,21 @@ BUILD SUCCESS
 | `builderRejectsIncompleteMessages` | 构建期拒绝空收件人、空白主题 |
 | `builderEnforcesImmutabilityAndDefensiveByteCopy` | 列表 / 附件 Map 结构不可变；附件字节在构建期与每次 `attachments()` 读取时均复制 |
 
-### `ArchitectureBoundaryTest`（14 例）— AC-08 / AC-10 / AC-11 / AC-12 / AC-13
+### `ArchitectureBoundaryTest`（14 例）
 
 断言清单见 [AGENTS.md](../AGENTS.md) 与 [docs/design.md](design.md) §6。要点：JavaMail 类型仅限 `internal/smtp/`，`cn.aifei.*` 仅限 `aifei/`，四层 import 白名单单向，全模块禁 `java.sql.` / `io.undertow.` / `org.slf4j.`，根包 4 类型精确相等且主源码与测试源码的类型文件名均不含 `Mail`，`Class.forName` 与异常前缀唯一，Java 8 底线，pom 无 starter / 旧内核，接入构件存在，配置键唯一，测试零外网。
 
-## 四、AC 覆盖总表
+## 四、验证结果
 
-| AC | 判定条件（摘要） | 验证通道 |
-| --- | --- | --- |
-| AC-01 | 发送能力（纯文本 / HTML / 双正文 / 多收件人 / 抄送密送 / 附件字节 / 失败抛可读异常） | `SendContractTest` + `ExceptionContractTest` |
-| AC-02 | 多通道独立实例；默认通道由配置指定；切换只改 `use(name)` | `SendContractTest` / `PluginLifecycleTest` |
-| AC-03 | 换 SMTP 服务器只改配置，业务代码零改动 | `SendContractTest` |
-| AC-04 | 启动可用 / 停止拒绝 / 双幂等 / 注入单例委托默认通道 | `PluginLifecycleTest` |
-| AC-05 | 配置非法启动即失败（消息含键名原值）；失败无残留、可重装配 | `ConfigValidationTest` + `PluginLifecycleTest` |
-| AC-06 | 缺内核时可读异常，无裸 `NoClassDefFoundError` | `DependencyMissingTest` + 门禁 ⑧ |
-| AC-07 | 12 条异常消息逐字 + cause 保留 + 分类判据 + 不泄漏类名 | `ExceptionContractTest` + 门禁 ⑨ |
-| AC-08 | 公共签名零第三方 / 零框架类型；JavaMail 只在校验允许层 | `PublicApiContractTest` + 门禁 ①②③⑦ |
-| AC-09 | 根包精确 4 类型、公共成员 24 | `PublicApiContractTest` + 门禁 ⑥ |
-| AC-10 | `cn.aifei.*` 仅在接入包 | 门禁 ③ |
-| AC-11 | `java.sql.*` / `io.undertow.*` 全模块禁止 | 门禁 ④ |
-| AC-12 | class major 52；无 Java 8 之后的语法 / API | 门禁 ⑩ + `javap` 抽查 |
-| AC-13 | 依赖树仅允许清单（optional / provided / test） | 门禁 ⑤ ⑪ + `dependency:tree` 人工核对 |
-| AC-14 | 模块内 `mvn -o clean verify` 0 failure / 0 error | 构建 |
-| AC-15 | 文档齐备 + 根 README 条目 | 文件检查 |
-| AC-16 | `aifei-email-demo` 可启动（18190）且六场景可见、零外网 | demo 实测 + 门禁 ⑭（demo 侧） |
+| 项 | 结果 |
+| --- | --- |
+| 全量 | `mvn -o clean verify` 87 例，0 failure / 0 error |
+| 架构门禁 | `ArchitectureBoundaryTest` 14 例全绿 |
+| 公共契约 | `PublicApiContractTest` 12 例全绿 |
+| 已修复缺陷 | 异常消息逐字稳定、会话与非受检异常口径均有对应用例（见 §三 用例清单） |
+| 真实 SMTP | 未验证：全部用例经捕获型 `Transport`，不做真实 SMTP 端到端（零外网纪律） |
 
-> AC-12 / AC-13 由「门禁 + 构建期人工核对」双通道验证，属工具链断言而非 JUnit 用例。
+门禁与 `class major`、依赖树两条判据由构建期人工核对承接（`javap`、`mvn dependency:tree`），不属 JUnit 用例。
 
 ## 五、已知局限
 
@@ -180,7 +169,7 @@ BUILD SUCCESS
 | 场景 3 / 4 的触发时机 | 收件人为空与主题空白在 `EmailMessage.Builder.build()` 校验，用例在构建期断言；`send` 期不重复校验 |
 | 框架单例用例 | `injectedSingleton...` 两例依赖 aifei `AopKit` 单例语义（`addSingletonObject` 存对象、取回原实例），框架变更需同步调整 |
 | 真实 SMTP 未验证 | 全部用例经捕获型 `Transport`，未对真实 SMTP 服务器做端到端联调（零外网纪律）；demo 同为捕获型 `Transport` |
-| 静态状态隔离 | 注册表与注入点为进程内静态状态，逐类复位，**不支持测试类并行** |
+| 静态状态隔离 | 注册表与注入点为进程内静态状态，逐类复位，不支持测试类并行 |
 | TLS 行为 | 会话属性（`mail.smtp.ssl.*` / `starttls.*`）以会话断言与真实 `Session` 属性核对，不建立 TLS 握手 |
 
 ## 六、依赖树核对表（`mvn -o dependency:tree` 实测）
@@ -202,7 +191,7 @@ io.github.gollyhu:aifei-email:jar:1.0.0-SNAPSHOT
 | `junit:junit:4.13.2` | `test` | 允许清单 |
 | `org.hamcrest:hamcrest-core:1.3` | `test`（由 `junit` 传递） | 允许清单；仅测试期 |
 
-> **AC-13 结论：PASS。** 除 `aifei`（provided）与 `javax.mail`（optional）外无第三方 compile / runtime 依赖，无日志绑定、无 starter、无 DB 坐标。
+> 依赖结论：除 `aifei`（provided）与 `javax.mail`（optional）外无第三方 compile / runtime 依赖，无日志绑定、无 starter、无 DB 坐标。
 
 ## 七、复现命令（模块根目录）
 

@@ -1,7 +1,7 @@
 # aifei-websocket-demo
 
 `aifei-websocket` 的本地回环演示工程（**示例工程，不发布**）：在**同一个进程内**装配一个 WebSocket 服务端与
-一个 WebSocket 客户端，客户端连接服务端，用来现场演示 **建连 → 收发 → 心跳 → 断线自动重连** 的全过程。
+一个 WebSocket 客户端，客户端连接服务端，用来现场演示建连、收发、心跳与断线自动重连的全过程。
 
 - 结构对齐 `aifei-sentinel-demo`：`DemoApp` → `Aifei.start(DemoAppConfig)`，HIO 逐字同步自官方
   `jfinal/aifei-eco`（包名本地化为 `cn.aifei.eco.arch`，版权块保留）+ 一个 Just Service（`service` 包）。
@@ -54,7 +54,7 @@ stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 - **发送**：文本 / JSON / HEX / Base64 四种模式，`Ctrl/⌘+Enter` 发送、`↑↓` 翻历史，可格式化 JSON 与清空输入。
 - **心跳**：可设间隔秒数与心跳内容，一键「开始 / 停止心跳」。
 - **日志**：最新在下并自动滚动、JSON 自动美化，可复制 / 清空，上限 200 条，二进制帧以十六进制展示。
-- **自测闭环**：服务端对每条文本帧**原样回声**，页面「发什么收什么」，可直接验证收发闭环。
+- **自测回路**：服务端对每条文本帧**原样回声**，页面「发什么收什么」，可直接验证收发往返。
 - **两条硬契约**（与端点一致）：主动「断开」**永不**触发自动重连；非 `OPEN` 状态发送**直接失败并丢弃**（不排队、
   不补发，按钮此时禁用）。
 - **功能说明抽屉**：页面内自带使用说明与 9 个 demo 端点速查；顶部信息栏右段每 2 秒轮询 `/websocket/demo/state` 显示
@@ -86,7 +86,7 @@ stop-demo.bat     :: 按端口 18090 找到监听进程并结束，Windows
 1. `GET /websocket/demo/state` → `clientState = OPEN`、`clientOpen = true`、`serverSessionCount = 1`、
    `serverSessions[0].open = true`。
 2. `GET /websocket/demo/echo/send?text=hello` → 日志出现 `DEMO_CLIENT_SEND` → `SERVER_ON_TEXT` → `SERVER_ECHO`
-   → `CLIENT_ON_TEXT 收到文本: hello`（客户端 → 服务端 → 客户端 闭环）。
+   → `CLIENT_ON_TEXT 收到文本: hello`（客户端发出、服务端回声、客户端收到的往返）。
 3. `GET /websocket/demo/broadcast?text=notice` → 日志出现 `DEMO_SERVER_BROADCAST` 与 `CLIENT_ON_TEXT 收到文本: notice`。
 4. `GET /websocket/demo/server/stop` → 稍等 1~2 秒查 `/websocket/demo/state`：`clientState = CLOSED`、`clientOpen = false`、`serverStarted = false`，
    日志出现 `SERVER_ON_CLOSE (code=1001, reason=server going away)`、`CLIENT_ON_CLOSE (code=1001, reason=server going away)`；

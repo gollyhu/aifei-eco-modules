@@ -1,10 +1,10 @@
 # aifei-job-demo
 
-`aifei-job` 的可运行示例工程：一个应用 + 6 个演示任务 + 1 个事件监听器，页面与端点把
-「到点触发 / 跳过 / 异常隔离 / 停机收敛」四类语义直接摊开给人看。
+`aifei-job` 的可运行示例工程：一个应用 + 6 个演示任务 + 1 个事件监听器，页面与端点呈现
+「到点触发 / 跳过 / 异常隔离 / 停机收敛」四类语义。
 
-- **示例工程，不发布**：不在 `aifei-job` 的发布件里，坐标仅供本地运行（`io.github.gollyhu:aifei-job-demo:1.0.0-SNAPSHOT`）。
-- **不改模块**：本工程只消费 `aifei-job` 的公共面（`JobPlugin` / `@Job` / `JobListener` / `JobEvent`），
+- 示例工程，不发布：不在 `aifei-job` 的发布件里，坐标仅供本地运行（`io.github.gollyhu:aifei-job-demo:1.0.0-SNAPSHOT`）。
+- 不改模块：本工程只消费 `aifei-job` 的公共面（`JobPlugin` / `@Job` / `JobListener` / `JobEvent`），
   不引用其 `internal` 包，也不为 demo 反向要求模块新增 API。
 - 技术基线：Java 8、Maven、Aifei + Undertow、自写 HIO（`cn.aifei.eco.arch`，与 `aifei-mq-demo` 同源；根路径跳转由 `RootPageService` + `redirect.html` 提供）。
 
@@ -59,8 +59,7 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 | 同一页的静态地址 | `http://localhost:18110/view/job/demo.html`（含 `.` 的路径由 Undertow 直出静态资源） |
 | 静态资源 | `/assets/**`（`job-demo.css` / `job-demo.js` / `vue.global.prod.js`） |
 
-> 页面本体由前端负责（`src/main/webapp/**`）。现行页面每秒轮询下列端点取真实数据，
-> 页面内无模拟调度引擎；后端按契约提供数据。
+> 页面本体在 `src/main/webapp/**`，每秒轮询下列端点取真实数据，页面内无模拟调度引擎。
 
 ## 3. 端点清单
 
@@ -99,7 +98,7 @@ java -Ddemo.config=app-config.txt -Dundertow.port=18110 -Dundertow.host=0.0.0.0 
 任务方法一律**无参**、`public`、非 `static`、返回 `void`；`@Job` 的 `cron` / `fixedRate` / `fixedDelay` 三选一。
 
 每个任务都是容器内的**单例**（`@Singleton(true)`），并在 `DemoAppConfig#config(Settings)` 里用
-`AopKit.get().addSingletonObject(...)` 显式注册——模块启动时按类型从容器取实例，取不到或多例都会启动失败。
+`AopKit.get().addSingletonObject(...)` 显式注册，模块启动时按类型从容器取实例，取不到或多例都会启动失败。
 监听器同理，按 `JobListener` 接口类型注册；**不注册则一条事件都不会送达**（任务照常触发）。
 
 ## 5. 观测点怎么看
@@ -148,7 +147,7 @@ aifei-job-demo/
 ├── README.md
 └── src/main/
     ├── resources/app-config.txt             # job.* 三个键 + 演示开关
-    ├── webapp/                              # 前端负责，勿在后端任务里改动
+    ├── webapp/                              # 页面资产
     │   ├── view/job/demo.html
     │   └── assets/{css,js,lib}
     └── java/
@@ -169,14 +168,13 @@ aifei-job-demo/
 
 `cn.aifei.eco.arch` 的 11 个类（`In` / `Out` / `IoHandler` / `IoDispatcher` / `InParser` /
 `TargetFactory` / `ActionPrinter` / `Code` / `OutCode` / `ContentType` / `CorsHandler`）**全部保留**，
-包名、版权块与缩进均未改动；根路径跳转已改为 `RootPageService` + `redirect.html`，
+包名、版权块与缩进均未改动；根路径跳转由 `RootPageService` + `redirect.html` 提供，
 其余与 `aifei-mq-demo` 逐字同步。它们是 HIO 的应用侧实现，删减任一都会牵动其它类的编译；
 本 demo 只经 `IoHandler(printAction, "view")` 使用其中的 action 派发、JSON 输出与 Enjoy 渲染三块能力。
 
 ## 9. 注意事项
 
-1. **页面由前端负责**：`src/main/webapp/**` 是前端资产，后端任务不修改它；`/job/demo/page` 只负责把
-   `view/job/demo.html` 交给 Enjoy 渲染。
+1. **页面资产在 `src/main/webapp/**`**：`/job/demo/page` 只负责把 `view/job/demo.html` 交给 Enjoy 渲染。
 2. **不真的停机**：`/job/demo/shutdown` 是只读信息页；要观察真实停机请停进程，或自行在代码里调用
    `Plugin#stop()`（模块语义：停止新触发 → 等待在途至固定 10 秒上限 → 超时 `shutdownNow()`）。
 3. **任务必须可中断**：`DemoSlowJob` / `DemoShutdownJob` 用切片睡眠 + 检查中断实现，符合「模块只发中断信号、
@@ -187,9 +185,9 @@ aifei-job-demo/
 
 ## 极简设计
 
-- **只消费公共面**：6 个演示任务 + 1 个事件监听器，只使用 `JobPlugin`、`@Job`、`JobListener` / `JobEvent`，不引用 `internal`。
-- **不为 demo 改库**：任务元数据、触发方式与下次触发时间由 demo 自行提供与计算，不要求模块新增 API；观测全由事件流承载。
-- **一眼看懂**：页面把到点触发、跳过、异常隔离、停机收敛直接摊开；单页 + 原生本地 Vue，零 CDN、零构建工具。
-- **最小自写**：沿用官方同步 HIO + `RootPageService` 跳转页，只保留演示观测所需的最小代码。
+- 只消费公共面：6 个演示任务 + 1 个事件监听器，只使用 `JobPlugin`、`@Job`、`JobListener` / `JobEvent`，不引用 `internal`。
+- 不为 demo 改库：任务元数据、触发方式与下次触发时间由 demo 自行提供与计算，不要求模块新增 API；观测全由事件流承载。
+- 一眼看懂：页面把到点触发、跳过、异常隔离、停机收敛直接摊开；单页 + 原生本地 Vue，零 CDN、零构建工具。
+- 最小自写：沿用官方同步 HIO + `RootPageService` 跳转页，只保留演示观测所需的最小代码。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

@@ -4,15 +4,15 @@
 
 ## 专属硬约束
 
-- **依赖与版本**：不得升级 Caffeine 2.9.3（最后一个支持 JDK 8 的版本）；Caffeine / Jedis / Fury 保持 `<optional>true</optional>`。不依赖 `cn.aifei:aifei-cache` 构件：`internal.CacheValidator` 的校验方法已内联为本项目源码，其判定规则与异常消息属**冻结契约**，改动须先更新测试消息断言（当前 12 个：2 个布尔判定 `isValid*` + 10 个 `require*`，含命名空间校验与 `requireExpectedValue`）。
-- **公共面**：固定 6 个类型 `Cache` / `Counter` / `CacheKit` / `CounterKit` / `CachePlugin` / `CacheKeyMatchType`；新增公共类型须先过设计决策。其余代码落在 `internal`（非承诺 API）、`caffeine`、`redis` 三个子包；`internal` 恰 8 件：`AbstractCache`、`AbstractCounter`、`CacheConfig`、`CacheManager`、`CacheProviders`、`CacheValidator`、`NullValue`、`SingleFlight`。
-- **基类边界**：`Cache` / `Counter` 实现类共用 `internal.AbstractCache` / `internal.AbstractCounter`（final 模板方法 + `protected` 钩子，不得存储读写）；不得再引入其它跨实现基类或抽象父类，不得暴露 Caffeine / Jedis / Fury 等实现类型。钩子为 `doPut` / `doPutIfAbsent` / `doExpire` / `doCasRemove` / `doCasExpire` / `collectKeys` / `updateCounter`（非承诺 API，入参已完成校验，实现类不得重复校验或改写校验顺序）。装配侧允许抽象父类 `internal.CacheProviders.Assembler`：只承载通用配置装配、必须无状态，不得被 `Cache` / `Counter` 实现类继承。
-- **门面镜像**：`CacheKit` / `CounterKit` 镜像 `Cache` / `Counter` 全部业务方法（`namespace()` / `supportsCas()` 除外）——`Duration` 与 `int ttlSeconds` 双重重载、省略 TTL 的写重载，以及 `exists` / `remove` / `removeIfEquals` / `expireIfEquals` / `getTtl` / `cacheNames()` / `counterNames()` / `ttl()` / `cacheNull()` / `clear()`；`namespace()` / `supportsCas()` 刻意不镜像，由 `FacadeMirrorTest` 钉住。镜像方法标注「兼容保留，不推荐新代码使用」，不得加 `@Deprecated`。
-- **多实现契约**：`CaffeineCache` / `RedisCache`、`CaffeineCounter` / `RedisCounter` 遵循共同契约底线（公共类型、关键行为与异常分类一致）；未经设计决策，不得自行确定空值语义、过期语义、序列化格式、异常类型或 key 规则。
-- **校验与数据格式**：名字与命名空间合法性只在 `internal.CacheValidator`；TTL 上下限只在 `CacheValidator.requireTtl`；实现类不得复制、不得自行判范围或截断。属**数据格式**、发布后不得更改：哨兵类型 `internal.NullValue` 的包名与枚举名、`internal.CacheConfig` 的 `COUNTER_KEY_PREFIX` / `CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME`、物理 key 格式、`FuryRedisValueCodec` 的 5 个 builder 参数（含 `requireClassRegistration(false)`，不得改成 `true`）。
-- **装配与校验顺序**：配置解析与校验一律在 `CachePlugin.start()` 内完成，构造函数只保留 `Prop` 引用。校验顺序只在基类 final 模板方法：`put` / `putIfAbsent` / `expire` 为 `cacheName` → `key` → `ttl`；两个 CAS 方法为 `cacheName` → `key` → `expectedValue` → `ttl` → 能力检查；`keys` 为 `cacheName` → `offset` → `limit` → `matchType`；Counter 四入口为 `counterName` → `key` → `step` → `ttl`。**唯一名经 `CacheProviders.Instance` 传递**（由装配期 `provider.build(...)` 返回，`CacheManager.register` 按「唯一名 + `namespace`」判重）；`Cache` 接口不暴露唯一名，运行期不做 `instanceof` 能力判定。
-- **条件操作（1.1.0）**：`removeIfEquals` / `expireIfEquals` 必须是单次原子操作（jedis 侧单条 Lua）；比较对象是**存储原始字节**（`expectedValue` 经本实例 codec 序列化后与 `GET` 结果比较，不在比较前解码）。`eval` **只能用二进制重载** `eval(byte[], List<byte[]>, List<byte[]>)`，禁止字符串重载与任何 `String` 中转。不得把存储故障吞成 `false`；不支持的后端抛 `UnsupportedOperationException`，且**参数校验先于能力检查**。`supportsCas()` 是无 I/O 纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性。
-- **provider 无状态**：不得声明实例字段保存解析结果，配置在 `build(instanceName, prefix, prop)` 内经 `buildConfig(cfg, prefix, prop)` 现读现用；装配共用逻辑走 `CacheProviders.Assembler#assembleConfig`；缓存实例由各子类在自己的 `build` 内创建并包成 `CacheProviders.Instance`，基类不提供实例创建钩子。实现类的公共构造面只留配置对象构造，其余包内可见（清单见 `docs/design.md`「实现类的可构造面」）。
+- 依赖与版本：不得升级 Caffeine 2.9.3（最后一个支持 JDK 8 的版本）；Caffeine / Jedis / Fury 保持 `<optional>true</optional>`。不依赖 `cn.aifei:aifei-cache` 构件：`internal.CacheValidator` 的校验方法已内联为本项目源码，其判定规则与异常消息属**冻结契约**，改动须先更新测试消息断言（当前 12 个：2 个布尔判定 `isValid*` + 10 个 `require*`，含命名空间校验与 `requireExpectedValue`）。
+- 公共面：固定 6 个类型 `Cache` / `Counter` / `CacheKit` / `CounterKit` / `CachePlugin` / `CacheKeyMatchType`；新增公共类型须先过设计决策。其余代码落在 `internal`（非承诺 API）、`caffeine`、`redis` 三个子包；`internal` 恰 8 件：`AbstractCache`、`AbstractCounter`、`CacheConfig`、`CacheManager`、`CacheProviders`、`CacheValidator`、`NullValue`、`SingleFlight`。
+- 基类边界：`Cache` / `Counter` 实现类共用 `internal.AbstractCache` / `internal.AbstractCounter`（final 模板方法 + `protected` 钩子，不得存储读写）；不得再引入其它跨实现基类或抽象父类，不得暴露 Caffeine / Jedis / Fury 等实现类型。钩子为 `doPut` / `doPutIfAbsent` / `doExpire` / `doCasRemove` / `doCasExpire` / `collectKeys` / `updateCounter`（非承诺 API，入参已完成校验，实现类不得重复校验或改写校验顺序）。装配侧允许抽象父类 `internal.CacheProviders.Assembler`：只承载通用配置装配、必须无状态，不得被 `Cache` / `Counter` 实现类继承。
+- 门面镜像：`CacheKit` / `CounterKit` 镜像 `Cache` / `Counter` 全部业务方法（`namespace()` / `supportsCas()` 除外）：`Duration` 与 `int ttlSeconds` 双重重载、省略 TTL 的写重载，以及 `exists` / `remove` / `removeIfEquals` / `expireIfEquals` / `getTtl` / `cacheNames()` / `counterNames()` / `ttl()` / `cacheNull()` / `clear()`；`namespace()` / `supportsCas()` 刻意不镜像，由 `FacadeMirrorTest` 钉住。镜像方法标注「兼容保留，不推荐新代码使用」，不得加 `@Deprecated`。
+- 多实现契约：`CaffeineCache` / `RedisCache`、`CaffeineCounter` / `RedisCounter` 遵循共同契约底线（公共类型、关键行为与异常分类一致）；未经设计决策，不得自行确定空值语义、过期语义、序列化格式、异常类型或 key 规则。
+- 校验与数据格式：名字与命名空间合法性只在 `internal.CacheValidator`；TTL 上下限只在 `CacheValidator.requireTtl`；实现类不得复制、不得自行判范围或截断。属**数据格式**、发布后不得更改：哨兵类型 `internal.NullValue` 的包名与枚举名、`internal.CacheConfig` 的 `COUNTER_KEY_PREFIX` / `CACHE_NAMES_NAME` / `COUNTER_NAMES_NAME`、物理 key 格式、`FuryRedisValueCodec` 的 5 个 builder 参数（含 `requireClassRegistration(false)`，不得改成 `true`）。
+- 装配与校验顺序：配置解析与校验一律在 `CachePlugin.start()` 内完成，构造函数只保留 `Prop` 引用。校验顺序只在基类 final 模板方法：`put` / `putIfAbsent` / `expire` 为 `cacheName` → `key` → `ttl`；两个 CAS 方法为 `cacheName` → `key` → `expectedValue` → `ttl` → 能力检查；`keys` 为 `cacheName` → `offset` → `limit` → `matchType`；Counter 四入口为 `counterName` → `key` → `step` → `ttl`。**唯一名经 `CacheProviders.Instance` 传递**（由装配期 `provider.build(...)` 返回，`CacheManager.register` 按「唯一名 + `namespace`」判重）；`Cache` 接口不暴露唯一名，运行期不做 `instanceof` 能力判定。
+- 条件操作（1.1.0）：`removeIfEquals` / `expireIfEquals` 必须是单次原子操作（jedis 侧单条 Lua）；比较对象是**存储原始字节**（`expectedValue` 经本实例 codec 序列化后与 `GET` 结果比较，不在比较前解码）。`eval` **只能用二进制重载** `eval(byte[], List<byte[]>, List<byte[]>)`，禁止字符串重载与任何 `String` 中转。不得把存储故障吞成 `false`；不支持的后端抛 `UnsupportedOperationException`，且**参数校验先于能力检查**。`supportsCas()` 是无 I/O 纯能力声明（`jedis` 恒 `true`、`caffeine` 恒 `false`），不得探测连通性。
+- provider 无状态：不得声明实例字段保存解析结果，配置在 `build(instanceName, prefix, prop)` 内经 `buildConfig(cfg, prefix, prop)` 现读现用；装配共用逻辑走 `CacheProviders.Assembler#assembleConfig`；缓存实例由各子类在自己的 `build` 内创建并包成 `CacheProviders.Instance`，基类不提供实例创建钩子。实现类的公共构造面只留配置对象构造，其余包内可见（清单见 `docs/design.md`「实现类的可构造面」）。
 
 ## 唯一定义点（不得复制）
 
@@ -52,15 +52,6 @@
 **命令一律在模块目录内执行**：`cd aifei-cache && mvn clean verify`；Redis 集成用例 `mvn verify -Dredis.integration=true -Dredis.uri=redis://127.0.0.1:6379/0`（开启后连不上必须失败）。发布前**必须实际执行第二条**（条件操作的误删 / 误续期 / 字节匹配只在真实 Redis 上验证）。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

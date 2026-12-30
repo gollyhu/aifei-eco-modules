@@ -12,7 +12,7 @@
 | 释放 | Lua CAS 删除（cache 侧 `removeIfEquals`） |
 | 续期 | Lua CAS 续期（cache 侧 `expireIfEquals`） |
 
-加锁成功后 cache 侧会追加一次 `cacheNames()` 登记（`SADD`），属**附加命令**：不参与互斥判断，其失败也不得改变加锁结论。登记失败时 `LockKit.tryLock` 抛 `LockException`（**不返回 `null`**），而锁可能已落库，调用方按「结果未知」处理、残留锁由租约自然过期兜底（最坏窗口 = 本次 `lease`）；本模块不实现「异常后二次 `get` 比对 token」的补偿确认——那会引入第三条往返与新竞态，违反「锁语义只依赖三条原子命令」。登记缺失只让 `cacheNames()` 少一个名字，不影响互斥。不在 `aifei-cache` 侧为该 `SADD` 失败做降级（会修改 cache 既有方法行为，违反其 1.1.0「只新增条件操作」的版本边界）。
+加锁成功后 cache 侧会追加一次 `cacheNames()` 登记（`SADD`），属**附加命令**：不参与互斥判断，其失败也不得改变加锁结论。登记失败时 `LockKit.tryLock` 抛 `LockException`（**不返回 `null`**），而锁可能已落库，调用方按「结果未知」处理、残留锁由租约自然过期兜底（最坏窗口 = 本次 `lease`）；本模块不实现「异常后二次 `get` 比对 token」的补偿确认：那会引入第三条往返与新竞态，违反「锁语义只依赖三条原子命令」。登记缺失只让 `cacheNames()` 少一个名字，不影响互斥。不在 `aifei-cache` 侧为该 `SADD` 失败做降级（会修改 cache 既有方法行为，违反其 1.1.0「只新增条件操作」的版本边界）。
 
 **不做**：分布式事务、单机 / caffeine 后端（静默无互斥比报错更危险）、可重入、公平排队、读写锁、锁丢失回调、JDBC 后端、多实例、内置等待轮询、自动续期看门狗。
 
@@ -55,10 +55,10 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 **句柄语义**：
 
 - 四个 `final` 字段：`name` / `token` / `lease` / `store`；`token` 为 UUID 字符串且不对外暴露（不提供 `name()` / `token()` / `lease()` 访问器）。
-- `lease` 是创建时的租约时长，`renew()` 以它重设 TTL——无参、租约随句柄携带。
+- `lease` 是创建时的租约时长，`renew()` 以它重设 TTL：无参、租约随句柄携带。
 - `release()` / `renew()` / `close()` 无 name / token 入参，配对安全由句柄绑定保证。
 - 不提供 `getLock(name)`；句柄只对应一次持有，不能存全局字段。
-- 不重写 `equals` / `hashCode`，采用对象身份比较——句柄代表「一次持有」，同名两次持有互不相等；若按 `name` 相等，两个句柄放进 `Set` / `Map` 会互相覆盖、掩盖重复持有。
+- 不重写 `equals` / `hashCode`，采用对象身份比较：句柄代表「一次持有」，同名两次持有互不相等；若按 `name` 相等，两个句柄放进 `Set` / `Map` 会互相覆盖、掩盖重复持有。
 
 ## 4. 契约
 
@@ -73,7 +73,7 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 - 一次尝试：`tryLock(name, lease)`。成功构造句柄，抢不到返回 `null`；不内置等待与轮询，等待与重试由调用方决定。
 - 持锁执行：`withLock(name, lease, action)`。等价于 `tryLock(name, lease)` 成功后执行 `action`、`finally` 中 `close()`：`action` 的返回值原样返回、异常原样传播且锁仍释放；抢不到锁返回 `null` 且不执行 `action`；加锁阶段存储故障照抛 `LockException`；`action` 为 `null` 抛 `IllegalArgumentException`。
 - `token` 由 `LockNames.newToken()` 生成后作为入参传给存储层；存储层不得自行生成（CAS 期望值的一部分，生成点唯一）。
-- 句柄在 `tryAcquire` 返回 `true` 之后才构造；构造过程不执行 I/O、不抛受检异常。唯一可能的失败是 `Error`（如 OOM），此时不做补偿释放——锁由租约自然过期兜底，避免在 `Error` 路径上再做一次 I/O。
+- 句柄在 `tryAcquire` 返回 `true` 之后才构造；构造过程不执行 I/O、不抛受检异常。唯一可能的失败是 `Error`（如 OOM），此时不做补偿释放：锁由租约自然过期兜底，避免在 `Error` 路径上再做一次 I/O。
 
 ### 4.3 中断处理
 
@@ -82,7 +82,7 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 ### 4.4 释放与续期
 
 - 必须 CAS（值匹配才执行），不得使用无条件 `remove` / `expire`；比较基准为序列化后的字节（cache 侧以二进制安全 `eval` 按字节传递期望值，不经字符串中转；`token` 为 `String` 时字节确定性成立）。
-- `release()`：`true` = 本次释放成功；`false` = 非持有者（已过期或已释放）。抛 `LockException` 只表示「是否删除未知」——重试安全且不推断锁状态；只有 `renew()` 返回 `false` 才是「确认丢失」。把「未知」当成「已丢失」会诱导业务做多余的补偿动作。
+- `release()`：`true` = 本次释放成功；`false` = 非持有者（已过期或已释放）。抛 `LockException` 只表示「是否删除未知」：重试安全且不推断锁状态；只有 `renew()` 返回 `false` 才是「确认丢失」。把「未知」当成「已丢失」会诱导业务做多余的补偿动作。
 - `renew()`：`true` = 成功；`false` = 值不匹配（锁已丢失），业务须立即停手。
 - `close()`：等价于 `release()` 并吞掉异常，永不抛；失败由 `release()` 记 ERROR，`close()` 不再重复记录。
 
@@ -123,15 +123,15 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 
 ### 4.6 装配与启动校验
 
-- **配置键 0**：租约必填；`LockPlugin` 无参构造，不设 `lock.enabled`。
-- **挂载主缓存实例，不新建连接**：锁键落在主缓存实例命名空间下的锁分区（`__LOCK__`，保留分区，专用 `cacheName`；业务不得读写，尤其不得 `clear("__LOCK__")`；唯一定义点 `CacheLockStore#CACHE_NAME`）。不新增任何 `lock.*` 配置。
-- **启动校验 = 能力查询，非白名单**：`CacheLockStore.fromMainCache()` 用无参 `CacheKit.use()` 取 `__MAIN__` 主缓存实例，调其 `supportsCas()`；为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。本模块不维护后端类型白名单：cache 新增共享后端时能力声明自动生效，本模块零改动。
-- **能力查询自身无 I/O**：启动校验不探活、不建连、不发存储命令；存储故障推迟到首次 `tryAcquire`。
-- **能力查询失败（防御分支）**：`supportsCas()` 自身抛 `RuntimeException` 时包装为 `IllegalStateException("lock backend capability check failed")` 并保留 cause，`Error` 不捕获。内置后端不会触发该分支；保留它是为了不把「实例方法抛异常」误当成「后端不支持」。
-- **装配顺序**：要求 `CachePlugin` 先装配并已 `start()`。cache 注册表未初始化或主实例缺失时 `fromMainCache()` 抛 `IllegalStateException("cache __MAIN__ instance is not initialized")`，cause 保留 cache 侧原始异常。
-- **未装配**：`LockHolder` 未注册时 `LockKit.tryLock(...)` / `LockKit.withLock(...)` 抛 `IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.")`。**禁止降级为无锁执行、禁止返回 null**。
-- **内部 SPI**：`internal.LockStore` 三方法（`tryAcquire` / `release` / `renew`，均显式传 token），实现为 `internal.CacheLockStore`。`LockHolder` 只负责 `register(LockStore)` / `clear()` 与运行期读取，不做工厂。
-- **句柄创建**：`Lock` 构造器包私有，`LockKit`（同包）直接构造。
+- 配置键 0：租约必填；`LockPlugin` 无参构造，不设 `lock.enabled`。
+- 挂载主缓存实例，不新建连接：锁键落在主缓存实例命名空间下的锁分区（`__LOCK__`，保留分区，专用 `cacheName`；业务不得读写，尤其不得 `clear("__LOCK__")`；唯一定义点 `CacheLockStore#CACHE_NAME`）。不新增任何 `lock.*` 配置。
+- 启动校验 = 能力查询，非白名单：`CacheLockStore.fromMainCache()` 用无参 `CacheKit.use()` 取 `__MAIN__` 主缓存实例，调其 `supportsCas()`；为 `false` 时抛 `IllegalStateException("lock backend is not a shared store")`。本模块不维护后端类型白名单：cache 新增共享后端时能力声明自动生效，本模块零改动。
+- 能力查询自身无 I/O：启动校验不探活、不建连、不发存储命令；存储故障推迟到首次 `tryAcquire`。
+- 能力查询失败（防御分支）：`supportsCas()` 自身抛 `RuntimeException` 时包装为 `IllegalStateException("lock backend capability check failed")` 并保留 cause，`Error` 不捕获。内置后端不会触发该分支；保留它是为了不把「实例方法抛异常」误当成「后端不支持」。
+- 装配顺序：要求 `CachePlugin` 先装配并已 `start()`。cache 注册表未初始化或主实例缺失时 `fromMainCache()` 抛 `IllegalStateException("cache __MAIN__ instance is not initialized")`，cause 保留 cache 侧原始异常。
+- 未装配：`LockHolder` 未注册时 `LockKit.tryLock(...)` / `LockKit.withLock(...)` 抛 `IllegalStateException("LockHolder has not been initialized. Add LockPlugin first.")`。**禁止降级为无锁执行、禁止返回 null**。
+- 内部 SPI：`internal.LockStore` 三方法（`tryAcquire` / `release` / `renew`，均显式传 token），实现为 `internal.CacheLockStore`。`LockHolder` 只负责 `register(LockStore)` / `clear()` 与运行期读取，不做工厂。
+- 句柄创建：`Lock` 构造器包私有，`LockKit`（同包）直接构造。
 
 ### 4.7 能力边界（README 必写）
 
@@ -156,7 +156,7 @@ cache 侧异常契约：参数非法抛 `IllegalArgumentException`（**先于**�
 - 集成测试默认关闭（`-Dredis.integration=true` 开启），一旦开启连不上 Redis 必须失败，不得静默跳过。
 - 测试须先装配日志工厂：非集成用例在 `@BeforeClass` 调 `LogKit.get().setLogFactory(...)` 装配 Noop 实现，否则 `Log.get(...)` 路径失败；测试替身不引入任何日志绑定依赖。
 - 用例清单：`ArchitectureBoundaryTest`（6 条门禁：`cacheTypesOnlyInInternalPackage` / `frameworkTypesOnlyInBridgePackage` / `rootPublicSurfaceExact` / `java8Compatibility` / `errorMessagesOnlyInErrors` / `testSourcesOfflineOnly`）、`LockKitTest`（21 条契约）、`LockPluginTest`（6 条启动校验）、`CacheLockStoreIntegrationTest`（5 条，默认跳过）。
-- **surefire 统计口径**：集成类以 `@BeforeClass` Assume 跳过整类，surefire-reports 记 1 条 `Skipped`（`Tests run: 34, Skipped: 1`，实际执行 33 条）；与按 `@Test` 方法计的「跳过 5 例」是同一事实的两种口径，勿混读。
+- surefire 统计口径：集成类以 `@BeforeClass` Assume 跳过整类，surefire-reports 记 1 条 `Skipped`（`Tests run: 34, Skipped: 1`，实际执行 33 条）；与按 `@Test` 方法计的「跳过 5 例」是同一事实的两种口径，勿混读。
 
 未覆盖项与人工验证：
 

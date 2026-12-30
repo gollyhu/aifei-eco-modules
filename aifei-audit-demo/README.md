@@ -1,8 +1,8 @@
 # aifei-audit-demo
 
-`aifei-audit` 的示例工程：注解采集、手动埋点、落点切换、失败事件、`traceId` 关联、空态与错误态，全部在**单页**上可点可看。
+`aifei-audit` 的示例工程：注解采集、手动埋点、落点切换、失败事件、`traceId` 关联、空态与错误态，全部在单页上可点可看。
 
-- 端口：**18160**（HTTP）｜离线可跑｜零 CDN、零构建工具
+- 端口 18160（HTTP），离线可跑，零 CDN、零构建工具
 - 依赖：`aifei` + `aifei-audit` + `aifei-trace` + `aifei-sa-token` + `aifei-mq`（示例工程行为，库模块零生态依赖）
 
 ## 运行
@@ -25,9 +25,9 @@ Linux / macOS 用同名脚本，语义与参数一致：
 
 也可先在仓库根按 [根 README 构建小节](../README.md#构建) 安装全部模块，再回到本目录启动。
 
-页面：`http://localhost:18160/`——根路径返回 200 跳转页（meta refresh），自动进入 `/audit/demo/page`；直达地址 `http://localhost:18160/audit/demo/page`。停服：`stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS）。
+页面：`http://localhost:18160/`，根路径返回 200 跳转页（meta refresh），自动进入 `/audit/demo/page`；直达地址 `http://localhost:18160/audit/demo/page`。停服：`stop-demo.bat`（Windows）/ `stop-demo.sh`（Linux、macOS）。
 
-日志：`src/main/resources/log4j2.xml` 只把 `cn.hg.aifei.audit` 放开到 **WARN** 输出到控制台，根 logger 保持 `error`（框架内部日志不刷屏）。故**场景 7 可在控制台看到模块 WARN**，例如：
+日志：`src/main/resources/log4j2.xml` 只把 `cn.hg.aifei.audit` 放开到 WARN 输出到控制台，根 logger 保持 `error`（框架内部日志不刷屏）。故场景 7 可在控制台看到模块 WARN，例如：
 
 ```
 15:17:54.357 WARN  [cn.hg.aifei.audit.AuditKit] - [aifei-audit] 落点交付失败，已按失败隔离吞掉: java.lang.IllegalStateException: demo-sink-failure
@@ -68,19 +68,19 @@ plugins.add(new AuditPlugin()
 
 `cn.aifei.eco.arch` 为逐字同步自官方示例的 HIO（类内容与版权块逐字保留，包名已本地化为 `cn.aifei.eco.arch`）。
 
-- **`feed` 包**承载演示观测数据：`EventFeed` 保存事件流（21 要素平铺视图），`SinkCounters` 保存落点计数（`markDelivered()` / `markMemory()` / `markConsole()` / `markMq()` / `markMqConsumed()`，`reset()` 归零）。
-- **装配与运行态读取分离**：`DemoAppConfig` 只负责装配；`DemoRuntimeConfig` 缓存 demo 自身配置源（`init(Prop)`），供 `AuditDemoService` 读取 sa-token 的 token 头名。
+- `feed` 包承载演示观测数据：`EventFeed` 保存事件流（21 要素平铺视图），`SinkCounters` 保存落点计数（`markDelivered()` / `markMemory()` / `markConsole()` / `markMq()` / `markMqConsumed()`，`reset()` 归零）。
+- 装配与运行态读取分离：`DemoAppConfig` 只负责装配；`DemoRuntimeConfig` 缓存 demo 自身配置源（`init(Prop)`），供 `AuditDemoService` 读取 sa-token 的 token 头名。
 
-## 与设计的一处差异（只影响示例工程）
+## 失败事件的观测口径
 
-**业务异常由框架收敛为 `code=500` 响应**：审计拦截器必须让异常原样上抛才能记失败事件，故「同一实例」证据改由 `/failure/evidence` 读取（观察型拦截器记录冒泡实例，与业务抛出实例比对）。
+业务异常由框架收敛为 `code=500` 响应：审计拦截器必须让异常原样上抛才能记失败事件，故「同一实例」证据改由 `/failure/evidence` 读取（观察型拦截器记录冒泡实例，与业务抛出实例比对）。
 
 ## 极简设计
 
-- **只演示公共面**：页面与端点只演示 `@Audit(action, desc)`、`AuditKit.record*`、落点切换与失败隔离，不改 `aifei-audit`，也不为其增加 API。
-- **最小接线**：`routes.scan` 只注册一个审计拦截器 + 一个观测拦截器，容器内只注册可切换委托 sink；插件用无参构造 + 三个 supplier，零配置键。
-- **一眼可仿**：接线要点与端点清单直接给出可复制代码，业务示例（订单取消）保持最小，不做额外抽象或配置项。
-- **离线单页**：零 CDN、零构建工具，所有场景集中在单页，不引入外部服务或额外依赖。
-- **不向库反向提需求**：为演示服务所需的差异（异常证据另置端点）只落在 demo，不写回库契约。
+- 只演示公共面：页面与端点只演示 `@Audit(action, desc)`、`AuditKit.record*`、落点切换与失败隔离，不改 `aifei-audit`，也不为其增加 API。
+- 最小接线：`routes.scan` 只注册一个审计拦截器 + 一个观测拦截器，容器内只注册可切换委托 sink；插件用无参构造 + 三个 supplier，零配置键。
+- 一眼可仿：接线要点与端点清单直接给出可复制代码，业务示例（订单取消）保持最小，不做额外抽象或配置项。
+- 离线单页：零 CDN、零构建工具，所有场景集中在单页，不引入外部服务或额外依赖。
+- 不向库反向提需求：为演示服务所需的差异（异常证据另置端点）只落在 demo，不写回库契约。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

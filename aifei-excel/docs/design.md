@@ -5,7 +5,7 @@
 - 坐标：`io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT`（`packaging=jar`）；包名 `cn.hg.aifei.excel`
 - 技术基线：Java 8（`source` / `target` = `1.8`，语法与 API 双约束；主 JAR 全部 class major = 52）
 - 唯一第三方依赖：`com.alibaba:easyexcel:3.3.2`（`optional`）；模块不依赖 `aifei`，源码零 `cn.aifei.*` 引用
-- 根包公共类型：精确 **5 个**（`ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`）
+- 根包公共类型：精确 5 个（`ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`）
 - 格式口径：格式识别与处理交唯一内核 EasyExcel 3.3.2。读入 `.xls` / `.xlsx` 由内核按文件内容自动识别；模板格式交内核处理（当前 3.3.2 可填充 `.xlsx` 模板，`.xls` 模板交内核处理并在创建会话时失败，统一抛 `ExcelException` 并保留最内层 cause）；公共写 API 无格式选择参数，默认产出由内核决定（当前 `.xlsx`，ZIP 签名 `PK` 起始）；损坏 / 非法内容统一 `ExcelException` 并保留 cause。模块不自行判定格式、不前置拦截、不输出格式拒绝消息。
 
 ---
@@ -29,7 +29,7 @@
 
 | # | 纪律 |
 | --- | --- |
-| 1 | 根包 `cn.hg.aifei.excel` 精确 **5 个公共类型**：`ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`。不得增删、不得改名；变更须先改本文 §2 并过设计决策 |
+| 1 | 根包 `cn.hg.aifei.excel` 精确 5 个公共类型：`ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`。不得增删、不得改名；变更须先改本文 §2 并过设计决策 |
 | 2 | 公共签名零第三方类型、零框架类型：只出现 JDK 类型（`InputStream` / `OutputStream` / `Class` / `List` / `Consumer` / 基本类型 / `String`）+ 本模块类型；不出现 `com.alibaba.*` / `org.apache.poi.*` / `cn.aifei.*`；无文件格式选择参数 |
 | 3 | 唯一第三方依赖 `com.alibaba:easyexcel:3.3.2` 为 `optional`（不向下游传递）；`junit:junit:4.13.2` 为 `test`；模块无 `cn.aifei` 依赖 |
 | 4 | 无 provider / 无 SPI / 无 `META-INF/services`；不设自定义转换器 SPI，仅用 EasyExcel 内置常用类型转换器 |
@@ -97,7 +97,7 @@ public final class ExcelUtil {
 }
 ```
 
-- 形状固定：`public final`；声明构造器恰 1 个且为 `private` 无参（`getConstructors().length == 0`）；`public` 声明方法恰 **11 个**，全部 `static`；不 implements `AutoCloseable`；无实例方法、无 checked `throws`、无格式选择语义参数。
+- 形状固定：`public final`；声明构造器恰 1 个且为 `private` 无参（`getConstructors().length == 0`）；`public` 声明方法恰 11 个，全部 `static`；不 implements `AutoCloseable`；无实例方法、无 checked `throws`、无格式选择语义参数。
 
 | 方法 | 契约要点 | 失败 |
 | --- | --- | --- |
@@ -109,12 +109,12 @@ public final class ExcelUtil {
 | `writer(out,type[,sheetName])` | 创建 writer 会话（经 `ExcelSession.openWriter`），不写 `out`；`sheetName` 为空用默认名（`ExcelWriterAdapter.DEFAULT_SHEET_NAME`）；不指定输出格式，默认产出由内核决定（当前 `.xlsx`） | 参数校验顺序 `out` → `type`（场景 1，method=`writer`，参数名 `out` / `type`）→ 依赖缺失（场景 12）→ `RowMapper.build`（场景 9/10） |
 | `template(templateIn,out,type[,sheetName])` | 创建模板会话（经 `ExcelSession.openTemplate`）：读取 `templateIn` 全部字节（不关闭模板流）→ 内核解析并构建工作簿（不指定 `excelType`）；`sheetName` 为空使用模板第 0 个 Sheet，非空要求模板存在同名 Sheet；创建会话期间不写 `out`；不关闭 `templateIn` / `out` | 参数校验顺序 `templateIn` → `out` → `type`（场景 1，method=`template`，参数名 `templateIn` / `out` / `type`）→ 依赖缺失（场景 12）→ `RowMapper.build` 重复 index（场景 9）→ 模板字节读取失败（场景 20）→ 模板解析 / 构建失败（场景 14，保留最内层 cause）→ Sheet 不存在（场景 15）；失败前 `out` 0 字节 |
 
-- **参数校验顺序**：逐方法的校验顺序见上表「失败」列（唯一列举点）。两参 `read` 委托四参、两参 `writer` 委托三参、三参 `template` 委托四参、三参 `write` 委托四参、四参 `fillTemplate` 委托五参，校验只在最终重载中执行一次。
-- **实现**：`readAll` / `read` 复用 `ExcelDeps.requireEasyExcel()`、`RowMapper.build(type)`、`ExcelReaderAdapter.readAll` / `stream`；`writer` / `template` 委托包级工厂 `ExcelSession.openWriter` / `openTemplate`；`write` / `fillTemplate` 为「创建会话 → `write` / `fillValidated` → `finish()`」的纯转发语法糖；`fillTemplate` 的 `rows` 校验经 `ExcelSession.requireRows(rows, "fillTemplate")`（唯一校验定义点），校验通过后才创建会话。
-- **错误消息参数**：方法名参数保持 `readAll` / `read` / `write` / `fillTemplate` / `writer` / `template`，消息口径与 §5 逐字一致。
-- **线程安全**：静态方法无共享状态，可并发调用；会话对象由 `ExcelSession` 承载（非线程安全）。
-- **流所有权**：一律不关闭调用方传入的 `InputStream` / `OutputStream`（含模板流）。
-- **命名依据**：唯一无状态工具类（`Util` 后缀）：只提供 `public static` 方法，结果仅由入参决定，不依赖运行期装配（容器 / 注册表 / 连接 / 配置），无 Plugin 装配期；一次性读、流式读、一次性写、模板填充同属一个静态入口，不再按读 / 写分设类型。
+- 参数校验顺序：逐方法的校验顺序见上表「失败」列（唯一列举点）。两参 `read` 委托四参、两参 `writer` 委托三参、三参 `template` 委托四参、三参 `write` 委托四参、四参 `fillTemplate` 委托五参，校验只在最终重载中执行一次。
+- 实现：`readAll` / `read` 复用 `ExcelDeps.requireEasyExcel()`、`RowMapper.build(type)`、`ExcelReaderAdapter.readAll` / `stream`；`writer` / `template` 委托包级工厂 `ExcelSession.openWriter` / `openTemplate`；`write` / `fillTemplate` 为「创建会话 → `write` / `fillValidated` → `finish()`」的纯转发语法糖；`fillTemplate` 的 `rows` 校验经 `ExcelSession.requireRows(rows, "fillTemplate")`（唯一校验定义点），校验通过后才创建会话。
+- 错误消息参数：方法名参数保持 `readAll` / `read` / `write` / `fillTemplate` / `writer` / `template`，消息口径与 §5 逐字一致。
+- 线程安全：静态方法无共享状态，可并发调用；会话对象由 `ExcelSession` 承载（非线程安全）。
+- 流所有权：一律不关闭调用方传入的 `InputStream` / `OutputStream`（含模板流）。
+- 命名依据：唯一无状态工具类（`Util` 后缀）：只提供 `public static` 方法，结果仅由入参决定，不依赖运行期装配（容器 / 注册表 / 连接 / 配置），无 Plugin 装配期；一次性读、流式读、一次性写、模板填充同属一个静态入口，不再按读 / 写分设类型。
 
 ### 2.2 `ExcelSession`（有状态会话对象：`public final implements AutoCloseable`；私有构造 + 包级工厂）
 
@@ -143,7 +143,7 @@ public final class ExcelSession implements AutoCloseable {
 }
 ```
 
-- 形状固定：`public final implements AutoCloseable`；公共构造器 0 个（`getConstructors().length == 0`）；声明构造器恰 2 个且均为 `private`，签名分别为 `(OutputStream, Class, String)` 与 `(InputStream, OutputStream, Class, String)`；`public` 声明方法恰 **4 个**（`write` / `fill` / `finish` / `close`）；`openWriter` / `openTemplate` / `requireRows` / `fillValidated` 修饰符均非 `public`，不进入公共契约。
+- 形状固定：`public final implements AutoCloseable`；公共构造器 0 个（`getConstructors().length == 0`）；声明构造器恰 2 个且均为 `private`，签名分别为 `(OutputStream, Class, String)` 与 `(InputStream, OutputStream, Class, String)`；`public` 声明方法恰 4 个（`write` / `fill` / `finish` / `close`）；`openWriter` / `openTemplate` / `requireRows` / `fillValidated` 修饰符均非 `public`，不进入公共契约。
 
 | 方法 | 契约要点 | 失败 |
 | --- | --- | --- |
@@ -151,14 +151,14 @@ public final class ExcelSession implements AutoCloseable {
 | `fill(rows)`（公共） | 仅模板会话：按序填充列表占位符，后一批接在前一批之后，不重写模板静态区、不重复表头；空列表合法（仍交内核处理占位行，输出可读回 0 数据行且保留静态内容）；字段值为 null 时对应单元格留空；占位符按字段名原样匹配（§3.6）；不关闭 `out` | 顺序：会话类型（writer 会话 → 场景 17）→ 已结束（场景 16）→ `rows` 非 null（场景 1，method=`fill`）→ 无 null 元素（场景 19，method=`fill`）→ 映射 / 类型（场景 9/10）/ 转换（场景 7）/ 填充期运行时异常（场景 6，cause 保留）；任一步失败后会话终止（后续 `fill` → 场景 16，`finish()` 不再写出数据） |
 | `finish()` / `close()`（公共） | 两种会话通用：writer 会话补写表头（若尚未写）后 flush 并关闭底层 writer；模板会话 flush 并关闭底层 writer（未 `fill` 直接 `finish` 原样输出模板，占位符字面保留，不抛异常）；幂等；不关闭 `out`；成功产出由内核决定（当前 `.xlsx`，`PK` 起始） | flush / 写出 / 关闭失败 → 场景 13（保留 cause） |
 
-- **私有构造职责**：两个私有构造完成全部创建期动作，顺序固定——`ExcelDeps.requireEasyExcel()`（场景 12）→ `RowMapper.build(type)`（场景 9/10）→（模板构造追加 `ExcelTemplateAdapter.readTemplateBytes(templateIn)`，场景 20）→ 装配唯一适配器（`(out, type, sheetName)` 装配 `ExcelWriterAdapter`，`templateAdapter = null`；`(templateIn, out, type, sheetName)` 装配 `ExcelTemplateAdapter`，`writerAdapter = null`）。参数校验不在构造与工厂内重复执行，由 `ExcelUtil` 公共入口负责。
-- **包级创建工厂**：`openWriter(out, type, sheetName)` 仅委托私有构造 `(out, type, sheetName)`；`openTemplate(templateIn, out, type, sheetName)` 仅委托私有构造 `(templateIn, out, type, sheetName)`；两者不做参数校验、不做依赖探测（均在构造内），每次调用产出新会话、无缓存、无共享状态。
-- **`requireRows(rows, method)`**：`rows` 非 null 且不含 null 元素的唯一校验定义点，`method` 为公共方法名（`fill` / `fillTemplate`），消息对齐 §5 场景 1 / 19；`fill` 与 `ExcelUtil.fillTemplate` 共用同一实现。
-- **`fillValidated(rows)`**：跳过 `rows` 校验直接填充，仅供 `ExcelUtil.fillTemplate`（已校验）复用；不重复校验会话类型与结束状态（调用方刚创建会话并完成校验）。
-- **会话类型互斥**：writer 会话调 `fill` → 场景 17；模板会话调 `write` → 场景 18；互斥误用不改变会话状态（`out` 0 字节、会话仍可继续按原语义使用）。
-- **线程安全**：会话对象非线程安全，须单线程使用；不同会话互不干扰。
-- **流所有权**：不关闭调用方 `InputStream` / `OutputStream`（含模板流）。
-- **命名依据**：`Session` 后缀表示有生命周期的会话对象（`finish` / `close` 收尾，可 try-with-resources）；`ExcelUtil` 是唯一静态入口，`ExcelSession` 不提供任何静态入口。
+- 私有构造职责：两个私有构造完成全部创建期动作，顺序固定：`ExcelDeps.requireEasyExcel()`（场景 12）→ `RowMapper.build(type)`（场景 9/10）→（模板构造追加 `ExcelTemplateAdapter.readTemplateBytes(templateIn)`，场景 20）→ 装配唯一适配器（`(out, type, sheetName)` 装配 `ExcelWriterAdapter`，`templateAdapter = null`；`(templateIn, out, type, sheetName)` 装配 `ExcelTemplateAdapter`，`writerAdapter = null`）。参数校验不在构造与工厂内重复执行，由 `ExcelUtil` 公共入口负责。
+- 包级创建工厂：`openWriter(out, type, sheetName)` 仅委托私有构造 `(out, type, sheetName)`；`openTemplate(templateIn, out, type, sheetName)` 仅委托私有构造 `(templateIn, out, type, sheetName)`；两者不做参数校验、不做依赖探测（均在构造内），每次调用产出新会话、无缓存、无共享状态。
+- `requireRows(rows, method)`：`rows` 非 null 且不含 null 元素的唯一校验定义点，`method` 为公共方法名（`fill` / `fillTemplate`），消息对齐 §5 场景 1 / 19；`fill` 与 `ExcelUtil.fillTemplate` 共用同一实现。
+- `fillValidated(rows)`：跳过 `rows` 校验直接填充，仅供 `ExcelUtil.fillTemplate`（已校验）复用；不重复校验会话类型与结束状态（调用方刚创建会话并完成校验）。
+- 会话类型互斥：writer 会话调 `fill` → 场景 17；模板会话调 `write` → 场景 18；互斥误用不改变会话状态（`out` 0 字节、会话仍可继续按原语义使用）。
+- 线程安全：会话对象非线程安全，须单线程使用；不同会话互不干扰。
+- 流所有权：不关闭调用方 `InputStream` / `OutputStream`（含模板流）。
+- 命名依据：`Session` 后缀表示有生命周期的会话对象（`finish` / `close` 收尾，可 try-with-resources）；`ExcelUtil` 是唯一静态入口，`ExcelSession` 不提供任何静态入口。
 
 ### 2.3 `ExcelException`（唯一模块异常）
 
@@ -221,7 +221,7 @@ public @interface ExcelIgnore {
 
 ### 3.1 字段参与（唯一定义点：`internal.easyexcel.RowMapper`）
 
-对行模型 `T` **当前类声明的字段**（不含父类，`static` / `transient` 跳过）：
+对行模型 `T` 当前类声明的字段（不含父类，`static` / `transient` 跳过）：
 
 1. 标注 `@ExcelIgnore` → 排除（即使同时标注 `@ExcelColumn`，`@ExcelIgnore` 优先）。
 2. 未标注任何注解 → 参与，表头名 = 字段名原样。
@@ -358,10 +358,10 @@ ExcelUtil.read(in, type, [batchSize,] consumer) / ExcelUtil.readAll(in, type)
              .registerReadListener(listener).sheet(0).doRead()   // 按文件内容自动识别 .xls / .xlsx
 ```
 
-- **内存**：`ExcelReaderAdapter` 的私有内部类 `BatchReadListener` 只持有当前一批（上限 `batchSize`）；满批回调后创建新批并丢弃旧引用；峰值 `O(batchSize × 单对象大小)`，与总行数无关。`readAll` 将全部行累积进一个 `List`，内存 `O(行数)`。
-- **0 数据行不回调空批**：仅在已有可交付数据时回调；仅表头 / 空 Sheet 时 `batchConsumer` 不被调用。
-- **流保护**：读入口不前置判定格式、不主动拒绝 `.xls`。EasyExcel 按输入流魔数识别 `.xlsx` / `.xls`（非 mark 流由内核自行缓冲）。实证 `.xls` 路径的 `POIFSFileSystem(InputStream)` 会关闭传入流，因此以私有 `NonClosingInputStream`（`FilterInputStream` 子类，`close()` 空操作）包装调用方 `in` 后再交内核，保证两种格式读完后 `in` 均未关闭。读取 / 识别期 `IOException` 与损坏 / 截断解析失败统一包装为场景 6（保留最内层 cause / 原始异常）。
-- **回调异常**：`consumer.accept` 抛异常 → 立即包装场景 5（cause = 原异常）并中止读，后续批次不再回调。
+- 内存：`ExcelReaderAdapter` 的私有内部类 `BatchReadListener` 只持有当前一批（上限 `batchSize`）；满批回调后创建新批并丢弃旧引用；峰值 `O(batchSize × 单对象大小)`，与总行数无关。`readAll` 将全部行累积进一个 `List`，内存 `O(行数)`。
+- 0 数据行不回调空批：仅在已有可交付数据时回调；仅表头 / 空 Sheet 时 `batchConsumer` 不被调用。
+- 流保护：读入口不前置判定格式、不主动拒绝 `.xls`。EasyExcel 按输入流魔数识别 `.xlsx` / `.xls`（非 mark 流由内核自行缓冲）。实证 `.xls` 路径的 `POIFSFileSystem(InputStream)` 会关闭传入流，因此以私有 `NonClosingInputStream`（`FilterInputStream` 子类，`close()` 空操作）包装调用方 `in` 后再交内核，保证两种格式读完后 `in` 均未关闭。读取 / 识别期 `IOException` 与损坏 / 截断解析失败统一包装为场景 6（保留最内层 cause / 原始异常）。
+- 回调异常：`consumer.accept` 抛异常 → 立即包装场景 5（cause = 原异常）并中止读，后续批次不再回调。
 
 ### 4.4 流式写与同流多次追加
 
@@ -398,24 +398,24 @@ ExcelSession.fill(rows)
 ExcelSession.finish() / close() -> writer.finish()（写出并关闭内核 writer，不关闭 out）；失败 -> 场景 13
 ```
 
-- **模板字节读取**：`readTemplateBytes(InputStream)` 以 Java 8 循环逐块读全量字节（不使用 Java 9 `readAllBytes`）；读取期异常 → 场景 20（保留原始 cause，不关闭 `templateIn`）；不做格式魔数 / ZIP 结构校验。
-- **模板格式（EasyExcel 3.3.2 实证）**：`withTemplate(InputStream)` 在未指定 `excelType` 时按 OOXML 解析；`.xlsx` 模板正常填充并产出 `.xlsx`；`.xls` 模板在创建会话的 `build()` 阶段失败（`ExcelGenerateException` ← POI `OLE2NotOfficeXmlFileException`），统一场景 14（保留最内层 cause）；非 Excel 字节（`NotOfficeXmlFileException`）、空模板（`EmptyFileException`）、截断 / 损坏 `.xlsx`（`IOException`）同样在创建阶段场景 14，`out` 0 字节。模块不指定 `excelType`，不为 `.xls` 模板补齐能力。
-- **流所有权**：`readTemplateBytes` 只读不关闭 `templateIn`；交内核的是新建 `ByteArrayInputStream`，并固定 `autoCloseStream(false)`（否则内核会关闭模板流与输出流）。成功与失败路径均不关闭 `templateIn` / `out`。
-- **多批追加**：同一会话多次 `fill`，后续批次接在前一批之后，不重写模板静态区、不重复表头。
-- **`forceNewRow` 固定 `true`**：列表下方固定区域（合计 / 页脚）随数据行下推保留；不向公共 API 暴露开关。
-- **空列表不短路**：`fill(空列表)` 仍调用内核 `fill` 清理占位行，输出合法 `.xlsx` 且保留静态内容。
-- **字段值 null 留空；列表含 null 元素前置校验场景 19**（内核原生会静默跳过 null 元素）。
-- **未填充直接 `finish()`**：原样输出模板，占位符字面保留，不抛异常。
-- **`LocalTime`**：经 `RowMapper#toCellValue` 转为 ISO 字符串，常规写与模板填充共用，读侧 `LocalTime.parse` 还原。
-- **失败状态**：`fill` 任一步失败 → 会话终止（后续 `fill` 场景 16，`finish()` 不再写出数据）；`finish()` 失败 → 场景 13 且会话标记结束。
-- **内存边界**：模板整体字节读入内存并构建工作簿，`forceNewRow=true` 使工作簿驻留内存；内存与模板及产出规模相关，不承诺 `O(batchSize)`。
+- 模板字节读取：`readTemplateBytes(InputStream)` 以 Java 8 循环逐块读全量字节（不使用 Java 9 `readAllBytes`）；读取期异常 → 场景 20（保留原始 cause，不关闭 `templateIn`）；不做格式魔数 / ZIP 结构校验。
+- 模板格式（EasyExcel 3.3.2 实证）：`withTemplate(InputStream)` 在未指定 `excelType` 时按 OOXML 解析；`.xlsx` 模板正常填充并产出 `.xlsx`；`.xls` 模板在创建会话的 `build()` 阶段失败（`ExcelGenerateException` ← POI `OLE2NotOfficeXmlFileException`），统一场景 14（保留最内层 cause）；非 Excel 字节（`NotOfficeXmlFileException`）、空模板（`EmptyFileException`）、截断 / 损坏 `.xlsx`（`IOException`）同样在创建阶段场景 14，`out` 0 字节。模块不指定 `excelType`，不为 `.xls` 模板补齐能力。
+- 流所有权：`readTemplateBytes` 只读不关闭 `templateIn`；交内核的是新建 `ByteArrayInputStream`，并固定 `autoCloseStream(false)`（否则内核会关闭模板流与输出流）。成功与失败路径均不关闭 `templateIn` / `out`。
+- 多批追加：同一会话多次 `fill`，后续批次接在前一批之后，不重写模板静态区、不重复表头。
+- `forceNewRow` 固定 `true`：列表下方固定区域（合计 / 页脚）随数据行下推保留；不向公共 API 暴露开关。
+- 空列表不短路：`fill(空列表)` 仍调用内核 `fill` 清理占位行，输出合法 `.xlsx` 且保留静态内容。
+- 字段值 null 留空；列表含 null 元素前置校验场景 19（内核原生会静默跳过 null 元素）。
+- 未填充直接 `finish()`：原样输出模板，占位符字面保留，不抛异常。
+- `LocalTime`：经 `RowMapper#toCellValue` 转为 ISO 字符串，常规写与模板填充共用，读侧 `LocalTime.parse` 还原。
+- 失败状态：`fill` 任一步失败 → 会话终止（后续 `fill` 场景 16，`finish()` 不再写出数据）；`finish()` 失败 → 场景 13 且会话标记结束。
+- 内存边界：模板整体字节读入内存并构建工作簿，`forceNewRow=true` 使工作簿驻留内存；内存与模板及产出规模相关，不承诺 `O(batchSize)`。
 - 静态入口 `ExcelUtil` 每次调用构建独立对象，无共享可变状态，可并发；会话对象 `ExcelSession` 非线程安全，须单线程使用。
 
 ---
 
 ## 5. 异常语义表（全部失败路径）
 
-消息逐字由 `ExcelErrors` 构造；`{...}` 为占位拼接值。三段分类：**参** = 参数 / 输入格式错误，**IO** = IO 错误，**析** = 解析转换错误。`excel: ` 前缀只允许出现在 `internal/easyexcel/ExcelErrors.java`（门禁 ⑬）。
+消息逐字由 `ExcelErrors` 构造；`{...}` 为占位拼接值。三段分类：参 = 参数 / 输入格式错误，IO = IO 错误，析 = 解析转换错误。`excel: ` 前缀只允许出现在 `internal/easyexcel/ExcelErrors.java`（门禁 ⑬）。
 
 | # | 段 | 场景 | 行为 | 消息（逐字） |
 | --- | --- | --- | --- | --- |
@@ -441,10 +441,10 @@ ExcelSession.finish() / close() -> writer.finish()（写出并关闭内核 write
 | 20 | IO | 模板 `InputStream` 读取抛 `IOException` 或运行时异常 | 包装；不关闭模板流；`out` 0 字节 | `excel: io error during template read, cause: {causeMsg}`（cause = 原异常） |
 | 21 | 参 | 行模型类型无可用无参构造器（读路径映射首个数据行时实例化失败） | 拒绝 | `excel: row type {type} must have an accessible no-arg constructor`（无 cause） |
 
-- **不降级**：任何失败都抛 `ExcelException`，不返回半截数据、不静默跳过错误行 / 空元素、不吞 cause；模板读取 / 解析失败不向 `out` 写字节。
-- **cause 保留**：场景 5 / 6 / 7 / 13 / 14 / 20 使用 `new ExcelException(msg, cause)`，其余为 `new ExcelException(msg)`（含场景 21，无 cause）；场景 14 的 cause 取最内层原始异常。
-- **依赖探测**：`ExcelDeps.requireEasyExcel()` 是唯一 `Class.forName` 点（门禁 ⑩），不初始化类；缺失即场景 12，所有读写与模板导出入口复用同一探测点。
-- **模板失败顺序**：`readTemplateBytes` 读取失败 → 场景 20；内核解析 / 构建失败 → 场景 14；Sheet 定位失败 → 场景 15；均在创建会话阶段（`ExcelUtil.template` / `fillTemplate` 或 `ExcelSession.openTemplate` 内）完成，`out` 保持 0 字节。
+- 不降级：任何失败都抛 `ExcelException`，不返回半截数据、不静默跳过错误行 / 空元素、不吞 cause；模板读取 / 解析失败不向 `out` 写字节。
+- cause 保留：场景 5 / 6 / 7 / 13 / 14 / 20 使用 `new ExcelException(msg, cause)`，其余为 `new ExcelException(msg)`（含场景 21，无 cause）；场景 14 的 cause 取最内层原始异常。
+- 依赖探测：`ExcelDeps.requireEasyExcel()` 是唯一 `Class.forName` 点（门禁 ⑩），不初始化类；缺失即场景 12，所有读写与模板导出入口复用同一探测点。
+- 模板失败顺序：`readTemplateBytes` 读取失败 → 场景 20；内核解析 / 构建失败 → 场景 14；Sheet 定位失败 → 场景 15；均在创建会话阶段（`ExcelUtil.template` / `fillTemplate` 或 `ExcelSession.openTemplate` 内）完成，`out` 保持 0 字节。
 
 ---
 
@@ -470,7 +470,7 @@ private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<>(A
 | ② | `noFrameworkReference` | 全模块零 `import cn.aifei.` |
 | ③ | `noWebOrSqlInLibrary` | 全模块零 `import io.undertow.` / `import java.sql.` |
 | ④ | `noSlf4jBinding` | 全模块零 `import org.slf4j.`；pom 不声明日志绑定 |
-| ⑤ | `publicSurfaceExact` | 根包直接子 `.java` 精确 **5** 个，且文件名集合精确等于 `EXPECTED_ROOT_TYPES_SET` |
+| ⑤ | `publicSurfaceExact` | 根包直接子 `.java` 精确 5 个，且文件名集合精确等于 `EXPECTED_ROOT_TYPES_SET` |
 | ⑥ | `publicSignaturesNoThirdParty` | 5 个公共类型源码零 `com.alibaba.` / `org.apache.poi.` / `cn.aifei.` 字面量 |
 | ⑦ | `noSqlOrJdbcInPom` | pom 零 `java.sql` / JDBC 驱动 / 连接池坐标 |
 | ⑧ | `java8Compatibility` | 零 Java 8 后语法 / API（含 `instanceof` 模式匹配） |
@@ -491,13 +491,13 @@ private static final Set<String> EXPECTED_ROOT_TYPES_SET = new LinkedHashSet<>(A
 
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
-| `com.alibaba:easyexcel:3.3.2` | **`optional`** | 唯一实现内核，仅在 `internal/easyexcel` 引用；不传递，缺失时首次调用抛场景 12 |
+| `com.alibaba:easyexcel:3.3.2` | `optional` | 唯一实现内核，仅在 `internal/easyexcel` 引用；不传递，缺失时首次调用抛场景 12 |
 | `junit:junit:4.13.2` | `test` | 单元测试 + 架构门禁 |
 
-- pom 仅声明以上两项依赖，无其它依赖；**零 `cn.aifei` 依赖**（`aifei` 由消费方应用自带，demo 以 `compile` 自带 `cn.aifei:aifei:1.1.2` 等框架构件）。
-- **零日志绑定**：不声明 `slf4j-simple` / `logback` / `log4j`（EasyExcel 传递的 `slf4j-api` 仅 API，消费方自行选择绑定）。
-- **零 DB / 零 Web**：无 JDBC / 连接池坐标，无 Undertow import（demo 例外由 demo 自身约束）。
-- **版本纪律**：保持 `1.0.0-SNAPSHOT`；`CHANGELOG.md` 当前 `[1.0.0]` 条目与 pom 版本一致。
+- pom 仅声明以上两项依赖，无其它依赖；零 `cn.aifei` 依赖（`aifei` 由消费方应用自带，demo 以 `compile` 自带 `cn.aifei:aifei:1.1.2` 等框架构件）。
+- 零日志绑定：不声明 `slf4j-simple` / `logback` / `log4j`（EasyExcel 传递的 `slf4j-api` 仅 API，消费方自行选择绑定）。
+- 零 DB / 零 Web：无 JDBC / 连接池坐标，无 Undertow import（demo 例外由 demo 自身约束）。
+- 版本纪律：版本保持 `1.0.0-SNAPSHOT`（未正式发布），与 pom 一致。
 - pom 配置：`maven-compiler-plugin`（`source` / `target` 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`）+ source / javadoc 插件（javadoc 排除 `internal`）。
 
 验证命令（在 `aifei-excel/` 根目录执行）：
@@ -540,11 +540,7 @@ demo（仓库根平级目录 `aifei-excel-demo/`，端口 18150，离线可跑�
 - 公共契约 `PublicApiContractTest`：根包 5 类型的形状与签名、class major 52、pom 依赖口径、无 `META-INF/services`（对应 §2 / §6 / §7）。
 - 功能用例：按一次性读、一次性写与模板一次填充、注解映射、流式读、流式写、模板导出成功路径、模板导出异常路径、异常消息与 cause 政策分列，覆盖 §2–§5 的契约、场景 1–21 的逐字消息与流所有权。
 
-### 9.2 GWT 覆盖口径
-
-GWT-01…GWT-28 的承载用例与结果台账见 `docs/testing.md`。
-
-### 9.3 demo 端点与页面（`aifei-excel-demo`，不发布，端口 18150）
+### 9.2 demo 端点与页面（`aifei-excel-demo`，不发布，端口 18150）
 
 - 位置：仓库根 `aifei-excel-demo/`（与 `aifei-excel/` 平级）；依赖 `io.github.gollyhu:aifei-excel:1.0.0-SNAPSHOT` + `com.alibaba:easyexcel:3.3.2`（消费方自带，对应模块 `optional` 口径）+ `cn.aifei:aifei:1.1.2` 等框架构件（demo 以 `compile` 自带）。
 - 形态：自写 HIO（包名 `cn.hg.aifei.excel.demo`）+ 单页静态层（`webapp/view/excel/index.html`）+ `ExcelDemoService` + `DemoAppConfig` + 启停脚本；离线可跑、零日志绑定。

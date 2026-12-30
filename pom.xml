@@ -77,7 +77,6 @@
         <module>aifei-mq-demo</module>
         <module>aifei-oss</module>
         <module>aifei-oss-demo</module>
-        <module>aifei-pay</module>
         <module>aifei-sa-token</module>
         <module>aifei-sentinel</module>
         <module>aifei-sentinel-demo</module>
@@ -225,6 +224,11 @@
             </dependency>
             <dependency>
                 <groupId>io.github.gollyhu</groupId>
+                <artifactId>aifei-ijpay</artifactId>
+                <version>${aifei-module.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.gollyhu</groupId>
                 <artifactId>aifei-job</artifactId>
                 <version>${aifei-module.version}</version>
             </dependency>
@@ -241,11 +245,6 @@
             <dependency>
                 <groupId>io.github.gollyhu</groupId>
                 <artifactId>aifei-oss</artifactId>
-                <version>${aifei-module.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.gollyhu</groupId>
-                <artifactId>aifei-pay</artifactId>
                 <version>${aifei-module.version}</version>
             </dependency>
             <dependency>

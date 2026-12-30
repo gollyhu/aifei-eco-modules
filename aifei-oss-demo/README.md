@@ -1,6 +1,6 @@
 # aifei-oss-demo
 
-`aifei-oss` 的示例工程：演示多平台对象存储接入（默认使用**本地存储**，无需任何云厂商 SDK）。
+`aifei-oss` 的示例工程：演示多平台对象存储接入，默认使用本地存储，无需任何云厂商 SDK。
 
 ## 运行
 
@@ -11,7 +11,7 @@ cd ..\aifei-oss
 mvn clean install
 ```
 
-再启动 demo（HTTP 端口 **80**）：
+再启动 demo（HTTP 端口 80）：
 
 ```bat
 cd ..\aifei-oss-demo
@@ -59,8 +59,6 @@ curl "http://localhost/oss/demo/delete?path=demo/b.txt"
 
 启动后访问 `http://localhost/`：根路径返回 200 跳转页（meta refresh），自动进入演示页 `/oss/demo/page`；直达地址 `http://localhost/oss/demo/page`。页面直接调用上述接口，可完成状态查看、文本上传、下载、删除与签名 URL 生成；每次调用的 `code` 与原始响应会显示在页面底部日志区。
 
-> 本地存储下生成的 `url` 仅作字段演示，demo 未配置静态文件服务。
-
 ## 配置
 
 `src/main/resources/app-config.txt`：
@@ -72,17 +70,15 @@ oss.local-1.base-path = data/oss-demo/
 oss.local-1.domain = http://localhost/files/
 ```
 
-> `local-plus` 会把 `base-path` 拼进返回的访问 `url`（示例中 `url` 形如
-> `http://localhost/files/data/oss-demo/demo/a.txt`）。本 demo 未提供静态文件服务，
-> `url` 仅作字段演示；如需可访问，请让 `domain` 指向 `base-path` 对应的 Web 根。
+`local-plus` 会把 `base-path` 拼进返回的访问 `url`（示例中 `url` 形如 `http://localhost/files/data/oss-demo/demo/a.txt`）。本 demo 未提供静态文件服务，`url` 仅作字段演示；如需可访问，让 `domain` 指向 `base-path` 对应的 Web 根。
 
 切换为云平台时，只需增加 `oss.<name>.type` 与对应配置项，并在消费方工程引入该平台的云厂商 SDK。
 
 ## 极简设计
 
-- **只演示库的公共 API**：上传 / 下载 / 删除 / 签名 URL 均经 `OssClient` / `OssKit`，不改 `aifei-oss`，不依赖云厂商 SDK。
-- **默认本地平台**：开箱使用本地存储即可完整演示，不强制任何云账号或外部服务；切换平台只改配置。
-- **最小页面**：端点清单 + 单页演示台，前端零构建工具、零 CDN。
-- **示例代码即用法**：每个端点只做参数收集与一次库调用，不额外包装服务层或抽象。
+- 只演示库的公共 API：上传 / 下载 / 删除 / 签名 URL 均经 `OssClient` / `OssKit`，不改 `aifei-oss`，不依赖云厂商 SDK。
+- 默认本地平台：开箱使用本地存储即可完整演示，不强制任何云账号或外部服务；切换平台只改配置。
+- 最小页面：端点清单 + 单页演示台，前端零构建工具、零 CDN。
+- 示例代码即用法：每个端点只做参数收集与一次库调用，不额外包装服务层或抽象。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

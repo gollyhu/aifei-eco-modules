@@ -37,7 +37,7 @@ aifei 生态缺少**请求链路贯穿能力**：一次请求跨 Handler → Ser
 
 ### 1.4 v1 不做清单（能力边界）
 
-**不做跨线程自动传播**（刻意不用 `InheritableThreadLocal`，防线程池串号——官方既定语义）；**不做 Span / spanId**（只有一条链路标识 traceId）；**不做可替换生成器**（生成格式与算法由 `TraceKit` 内部唯一实现决定）；**不做 TraceException**（官方 1.1.1 无此类型，本模块也无业务失败场景）；**不做 MDC 注入**（aifei-log 无 MDC 上下文能力，已核实；`[traceId] ` 前缀是唯一日志贯通形态）；**不做跨模块传播**（MQ 消息头 / WS 帧头 / Job 事件字段）；**不做 Plugin / 配置键 / SPI**；**不做采样率、上报、存储**（本模块只负责「标识与贯通」，不做任何遥测后端对接）；**不做异步日志通道**（TraceLog 同步在调用线程拼前缀）。
+**不做跨线程自动传播**（刻意不用 `InheritableThreadLocal`，防线程池串号：官方既定语义）；**不做 Span / spanId**（只有一条链路标识 traceId）；**不做可替换生成器**（生成格式与算法由 `TraceKit` 内部唯一实现决定）；**不做 TraceException**（官方 1.1.1 无此类型，本模块也无业务失败场景）；**不做 MDC 注入**（aifei-log 无 MDC 上下文能力，已核实；`[traceId] ` 前缀是唯一日志贯通形态）；**不做跨模块传播**（MQ 消息头 / WS 帧头 / Job 事件字段）；**不做 Plugin / 配置键 / SPI**；**不做采样率、上报、存储**（本模块只负责「标识与贯通」，不做任何遥测后端对接）；**不做异步日志通道**（TraceLog 同步在调用线程拼前缀）。
 
 ---
 
@@ -82,11 +82,11 @@ public final class TraceKit {
 | `getTraceId()` | 当前线程绑定的 TraceId，**未绑定返回 null**（不抛异常） | — |
 | `clear()` | 清理当前线程绑定的 TraceId；重复调用安全（幂等） | — |
 
-- **命名例外**：本类无装配生命周期、任何时刻调用成立，属 Kit 命名例外；**永不抛「未装配」类异常**，也不抛任何模块异常。
-- **生成格式契约**：`init` 回退生成与 `init()` 的产出**非空、仅含 `[0-9a-f]`、固定 32 位小写十六进制**（`UUID.randomUUID().toString().replace("-", "")`）。该契约只约束本模块产出，**对调用方传入的绑定值不做任何校验**，按原值绑定。
+- 命名例外：本类无装配生命周期、任何时刻调用成立，属 Kit 命名例外；**永不抛「未装配」类异常**，也不抛任何模块异常。
+- 生成格式契约：`init` 回退生成与 `init()` 的产出**非空、仅含 `[0-9a-f]`、固定 32 位小写十六进制**（`UUID.randomUUID().toString().replace("-", "")`）。该契约只约束本模块产出，**对调用方传入的绑定值不做任何校验**，按原值绑定。
 - 内部持有 `private static final ThreadLocal<String> traceIdTL`：**全模块 ThreadLocal 唯一持有点**（门禁 ⑥），**普通 `ThreadLocal`，刻意不用 `InheritableThreadLocal`**（防线程池复用线程串号）。
 
-### 5.2 `TraceLog`（包级 Log 装饰器，`implements cn.aifei.log.Log`，非公共面）——框架类型例外
+### 5.2 `TraceLog`（包级 Log 装饰器，`implements cn.aifei.log.Log`，非公共面）：框架类型例外
 
 ```java
 class TraceLog implements Log {
@@ -111,7 +111,7 @@ class TraceLog implements Log {
     public void trace(String format, Object... arguments);
     @Override
     public void trace(Supplier<String> messageSupplier);
-    // debug / info / warn / error 与 trace 同构（略——签名逐字对齐 cn.aifei.log.Log 接口）
+    // debug / info / warn / error 与 trace 同构（略：签名逐字对齐 cn.aifei.log.Log 接口）
 }
 ```
 
@@ -120,13 +120,13 @@ class TraceLog implements Log {
 | 可见性 | **包级**（非公共 API）：只由同包 `TraceLogFactory` 构造，用户经其获取 |
 | 构造 | `delegate == null` → `IllegalArgumentException`（对官方 NPE 的有意偏离，对齐仓库口径） |
 | **前缀拼装**（唯一定义点，§6.3） | 打印时刻计算 `prefix()`：`TraceKit.getTraceId()` 非 null → `"[" + traceId + "] "`，**缺失 → 空串**（消息原样透出） |
-| String 消息变体 | `delegate.方法(prefix() + msg, ...)` —— 前缀在**调用时刻**拼接 |
-| `Supplier<String>` 变体 | **懒求值**：`delegate.方法(() -> prefix() + messageSupplier.get())` —— 前缀在**打印时刻**读取链路上下文，保证异步日志取到打印线程的 TraceId |
+| String 消息变体 | `delegate.方法(prefix() + msg, ...)`：前缀在**调用时刻**拼接 |
+| `Supplier<String>` 变体 | **懒求值**：`delegate.方法(() -> prefix() + messageSupplier.get())`：前缀在**打印时刻**读取链路上下文，保证异步日志取到打印线程的 TraceId |
 | `isXxxEnabled()` / `getName()` | 纯透传 delegate，不拼前缀 |
 | 格式变体 | 前缀只拼在 **format 串**上（`prefix() + format`），占位参数原样传递 |
 | 可变性 | 无状态（只有 `final delegate` 字段），线程安全 |
 
-### 5.3 `TraceLogFactory`（公共 LogFactory 装饰器，`implements cn.aifei.log.LogFactory`）——框架类型例外
+### 5.3 `TraceLogFactory`（公共 LogFactory 装饰器，`implements cn.aifei.log.LogFactory`）：框架类型例外
 
 ```java
 public class TraceLogFactory implements LogFactory {
@@ -146,11 +146,11 @@ public class TraceLogFactory implements LogFactory {
 
 | 项 | 契约 |
 | --- | --- |
-| 构造 | `delegate == null` → `IllegalArgumentException`；**delegate 必须显式给定**（javadoc 声明：避免自包装造成无限递归——`new TraceLogFactory(new TraceLogFactory(...))` 或包自身工厂属使用方错误，模块不检测不防护） |
-| 三个 `getLog` | 返回 `new TraceLog(delegate.getLog(...))`——每次取用新建装饰器（TraceLog 无状态，成本为零） |
-| 用法 | `settings.setLogFactory(new TraceLogFactory(new Slf4jLogFactory()))` / `new TraceLogFactory(new Log4jLogFactory())`——与 aifei-log 各工厂天然兼容；适配器由消费方经 aifei 自带，本模块不造日志 |
+| 构造 | `delegate == null` → `IllegalArgumentException`；**delegate 必须显式给定**（javadoc 声明避免自包装造成无限递归，如 `new TraceLogFactory(new TraceLogFactory(...))`；包自身工厂属使用方错误，模块不检测不防护） |
+| 三个 `getLog` | 返回 `new TraceLog(delegate.getLog(...))`：每次取用新建装饰器（TraceLog 无状态，成本为零） |
+| 用法 | `settings.setLogFactory(new TraceLogFactory(new Slf4jLogFactory()))` / `new TraceLogFactory(new Log4jLogFactory())`：与 aifei-log 各工厂天然兼容；适配器由消费方经 aifei 自带，本模块不造日志 |
 
-### 5.4 `web.TraceHandler`（公共接入处理器，`extends cn.aifei.core.Handler`）——框架类型例外
+### 5.4 `web.TraceHandler`（公共接入处理器，`extends cn.aifei.core.Handler`）：框架类型例外
 
 ```java
 public class TraceHandler<I extends Input, O extends Output> extends Handler<I, O> {
@@ -170,7 +170,7 @@ public class TraceHandler<I extends Input, O extends Output> extends Handler<I, 
 | 无参构造 | **纯生成模式**：不提取上游 TraceId，每个请求直接生成新 TraceId |
 | 提取构造 | `TraceHandler(Function<I, String> extractor)`，`extractor` 为 `final` 字段；传 `null` 等价纯生成模式（容忍历史写法，文档与示例一律用无参构造） |
 | `handle` 执行序 | ① extractor 非 null 时调 `extractor.apply(input)`；② `TraceKit.init(traceId)` 绑定（含回退语义）；③ `next != null` 时透传下游；④ **finally 中 `TraceKit.clear()`** |
-| extractor 异常 | **吞掉并回退为新生成的 TraceId**——任何路径下 trace 失败不影响业务请求 |
+| extractor 异常 | **吞掉并回退为新生成的 TraceId**：任何路径下 trace 失败不影响业务请求 |
 | 下游异常 | **原样向上传播**（不捕获、不包装）；finally 照常清理 |
 | `next == null` | 安全结束（框架 `Handler` 的 `next` 为 protected 字段（aifei-all 1.1.2），子类跨包可直接访问，官方同形态） |
 | 链上位置 | **必须第一个 addHandler**，才能覆盖全部下游 Handler（javadoc 与 README 写明） |
@@ -181,15 +181,15 @@ public class TraceHandler<I extends Input, O extends Output> extends Handler<I, 
 - 返回 null 或空白 → 回退生成新 TraceId；
 - 抛出任何异常 → 被吞掉并回退生成新 TraceId（trace 失败不影响业务请求）；
 - 返回非空白值 → 按原值绑定（`TraceKit.init` 先 trim），**模块不校验格式**；
-- `cn.aifei.core.Input` 公开接口**只有参数读取能力，无 header 访问**（官方已核实）：跨服务透传（如 `X-Trace-Id` 请求头）需业务侧自定义 Input 实现暴露 header 后在此提取——本模块不做任何「万能提取器」。
+- `cn.aifei.core.Input` 公开接口**只有参数读取能力，无 header 访问**（官方已核实）：跨服务透传（如 `X-Trace-Id` 请求头）需业务侧自定义 Input 实现暴露 header 后在此提取。本模块不做任何「万能提取器」。
 
 ### 5.5 公共面计数口径（供门禁复用）
 
 「根包公共类型」= `src/main/java/cn/hg/aifei/trace/` 目录**直接子级的 `.java` 文件**（不含子包）：
 
-`TraceKit.java` / `TraceLogFactory.java` —— **精确 2 个公共类型**；同目录另有包级可见的 `TraceLog.java`（根包直接子文件共 3 个）。
+`TraceKit.java` / `TraceLogFactory.java`：**精确 2 个公共类型**；同目录另有包级可见的 `TraceLog.java`（根包直接子文件共 3 个）。
 
-「web 包公共类型」= `src/main/java/cn/hg/aifei/trace/web/` 目录**直接子级 `.java` 文件**：`TraceHandler.java` —— **精确 1 个**。
+「web 包公共类型」= `src/main/java/cn/hg/aifei/trace/web/` 目录**直接子级 `.java` 文件**：`TraceHandler.java`，**精确 1 个**。
 
 全模块主源文件合计 **4 个**。
 
@@ -254,12 +254,12 @@ cn.hg.aifei.trace.web      接入包：1 公共类型（Handler 链接入）
 
 ### 7.1 行为契约要点速查
 
-- **ThreadLocal 刻意不继承**：`InheritableThreadLocal` 被否决（线程池复用串号）；跨线程必须手动传递（§8.3）。
-- **请求结束必须 clear**：`TraceHandler` 在 finally 保证；手动 `init` 的场景（异步任务）业务自行 try/finally `TraceKit.clear()`。
-- **traceId 绑定前 trim**：`init("  abc  ")` 绑定 `"abc"`；`init("   ")` 走回退生成。
-- **前缀拼装在打印时刻**：Supplier 变体懒求值；String 变体在调用时刻拼接——同一 Log 实例跨线程使用时各自读到各自线程的 TraceId（TraceLog 无状态）。
-- **TraceId 缺失时日志原样透出**：不加空前缀，不报错，不打警告（高频路径零开销）。
-- **TraceHandler 链上位置**：必须第一个 addHandler；下游异常原样传播；finally 清理无条件执行。
+- ThreadLocal 刻意不继承：`InheritableThreadLocal` 被否决（线程池复用串号）；跨线程必须手动传递（§8.3）。
+- 请求结束必须 clear：`TraceHandler` 在 finally 保证；手动 `init` 的场景（异步任务）业务自行 try/finally `TraceKit.clear()`。
+- traceId 绑定前 trim：`init("  abc  ")` 绑定 `"abc"`；`init("   ")` 走回退生成。
+- 前缀拼装在打印时刻：Supplier 变体懒求值；String 变体在调用时刻拼接，同一 Log 实例跨线程使用时各自读到各自线程的 TraceId（TraceLog 无状态）。
+- TraceId 缺失时日志原样透出：不加空前缀，不报错，不打警告（高频路径零开销）。
+- TraceHandler 链上位置：必须第一个 addHandler；下游异常原样传播；finally 清理无条件执行。
 
 ### 7.2 异常语义表（全部失败路径，无遗漏）
 
@@ -311,9 +311,9 @@ AppConfig.config(Settings): settings.setLogFactory(new TraceLogFactory(new Slf4j
 
 ### 8.3 手动传递（线程池 / 异步 / 跨模块，v1 唯一形态）
 
-- **线程池 / 异步**：提交前 `String tid = TraceKit.getTraceId();`，任务体内 `try { TraceKit.init(tid); ... } finally { TraceKit.clear(); }`。
-- **MQ / WS / Job（未来）**：发送端把 `TraceKit.getTraceId()` 写入消息属性/帧头/事件字段（由各模块自身的协议结构承载）；消费端取出后 `TraceKit.init(值)`，处理完 finally clear。**本模块不提供写入口**。
-- **刻意不自动传播的原因**：`InheritableThreadLocal` 在线程池复用下串号（上一任务残留），以及自动传播无法区分「延续链路」与「新链路」——语义决定权必须在提交/消费代码里显式表达。
+- 线程池 / 异步：提交前 `String tid = TraceKit.getTraceId();`，任务体内 `try { TraceKit.init(tid); ... } finally { TraceKit.clear(); }`。
+- MQ / WS / Job（未来）：发送端把 `TraceKit.getTraceId()` 写入消息属性/帧头/事件字段（由各模块自身的协议结构承载）；消费端取出后 `TraceKit.init(值)`，处理完 finally clear。**本模块不提供写入口**。
+- 刻意不自动传播的原因：`InheritableThreadLocal` 在线程池复用下串号（上一任务残留），以及自动传播无法区分「延续链路」与「新链路」：语义决定权必须在提交/消费代码里显式表达。
 
 ---
 
@@ -483,9 +483,9 @@ sequenceDiagram
 
 ## 10. 架构门禁设计（`ArchitectureBoundaryTest`）
 
-- **位置 / 机制**：`src/test/java/cn/hg/aifei/trace/ArchitectureBoundaryTest.java`；`Files.walk(Paths.get("src/main/java"))` 收集全部 `.java`，按**源码文本**断言（路径分隔符归一化为 `/`）。
-- **执行位置**：**必须在 `aifei-trace/` 根目录**（依赖相对路径 `src/main/java`），不得放宽断言。
-- **关键常量**：
+- 位置 / 机制：`src/test/java/cn/hg/aifei/trace/ArchitectureBoundaryTest.java`；`Files.walk(Paths.get("src/main/java"))` 收集全部 `.java`，按**源码文本**断言（路径分隔符归一化为 `/`）。
+- 执行位置：**必须在 `aifei-trace/` 根目录**（依赖相对路径 `src/main/java`），不得放宽断言。
+- 关键常量：
 
 ```java
 private static final Path    SOURCE_ROOT      = Paths.get("src/main/java");
@@ -526,11 +526,11 @@ private static final Set<String> EXPECTED_WEB_TYPES_SET = new LinkedHashSet<>(Ar
 
 | 依赖 | 范围 | 用途 |
 | --- | --- | --- |
-| `cn.aifei:aifei:1.1.2` | **`provided`** | 框架内核：`cn.aifei.log.Log` / `LogFactory`（TraceLog / TraceLogFactory 实现）+ `cn.aifei.core.Handler` / `Input` / `Output`（web 包）。**不向下游传递**，消费方必须自带（README 声明）。**不声明 `cn.aifei:aifei-log`**——其 Log/LogFactory 接口在内核 `cn.aifei:aifei` 中，随 aifei 提供（已核实本地仓库 1.1.2 内含 `cn/aifei/log/{Log,LogFactory,LogKit}.class`） |
+| `cn.aifei:aifei:1.1.2` | **`provided`** | 框架内核：`cn.aifei.log.Log` / `LogFactory`（TraceLog / TraceLogFactory 实现）+ `cn.aifei.core.Handler` / `Input` / `Output`（web 包）。**不向下游传递**，消费方必须自带（README 声明）。**不声明 `cn.aifei:aifei-log`**：其 Log/LogFactory 接口在内核 `cn.aifei:aifei` 中，随 aifei 提供（已核实本地仓库 1.1.2 内含 `cn/aifei/log/{Log,LogFactory,LogKit}.class`） |
 | `junit:junit:4.13.2` | `test` | 单元测试与架构门禁 |
 
-- **零第三方 compile / optional**：不引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止——模块只面向 `cn.aifei.log` 接口）。
-- **零 DB**：全模块禁 `import java.sql.`。
+- 零第三方 compile / optional：不引入任何日志绑定（`slf4j` / `logback` / `log4j` 一律禁止：模块只面向 `cn.aifei.log` 接口）。
+- 零 DB：全模块禁 `import java.sql.`。
 - pom 对齐 `aifei-http/pom.xml` 模板：`maven-compiler-plugin`（source/target 1.8、UTF-8）+ `maven-surefire-plugin`（`workingDirectory = ${project.basedir}`，门禁依赖相对路径）。
 - **验证命令**（模块根目录）：
 
@@ -545,15 +545,15 @@ mvn dependency:tree                                  # 断言：仅 aifei(provid
 
 ## 13. `aifei-trace-demo`（示例工程，平级目录，不随模块发布）
 
-- **位置**：`aifei-trace-demo/`（仓库根、与 `aifei-trace/` 平级）；端口 **18130**（18110 job-demo / 18120 http-demo 顺延）；依赖 `io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` + `cn.aifei:aifei`（demo 自带，验证模块 `provided` 口径）。
-- **形态**：`aifei-http-demo` 同款——零构建静态层单页（`src/main/webapp/view/demo/index.html` + `assets/{js,css}`）+ HIO + `DemoService` + `DemoAppConfig`；`start-demo.bat` / `stop-demo.bat`。
-- **演示场景（4 个）**：
-  1. **当前请求 traceId 实时展示**：`DemoService` 经 HIO 返回 `TraceKit.getTraceId()`，页面显示——验证 TraceHandler 绑定与 finally 清理（刷新页面 traceId 每次变化）。
-  2. **TraceLogFactory 装配演示**：`DemoAppConfig` 中 `settings.setLogFactory(new TraceLogFactory(new ConsoleLogFactory()))`；`ConsoleLog` / `ConsoleLogFactory` 为 demo 内部极简实现（`System.out` 输出，**不引任何 slf4j/log4j 绑定**）；页面触发一条业务日志并展示控制台输出样本——验证 `[traceId] ` 前缀贯通。
-  3. **线程池手动传递演示**：页面触发异步任务，任务内 `TraceKit.init(parentTraceId)` 后返回子线程视角 traceId——验证 §8.3 指引可行性与「同一 traceId」结果。
-  4. **提取演示**：demo 的 Input 实现暴露 `X-Trace-Id` 请求头，`TraceHandler` 的提取函数为 `in -> in.getHeader("X-Trace-Id")`，页面提供「携带自定义 X-Trace-Id 发请求」入口——验证提取上游透传 + 空白/缺失回退生成两条路径。
-- **端点**：`/trace/demo/page`（页面）、`/trace/demo/state`（装配快照）、`/trace/demo/current`、`/trace/demo/log`、`/trace/demo/log/clear`、`/trace/demo/async`、`/trace/demo/extract`。
-- **离线可跑**：页面零外网请求；启动即用，无外部服务依赖。
+- 位置：`aifei-trace-demo/`（仓库根、与 `aifei-trace/` 平级）；端口 **18130**（18110 job-demo / 18120 http-demo 顺延）；依赖 `io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` + `cn.aifei:aifei`（demo 自带，验证模块 `provided` 口径）。
+- 形态：`aifei-http-demo` 同款：零构建静态层单页（`src/main/webapp/view/demo/index.html` + `assets/{js,css}`）+ HIO + `DemoService` + `DemoAppConfig`；`start-demo.bat` / `stop-demo.bat`。
+- 演示场景（4 个）：
+  1. **当前请求 traceId 实时展示**：`DemoService` 经 HIO 返回 `TraceKit.getTraceId()`，页面显示该值，验证 TraceHandler 绑定与 finally 清理（刷新页面 traceId 每次变化）。
+  2. **TraceLogFactory 装配演示**：`DemoAppConfig` 中 `settings.setLogFactory(new TraceLogFactory(new ConsoleLogFactory()))`；`ConsoleLog` / `ConsoleLogFactory` 为 demo 内部极简实现（`System.out` 输出，**不引任何 slf4j/log4j 绑定**）；页面触发一条业务日志并展示控制台输出样本：验证 `[traceId] ` 前缀贯通。
+  3. **线程池手动传递演示**：页面触发异步任务，任务内 `TraceKit.init(parentTraceId)` 后返回子线程视角 traceId，验证 §8.3 指引可行性与「同一 traceId」结果。
+  4. **提取演示**：demo 的 Input 实现暴露 `X-Trace-Id` 请求头，`TraceHandler` 的提取函数为 `in -> in.getHeader("X-Trace-Id")`，页面提供「携带自定义 X-Trace-Id 发请求」入口：验证提取上游透传 + 空白/缺失回退生成两条路径。
+- 端点：`/trace/demo/page`（页面）、`/trace/demo/state`（装配快照）、`/trace/demo/current`、`/trace/demo/log`、`/trace/demo/log/clear`、`/trace/demo/async`、`/trace/demo/extract`。
+- 离线可跑：页面零外网请求；启动即用，无外部服务依赖。
 - **不得**因页面需求回头要求模块新增公共 API。
 
 ---
@@ -581,7 +581,7 @@ mvn dependency:tree                                  # 断言：仅 aifei(provid
 
 ---
 
-> **一句话总览**：`io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` 单模块 —— 3 个公共类型（`TraceKit` / `TraceLogFactory` + `web.TraceHandler`）与 1 个包级 `TraceLog`，无 Plugin、无配置、无 internal、无异常体系；ThreadLocal 上下文、UUID 生成、前缀拼装各只有一个定义点；日志经 `TraceLogFactory` 装饰任意 LogFactory 贯通，Web 经 `TraceHandler`（无参纯生成，或内联 `Function` 提取）绑定/清理；跨模块传播 v1 不做，手动传递指引进 README。
+> **一句话总览**：`io.github.gollyhu:aifei-trace:1.0.0-SNAPSHOT` 单模块：3 个公共类型（`TraceKit` / `TraceLogFactory` + `web.TraceHandler`）与 1 个包级 `TraceLog`，无 Plugin、无配置、无 internal、无异常体系；ThreadLocal 上下文、UUID 生成、前缀拼装各只有一个定义点；日志经 `TraceLogFactory` 装饰任意 LogFactory 贯通，Web 经 `TraceHandler`（无参纯生成，或内联 `Function` 提取）绑定/清理；跨模块传播 v1 不做，手动传递指引进 README。
 
 ## 极简设计取舍
 

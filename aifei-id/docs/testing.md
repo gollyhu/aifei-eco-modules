@@ -197,12 +197,12 @@ stop-demo.bat
 
 | # | 未覆盖项 | 理由 | 影响 / 建议 |
 | --- | --- | --- | --- |
-| 1 | `LockWorkerIdSource` 内部「续期失败 → `healthy=false`」与线程名 / 周期 / `close()` join 逻辑 | 真实续期周期下限 1000ms，离线纪律不允许秒级等待；`FakeLockStore.renew` 恒成功 | 「拒发号」语义已由 `FakeWorkerIdSource#breakLease()`（消息 E）覆盖，但**置位逻辑本身**未被断言。建议给 `FakeLockStore` 增加 `renewFails()` 并把租约配置到 1000ms 上界内可控验证（或用可注入时钟的线程替代），否则该分支靠评审保证 |
+| 1 | `LockWorkerIdSource` 内部「续期失败 → `healthy=false`」与线程名 / 周期 / `close()` join 逻辑 | 真实续期周期下限 1000ms，离线纪律不允许秒级等待；`FakeLockStore.renew` 恒成功 | 「拒发号」语义已由 `FakeWorkerIdSource#breakLease()`（消息 E）覆盖，但**置位逻辑本身**未被断言。建议给 `FakeLockStore` 增加 `renewFails()` 并把租约配置到 1000ms 上界内可控验证（或用可注入时钟的线程替代），否则该分支只能靠人工核对 |
 | 2 | **§7.5 场景 20 的日志内容**（`close()` 时 `Lock#release()` 抛异常后写入的 `log.error` 文本） | 容错行为已由 `IdPluginTest.stopSwallowsReleaseFailureWithoutLogFactory` 覆盖（含日志门面未装配路径）；日志文本不属 §7.6 契约 | 无需补充 |
 | 3 | `internal.IdDeps#requireSharedCounter`（`CounterKit.use()` + `supportsCas()` 校验）无独立用例 | 仅经 `IdPluginTest` 的 `cache` 来源 / 号段分支间接执行；`CacheKit` / `CounterKit` 的真实装配错误路径（消息 P）已由装配用例覆盖 | `supportsCas()` 校验路径已由 `IdPluginTest#notSharedBackendFailsWithMessageH` 固化，本条仅保留说明，不单列用例 |
 | 4 | **真 Redis 的端到端路径**（`CacheSegmentStore` 真实 `INCRBY`、`LockWorkerIdSource` 真实抢占 + 续期、TTL 过期触发的号段回退） | 无集成用例、pom 无 `redis.integration` 开关；离线单测用脚本化 `FakeCounter` / `FakeLockStore` | 单元层已覆盖「参数下传 + 返回值语义 + 失败包装 + 回退检测」；真后端语义（原子性、TTL 续期、跨实例空洞）**未验证**，属 v1 已知缺口 |
 | 5 | `IdDeps` 的 `LinkageError` 分支 | `HidingClassLoader` 只伪装 `ClassNotFoundException` | 防「类存在但依赖缺失」的场景，风险极低 |
-| 6 | 断网 `mvn clean verify`（AC-14 的断网口径） | 复验环境未切网；旁证为门禁 ⑭（测试源码无外网 URL）+ 测试桩零外部服务 + 依赖树无网络客户端 | 建议在发布前于断网 / `-o` 离线模式再跑一次全量确认 |
+| 6 | 断网 `mvn clean verify`（AC-14 的断网口径） | 当前验证环境未断网；旁证为门禁 ⑭（测试源码无外网 URL）+ 测试桩零外部服务 + 依赖树无网络客户端 | 建议在发布前于断网 / `-o` 离线模式再跑一次全量确认 |
 
 > 以上均**不改变**契约语义；新增公共类型或放宽门禁须先改 `docs/design.md` §5 / §10，再改断言。
 
@@ -214,7 +214,7 @@ stop-demo.bat
 | --- | --- | --- |
 | 表结构 / `Db+Row` / `Generator` 产物 / SQL 安全 / 事务回滚 | 不适用 | 零 DB；门禁 ⑤ 反向断言全模块无 `import java.sql.` |
 | `@Path` Service / HIO / 路由 / 拦截器 | 不适用 | 模块本体无入站 HTTP 面（design.md §1.1）；HTTP 只在 demo，见 §6 |
-| 前端页面与原型基线门禁 | 不适用 | demo 单页由前端直接实装，不经原型与 QA 基线门禁（design.md） |
+| 前端页面与原型基线门禁 | 不适用 | demo 单页直接实装，不经原型基线（design.md） |
 | 多实现契约测试基类（`XxxContractTest` 继承式） | 部分适用 | 两个生成器共享 `IdGenerator` 契约，但二者语义不同（雪花按毫秒、号段按存储），共同底线已在 design.md §7.1/§7.4 分列并由各自测试类核验；号段唯一存储由 `CacheSegmentStoreTest`（`FakeCounter`）与 `SegmentIdGeneratorTest`（脚本化 `FakeCounter`）交叉覆盖，未单列契约基类 |
 
 ---

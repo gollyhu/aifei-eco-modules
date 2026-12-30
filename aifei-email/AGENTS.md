@@ -4,13 +4,13 @@
 
 ## 专属硬约束
 
-- **包边界（`ArchitectureBoundaryTest` 强制，不得放宽）**：根包 `cn.hg.aifei.email` 精确 4 个公共类型（`EmailClient` / `EmailKit` / `EmailMessage` / `EmailException`，文件名集合精确相等，无 `spi` 包）；`javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` 只在 `internal.smtp`；`cn.aifei.*` 只在 `aifei` 包；根包公共签名零第三方 / 零框架类型。
-- **四层 import 白名单单向**：根包只引 JDK 与本模块类型；`internal` 不引 JavaMail；`internal.smtp` 不引 `cn.aifei.*`。
-- **零泄漏**：全模块禁 `java.sql.*` / `io.undertow.*` / `org.slf4j.*`（含测试）；pom 不声明 DB 坐标与日志绑定实现。主源码与测试源码的类型文件名不得含 `Mail`。
-- **技术路线（JavaMail 直接实现，不得替换）**：发送一律经 `SmtpEmailClient`（`Session` + `MimeMessage` + `javax.mail.Transport.send`）；不引入第二套 SMTP 实现、不引 starter / solon 插件。`com.sun.mail:javax.mail:1.6.2` 为 `optional`（消费方显式引入），`cn.aifei:aifei:1.1.2` 为 `provided`；缺失时 `EmailPlugin.start()` 抛可读 `EmailException`，不裸抛 `NoClassDefFoundError`。
-- **注入单例**：一律注册动态委托代理 `internal/DefaultEmailClientProxy`（每次现取 `EmailChannelManager.defaultClient()`）；禁止把具体 `EmailClient` 实例注册进 `AopKit` 单例。注册用类级双检（`synchronized (EmailPlugin.class)`）。
-- **同步发送**：不新增异步 API、不建线程池、不做重试、不做存储；附件字节经 `ByteArrayDataSource` 内存直传，不落盘、不建临时文件；每次 `send` 新建 `MimeMessage`。
-- **依赖与许可证**：`cn.aifei:aifei:1.1.2` `provided`（消费方自带，仅 `aifei` 包引用）；`com.sun.mail:javax.mail:1.6.2` `optional`（唯一内核，传递 `javax.activation:activation:1.1`）；`junit:junit:4.13.2` `test`；不声明任何日志绑定。`javax.mail:1.6.2`（CDDL 1.1 + GPL 2.0 with CPE）与 `javax.activation:1.1`（CDDL 1.0 + GPL 2.0 with CPE）法务已确认 CPE 豁免可接受；许可声明落在 `LICENSE` / `NOTICE` / `README.md`，登记依据见 `docs/design.md` §10。升级版本、改范围或新增传递依赖须同步更新这三处声明与 `docs/design.md` 登记条目。
+- 包边界（`ArchitectureBoundaryTest` 强制，不得放宽）：根包 `cn.hg.aifei.email` 精确 4 个公共类型（`EmailClient` / `EmailKit` / `EmailMessage` / `EmailException`，文件名集合精确相等，无 `spi` 包）；`javax.mail.*` / `javax.activation.*` / `com.sun.mail.*` 只在 `internal.smtp`；`cn.aifei.*` 只在 `aifei` 包；根包公共签名零第三方 / 零框架类型。
+- 四层 import 白名单单向：根包只引 JDK 与本模块类型；`internal` 不引 JavaMail；`internal.smtp` 不引 `cn.aifei.*`。
+- 零泄漏：全模块禁 `java.sql.*` / `io.undertow.*` / `org.slf4j.*`（含测试）；pom 不声明 DB 坐标与日志绑定实现。主源码与测试源码的类型文件名不得含 `Mail`。
+- 技术路线（JavaMail 直接实现，不得替换）：发送一律经 `SmtpEmailClient`（`Session` + `MimeMessage` + `javax.mail.Transport.send`）；不引入第二套 SMTP 实现、不引 starter / solon 插件。`com.sun.mail:javax.mail:1.6.2` 为 `optional`（消费方显式引入），`cn.aifei:aifei:1.1.2` 为 `provided`；缺失时 `EmailPlugin.start()` 抛可读 `EmailException`，不裸抛 `NoClassDefFoundError`。
+- 注入单例：一律注册动态委托代理 `internal/DefaultEmailClientProxy`（每次现取 `EmailChannelManager.defaultClient()`）；禁止把具体 `EmailClient` 实例注册进 `AopKit` 单例。注册用类级双检（`synchronized (EmailPlugin.class)`）。
+- 同步发送：不新增异步 API、不建线程池、不做重试、不做存储；附件字节经 `ByteArrayDataSource` 内存直传，不落盘、不建临时文件；每次 `send` 新建 `MimeMessage`。
+- 依赖与许可证：`cn.aifei:aifei:1.1.2` `provided`（消费方自带，仅 `aifei` 包引用）；`com.sun.mail:javax.mail:1.6.2` `optional`（唯一内核，传递 `javax.activation:activation:1.1`）；`junit:junit:4.13.2` `test`；不声明任何日志绑定。`javax.mail:1.6.2`（CDDL 1.1 + GPL 2.0 with CPE）与 `javax.activation:1.1`（CDDL 1.0 + GPL 2.0 with CPE）法务已确认 CPE 豁免可接受；许可声明落在 `LICENSE` / `NOTICE` / `README.md`，登记依据见 `docs/design.md` §10。升级版本、改范围或新增传递依赖须同步更新这三处声明与 `docs/design.md` 登记条目。
 
 ## 唯一定义点（不得复制）
 
@@ -34,7 +34,7 @@
 
 ## 按任务阅读
 
-修改前必须阅读下表中与任务相关的章节，并按变更影响范围核对实际入口、调用方和测试。链接中的规范按适用范围执行，与本文件同样有效。发现需求、文档、代码或测试不一致时，先核实行为与业务依据，再按架构极简、代码简洁及正确性比较方案，同步修正相关内容；不将代码现状或测试断言自动视为正确方案。上述硬约束仍仅可由用户明确要求改变。
+改动前按任务范围读下表中的章节，并按变更影响范围核对实际入口、调用方和测试；发现需求、文档、代码或测试不一致时，先核实行为与业务依据再一并修正。上述硬约束仅可由用户明确要求改变。
 
 | 任务范围 | 必读内容 |
 | --- | --- |
@@ -51,15 +51,6 @@
 在 `aifei-email/` 根目录执行：`mvn -o clean verify`；`mvn -o test -Dtest=ArchitectureBoundaryTest`（仅门禁）；`mvn -o dependency:tree`（只含 `docs/design.md` §7.2 允许清单）。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

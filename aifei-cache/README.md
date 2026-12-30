@@ -2,9 +2,9 @@
 
 aifei-cache 是面向 [aifei](https://aifei.cn) 应用的缓存与计数组件。业务代码只依赖 `Cache` / `Counter` 两个接口，换后端只改配置、不改代码。
 
-- **一个实例** = 一个 `Cache` 及其派生的 `Counter`；默认实例用 `@Inject` 注入，具名实例用 `CacheKit.use(name)` 取。
-- 名字分三层：**缓存名**（业务分区）、**键**（业务主键）、**命名空间**（同一存储上区分不同应用）。
-- 两种后端：`caffeine`（进程内）与 `jedis`（Redis），只改 `cache.type` 即可切换。
+- 一个实例包含一个 `Cache` 及其派生的 `Counter`；默认实例用 `@Inject` 注入，具名实例用 `CacheKit.use(name)` 取。
+- 名字分三层：缓存名（业务分区）、键（业务主键）、命名空间（同一存储上区分不同应用）。
+- 两种后端：`caffeine`（进程内）与 `jedis`（Redis），切换只改 `cache.type`。
 
 ## 快速上手
 
@@ -18,7 +18,7 @@ aifei-cache 是面向 [aifei](https://aifei.cn) 应用的缓存与计数组件�
 </dependency>
 ```
 
-Caffeine、Jedis、Fury 是**可选依赖**，用哪个后端就加哪个；组件编译目标为 Java 8。
+Caffeine、Jedis、Fury 是可选依赖，用哪个后端就加哪个；组件编译目标为 Java 8。
 
 | 后端 | 再添加这些依赖 |
 | --- | --- |
@@ -52,7 +52,7 @@ public void config(Plugins plugins) {
 @Inject Counter counter;
 ```
 
-配置写错的表现是**应用启动失败**（异常从 `CachePlugin.start()` 抛出），不会带着半套配置跑起来。
+配置写错即应用启动失败（异常从 `CachePlugin.start()` 抛出），不会带着半套配置运行。
 
 ## 五个概念
 
@@ -178,12 +178,12 @@ long failures = counter.increaseAndRefreshTtl("login-fail", userId, 1, 900);
 
 | 键 | 必填性 / 默认 | 说明 |
 | --- | --- | --- |
-| `cache.type` | **必填** | 后端：`jedis` \| `caffeine`，严格小写 |
+| `cache.type` | 必填 | 后端：`jedis` \| `caffeine`，严格小写 |
 | `cache.namespace` | 可选，`aifei` | 存储中所有键的公共前缀；不得含 `:` |
 | `cache.ttlMillis` | 可选，`60000` | 默认 TTL，单位毫秒，范围 1 ~ 2147483647000 |
 | `cache.cacheNull` | 可选，`false` | 是否缓存 `null` 否定结果 |
 | `cache.jedis.uri` | — | Redis 连接 URI，一键带 user / password / database；配置后 `host` / `port` 被忽略，显式 `ssl` / `resp3` / `database` / `user` / `password` 仍优先 |
-| `cache.jedis.allowedPackages` | 空 | Fury 反序列化白名单，逗号分隔；**只认根级**，出现空项即启动失败 |
+| `cache.jedis.allowedPackages` | 空 | Fury 反序列化白名单，逗号分隔；只认根级，出现空项即启动失败 |
 | `cache.caffeine.maxSize` | 可选，`10000` | 进程内条目上限；必须大于 0 |
 | `cache.names` | 可选，空 | 扩展实例名单，逗号分隔；每个名字都要配一段以 `cache.<实例名>.` 为前缀的配置 |
 
@@ -205,10 +205,10 @@ long failures = counter.increaseAndRefreshTtl("login-fail", userId, 1, 900);
 
 ## 极简设计
 
-- **两个接口**：业务只依赖 `Cache` 与 `Counter`，换后端只改 `cache.type`。
-- **两种取用**：`@Inject` 默认实例，`CacheKit.use(name)` / `CounterKit.use(name)` 取具名实例；不引入 Manager、Factory 等中间对象。
-- **语义直白**：写入显式给 TTL（`Duration` 优先，省略时走实例默认）；`false` 只表示「事情没有发生」，存储故障原样抛出。
-- **能力显式声明**：条件操作由 `supportsCas()` 自述，`caffeine` 不静默降级。
-- **规则单一来源**：命名、TTL、校验顺序与异常消息集中在 `internal`，两后端共用同一套判定。
+- 两个接口：业务只依赖 `Cache` 与 `Counter`，换后端只改 `cache.type`。
+- 两种取用：`@Inject` 默认实例，`CacheKit.use(name)` / `CounterKit.use(name)` 取具名实例；不引入 Manager、Factory 等中间对象。
+- 语义直白：写入显式给 TTL（`Duration` 优先，省略时走实例默认）；`false` 只表示事情没有发生，存储故障原样抛出。
+- 能力显式声明：条件操作由 `supportsCas()` 自述，`caffeine` 不静默降级。
+- 规则单一来源：命名、TTL、校验顺序与异常消息集中在 `internal`，两后端共用同一套判定。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。

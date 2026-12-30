@@ -335,7 +335,7 @@ public final class MqKit {
 
 - **建连时机**：**Jedis 连接池**在总线构造内创建但**池懒建连**，故构造期不校验连通性（「启动成功」≠「Redis 可达」，§5.6 B12）；**消费者延迟到首次订阅**（`onSubscribe` 挂钩）——创建消费组并启动**拉取循环线程**（按 `BLOCK_MILLIS` 阻塞读，`claim-enabled` 时空闲回收）。
 - **投递 / 消费映射**：`publish` 追加到流（`maxlen` 生效），`messageId` 取**流条目 ID**（`毫秒-序号`，broker 生成）；拉取按批（`READ_COUNT`）逐条按本地登记顺序回调（监听器异常就地隔离，A4）；位点 = 各消费者的 pending 列表；**流条目固定以单一字段 `payload` 承载原始字节**（常量 `PAYLOAD_FIELD` 在 `RedisStreamMessageBus`，投递与读取共用，不引入序列化层）；`unsubscribe` 只解除本地登记（不删消费者、不删流，§5.6 B10）。
-- **真机验证状态**：**未做真机 broker 验证**（本模块当前仅 `rabbitmq` 已真机验证，见 §4.8）；待验证项为 `start-mode` 两种起始语义与 pending 回收（含回收后是否重复派发）。
+- **真机验证状态**：未做真机 broker 验证（本模块仅 `rabbitmq` 已真机验证，见 §4.8）；`start-mode` 两种起始语义与 pending 回收（含回收后是否重复派发）同样未验证。
 
 ---
 
@@ -671,11 +671,11 @@ public final class BusClient implements MqClient { /* 3 个 send 重载 + subscr
 | B15 | 逐条消息属性 | **仅配置域**：`maxlen`（近似裁剪）。 |
 | B16 | 凭据 / 认证 | **仅配置域**：`username` / `password` / `database`。 |
 
-> **待验证项（诚实标注）**：① MQTT v3/v5 的**启动期 fail-fast 建连**、`clean-session` / `clean-start` + 会话过期、通配过滤器的实际匹配面；② Kafka 的 `auto-offset-reset=earliest` 实际起点与 rebalance 行为；③ Redis Streams 的 `start-mode` 两种起始与 **pending 回收是否重复派发**；④ RocketMQ 的消费位点与消费组 rebalance 行为。以上**均未做真机 broker 验证**（本模块当前**仅 `rabbitmq` 已真机验证**：2026-11-06，CloudAMQP，RabbitMQ 4.3.6），须在具备环境后执行各后端集成测试并回填本表；**RabbitMQ 的拓扑恢复**与「组 = 队列」的竞争消费仍属后端差异行为、不写契约断言。
+> **未做真机验证的行为**：① MQTT v3/v5 的**启动期 fail-fast 建连**、`clean-session` / `clean-start` + 会话过期、通配过滤器的实际匹配面；② Kafka 的 `auto-offset-reset=earliest` 实际起点与 rebalance 行为；③ Redis Streams 的 `start-mode` 两种起始与 **pending 回收是否重复派发**；④ RocketMQ 的消费位点与消费组 rebalance 行为。以上**均未做真机 broker 验证**（本模块**仅 `rabbitmq` 已真机验证**：2026-11-06，CloudAMQP，RabbitMQ 4.3.6），须在具备环境后以对应后端集成测试确认；**RabbitMQ 的拓扑恢复**与「组 = 队列」的竞争消费仍属后端差异行为、不写契约断言。
 
 ### 5.7 公共面准入判据（(A) 与公共方法签名的门槛）
 
-**准入判据**：公共 API 的**每个参数**、共同底线 (A) 的**每条条款**，都必须能被**每一个后端有意义地实现**；只能被部分后端实现的概念（消费组、分区、QoS、保留消息等**后端特有概念**）**不得**进入 (A)，也**不得**进入公共方法签名——只能落在 **(B) 允许差异**、**(C) 后端落点**或**配置域**（`mq.<type>.*`）。该判据源于引入第二个后端时暴露的 6 类「内存后端专属却被写成普适断言」问题（B12 连通性 / B1·B2 同步投递 / B6 无订阅者 / B7 `messageId` / B4 恰好一次 / A6 运行时故障边界）。
+**准入判据**：公共 API 的**每个参数**、共同底线 (A) 的**每条条款**，都必须能被**每一个后端有意义地实现**；只能被部分后端实现的概念（消费组、分区、QoS、保留消息等**后端特有概念**）**不得**进入 (A)，也**不得**进入公共方法签名——只能落在 **(B) 允许差异**、**(C) 后端落点**或**配置域**（`mq.<type>.*`）。该判据覆盖 6 类「内存后端专属易被写成普适断言」的维度（B12 连通性 / B1·B2 同步投递 / B6 无订阅者 / B7 `messageId` / B4 恰好一次 / A6 运行时故障边界）。
 
 **落地方式**：新增后端时逐条复核 (A)；若结论要求放宽某条 (A)，先更新本文再改代码。
 
@@ -945,7 +945,7 @@ src/test/java/cn/hg/aifei/mq/
 | `junit:junit:4.13.2` | `test` | 单元测试与架构门禁 |
 
 - **第三方依赖分层**：内存后端**零第三方运行依赖**；6 个客户端以 `optional` 统一声明在 `aifei-mq/pom.xml`、只被实现包使用。**契约层（根包 / `internal` / `aifei`）不得出现任何第三方类型**；`cn.aifei:aifei` 仅 `aifei` 接入包使用；**不引入日志绑定**（`slf4j-api` 只以门面身份随传递依赖出现）。
-- **关键传递依赖**（`mvn dependency:tree` 实测，无需额外显式声明）：
+- **关键传递依赖**（`mvn dependency:tree` 所列，无需额外显式声明）：
   - `rocketmq-client:4.9.7` 子树：`rocketmq-common` / `rocketmq-remoting` / `rocketmq-logging`（皆 4.9.7）、`com.alibaba:fastjson:2.0.66`（其下 `com.alibaba.fastjson2:fastjson2-extension:2.0.66` → `fastjson2:2.0.66`）、`io.netty:netty-all:4.1.65.Final`、`commons-validator:1.7`（另带 commons-beanutils 1.9.4 / commons-digester 2.1 / commons-logging 1.2 / commons-collections 3.2.2）、`org.apache.commons:commons-lang3:3.4`；当前树中未出现 `io.opentracing` 条目。
   - `kafka-clients:3.9.1` 子树：`com.github.luben:zstd-jni:1.5.6-4`、`org.lz4:lz4-java:1.8.0`、`org.xerial.snappy:snappy-java:1.1.10.5`（`runtime`）。
   - `amqp-client:5.21.0` 子树：`org.slf4j:slf4j-api:1.7.36`（只有门面，无任何日志绑定实现）。
@@ -1035,11 +1035,11 @@ private static final Set<String> EXPECTED_BACKEND_TYPES = new LinkedHashSet<>(Ar
         "memory", "rocketmq", "rabbitmq", "mqtt", "mqtt5", "kafka", "redisstream"));
 ```
 
-> 口径说明：**「根包公共类型数量」= `src/main/java/cn/hg/aifei/mq/` 目录的直接子 `.java` 文件数**（子包 `internal` / `aifei` / 各后端实现包均不计入；`isDirectRootFile(path)` 即 `path` 含 `ROOT_PACKAGE` 且其后不含 `/`）。门禁 ⑥ ⑦ 的强度只增不减：⑥ 把 `MqBusFactory.types()` 与实现包目录互相锁定（漏登记 / 多登记即失败），⑦ 已做变异验证——在实现包临时加 `public void subscribe(String topic)` 即失败（7 例跑出 1 失败），还原后复绿。
+> 口径说明：**「根包公共类型数量」= `src/main/java/cn/hg/aifei/mq/` 目录的直接子 `.java` 文件数**（子包 `internal` / `aifei` / 各后端实现包均不计入；`isDirectRootFile(path)` 即 `path` 含 `ROOT_PACKAGE` 且其后不含 `/`）。门禁 ⑥ ⑦ 的强度只增不减：⑥ 把 `MqBusFactory.types()` 与实现包目录互相锁定（漏登记 / 多登记即失败），⑦ 已做变异验证——在实现包临时加 `public void subscribe(String topic)` 即失败。
 
 ### 12.3 契约测试与单元测试（按模块分布）
 
-- `MessageBusContractTest`（abstract）：抽象工厂 `protected abstract AbstractMessageBus newBus();`，并以 `client(bus)` 取 `BusClient` 视图；只覆盖**共同底线**（§5.6 A）：「生产 → 订阅 → 消费」闭环（**只断言「至少收到且内容正确」**）、无订阅者成功（**仅断言 (A) A5 的「`send` 仍成功返回 `SendResult`（含 `messageId`）」；「消息丢弃 / 留存」属 (B) B6，不在该用例断言范围**）、`close()` 幂等、`close()` 后 `send`/`subscribe`/`unsubscribe` 抛 `IllegalStateException`、监听器异常隔离不中断其余订阅者、「取消后不再向该 listener 派发」（`unsubscribe` 生效）、「重复 / 未登记的取消为幂等 no-op」（`unsubscribe` 幂等）、按实例身份移除；为真实后端提供**异步轮询等待钩子**。**投递强度**：基类只断言「**至少收到且内容正确**」，**不得**断言「**恰好一次**」——「恰好一次」属 (B) B4 差异（真实后端 at-least-once、可能重复消费），其强度落**内存专有**子类 `MemoryMessageBusContractTest`。**单主题 FIFO / 多订阅者登记顺序 / `messageId` 递增格式 / 同一消息对象**属 §5.6 (B) 差异，**已移出基类**、放 `MemoryMessageBusContractTest`（见 `docs/testing.md`）。
+- `MessageBusContractTest`（abstract）：抽象工厂 `protected abstract AbstractMessageBus newBus();`，并以 `client(bus)` 取 `BusClient` 视图；只覆盖**共同底线**（§5.6 A）：「生产、订阅到消费」的完整链路（**只断言「至少收到且内容正确」**）、无订阅者成功（**仅断言 (A) A5 的「`send` 仍成功返回 `SendResult`（含 `messageId`）」；「消息丢弃 / 留存」属 (B) B6，不在该用例断言范围**）、`close()` 幂等、`close()` 后 `send`/`subscribe`/`unsubscribe` 抛 `IllegalStateException`、监听器异常隔离不中断其余订阅者、「取消后不再向该 listener 派发」（`unsubscribe` 生效）、「重复 / 未登记的取消为幂等 no-op」（`unsubscribe` 幂等）、按实例身份移除；为真实后端提供**异步轮询等待钩子**。**投递强度**：基类只断言「**至少收到且内容正确**」，**不得**断言「**恰好一次**」——「恰好一次」属 (B) B4 差异（真实后端 at-least-once、可能重复消费），其强度落**内存专有**子类 `MemoryMessageBusContractTest`。**单主题 FIFO / 多订阅者登记顺序 / `messageId` 递增格式 / 同一消息对象**属 §5.6 (B) 差异，**已移出基类**、放 `MemoryMessageBusContractTest`（见 `docs/testing.md`）。
 - `MemoryMessageBusContractTest extends MessageBusContractTest`：`newBus()` 返回 `new MemoryMessageBus(config)`；另承载内存专有用例（含上述被移入的 4 项）。
 - `RocketMqMessageBusContractTest extends MessageBusContractTest`：`newBus()` 返回 RocketMQ 总线；**默认关闭**，`-Drocketmq.integration=true` 开启后须连上 broker（后端不可达时用例失败，**不得**用 `Assume` 掩盖；因 `producer.start()` **不校验**连通性，失败通常出现在**首个 `send` / `subscribe`** 而非 `newBus()` 建总线处，见 §5.6 B12 与 `docs/testing.md`）。
 - **5 个后端子类**（`MqttMessageBusContractTest` / `Mqtt5MessageBusContractTest` / `RabbitMqMessageBusContractTest` / `KafkaMessageBusContractTest` / `RedisStreamMessageBusContractTest`，均 `extends MessageBusContractTest`）：只继承运行**共同底线**、不写后端差异断言；**默认关闭**（各自整类经 `Assume` 跳过），开关为 `-Dmqtt.integration=true` / `-Dmqtt5.integration=true` / `-Drabbitmq.integration=true` / `-Dkafka.integration=true` / `-Dredisstream.integration=true`（沿用既有 `-Drocketmq.integration=true` 范式）；**开启后连不上必须失败**（**不得**用 `Assume` 掩盖）——`kafka` / `redisstream` 客户端懒连接，故障通常延迟到首次收发（见 `docs/testing.md`）。**每个子类固定 10 项**（即共同底线用例数），故 6 个集成子类（RocketMQ + 其余 5 个）合计**跳过 60 项**。

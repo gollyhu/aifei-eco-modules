@@ -14,7 +14,7 @@
 | **单测（日志装饰）** | `TraceLogTest` | 7 | 覆盖 §7.2 场景 7–9：30 打印方法 + 5 开关全覆盖、前缀拼装、TraceId 缺失原样透出、Supplier 打印时刻求值（正反两个时序 + 求值计数器） |
 | **单测（工厂装饰）** | `TraceLogFactoryTest` | 4 | 三个 getLog 包装、端到端前缀贯通、null delegate 拒绝、delegate 构造后不变（反射） |
 | **单测（web 接入）** | `web.TraceHandlerTest` | 6 | 覆盖 §7.2 场景 3–5 / 12：无参构造（纯生成）、提取绑定、空白回退、提取异常吞掉回退、下游异常原样传播 + finally 清理、`next == null` 安全结束 |
-| **测试桩** | `support.RecordingLog` | — | 伪 `cn.aifei.log.Log`：String 变体调用即记录；**Supplier 变体仅暂存不求值**，须显式 `flushPendingSupplier()` 才求值——这是验证「打印时刻读上下文」懒求值契约的关键机制 |
+| **测试桩** | `support.RecordingLog` | — | 伪 `cn.aifei.log.Log`：String 变体调用即记录；**Supplier 变体仅暂存不求值**，须显式 `flushPendingSupplier()` 才求值：这是验证「打印时刻读上下文」懒求值契约的关键机制 |
 
 合计 **40 例**（surefire 口径），全部为 JUnit 4。
 
@@ -44,7 +44,7 @@
 | 12 | `next == null` 安全结束 | `web.TraceHandlerTest.nextNullShouldEndSafely` |
 | 13 | 重复 / 对未绑定线程 clear 幂等 | `TraceKitTest.clearShouldBeIdempotent` |
 
-补充契约点（§7.1 要点）由以下用例覆盖：init 返回值恒为生效值（`TraceKitTest.initShouldReturnEffectiveTraceId`）；生成唯一性（`TraceKitTest.generatedIdsShouldBeUnique`）；Supplier 打印时刻求值（`TraceLogTest.supplierVariantsShouldEvaluateAtPrintTimeForAllLevels` + 正向时序 `supplierShouldReadContextAtFlushNotAtCall`——求值计数器证明调用时刻不求值）；`isXxxEnabled` / `getName` 透传（`TraceLogTest.enabledFlagsAndNameShouldPassThrough`）；纯生成模式与 `TraceHandler` 链透传（`web.TraceHandlerTest.pureGenerationModeShouldGenerate`）。
+补充契约点（§7.1 要点）由以下用例覆盖：init 返回值恒为生效值（`TraceKitTest.initShouldReturnEffectiveTraceId`）；生成唯一性（`TraceKitTest.generatedIdsShouldBeUnique`）；Supplier 打印时刻求值（`TraceLogTest.supplierVariantsShouldEvaluateAtPrintTimeForAllLevels` + 正向时序 `supplierShouldReadContextAtFlushNotAtCall`：求值计数器证明调用时刻不求值）；`isXxxEnabled` / `getName` 透传（`TraceLogTest.enabledFlagsAndNameShouldPassThrough`）；纯生成模式与 `TraceHandler` 链透传（`web.TraceHandlerTest.pureGenerationModeShouldGenerate`）。
 
 ---
 
@@ -63,15 +63,15 @@ javap -verbose target/classes/cn/hg/aifei/trace/TraceKit.class | grep "major ver
 # 全部主 class 应输出 major version: 52
 ```
 
-**surefire 必须在 `aifei-trace/` 模块根目录执行**：`ArchitectureBoundaryTest` 以相对路径 `src/main/java` / `src/test/java` 扫描源码（pom 已设 `workingDirectory = ${project.basedir}`）；在其他目录执行会因「源码目录不存在」而失败——这是设计内的防呆断言，不是环境问题。
+**surefire 必须在 `aifei-trace/` 模块根目录执行**：`ArchitectureBoundaryTest` 以相对路径 `src/main/java` / `src/test/java` 扫描源码（pom 已设 `workingDirectory = ${project.basedir}`）；在其他目录执行会因「源码目录不存在」而失败：这是设计内的防呆断言，不是环境问题。
 
 ---
 
 ## 4. 离线纪律与未覆盖项
 
-- **离线纪律**：全部测试零网络请求。门禁⑩（`testSourcesOfflineOnly`）剥注释后扫描测试源码，代码字面量里的 URL host 只允许 `127.0.0.1` / `localhost`；版权头 gitee 地址在注释中被剥离，不参与判定。断网环境 `mvn clean verify` 全绿（仅 Maven 自身可能查仓库，可配合 `-o` 离线模式）。
-- **无等待**：测试无 `Thread.sleep`、无锁等待；唯一性断言用 1000 次生成采样，毫秒级完成。
-- **已知缺口（均有兜底）**：
+- 离线纪律：全部测试零网络请求。门禁⑩（`testSourcesOfflineOnly`）剥注释后扫描测试源码，代码字面量里的 URL host 只允许 `127.0.0.1` / `localhost`；版权头 gitee 地址在注释中被剥离，不参与判定。断网环境 `mvn clean verify` 全绿（仅 Maven 自身可能查仓库，可配合 `-o` 离线模式）。
+- 无等待：测试无 `Thread.sleep`、无锁等待；唯一性断言用 1000 次生成采样，毫秒级完成。
+- 已知缺口（均有兜底）：
   1. **门禁⑧的「instanceof 模式匹配」片段**：门禁⑧的 javadoc 提及，实现断言清单未含该片段（属 Java 16+ 语法，`javac -source 1.8` 本身会拒编，双保险少一层文本断言，不构成放宽）。
   2. 门禁②的「禁止其余 `cn.aifei.*` 框架包」按前缀枚举（core / log 之外的 `cn.aifei.*` 一律失败），与门禁②口径一致。
   3. **demo 工程**：`aifei-trace-demo` 无自动化测试，以启动后页面实测为准。

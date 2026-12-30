@@ -10,7 +10,7 @@
 - **零联网 / 零容器产物**：`src/test/java` 零 `http://` / `https://` 字面量；`src/main/java` 的 `https://` 只允许出现在 `internal/IjpayGateways.java`；不产出容器构建 / 编排产物，主源码无 `main`。
 - **公共面收敛**：根包固定 4 类型（`IjpayException` / `IjpayClient` / `IjpayKit` / `IjpayNotifyKit`）、`client` 固定 9 通道接口、`spi` 固定 2 类型（`IjpayNotify` 嵌套 `Type` / `IjpayNotifyListener`）；公共面第三方类型集合精确等于 `docs/design.md` §4.1 的 24 项，`cn.aifei.*` 与 `java.util.function.*` 为零，禁 `extends com.*` / `implements com.*`。公共面签名不得出现 `internal.*`，仅 `IjpayKit.java` / `IjpayNotifyKit.java` 可 import `internal.*` 做门面转发；公共面不得出现内部行话。`aifei` 包为非承诺接入层，`internal`（含 `internal.channels`）为内部实现。
 - **不建结果模型**：交易入参 / 返回值 / 异常即 IJPay 契约，不建 `*OrderResult` / `*QueryResult` / `*RefundResult` 值对象，不做结果字段映射、金额换算、字段重命名；模块自判失败抛 `IjpayException`，IJPay / 渠道 SDK 原生异常与错误响应原样透传。
-- **零跨模块依赖**：不得 import `cn.aifei.pay` / `cn.aifei.weixin`，不得修改 `aifei-pay`。
+- **零跨模块依赖**：不得 import `cn.aifei.pay` / `cn.aifei.weixin`。
 
 ## 门禁（`ArchitectureBoundaryTest` + `IjpayDepsBytecodeTest`，不得放宽）
 
@@ -76,7 +76,7 @@
 | 改依赖、公共面或门禁断言 | [门禁清单（ArchitectureBoundary…](docs/design.md#9-门禁清单architectureboundarytest-10-例--passthroughgatetest-2-例--ijpaydepsbytecodetest-2-例)、[依赖清单与缺失探测](docs/design.md#7-依赖清单与缺失探测)、[定位与边界](docs/design.md#1-定位与边界) |
 | 改配置、装配或生命周期 | [配置模型](docs/design.md#6-配置模型)、[装配（IjpayPlugin#start）](docs/design.md#81-装配ijpaypluginstart) |
 | 改行为契约、异常语义或核心流程 | [调用流程](docs/design.md#8-调用流程) |
-| 改唯一定义点或跨文件规则 | [跨文件约定](docs/design.md#11-跨文件约定)、[包结构与唯一定义点](docs/design.md#5-包结构与唯一定义点) |
+| 改唯一定义点或跨文件规则 | [跨文件约定](docs/design.md#10-跨文件约定)、[包结构与唯一定义点](docs/design.md#5-包结构与唯一定义点) |
 | 改测试、用例或验证命令 | [用例清单](docs/testing.md#3-用例清单)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
 | 改 README 接入与对外用法 | [常用用法](README.md#3-常用用法)、[参考](README.md#7-参考)、[注意事项与技术难点](README.md#6-注意事项与技术难点) |
 | 审查架构极简取舍或做交付前复核 | [极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
@@ -86,15 +86,6 @@
 **命令在 `aifei-ijpay/` 根目录执行**：`mvn -o clean verify`；`mvn -o test -Dtest=ArchitectureBoundaryTest`；`mvn -o test -Dtest=PassthroughGateTest`；`mvn -o test -Dtest=IjpayDepsBytecodeTest`；`mvn -o dependency:tree`。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 
 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

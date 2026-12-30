@@ -1,7 +1,6 @@
 # aifei-ijpay 测试文档
 
-> 面向测试维护者：测试策略、测试基础设施、用例清单、验收标准（AC）↔ 用例 ↔ 结果映射、执行命令与结果。
-> 契约事实来源见 [`design.md`](design.md)，需求与验收标准见 [`prd.md`](prd.md)。
+> 面向测试维护者：测试策略、测试基础设施、用例清单、验收标准（AC）↔ 用例 ↔ 结果映射、执行命令与结果。契约事实来源见 [`design.md`](design.md)。
 
 ---
 
@@ -9,14 +8,14 @@
 
 | 维度 | 做法 |
 | --- | --- |
-| **零外网** | `src/test/java` 不出现 `http://` / `https://` 字面量（门禁 `a04OfflineOnly` 扫描）；需要网关地址时复用主源码 `IjpayGateways` 常量或由 `"https" + "://"` 拼接；单测只做本地密码学运算、配置解析与对象透传断言，不发起任何网络请求 |
-| **密钥与证书现场生成** | `IjpayTestCrypto` 在运行期生成 2048 位 RSA 密钥对（旧 / 新两组）与自签 X.509 证书（固定 CN、固定序列号、有效期 2020–2040），并提供签名侧工具；仓库内不存放任何凭据 / 二进制夹具 |
-| **签名侧独立判据** | 支付宝待签串按公开规范独立实现（键名升序、跳过空键空值、排除 `sign` / `sign_type`）；Stripe 签名按 `t=<秒>.<payload>` 的 HMAC-SHA256 独立计算；PayPal 签名按 `transmissionId\|transmissionTime\|webhookId\|crc32(body)` 用 JDK `Signature("SHA256withRSA")` 生成；QQ / 银联 / XPay 用 `WxPayKit.createSign`，富友用 `FuiYouPayCore.createSign`，京东用 `VerifySignatureUtl.encryptMerchant`（均为渠道官方签名侧工具，不是被测模块代码） |
-| **手工桩，不引 mock 框架** | 依赖纪律只允许 `junit:junit` 一项测试依赖。交易委托替身由 `internal.channels` 包内测试类实现各通道内嵌的包级委托接口（`Alipay3Channel.Api` 等），通过包级构造重载注入；`Alipay3TradeApiStub` 是可复用的支付宝 V3 委托桩 |
-| **验签不桩** | 验签始终走渠道原生实现：`AlipaySignature.rsaCheckV1`（V3 / V2）、`StripeClient#constructEvent`、`WxPayKit.verifyNotify`、`VerifySignatureUtl.decryptMerchant`、`FuiYouPayCore.verifyNotify`、PayPal 通道的 JDK `SHA256withRSA` |
-| **状态隔离** | 每个用例前换入全新 `AopFactory`（避免同一 JVM 重复注册单例冲突）、换入 `NoOpLogFactory` 静默日志、`IjpayChannelManager.clear()`、`PayPalApiConfigKit.removeAllApiConfig()`；用例后停止插件并还原环境。PayPal 通道用例在 `finally` 中调用 `unregister()` |
-| **门禁扫描** | `ArchitectureBoundaryTest` + `PassthroughGateTest` 以源码文本扫描（先剥离注释）与反射 / 产物字节码断言包边界、公共面名单与白名单、Java 8 基线、依赖纪律、离线与文档禁用词；路径为模块根相对路径，`surefire` 的 `workingDirectory` 已固定为 `${project.basedir}` |
-| **依赖侧断言** | `IjpayDepsBytecodeTest` 解析 classpath 上的 JAR（必要时按测试执行器清单的 `Class-Path` 展开），逐条读取 `.class` 的 major（跳过 `module-info.class` 与 `META-INF/versions/**`），并断言 `dom4j:2.1.5`、`bcprov-jdk18on:1.86`、`stripe-java:34.1.0`、IJPay 各构件 `3.0.0` 存在且旧坐标 / 旧版本不存在 |
+| 零外网 | `src/test/java` 不出现 `http://` / `https://` 字面量（门禁 `a04OfflineOnly` 扫描）；需要网关地址时复用主源码 `IjpayGateways` 常量或由 `"https" + "://"` 拼接；单测只做本地密码学运算、配置解析与对象透传断言，不发起任何网络请求 |
+| 密钥与证书现场生成 | `IjpayTestCrypto` 在运行期生成 2048 位 RSA 密钥对（旧 / 新两组）与自签 X.509 证书（固定 CN、固定序列号、有效期 2020–2040），并提供签名侧工具；仓库内不存放任何凭据 / 二进制夹具 |
+| 签名侧独立判据 | 支付宝待签串按公开规范独立实现（键名升序、跳过空键空值、排除 `sign` / `sign_type`）；Stripe 签名按 `t=<秒>.<payload>` 的 HMAC-SHA256 独立计算；PayPal 签名按 `transmissionId\|transmissionTime\|webhookId\|crc32(body)` 用 JDK `Signature("SHA256withRSA")` 生成；QQ / 银联 / XPay 用 `WxPayKit.createSign`，富友用 `FuiYouPayCore.createSign`，京东用 `VerifySignatureUtl.encryptMerchant`（均为渠道官方签名侧工具，不是被测模块代码） |
+| 手工桩，不引 mock 框架 | 依赖纪律只允许 `junit:junit` 一项测试依赖。交易委托替身由 `internal.channels` 包内测试类实现各通道内嵌的包级委托接口（`Alipay3Channel.Api` 等），通过包级构造重载注入；`Alipay3TradeApiStub` 是可复用的支付宝 V3 委托桩 |
+| 验签不桩 | 验签始终走渠道原生实现：`AlipaySignature.rsaCheckV1`（V3 / V2）、`StripeClient#constructEvent`、`WxPayKit.verifyNotify`、`VerifySignatureUtl.decryptMerchant`、`FuiYouPayCore.verifyNotify`、PayPal 通道的 JDK `SHA256withRSA` |
+| 状态隔离 | 每个用例前换入全新 `AopFactory`（避免同一 JVM 重复注册单例冲突）、换入 `NoOpLogFactory` 静默日志、`IjpayChannelManager.clear()`、`PayPalApiConfigKit.removeAllApiConfig()`；用例后停止插件并还原环境。PayPal 通道用例在 `finally` 中调用 `unregister()` |
+| 门禁扫描 | `ArchitectureBoundaryTest` + `PassthroughGateTest` 以源码文本扫描（先剥离注释）与反射 / 产物字节码断言包边界、公共面名单与白名单、Java 8 基线、依赖纪律、离线与文档禁用词；路径为模块根相对路径，`surefire` 的 `workingDirectory` 已固定为 `${project.basedir}` |
+| 依赖侧断言 | `IjpayDepsBytecodeTest` 解析 classpath 上的 JAR（必要时按测试执行器清单的 `Class-Path` 展开），逐条读取 `.class` 的 major（跳过 `module-info.class` 与 `META-INF/versions/**`），并断言 `dom4j:2.1.5`、`bcprov-jdk18on:1.86`、`stripe-java:34.1.0`、IJPay 各构件 `3.0.0` 存在且旧坐标 / 旧版本不存在 |
 
 ---
 
@@ -36,8 +35,8 @@
 
 测试源码共 19 个文件：14 个测试类 + 4 个支持类 + 1 个桩。各测试类用例数与覆盖点：
 
-| 测试类 | 用例数 | 覆盖点 | 关键方法 |
-| --- | --- | --- | --- |
+| 测试类 | 用例数 | 覆盖点 |
+| --- | --- | --- |
 | `ArchitectureBoundaryTest` | 10 | 公共面名单精确（根包 4 / client 9 / spi 2）、第三方类型白名单 24 项精确、包边界、Java 8 字节码与语法、依赖 18 项 + exclusion 6 项、无容器产物、文档禁用词、无进程级全局状态（仅 PayPal 通道登记例外）、离线 |
 | `PassthroughGateTest` | 2 | 无交易结果值对象 / 结果映射 / 金额换算 / 响应归一、通道内无 Map 改写；公共签名类型 ⊆ 白名单 ∪ 模块公共类型，无裸 `Object` / `JSONObject` / `okhttp3` / `internal` |
 | `IjpayDepsBytecodeTest` | 2 | classpath 全部 JAR 可加载 class major ≤ 52；坐标锁定（无旧 `dom4j:dom4j` / `bcprov-jdk15on`，锁定版本与 IJPay 3.0.0） |
@@ -80,7 +79,7 @@
 | `AC-11` 依赖纪律 | `ArchitectureBoundaryTest#g06DependencyDiscipline`；`IjpayDepsBytecodeTest#dependencyCoordinatesPinned`、`#classpathClassesAreJava8` | 通过 |
 | `AC-12` 门禁与构建 | `ArchitectureBoundaryTest`（10 例全部）；`PassthroughGateTest`（2 例）；`IjpayDepsBytecodeTest`（2 例）；`mvn -o clean verify` → Tests run: 118, Failures: 0, Errors: 0, Skipped: 0 | 通过 |
 | `AC-13` 错误语义 | `ClientPassthroughTest`（原生异常同一实例原样外抛、null 入参 `IjpayException`）；`IjpayErrorsTest`（全部消息模板与脱敏）；`IjpayChannelConfigTest#shouldMaskInvalidCertificateContent`、`#shouldRejectInvalidCredentialFileReferences`；`ClientContractTest#shouldRejectNullParametersOnAllClients` | 通过 |
-| `AC-14` 并存零互改 | `ArchitectureBoundaryTest#g03NoSqlNoWeixinNoPayNoWxpay`；`git status` 中 `aifei-pay/` 无改动（本次改动仅涉及 `aifei-ijpay/` 与根 `pom.xml`（例外登记在 `aifei-ijpay/docs/design.md` §4.3）） | 通过 |
+| `AC-14` 依赖与包边界 | `ArchitectureBoundaryTest#g03NoSqlNoWeixinNoPayNoWxpay`（零 `java.sql`、零 `cn.aifei.pay` / `cn.aifei.weixin` 引用、零 `IJPay-Servlet-` / `IJPay-WxPay` 构件）；`mvn -o clean verify` | 通过 |
 
 ---
 
@@ -97,7 +96,7 @@ mvn -o dependency:tree                               # 核对 18 项直接依赖
 javap -verbose target/classes/cn/hg/aifei/ijpay/IjpayKit.class | grep major   # 52
 ```
 
-最近一次 `mvn -o clean verify` 结果：
+全量执行结果：
 
 ```text
 Tests run: 118, Failures: 0, Errors: 0, Skipped: 0
@@ -126,10 +125,10 @@ BUILD SUCCESS
 
 ## 6. 离线边界与维护注意
 
-- **不测真实交易网络**：`precreate` / `query` / `refund` 等真实渠道调用属于外部服务集成，默认不执行；本模块单测覆盖「原生对象直出、异常原样外抛、null 入参拦截、验签委托与配置校验」。需要联调时在消费方应用内使用真实凭据与沙箱环境验证。
-- **不改验签走桩**：验签用例依赖渠道原生 API 的本地密码学运算与真实密钥 / 证书；如替换为桩会失去对原生验签委托的覆盖。
-- **Stripe 验签依赖 gson 2.10.1+**：`stripe-java:34.1.0` 的 `constructEvent` 运行时需要 gson 2.10.1；本模块 pom 中 `stripe-java` 声明在 `alipay-sdk-java-v3` 之前，使本地与下游依赖树选中 gson 2.10.1（`alipay-sdk-java-v3` 传递的是 2.9.0）。调整依赖顺序或升级 SDK 后须重新运行 `IjpayDepsBytecodeTest` 与 Stripe 验签用例。
-- **测试凭据仅用于验签算法**：`IjpayTestCrypto` 生成的密钥、证书与签名向量只服务于本模块测试，与任何真实商户无关，不得用于生产。
-- **协议字面量禁令**：新增测试不得在源码中写完整 `http://` / `https://`；需要地址时用字符串拼接或复用主源码常量，否则 `a04OfflineOnly` 失败。
-- **文档同步**：公共行为变更时同步 `docs/design.md`、`README.md` 与本文件的 AC ↔ 用例映射；门禁用例数量只增不减。
-- **已知边界**：`stop()` 后容器已注入字段仍持旧实例（测试只断言门面取用失败与旧实例 `channelName()` 不变）；`paypal` 的 `removeApiConfig(clientId)` 后 `_default_key_` 可能残留（测试在每例后调用 `removeAllApiConfig()` 清理）。
+- 不测真实交易网络：`precreate` / `query` / `refund` 等真实渠道调用属于外部服务集成，默认不执行；本模块单测覆盖「原生对象直出、异常原样外抛、null 入参拦截、验签委托与配置校验」。需要联调时在消费方应用内使用真实凭据与沙箱环境验证。
+- 验签不代以桩：验签用例依赖渠道原生 API 的本地密码学运算与真实密钥 / 证书；替换为桩会失去对原生验签委托的覆盖。
+- Stripe 验签依赖 gson 2.10.1+：`stripe-java:34.1.0` 的 `constructEvent` 运行时需要 gson 2.10.1；本模块 pom 中 `stripe-java` 声明在 `alipay-sdk-java-v3` 之前，使本地与下游依赖树选中 gson 2.10.1（`alipay-sdk-java-v3` 传递的是 2.9.0）。调整依赖顺序或升级 SDK 后须重新运行 `IjpayDepsBytecodeTest` 与 Stripe 验签用例。
+- 测试凭据仅用于验签算法：`IjpayTestCrypto` 生成的密钥、证书与签名向量只服务于本模块测试，与任何真实商户无关，不得用于生产。
+- 协议字面量禁令：新增测试不得在源码中写完整 `http://` / `https://`；需要地址时用字符串拼接或复用主源码常量，否则 `a04OfflineOnly` 失败。
+- 文档同步：公共行为变更时同步 `docs/design.md`、`README.md` 与本文件的 AC ↔ 用例映射；门禁用例数量只增不减。
+- 已知边界：`stop()` 后容器已注入字段仍持旧实例（测试只断言门面取用失败与旧实例 `channelName()` 不变）；`paypal` 的 `removeApiConfig(clientId)` 后 `_default_key_` 可能残留（测试在每例后调用 `removeAllApiConfig()` 清理）。

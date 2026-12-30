@@ -4,10 +4,10 @@
 
 ## 专属硬约束
 
-- **依赖（不可推翻）**：pom 仅 `com.alibaba:easyexcel:3.3.2`（`optional`，唯一第三方内核）与 `junit:junit:4.13.2`（`test`）；模块不声明任何 `cn.aifei` 依赖，源码零 `cn.aifei.*` 引用；不得新增其它第三方依赖、不得引入任何日志绑定（`slf4j-simple` / `logback` / `log4j`；EasyExcel 传递的 `slf4j-api` 仅 API，绑定由消费方自选）；零 DB（禁 `import java.sql.`、不声明 JDBC / 连接池坐标）、零 Web 面（禁 `import io.undertow.`）。
-- **公共面精确 5 类型**：根包 `cn.hg.aifei.excel` 恰 `ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`；不得增删改名，变更须先改 `docs/design.md` §2 并过设计决策。公共签名零第三方类型、零框架类型（只出现 JDK 类型 + 本模块类型；`internal.easyexcel` 类型不得出现在任何公共签名）。
-- **无 provider / 无 SPI / 无 `META-INF/services`**：无自定义转换器 SPI；`@ExcelColumn` 只有 `value` / `index` 两属性，`@ExcelIgnore` 无属性。
-- **类型职责与命名**：`ExcelUtil` 为唯一无状态静态入口（`public final` + 私有无参构造 + 全 `static`，不 implements `AutoCloseable`），收敛全部 11 个公共静态方法（`readAll` / `read` / `write` / `fillTemplate` / `writer` / `template` 各自重载）；`ExcelSession` 为有状态会话对象（`public final implements AutoCloseable`，2 个私有构造 + 包级创建工厂 `openWriter` / `openTemplate`），只出 4 个公共方法 `write` / `fill` / `finish` / `close`，由 `ExcelUtil.writer` / `ExcelUtil.template` 创建；`ExcelUtil` 只出静态方法、不出会话状态，`ExcelSession` 只出会话方法、不出静态入口。本模块无 `Kit` 形态类型。
+- 依赖：pom 仅 `com.alibaba:easyexcel:3.3.2`（`optional`，唯一第三方内核）与 `junit:junit:4.13.2`（`test`）；模块不声明任何 `cn.aifei` 依赖，源码零 `cn.aifei.*` 引用；不得新增其它第三方依赖、不得引入任何日志绑定（`slf4j-simple` / `logback` / `log4j`；EasyExcel 传递的 `slf4j-api` 仅 API，绑定由消费方自选）；零 DB（禁 `import java.sql.`、不声明 JDBC / 连接池坐标）、零 Web 面（禁 `import io.undertow.`）。
+- 公共面精确 5 类型：根包 `cn.hg.aifei.excel` 恰 `ExcelUtil` / `ExcelSession` / `ExcelException` / `ExcelColumn` / `ExcelIgnore`；不得增删改名，变更须先改 `docs/design.md` §2 并过设计决策。公共签名零第三方类型、零框架类型（只出现 JDK 类型 + 本模块类型；`internal.easyexcel` 类型不得出现在任何公共签名）。
+- 无 provider / 无 SPI / 无 `META-INF/services`：无自定义转换器 SPI；`@ExcelColumn` 只有 `value` / `index` 两属性，`@ExcelIgnore` 无属性。
+- 类型职责与命名：`ExcelUtil` 为唯一无状态静态入口（`public final` + 私有无参构造 + 全 `static`，不 implements `AutoCloseable`），收敛全部 11 个公共静态方法（`readAll` / `read` / `write` / `fillTemplate` / `writer` / `template` 各自重载）；`ExcelSession` 为有状态会话对象（`public final implements AutoCloseable`，2 个私有构造 + 包级创建工厂 `openWriter` / `openTemplate`），只出 4 个公共方法 `write` / `fill` / `finish` / `close`，由 `ExcelUtil.writer` / `ExcelUtil.template` 创建；`ExcelUtil` 只出静态方法、不出会话状态，`ExcelSession` 只出会话方法、不出静态入口。本模块无 `Kit` 形态类型。
 
 ## 门禁与唯一定义点
 
@@ -36,7 +36,7 @@
 
 ## 按任务阅读
 
-修改前必须阅读下表中与任务相关的章节，并按变更影响范围核对实际入口、调用方和测试。链接中的规范按适用范围执行，与本文件同样有效。发现需求、文档、代码或测试不一致时，先核实行为与业务依据，再按架构极简、代码简洁及正确性比较方案，同步修正相关内容；不将代码现状或测试断言自动视为正确方案。上述硬约束仍仅可由用户明确要求改变。
+改动前按任务范围读下表中的章节，并按变更影响范围核对实际入口、调用方和测试；发现需求、文档、代码或测试不一致时，先核实行为与业务依据再一并修正。上述硬约束仅可由用户明确要求改变。
 
 | 任务范围 | 必读内容 |
 | --- | --- |
@@ -56,15 +56,6 @@
 
 - 在 `aifei-excel/` 根目录执行：`mvn clean verify`；`mvn test -Dtest=ArchitectureBoundaryTest`；`mvn dependency:tree`（仅 easyexcel + junit）。严格度（用例总数、门禁 / 专项例数、更严要求）见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 - 交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
-
-## 本文件写作规则
-
-新增或改写本文件，以**简洁、清晰、准确引导 Agent 行为**为标准。
-
-- 只记录持续有效的项目约束和必要指引，以明确需求与已确认事实为依据；不写任务过程、通用教程、假设性要求，不把单次做法推广为全局规则。
-- 一条围绕一个核心要求，写清适用范围、行为和必要边界，使执行结果可检查；区分「必须／默认／优先」，注明例外。用短句和一致术语；禁止项必要时给出替代方式，理由与示例只用于消除歧义，不以堆叠禁令代替清楚指引。
-- 增改前检查现有规则，优先合并或修订所属章节，不靠追加条款修补冲突。详细用法引用已有文档并核实路径、接口与示例；同一约束保持一处完整定义，入口摘要指向该定义。当前行为须由源码及适用测试支撑，历史验证结果不作为当前通过证明。
-- **精简或移动规则时必须保留原有约束强度、适用范围和必要例外，不借文字整理改变项目决策或增加流程。** 交付前结合具体任务检查规则能否引导正确行动，消除歧义、冲突和同义复述，补齐必要边界，删除不影响判断的文字。
 
 ## 极简约束
 

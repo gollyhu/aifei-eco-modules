@@ -4,7 +4,7 @@ aifei 生态的**出站 HTTP 统一客户端**（库模块 / SDK）：业务只�
 
 - 坐标：`io.github.gollyhu:aifei-http:1.0.0-SNAPSHOT`
 - 包名：`cn.hg.aifei.http`；Java 8（class major 52）
-- **零第三方**：传输实现只用 JDK `HttpURLConnection`，gzip 解压只用 JDK `GZIPInputStream`；不引 okhttp / jackson / slf4j / commons-*
+- 零第三方：传输实现只用 JDK `HttpURLConnection`，gzip 解压只用 JDK `GZIPInputStream`；不引 okhttp / jackson / slf4j / commons-*
 
 ## 依赖声明
 
@@ -85,11 +85,11 @@ public class OrderService {
 
 ## 语义要点
 
-- **重试**：默认 0 次，无全局重试次数键；仅 `GET` / `HEAD` 可开启（`retry(times)` 对非幂等方法**当场抛** `IllegalArgumentException`，不静默忽略）；触发条件 = 网络层失败 **或** 5xx，4xx / 3xx / 解码失败 / 解压失败 / 超限 / 非法 URL **不重试**；退避固定取 `http.retry-interval`，无指数、无抖动。
-- **拦截器**：`before` 正序、`after` 逆序，正常路径各恰好一次；任一 `before` 抛异常 → 后续不进入、**不发送**、**不重试**，异常原样传播；**不支持短路**（无返回值，无法合成响应）。
-- **非 2xx 不抛**：3xx / 4xx / 5xx 一律返回 `HttpResponse`。
-- **异常口径**：传输失败 / 配置非法 / 未装配 / 超限 / 解码失败 / 重试拒绝 → `HttpException`（`extends RuntimeException`），底层原因在 `getCause()`；调用方参数当场写错（`null`、负数、空白名）→ `IllegalArgumentException`。
-- **连接复用**：读完响应体关闭流、归还 JDK 连接缓存；仅异常与超限路径断开连接。
+- 重试：默认 0 次，无全局重试次数键；仅 `GET` / `HEAD` 可开启（`retry(times)` 对非幂等方法**当场抛** `IllegalArgumentException`，不静默忽略）；触发条件 = 网络层失败 **或** 5xx，4xx / 3xx / 解码失败 / 解压失败 / 超限 / 非法 URL **不重试**；退避固定取 `http.retry-interval`，无指数、无抖动。
+- 拦截器：`before` 正序、`after` 逆序，正常路径各恰好一次；任一 `before` 抛异常 → 后续不进入、**不发送**、**不重试**，异常原样传播；**不支持短路**（无返回值，无法合成响应）。
+- 非 2xx 不抛：3xx / 4xx / 5xx 一律返回 `HttpResponse`。
+- 异常口径：传输失败 / 配置非法 / 未装配 / 超限 / 解码失败 / 重试拒绝 → `HttpException`（`extends RuntimeException`），底层原因在 `getCause()`；调用方参数当场写错（`null`、负数、空白名）→ `IllegalArgumentException`。
+- 连接复用：读完响应体关闭流、归还 JDK 连接缓存；仅异常与超限路径断开连接。
 
 ## 能力边界（v1 不做）
 
@@ -116,13 +116,13 @@ public class OrderService {
 
 ## 极简设计
 
-- **六个公共类型**：`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`；接入插件在 `aifei` 包，非承诺 API。
-- **一次调用直达目标**：构造请求 → 发送 → 读响应；超时、重试、gzip、拦截、资源名由模块统一处理，业务不接触 `HttpURLConnection`。
-- **请求头只有覆盖语义**：`header(name, values...)` 一个方法覆盖单值与多值，不设追加方法，鉴权头不会随重试累积。
-- **重试只有逐请求入口**：无全局重试次数键，重放风险由发起方逐请求决定；只对 `GET` / `HEAD` 开放，只对网络失败与 5xx 生效。
-- **零第三方**：传输只用 JDK `HttpURLConnection`，不引 okhttp / jackson / slf4j，不支持 HTTP/2。
-- **行为可预期**：非 2xx 不抛异常、由业务判读；超时只有 connect / read 两段；拦截器 `before` 正序、`after` 逆序。
-- **配置克制**：`http.*` 五键全可选，均有明确默认值；JVM 全局属性只读不写，模块不接管全局行为。
-- **不做可替换后端**：传输实现只有 `JdkHttpTransport` 一个，不设传输接口、不提供 SPI 或注入入口。
+- 六个公共类型：`HttpClient` / `HttpRequest` / `HttpResponse` / `HttpKit` / `HttpException` / `HttpInterceptor`；接入插件在 `aifei` 包，非承诺 API。
+- 一次调用直达目标：构造请求 → 发送 → 读响应；超时、重试、gzip、拦截、资源名由模块统一处理，业务不接触 `HttpURLConnection`。
+- 请求头只有覆盖语义：`header(name, values...)` 一个方法覆盖单值与多值，不设追加方法，鉴权头不会随重试累积。
+- 重试只有逐请求入口：无全局重试次数键，重放风险由发起方逐请求决定；只对 `GET` / `HEAD` 开放，只对网络失败与 5xx 生效。
+- 零第三方：传输只用 JDK `HttpURLConnection`，不引 okhttp / jackson / slf4j，不支持 HTTP/2。
+- 行为可预期：非 2xx 不抛异常、由业务判读；超时只有 connect / read 两段；拦截器 `before` 正序、`after` 逆序。
+- 配置克制：`http.*` 五键全可选，均有明确默认值；JVM 全局属性只读不写，模块不接管全局行为。
+- 不做可替换后端：传输实现只有 `JdkHttpTransport` 一个，不设传输接口、不提供 SPI 或注入入口。
 
 完整准则见 [docs/极简设计准则.md](../docs/极简设计准则.md)。
