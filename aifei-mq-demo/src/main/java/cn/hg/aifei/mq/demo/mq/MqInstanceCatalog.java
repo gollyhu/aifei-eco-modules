@@ -10,8 +10,6 @@ import cn.aifei.eco.arch.Out;
 import cn.aifei.eco.arch.OutCode;
 import cn.hg.aifei.mq.MqClient;
 import cn.hg.aifei.mq.MqKit;
-import cn.hg.aifei.mq.internal.MqBusFactory;
-import cn.hg.aifei.mq.internal.MqConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -20,9 +18,9 @@ import java.util.Properties;
  * 实例清单：demo 侧唯一的实例枚举点，也是 {@code instance} 参数<b>唯一</b>的校验点。
  *
  * <p>实例清单 = 主实例 {@code __MAIN__}（恒在首位，配置走根级 {@code mq.*}）+ {@code mq.names} 声明的命名实例
- * （配置走 {@code mq.<name>.*}，按声明顺序）。清单来源是 {@code MqPlugin} 的私有逻辑，这里按同一套规则重解析
- * 配置：{@link MqConfig} 与 {@link MqBusFactory} 属<b>同厂 internal 依赖</b>，只允许出现在本类，不扩散为
- * 公共契约。</p>
+ * （配置走 {@code mq.<name>.*}，按声明顺序）。清单与类型由 demo 自读自身配置得出（{@code mq.names} 按逗号切分、
+ * {@code mq[.<name>].type} 未配置时按公开约定回落 {@code memory}），只用于展示；名字是否可用最终以公共
+ * {@link MqKit#use(String)} 为准。</p>
  *
  * <p>错误码与文案也只在本类定义：参数非法（空白 / 含 {@code .}、{@code =}、{@code :}、空白字符 / 保留名 /
  * 未在清单中）为 {@code 10001}，应用未装配为 {@code 90000}。调用方（{@code MqDemoService}）只写
@@ -33,17 +31,27 @@ public final class MqInstanceCatalog {
     /**
      * 主实例名；编译期常量，可直接用作 {@code @Para(defaultValue = ...)}。
      */
-    public static final String MAIN = MqConfig.MAIN_INSTANCE_NAME;
+    public static final String MAIN = "__MAIN__";
 
     /**
-     * 全部配置项；由 {@link #init(Properties)} 在工作在装配早期写入，之后只读。
+     * 配置键根前缀（公开配置约定）：主实例为 {@code mq}，命名实例为 {@code mq.<name>}。
+     */
+    private static final String ROOT_PREFIX = "mq";
+
+    /**
+     * 声明命名实例的配置键，逗号分隔。
+     */
+    private static final String NAMES_KEY = ROOT_PREFIX + ".names";
+
+    /**
+     * 未配置后端类型时展示的默认类型（公开配置约定）。
+     */
+    private static final String DEFAULT_TYPE = "memory";
+
+    /**
+     * 全部配置项；由 {@link #init(Properties)} 在装配早期写入，之后只读。
      */
     private static volatile Properties properties;
-
-    /**
-     * {@code mq.names} 解析失败的原因；正常启动不可达（{@code MqPlugin.start()} 会先失败）。
-     */
-    private static volatile String configError;
 
     /**
      * 禁止创建工具类实例。
@@ -58,13 +66,10 @@ public final class MqInstanceCatalog {
      */
     public static void init(Properties props) {
         properties = props;
-        configError = null;
     }
 
     /**
-     * 返回实例名清单：主实例在首，其后按 {@code mq.names} 声明顺序。
-     *
-     * <p>本方法不抛异常：{@code mq.names} 非法时只返回主实例，并把原因记入 {@link #configError()}。</p>
+     * 返回实例名清单：主实例在首，其后按 {@code mq.names} 声明顺序；未配置时只含主实例。
      *
      * @return 实例名副本；至少含主实例
      */
@@ -73,14 +78,17 @@ public final class MqInstanceCatalog {
         names.add(MAIN);
         Properties props = properties;
         if (props == null) {
-            configError = null;
             return names;
         }
-        try {
-            names.addAll(MqConfig.parseInstanceNames(props, MqConfig.NAMES_KEY));
-            configError = null;
-        } catch (RuntimeException e) {
-            configError = describe(e);
+        String raw = props.getProperty(NAMES_KEY);
+        if (raw == null) {
+            return names;
+        }
+        for (String item : raw.split(",")) {
+            String name = item.trim();
+            if (!name.isEmpty()) {
+                names.add(name);
+            }
         }
         return names;
     }
@@ -102,18 +110,14 @@ public final class MqInstanceCatalog {
     /**
      * 校验并解析 {@code instance} 参数——本 demo 唯一的校验点。
      *
-     * <p>{@code null} 视为省略参数，落到主实例；其余取值依次校验名称合法性、是否在清单中、是否已装配。</p>
+     * <p>{@code null} 视为省略参数，落到主实例；其余取值不在清单中即为非法，在清单中则经公共
+     * {@link MqKit#use(String)} 取客户端判定是否已装配。</p>
      *
      * @param raw 请求传入的原始参数值；{@code null} 表示省略
      * @return 解析结果；失败时 {@link Instance#ok()} 为 {@code false}，由调用方直接回 {@link Instance#toOut()}
      */
     public static Instance resolve(String raw) {
         String name = raw == null ? MAIN : raw;
-        try {
-            MqConfig.requireInstanceName(name);
-        } catch (IllegalArgumentException e) {
-            return invalid(raw, name);
-        }
         if (!names().contains(name)) {
             return invalid(raw, name);
         }
@@ -121,18 +125,8 @@ public final class MqInstanceCatalog {
         if (!instance.ready) {
             instance.errorCode = OutCode.FAIL.code();
             instance.errorMsg = "MQ 尚未装配完成，请确认 config(Plugins) 已注册 MqPlugin";
-            return instance;
         }
         return instance;
-    }
-
-    /**
-     * 返回最近一次 {@code mq.names} 解析失败的原因。
-     *
-     * @return 形如 {@code IllegalArgumentException: xxx} 的描述；无错误时返回 {@code null}
-     */
-    public static String configError() {
-        return configError;
     }
 
     /**
@@ -140,7 +134,6 @@ public final class MqInstanceCatalog {
      */
     public static void reset() {
         properties = null;
-        configError = null;
     }
 
     /**
@@ -176,7 +169,7 @@ public final class MqInstanceCatalog {
     }
 
     /**
-     * 读取某个实例配置的后端类型；未配置或解析失败时退回默认类型。
+     * 读取某个实例配置的后端类型；未配置或只含空白时取默认类型。
      *
      * @param name 实例名
      * @return 后端类型；不为 {@code null}
@@ -184,36 +177,20 @@ public final class MqInstanceCatalog {
     private static String typeOf(String name) {
         Properties props = properties;
         if (props == null) {
-            return MqConfig.DEFAULT_TYPE;
+            return DEFAULT_TYPE;
         }
-        try {
-            return MqConfig.parse(props, MqBusFactory.types(), name).type();
-        } catch (RuntimeException e) {
-            return null;
-        }
+        String raw = props.getProperty(prefixOf(name) + ".type");
+        return (raw == null || raw.trim().isEmpty()) ? DEFAULT_TYPE : raw.trim();
     }
 
     /**
      * 由实例名派生配置键前缀：主实例为 {@code mq}，命名实例为 {@code mq.<name>}。
      *
-     * <p>这是 {@code MqConfig#prefixOf} 的镜像（库侧为 private）：契约以 {@link MqConfig} 为准，规则一旦变化
-     * 只需改这一处。</p>
-     *
      * @param name 实例名
      * @return 配置键前缀
      */
     private static String prefixOf(String name) {
-        return MAIN.equals(name) ? MqConfig.ROOT_PREFIX : MqConfig.ROOT_PREFIX + "." + name;
-    }
-
-    /**
-     * 把运行期异常整理成一行可读描述。
-     *
-     * @param e 捕获到的异常
-     * @return 形如 {@code IllegalArgumentException: xxx} 的描述
-     */
-    private static String describe(RuntimeException e) {
-        return e.getClass().getSimpleName() + ": " + e.getMessage();
+        return MAIN.equals(name) ? ROOT_PREFIX : ROOT_PREFIX + "." + name;
     }
 
     /**
@@ -300,7 +277,6 @@ public final class MqInstanceCatalog {
             return client;
         }
 
-        /**
         /**
          * 返回错误码。
          *

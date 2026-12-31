@@ -44,28 +44,21 @@
         </section>
 
         <section class="card">
-            <h2>3 · 配置错误态</h2>
-            <p>只做配置校验（不触发装配）；旧键名 <code>email.notice.smtp-server</code> 会被严格校验判为未知选项，消息由库内统一构造。</p>
-            <button id="configErrorBtn">触发未知配置键</button>
-            <pre id="configError" class="out empty">—</pre>
-        </section>
-
-        <section class="card">
-            <h2>4 · 依赖缺失态</h2>
+            <h2>3 · 依赖缺失态</h2>
             <p>隔离类加载器触发依赖探测失败，消息含坐标与引入提示。</p>
             <button id="depMissingBtn">模拟未引入 javax.mail</button>
             <pre id="depMissing" class="out empty">—</pre>
         </section>
 
         <section class="card wide">
-            <h2>5 · 已捕获 MIME 摘要</h2>
+            <h2>4 · 已捕获 MIME 摘要</h2>
             <p>捕获型 <code>Transport</code> 把即将发出的消息写出后重新解析：显示收件人 / 抄送 / 密送、主题、发件显示名、纯文本、HTML 与附件名 / 大小。</p>
             <button id="refreshCaptured">刷新已捕获</button>
             <pre id="captured" class="out empty">尚无捕获</pre>
         </section>
 
         <section class="card">
-            <h2>6 · 空态 / 依赖状态</h2>
+            <h2>5 · 空态 / 依赖状态</h2>
             <button id="resetBtn">清空捕获与展示（回到空态）</button>
             <pre id="state" class="out empty">加载中…</pre>
         </section>

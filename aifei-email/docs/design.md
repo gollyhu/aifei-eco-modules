@@ -487,8 +487,8 @@ javap -verbose -classpath target/classes cn.hg.aifei.email.EmailClient | findstr
 ## 9. 测试与 demo（指向单一来源）
 
 - 测试：11 个文件、87 例（7 个测试类 + 4 个支撑件），分层、用例清单、实测结果与复现命令以 [testing.md](testing.md) 为准；架构门禁 14 例口径见 §6.1。全部单测零外网，经 `TestHooks.installTransport(FakeEmailTransport)` 捕获并重解析 `MimeMessage`，不建立 SMTP 连接；支撑件 `TestHooks` / `FakeEmailTransport` / `IsolatedClassLoaders` / `TestProps` 非测试类，不进入发布库。
-- demo：`aifei-email-demo/`（与 `aifei-email/` 平级，不发布，端口 18190）的六场景、端点与 mock 说明以 [aifei-email-demo/README.md](../../aifei-email-demo/README.md) 为准；demo 以 `compile` 自带 `cn.aifei:aifei` 及其子构件与 `com.sun.mail:javax.mail`，用于验证库本体 `provided` / `optional` 声明。
-- 错误演示来源：`/config-error` 经 `DemoConfigBridge` 只调 `EmailConfigLoader.load(prop)`，`/dependency-missing` 经 `DemoEmailMockBridge.require(...)` 触发真实探测；两者均不进入 `EmailPlugin.start()`，消息由 `EmailErrors` 真实构造。
+- demo：`aifei-email-demo/`（与 `aifei-email/` 平级，不发布，端口 18190）的五场景、端点与 mock 说明以 [aifei-email-demo/README.md](../../aifei-email-demo/README.md) 为准；demo 以 `compile` 自带 `cn.aifei:aifei` 及其子构件与 `com.sun.mail:javax.mail`，用于验证库本体 `provided` / `optional` 声明。
+- 错误演示来源：`/dependency-missing` 经 `DemoEmailMockBridge.require(...)` 触发真实探测，不进入 `EmailPlugin.start()`，消息由 `EmailErrors` 真实构造。该同包桥接类，连同实现 `SmtpEmailClient.Transport` 的 `demo/mock/MockEmailTransport`，是 `aifei-email-demo` 穿透库 `internal` 的已登记例外（两处登记与边界见本模块 `AGENTS.md`）。
 
 ---
 
@@ -525,7 +525,7 @@ javap -verbose -classpath target/classes cn.hg.aifei.email.EmailClient | findstr
 | 主 JAR 全部 class major = 52；源码无 Java 8 之后的语法 / API | 门禁 ⑩ + `javap` 抽查 |
 | `dependency:tree` 仅 `aifei`(provided) / `javax.mail`(optional) / `javax.activation`(传递) / `junit`(test) / `hamcrest-core`(test)；无日志绑定、无 starter、无 DB | `dependency:tree` + 门禁 ④ ⑤ ⑪ |
 | 模块目录内 `mvn -o clean verify` 0 failure / 0 error（87 例） | 构建 |
-| `aifei-email-demo` 可在 18190 启动，六场景可见，页面与脚本零外网 | demo 实测 + 门禁 ⑭（demo 侧） |
+| `aifei-email-demo` 可在 18190 启动，五场景可见，页面与脚本零外网 | demo 实测 + 门禁 ⑭（demo 侧） |
 
 ---
 

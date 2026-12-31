@@ -4,7 +4,6 @@
     var EMPTY_TEXT = {
         sendResult: '尚未发送',
         channelInfo: '加载中…',
-        configError: '—',
         depMissing: '—',
         captured: '尚无捕获',
         state: '加载中…'
@@ -99,12 +98,6 @@
         };
         el('refreshChannels').onclick = refreshChannels;
         el('refreshCaptured').onclick = refreshCaptured;
-        el('configErrorBtn').onclick = function () {
-            getJSON('/email/demo/config-error').then(function (res) {
-                el('configError').className = 'out';
-                show('configError', (res.data && res.data.error) || res.msg || JSON.stringify(res));
-            });
-        };
         el('depMissingBtn').onclick = function () {
             getJSON('/email/demo/dependency-missing').then(function (res) {
                 el('depMissing').className = 'out';

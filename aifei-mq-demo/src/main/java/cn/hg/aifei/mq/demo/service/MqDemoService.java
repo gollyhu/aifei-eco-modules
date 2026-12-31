@@ -319,9 +319,6 @@ public class MqDemoService {
             Map<String, Object> data = new LinkedHashMap<String, Object>();
             data.put("count", items.size());
             data.put("instances", items);
-            if (MqInstanceCatalog.configError() != null) {
-                data.put("configError", MqInstanceCatalog.configError());
-            }
             return Out.ok().data(data);
         } catch (RuntimeException e) {
             return Out.fail("读取实例清单失败: " + describe(e));

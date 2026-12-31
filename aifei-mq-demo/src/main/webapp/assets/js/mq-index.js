@@ -66,7 +66,6 @@
             var error = Vue.ref("");            // 错误态文案（不含固定前缀）
             var stale = Vue.ref(false);         // 降级态：刷新失败但保留旧数据
             var dataTime = Vue.ref("");         // 数据时间 HH:mm:ss
-            var configError = Vue.ref("");      // 后端可选返回的配置问题说明
             var drawerOpen = Vue.ref(false);
             var drawerRef = Vue.ref(null);
             var hasLoaded = false;
@@ -78,7 +77,6 @@
                     .then(function (data) {
                         var list = data.instances || [];
                         instances.value = list;
-                        configError.value = data.configError ? String(data.configError) : "";
                         error.value = "";
                         stale.value = false;
                         dataTime.value = nowClock();
@@ -230,7 +228,6 @@
                 error: error,
                 stale: stale,
                 dataTime: dataTime,
-                configError: configError,
                 busyHint: busyHint,
                 instancesSummary: instancesSummary,
                 backendNote: backendNote,

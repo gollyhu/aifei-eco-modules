@@ -9,12 +9,10 @@ package cn.hg.aifei.email.demo.service;
 import cn.aifei.core.Path;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
-import cn.aifei.util.Prop;
 import cn.hg.aifei.email.EmailClient;
 import cn.hg.aifei.email.EmailException;
 import cn.hg.aifei.email.EmailKit;
 import cn.hg.aifei.email.EmailMessage;
-import cn.hg.aifei.email.aifei.DemoConfigBridge;
 import cn.hg.aifei.email.demo.mock.MockEmailInstaller;
 import cn.hg.aifei.email.internal.smtp.DemoEmailMockBridge;
 import java.nio.charset.StandardCharsets;
@@ -27,8 +25,7 @@ import java.util.Set;
 
 /**
  * demo 演示服务：发送全链路真实走 {@code EmailKit} → {@code SmtpEmailClient} 组装 MIME，再由捕获型
- * {@code Transport} 记录摘要；错误消息由库内 {@code EmailErrors} 真实构造（配置错误态只做校验、不进装配，
- * 避免污染运行中的注册表）。
+ * {@code Transport} 记录摘要；依赖缺失消息由库内 {@code EmailErrors} 真实构造。
  */
 @Path("/email/demo")
 public class EmailDemoService {
@@ -93,22 +90,6 @@ public class EmailDemoService {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("count", Integer.valueOf(0));
         return Out.ok().data(data);
-    }
-
-    /** 配置错误态：只调用配置解析（包级方法，经同包桥接），返回库内真实构造的消息；绝不触发装配。 */
-    @Path("config-error")
-    public Out configError() {
-        Prop invalid = new Prop();
-        // 旧键名 smtp-server 已不存在：严格校验按「未知选项」启动失败，消息含完整键名与原值
-        invalid.getProperties().setProperty("email.notice.host", "smtp.qq.test");
-        invalid.getProperties().setProperty("email.notice.from", "notice@example.com");
-        invalid.getProperties().setProperty("email.notice.smtp-server", "smtp.qq.test");
-        try {
-            DemoConfigBridge.validate(invalid);
-            return Out.fail("unexpected: invalid config accepted");
-        } catch (EmailException e) {
-            return Out.of("error", e.getMessage());
-        }
     }
 
     /** 依赖缺失态：以隔离类加载器真实触发依赖探测失败，返回库内真实构造的消息。 */

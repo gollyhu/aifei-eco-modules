@@ -11,7 +11,7 @@
 - 配置键：`sms.*` 恰好 7 键（`sms.default-channel`，以及每通道 `type` / `access-key` / `secret-key` / `signature` / `region-id` / `endpoint`）；`sms.<name>.*` 出现即声明该通道；未知键、未知类型、未知选项、必填缺失均启动即失败，消息含键名与原值。
 - 回执验签：单密钥复用 `sms.<name>.secret-key`；纯 JDK HMAC-SHA1 + 常量时间比较；验签失败返回 403 `{"Status":"FAIL"}`，不交付监听器、不抛异常。
 - 注入单例：一律注册注册表的动态委托代理（`internal.SmsChannelRegistry.proxy()`，每次现取当前默认通道客户端）；禁止把具体 `SmsClient` 实例注册进 `AopKit` 单例，否则停止后换配置重新装配会留下旧发送器。注册用类级双检（`synchronized (SmsPlugin.class)`），框架 `addSingletonObject` 不幂等。
-- **已声明例外（demo 穿透 `internal`）**：`aifei-sms-demo` 经反射调用 `internal.sms4j.SmsBlendFactory.setBlendFactory`（`mock/MockBlendInstaller` 注入 mock 发送内核）与直接引用 `internal.sms4j.SmsDeps`（`service/SmsDemoService` 依赖缺失演示）仅用于离线 mock 与依赖缺失演示。原因：公共面不暴露 mock 注入与依赖探测入口，demo 不为演示索要新公共 API。边界：仅限这两个 demo 类的这两个用途，库不新增公共入口、不为 demo 改动、不扩散到其它示例或实现；`internal` 仍是非承诺 API；调用点说明见 `docs/design.md` §5.6 与 §10。
+- **已声明例外（demo 穿透 `internal`）**：`aifei-sms-demo` 的同包桥接类 `cn.hg.aifei.sms.internal.sms4j.DemoSmsMockBridge` 调用包级 `SmsBlendFactory.setBlendFactory`（mock 注入，由 `mock/MockBlendInstaller` 调用）与包级 `SmsDeps.requireSms4j(ClassLoader)`（依赖缺失演示，由 `service/SmsDemoService` 调用），仅用于离线 mock 注入与依赖探测，不用反射。原因：公共面不暴露 mock 注入与依赖探测入口，demo 不为演示索要新公共 API。边界：仅限该桥接类，库不新增公共入口、不为 demo 改动、不扩散到其它示例或实现；`internal` 仍是非承诺 API；调用点说明见 `docs/design.md` §5.6 与 §10。
 
 ## 唯一定义点
 

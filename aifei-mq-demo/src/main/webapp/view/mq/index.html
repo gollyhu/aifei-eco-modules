@@ -40,7 +40,6 @@
         <button class="btn btn-small" type="button" :disabled="busy" @click="reload">重试</button>
         <span class="err-time" v-if="dataTime">数据时间 {{ dataTime }}</span>
     </p>
-    <p class="note-bar" v-if="configError">配置提示：{{ configError }}</p>
 
     <!-- ③ 实例卡栅格 -->
 

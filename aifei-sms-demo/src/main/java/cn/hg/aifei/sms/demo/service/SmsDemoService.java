@@ -17,9 +17,7 @@ import cn.hg.aifei.sms.aifei.SmsPlugin;
 import cn.aifei.eco.arch.In;
 import cn.aifei.eco.arch.Out;
 import cn.hg.aifei.sms.demo.mock.ReceiptRecorder;
-import cn.hg.aifei.sms.internal.sms4j.SmsDeps;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import cn.hg.aifei.sms.internal.sms4j.DemoSmsMockBridge;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -104,18 +102,11 @@ public class SmsDemoService {
     @Path("dependency-missing")
     public Out dependencyMissing() {
         try {
-            Method method = SmsDeps.class.getDeclaredMethod("requireSms4j", ClassLoader.class);
-            method.setAccessible(true);
-            ClassLoader isolated = new ClassLoader(null) {
-            };
-            try {
-                method.invoke(null, new Object[]{isolated});
-                return Out.fail("unexpected: sms4j probe succeeded");
-            } catch (InvocationTargetException e) {
-                return Out.of("error", ((SmsException) e.getCause()).getMessage());
-            }
-        } catch (Exception e) {
-            return Out.fail(e.getMessage());
+            DemoSmsMockBridge.requireSms4j(new ClassLoader(null) {
+            });
+            return Out.fail("unexpected: sms4j probe succeeded");
+        } catch (SmsException e) {
+            return Out.of("error", e.getMessage());
         }
     }
 
@@ -137,7 +128,7 @@ public class SmsDemoService {
     public Out state() {
         boolean available;
         try {
-            SmsDeps.requireSms4j();
+            DemoSmsMockBridge.requireSms4j();
             available = true;
         } catch (SmsException e) {
             available = false;

@@ -4,7 +4,7 @@
 
 ## 专属硬约束
 
-- 只演示公共用法：发送与回执均走 `aifei-sms` 公共面（`SmsKit` / `SmsHandler`），mock 内核只按库的注入约定替换发送内核，不改 `aifei-sms`。
+- 只演示公共用法：发送与回执均走 `aifei-sms` 公共面（`SmsKit` / `SmsHandler`），mock 内核只按库的注入约定经同包桥接类（`cn.hg.aifei.sms.internal.sms4j.DemoSmsMockBridge`，已登记例外）替换发送内核、以隔离类加载器演示依赖缺失，不用反射、不改 `aifei-sms`。
 - 官方同步件：`cn/aifei/eco/arch/**` 为官方 `jfinal/aifei-eco` 同步件，逐字照抄（版权块、缩进与注释不改写），唯一允许且必须做的改写是包名本地化为 `cn.aifei.eco.arch`；不得改写同步件迁就示例。
 - 入口与启停：根路径经 `RootPageService`（`@Path("/")` 返回 `Out.of().view("/demo/redirect.html")`）与 `webapp/view/demo/redirect.html` 的 meta refresh 进入演示页，不用服务端 302；启停脚本 `start-demo.bat` / `stop-demo.bat`（Windows）与 `start-demo.sh` / `stop-demo.sh`（Linux、macOS）。
 - 离线可跑：离线、零外网、零真实短信；配置错误与依赖缺失消息由库内真实构造；零 CDN、零前端构建工具。

@@ -44,7 +44,7 @@ public final class SmsBlendFactory {
     /**
      * 替换构建函数；传 {@code null} 恢复默认真实工厂。
      *
-     * @param factory 构建函数（包级注入，仅同包测试与反射桥接调用）
+     * @param factory 构建函数（包级注入，仅同包测试与同包桥接调用）
      */
     static void setBlendFactory(Function<SupplierConfig, SmsBlend> factory) {
         blendFactory = factory == null ? DEFAULT_FACTORY : factory;

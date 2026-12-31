@@ -11,6 +11,7 @@
 - 注入单例：一律注册动态委托代理 `internal/DefaultEmailClientProxy`（每次现取 `EmailChannelManager.defaultClient()`）；禁止把具体 `EmailClient` 实例注册进 `AopKit` 单例。注册用类级双检（`synchronized (EmailPlugin.class)`）。
 - 同步发送：不新增异步 API、不建线程池、不做重试、不做存储；附件字节经 `ByteArrayDataSource` 内存直传，不落盘、不建临时文件；每次 `send` 新建 `MimeMessage`。
 - 依赖与许可证：`cn.aifei:aifei:1.1.2` `provided`（消费方自带，仅 `aifei` 包引用）；`com.sun.mail:javax.mail:1.6.2` `optional`（唯一内核，传递 `javax.activation:activation:1.1`）；`junit:junit:4.13.2` `test`；不声明任何日志绑定。`javax.mail:1.6.2`（CDDL 1.1 + GPL 2.0 with CPE）与 `javax.activation:1.1`（CDDL 1.0 + GPL 2.0 with CPE）法务已确认 CPE 豁免可接受；许可声明落在 `LICENSE` / `NOTICE` / `README.md`，登记依据见 `docs/design.md` §10。升级版本、改范围或新增传递依赖须同步更新这三处声明与 `docs/design.md` 登记条目。
+- **已声明例外（demo 穿透 `internal`）**：`aifei-email-demo` 对库非公共面的引用共两处：同包桥接类 `cn.hg.aifei.email.internal.smtp.DemoEmailMockBridge`（调用包级 `SmtpClientFactory.setTransport` / `EmailDeps.require`），以及 `cn.hg.aifei.email.demo.mock.MockEmailTransport`（`implements internal.smtp.SmtpEmailClient.Transport`，因 `DemoEmailMockBridge.installTransport(SmtpEmailClient.Transport)` 的入参类型而存在）。两处仅用于离线 mock 注入与依赖探测。原因：公共面不暴露传输替换与依赖探测入口，demo 不为演示索要新公共 API，也不用反射绕开。边界：两处均只随示例工程编译（前者的 `Demo` 前缀是命名标识，后者位于 demo 的 `mock` 包），不进入库 JAR、不扩散到其它类、不构成本库公共面或对外承诺；库不新增公共入口，不为 demo 改动；调用点说明见 `docs/design.md` §9。
 
 ## 唯一定义点（不得复制）
 

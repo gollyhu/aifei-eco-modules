@@ -4,7 +4,7 @@
 
 ---
 
-## 2. 类图
+## 1. 类图
 
 ```mermaid
 classDiagram
@@ -154,9 +154,9 @@ classDiagram
 
 ---
 
-## 3. 时序图
+## 2. 时序图
 
-### 3.1 打开实例列表页 → `instances` → 渲染
+### 2.1 打开实例列表页 → `instances` → 渲染
 
 ```mermaid
 sequenceDiagram
@@ -172,7 +172,7 @@ sequenceDiagram
     B->>B: 加载 /assets/css/mq-test.css、/assets/lib/vue.global.prod.js、/assets/js/mq-index.js
     J->>MS: GET /mq/demo/instances
     MS->>C: list()
-    C->>C: names() = [__MAIN__] + mq.names<br/>逐项 parse → type/prefix；MqKit.use 判 ready
+    C->>C: names() = [__MAIN__] + mq.names（demo 自读配置切分）<br/>逐项读 type / 推 prefix；MqKit.use 判 ready
     C-->>MS: List<Instance>（ready=false 不抛异常）
     MS-->>J: {code:0, data:{count:3, instances:[...]}}
     alt code == 0 且 count > 0
@@ -187,7 +187,7 @@ sequenceDiagram
 
 > 根路径 `GET /` 由 `RootPageService.index()` 返回 `Out.of().view("/demo/redirect.html")`，页面 meta refresh 到 `/mq/demo/page`（`MqDemoService.page()`）。
 
-### 3.2 打开演示页 → `state` + `messages` 轮询
+### 2.2 打开演示页 → `state` + `messages` 轮询
 
 ```mermaid
 sequenceDiagram
@@ -235,7 +235,7 @@ sequenceDiagram
     end
 ```
 
-### 3.3 订阅 / 发布 / 清空（含失败分支）
+### 2.3 订阅 / 发布 / 清空（含失败分支）
 
 ```mermaid
 sequenceDiagram
@@ -313,7 +313,7 @@ sequenceDiagram
     end
 ```
 
-### 3.4 启动链路（装配期订阅与登记）
+### 2.4 启动链路（装配期订阅与登记）
 
 ```mermaid
 sequenceDiagram
@@ -336,7 +336,7 @@ sequenceDiagram
     A->>CFG: config(Plugins)
     CFG->>PLG: plugins.add(new MqPlugin(p))
     A->>PLG: start()
-    PLG->>CAT: （间接）MqConfig.parseInstanceNames / MqConfig.parse 各自解析
+    Note over PLG,CAT: MqPlugin 自行解析 mq.names 与各实例类型，demo 不参与
     PLG->>HLD: register(__MAIN__ / demoA / demoB, client)
     PLG->>PLG: AopKit.addSingletonObject(MqClient)（仅主实例可 @Inject）
     A->>CFG: onStart()
@@ -350,28 +350,28 @@ sequenceDiagram
 
 ---
 
-## 4. 端点契约表
+## 3. 端点契约表
 
 **统一约定**：全部 `GET`，HTTP **恒 200**，业务语义由 `code` 承载（`0` 成功）。`instance` 参数默认值 `__MAIN__`（省略即旧行为）；`instance` 校验、错误码与文案的唯一定义点 = `MqInstanceCatalog`。
 
-### 4.1 视图端点
+### 3.1 视图端点
 
 | 路径 | 方法 | 参数 | 成功返回 | 失败 |
 | --- | --- | --- | --- | --- |
 | `GET /` | `RootPageService.index()` | — | 返回 `Out.of().view("/demo/redirect.html")` → 200 `text/html`（meta refresh 到 `/mq/demo/page`） | 无 |
 | `GET /mq/demo/page` | `MqDemoService.page()` | `instance`（**仅前端读**，服务端不参与渲染） | 返回 view 字符串 `/mq/demo.html` → 200 `text/html` | 无 |
 
-### 4.2 `GET /mq/demo/instances`
+### 3.2 `GET /mq/demo/instances`
 
 | 项 | 内容 |
 | --- | --- |
 | 参数 | 无 |
-| 成功返回 | `code=0`，`msg="OK"`，`data`：`count`(int)、`instances`(array)、可选 `configError`(string，`names` 解析失败时出现) |
+| 成功返回 | `code=0`，`msg="OK"`，`data`：`count`(int)、`instances`(array) |
 | `instances[]` 字段 | `instanceName`(string)、`type`(string，`memory`)、`main`(bool)、`configPrefix`(string，`mq` / `mq.demoA`)、`ready`(bool)、`subscribedTopicCount`(int)、`messageLogSize`(int)、`messageLogCapacity`(int，=200) |
 | 顺序 | `__MAIN__` 在首，其后严格按 `mq.names` 声明顺序 |
-| 失败 | **无失败码**：未装配时 `ready=false`；`mq.names` 非法（正常启动不可达）时只返回主实例并附 `configError` |
+| 失败 | **无失败码**：未装配时 `ready=false`；`mq.names` 非法时 `MqPlugin.start()` 先失败、应用不可启动，本端点只在合法配置下可达 |
 
-### 4.3 `GET /mq/demo/state`
+### 3.3 `GET /mq/demo/state`
 
 | 项 | 内容 |
 | --- | --- |
@@ -380,7 +380,7 @@ sequenceDiagram
 | 向后兼容 | 原 8 个字段名全部保留；新增 `instance` / `configPrefix` / `subscribedTopicCount` / `subscribers[].source` 为**附加字段** |
 | 失败 | `10001` 未知实例；`90000` 未装配；其它异常 `90000`「读取状态失败: {ExceptionSimpleName}: {message}」 |
 
-### 4.4 `GET /mq/demo/messages`
+### 3.4 `GET /mq/demo/messages`
 
 | 项 | 内容 |
 | --- | --- |
@@ -390,7 +390,7 @@ sequenceDiagram
 | 排序 | 后端返回顺序即 `snapshot()` 顺序：按接收顺序的**逆序**（最新在前），前端不再二次排序 |
 | 失败 | `10001` / `90000`（`90000` msg：`读取消息记录失败: …`） |
 
-### 4.5 `GET /mq/demo/messages/clear`（只清该实例）
+### 3.5 `GET /mq/demo/messages/clear`（只清该实例）
 
 | 项 | 内容 |
 | --- | --- |
@@ -399,7 +399,7 @@ sequenceDiagram
 | 作用域 | 只清该实例分片的 `entries` + `sentCount` + `receivedCount`；**不动** `DemoSubscriptions` |
 | 失败 | `10001` / `90000`（`90000` msg：`清空消息记录失败: …`） |
 
-### 4.6 `GET /mq/demo/send`
+### 3.6 `GET /mq/demo/send`
 
 | 项 | 内容 |
 | --- | --- |
@@ -408,7 +408,7 @@ sequenceDiagram
 | 成功 msg | `已发送到主题 {topic}` |
 | 失败 | `10001`「topic 不能为空」/「text 不能为空」/ 未知实例；`90000`「发送失败: …」/ 未装配 |
 
-### 4.7 `GET /mq/demo/send/message`
+### 3.7 `GET /mq/demo/send/message`
 
 | 项 | 内容 |
 | --- | --- |
@@ -416,7 +416,7 @@ sequenceDiagram
 | 成功 `data` | 同 4.6 + `payloadSize`(int，`message.payload().length`) |
 | 失败 | 同上；另 `10001`「发送参数不合法: {reason}」（`Message.of` 校验失败） |
 
-### 4.8 `GET /mq/demo/subscribe`
+### 3.8 `GET /mq/demo/subscribe`
 
 | 项 | 内容 |
 | --- | --- |
@@ -426,7 +426,7 @@ sequenceDiagram
 | 成功 msg | `已订阅 {topic}（影响该实例的所有浏览器会话）`；幂等命中时 `该主题已订阅（本页）` |
 | 失败 | `10001` 未知实例 /「topic 不能为空」；`90000` 未装配或总线已停止（msg：`订阅失败: MqException…`） |
 
-### 4.9 `GET /mq/demo/unsubscribe`
+### 3.9 `GET /mq/demo/unsubscribe`
 
 | 项 | 内容 |
 | --- | --- |
@@ -436,7 +436,7 @@ sequenceDiagram
 | 成功 msg | `已取消订阅 {topic}（影响该实例的所有浏览器会话）`；若该 topic 仍有装配期订阅，追加 `代码：装配期订阅仍生效` |
 | 失败 | `10001` 未知实例 /「topic 不能为空」/ **「未登记该主题的页面订阅: {topic}」**（装配期主题、未订阅主题、已被别处移除）；`90000` 未装配或总线已停止 |
 
-### 4.10 失败码汇总（唯一定义点：`MqInstanceCatalog` + 各端点既有 `Out.fail`）
+### 3.10 失败码汇总（唯一定义点：`MqInstanceCatalog` + 各端点既有 `Out.fail`）
 
 | code | 触发 | msg 模板 |
 | --- | --- | --- |
@@ -451,9 +451,9 @@ sequenceDiagram
 
 ---
 
-## 5. `app-config.txt`
+## 4. `app-config.txt`
 
-配置键清单与用途见 [README 配置要点](../../README.md#6-配置要点)。本文件只放 `mq.*` 键与两个演示开关（`enjoyDevMode` / `printAction`）；HTTP 端口不在本文件，由 `start-demo.bat` / `start-demo.sh` 的 `-Dundertow.port=18100` 传入。
+配置键清单与用途见 [README 配置要点](../README.md#6-配置要点)。本文件只放 `mq.*` 键与两个演示开关（`enjoyDevMode` / `printAction`）；HTTP 端口不在本文件，由 `start-demo.bat` / `start-demo.sh` 的 `-Dundertow.port=18100` 传入。
 
 **注意**
 
@@ -463,7 +463,7 @@ sequenceDiagram
 
 ---
 
-## 8. 风险与处置
+## 5. 风险与处置
 
 | # | 风险 | 说明与处置 |
 | --- | --- | --- |
@@ -474,7 +474,7 @@ sequenceDiagram
 | R5 | **`unsubscribe` 静默 no-op 被误读为成功** | 库对「未登记/重复取消」是幂等静默 no-op。**处置**：demo 侧登记表做唯一事实来源，**先查表再调库**：无 page 槽一律 `10001`，绝不返回 `code=0`；装配期主题永久 `10001`，UI 不提供 `×`。 |
 | R6 | **`@Path("/")` 根路径在个别实现下不可达** | 判定手段为 `printAction` / 404 日志。**处置**：验收包含 `curl /` 200；若个别实现下根路径不可达，可把类注解改为 `@Path("/mq")`、方法写 `@Path("page")`，入口页改为 `GET /mq/page` 并同步前端常量。 |
 | R7 | **Enjoy 渲染与前端模板语法冲突** | 页面经 Enjoy 渲染（不是静态直出），`#(` / 行首 `#if` 会被当指令。**处置**：页面不得出现 `#(` / 行首 `#if` 等 Enjoy 指令序列，自检时 `findstr "#(" 无命中；`{{ }}`/`@click`/`:class` 已验证安全（`ws-demo` 先例）。 |
-| R8 | **`internal` 依赖的稳定性** | `MqInstanceCatalog` 依赖 `cn.hg.aifei.mq.internal.{MqConfig, MqBusFactory}`：`MqConfig#prefixOf` 是 private，故 demo 侧镜像了「`mq` / `mq.<name>`」这条三字符规则。**处置**：镜像只允许出现在 `prefixOf` 一个私有方法内并加注释「契约以 `MqConfig` 为准」；库侧升级若改前缀规则，只需改这一处。 |
+| R8 | **demo 自读配置与库解析的差异** | 实例清单与类型由 demo 自读自身配置（`mq.names` 逗号切分、`mq[.<name>].type` 未配置按公开约定回落 `memory`），不复制库的完整校验（空项 / 重名 / 非法字符 / 未注册类型）；这些规则以库公开配置约定与 `aifei-mq` 文档为准，库调整配置规则时 demo 需同步。**处置**：清单只作展示，`instance` 是否可用最终以公共 `MqKit.use(name)` 为准；非法配置在 `MqPlugin.start()` 即失败、应用不可启动，因此列表路径只在合法配置下运行。 |
 | R9 | **每实例 200 条带来的口径** | 记录上限按实例独立计算（每实例各 200）。页面**必须**读接口返回的 `messageLogCapacity`，不得硬编码 200。**处置**：一律用 `state.messageLogCapacity` / `instances[].messageLogCapacity` 渲染。 |
 | R10 | **自由 demo 主题的装配期订阅只覆盖主实例** | `demoA`/`demoB` 的自由 demo 主题订阅数为 0；E2 域 topic（`order-events`/`pay-events`）改为覆盖每个已就绪实例，`demoA`/`demoB` 装配期订阅数为 2，两套演示互不污染。若需自由 demo 主题也每实例订阅，把 `onStart()` 的该订阅与 `registerStartup` 包进 `for (name : MqInstanceCatalog.names())` 并为每个实例 `new DemoMessageListener(name)`，其它文件零改动。 |
 
@@ -482,10 +482,10 @@ sequenceDiagram
 
 ## 极简设计取舍
 
-- 示例工程不改 `aifei-mq`、不向库索要 API：只依赖公共类型与 `MqPlugin` 完成装配、发送与订阅。
+- 示例工程不改 `aifei-mq`、不向库索要 API：经 `aifei-mq` 公共类型与 `MqPlugin` 完成装配、发送与订阅；实例清单与后端类型由 `MqInstanceCatalog` 自读 demo 自身配置（`mq.names` / `mq[.<name>].type`）得出、只作展示，`instance` 是否可用以公共 `MqKit.use(name)` 为准，不引库的 `internal` 包。
 - 两种取用方式（`@Inject` 与静态 `Kit`）、两种 topic 用法（自由 topic 与 E2 事件）各自独立演示，不合并成一套通用演示框架。
 - 页面与端点保持最小：原生 HTML/CSS/JS + 本地 Vue，无构建工具；跨页面切换实例用简单跳转，不引入前端路由或状态库。
 - 演示专用状态（消息流、计数、分发表）是 `feed` / `event` 包内的简单容器，职责单一，不模拟生产级存储。
 - 外部依赖只用于被演示后端，离线时通过精简 `mq.names` 仍可跑通内存链路；不为演示加入额外中间件或降级逻辑。
 
-完整准则见 [docs/极简设计准则.md](../../../docs/极简设计准则.md)。
+完整准则见 [docs/极简设计准则.md](../../docs/极简设计准则.md)。
