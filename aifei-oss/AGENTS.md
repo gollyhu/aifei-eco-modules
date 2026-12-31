@@ -47,7 +47,7 @@
 | 改配置、装配或生命周期 | [配置模型（oss.）](docs/design.md#6-配置模型oss) |
 | 改行为契约、异常语义或核心流程 | [行为契约](docs/design.md#7-行为契约) |
 | 改测试、用例或验证命令 | [新增约定](docs/testing.md#4-新增约定)、[用例清单](docs/testing.md#2-用例清单)、[测试分层](docs/testing.md#1-测试分层)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
-| 改 README 接入与对外用法 | [配置项](README.md#配置项)、[快速开始](README.md#快速开始)、[配置 app-config.txt](README.md#1-配置-app-configtxt) |
+| 改 README 接入与对外用法 | [配置键总表](README.md#71-配置键总表)、[5 分钟快速开始](README.md#2-5-分钟快速开始)、[配置 app-config.txt](README.md#22-配置-app-configtxt) |
 | 审查架构极简取舍或做交付前复核 | [极简设计取舍](docs/design.md#极简设计取舍)、[极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
 
 ## 验证与交付
