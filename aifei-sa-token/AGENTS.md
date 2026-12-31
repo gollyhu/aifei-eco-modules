@@ -26,7 +26,7 @@
 | 改依赖、公共面或门禁断言 | [依赖设计](docs/design.md#33-依赖设计)、[2 架构约束](docs/design.md#32-架构约束)、[1 KernelBindingTest（架构门禁，…](docs/testing.md#31-kernelbindingtest架构门禁7-例) |
 | 改配置、装配或生命周期 | [配置项](docs/design.md#6-配置项)、[上下文生命周期](docs/design.md#53-上下文生命周期)、[7 装配入口：SaTokenPlugin](docs/design.md#47-装配入口satokenplugin) |
 | 改测试、用例或验证命令 | [用例清单](docs/testing.md#3-用例清单)、[测试分层](docs/testing.md#1-测试分层)、[运行方式](docs/testing.md#2-运行方式)、[本地验证](../docs/本地验证与发布.md#2-本地验证)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
-| 改 README 接入与对外用法 | [快速开始](README.md#快速开始)、[配置项](README.md#配置项)、[配置并注册 CachePlugin](README.md#2-配置并注册-cacheplugin) |
+| 改 README 接入与对外用法 | [5 分钟快速开始](README.md#2-5-分钟快速开始)、[配置项](README.md#71-配置项)、[aifei-cache 持久层](README.md#42-多实例共享登录态aifei-cache-持久层) |
 | 审查架构极简取舍或做交付前复核 | [极简设计取舍](docs/design.md#极简设计取舍)、[极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md)、[根约束](../AGENTS.md) |
 
 ## 验证与交付
