@@ -120,19 +120,19 @@ public interface IjpayClient {
 }
 ```
 
-- 通道客户端的公共父接口：`channelName()` 恒为装配时的 `pay.<name>` 的 `<name>`，非空；`stop()` 后该实例仍是原对象（框架无注销 API，属已知边界），但 `IjpayKit.use` / `defaultClient` 一律失败。
+- 通道客户端的公共父接口：`channelName()` 恒为装配时的 `pay.<name>` 的 `<name>`，非空；`stop()` 后该实例仍是原对象（框架无注销 API，属已知边界），但 `IjpayKit.use` 两个重载一律失败。
 
 ```java
 public final class IjpayKit {
     public static <C extends IjpayClient> C use(String channelName, Class<C> clientType);
-    public static <C extends IjpayClient> C defaultClient(Class<C> clientType);
+    public static <C extends IjpayClient> C use(Class<C> clientType);
     public static Set<String> channels();
     public static String notifyUrl();
     public static String returnUrl();
 }
 ```
 
-- `use` / `defaultClient`：未装配或已 `stop()` → `IjpayException("支付模块未装配或已停止")`；通道名不存在 → `IjpayException("支付通道不存在：" + name)`；通道未落地（`wxpay`）→ `IjpayException("支付通道适配器未落地：" + name + "（type=wxpay）")`；`clientType` 与该通道客户端接口不匹配 → `IjpayException("支付通道类型不匹配：…")`；`clientType == null` → `IjpayException("支付入参不能为 null：clientType")`。同一通道多次取用返回同一实例；`defaultClient` 与容器内 `@Inject IjpayClient` 为同一对象。
+- `use(channelName, clientType)` / `use(clientType)`：未装配或已 `stop()` → `IjpayException("支付模块未装配或已停止")`；通道名不存在 → `IjpayException("支付通道不存在：" + name)`；通道未落地（`wxpay`）→ `IjpayException("支付通道适配器未落地：" + name + "（type=wxpay）")`；`clientType` 与该通道客户端接口不匹配 → `IjpayException("支付通道类型不匹配：…")`；`clientType == null` → `IjpayException("支付入参不能为 null：clientType")`。同一通道多次取用返回同一实例；`use(clientType)` 取 `pay.default-channel` 对应实例（单通道时自动取该通道），与容器内 `@Inject IjpayClient` 为同一对象；内部注册表入口 `IjpayChannelManager.defaultClient(...)` 保留原名，不属公共面。
 - `channels()`：返回已装配通道名集合（不可变、含 `wxpay`），未装配 / 已停止 → `IjpayException`。
 - `notifyUrl()` / `returnUrl()`：读取全局 `pay.notify-url` / `pay.return-url`（未配置为空串），未装配 / 已停止 → `IjpayException`。
 
@@ -289,7 +289,7 @@ public interface IjpayIo {
 }
 ```
 
-- `IjpayPlugin`：构造 `prop == null` → `IllegalArgumentException`；`start()` / `stop()` 幂等；`start()` 解析全局键与全部通道 → 定默认通道 → 逐通道装配（`paypal` 通道在装配期构造 `PayPalApiConfig` 并调用 `PayPalApiConfigKit.putApiConfig(config)` 完成进程级注册，唯一登记位置 `internal/channels/PaypalChannel.java`；任一通道失败即 `IjpayChannelManager.clear()` 并注销已注册的 PayPal 配置后重抛，不留半装配态）→ `started = true` → `AopKit.get().addSingletonObject(IjpayClient.class, 默认通道客户端)`。`stop()` 幂等：先注销 `paypal` 已注册配置（`PayPalApiConfigKit.removeApiConfig(clientId)`，经 `PaypalChannel` 的注销方法），再清空模块注册表（容器已注入字段仍持旧实例属已知边界）；此后 `use` / `defaultClient` / `channels` 抛 `IjpayException("支付模块未装配或已停止")`。
+- `IjpayPlugin`：构造 `prop == null` → `IllegalArgumentException`；`start()` / `stop()` 幂等；`start()` 解析全局键与全部通道 → 定默认通道 → 逐通道装配（`paypal` 通道在装配期构造 `PayPalApiConfig` 并调用 `PayPalApiConfigKit.putApiConfig(config)` 完成进程级注册，唯一登记位置 `internal/channels/PaypalChannel.java`；任一通道失败即 `IjpayChannelManager.clear()` 并注销已注册的 PayPal 配置后重抛，不留半装配态）→ `started = true` → `AopKit.get().addSingletonObject(IjpayClient.class, 默认通道客户端)`。`stop()` 幂等：先注销 `paypal` 已注册配置（`PayPalApiConfigKit.removeApiConfig(clientId)`，经 `PaypalChannel` 的注销方法），再清空模块注册表（容器已注入字段仍持旧实例属已知边界）；此后 `use` / `channels` 抛 `IjpayException("支付模块未装配或已停止")`。
   - 已知边界：`PayPalApiConfigKit` 首个注册可能产生 `_default_key_` 默认项，`removeApiConfig(clientId)` 后该项可能残留（IJPay 内部行为）；该残留不影响其余 8 个通道，也不影响后续同 `clientId` 重新注册（覆盖），模块不为此调用任何线程绑定或其他全局配置 API。`PayPalApiConfigKit` 内部另含 `ThreadLocal`，模块不使用其 `setThreadLocalApiConfig` / `setThreadLocalClientId`。
 - `IjpayHandler`：路径 `/ijpay/notify/<通道名>`；成功 `reply(200, 渠道成功应答)`；验签失败 / 路径非法 / 监听器抛 `IjpayException` → `reply(400, 渠道失败应答)`（不向容器外抛）；验签失败时监听器调用 0 次；通过时按注册顺序各调用 1 次。
 - 应答文本唯一定义点 `IjpayAcks`（按 type）：`alipay3` / `alipay2` / `qq` / `jdpay` / `unionpay` / `fuiyou` / `xpay` → `success` / `failure`；`stripe` / `paypal` → 空串（由 HTTP 状态码表达）；`wxpay` → 空串。

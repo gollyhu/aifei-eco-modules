@@ -43,7 +43,7 @@ public final class IjpayKit {
      * @throws IjpayException 未装配或已停止、通道未落地（{@code wxpay}）、
      *                        {@code clientType} 为空或与通道类型不匹配
      */
-    public static <C extends IjpayClient> C defaultClient(Class<C> clientType) {
+    public static <C extends IjpayClient> C use(Class<C> clientType) {
         return IjpayChannelManager.defaultClient(clientType);
     }
 

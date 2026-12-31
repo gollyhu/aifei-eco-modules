@@ -50,7 +50,7 @@
 | `IjpayNotifyTest` | 7 | 事件字段归一与参数表不可变副本；支付宝交易 / 退款事件与 `verify` / `verifyAndParse` 差异；未知 / 未装配 / 占位通道；失败告警一次且不泄漏报文；Stripe 与 PayPal JSON 事件字段与类型判定 |
 | `IjpayHandlerTest` | 9 | 支付宝 200 / `success` 与监听器各 1 次；验签失败与空报文 400 / `failure` 且 0 次；与验签门面共用核心；Stripe 与 PayPal 空串应答；非法路径 400；监听器抛 `IjpayException` → 400 且停止分发；null 监听器与 null io；`wxpay` 占位 400 |
 | `internal/channels/ClientPassthroughTest` | 9 | 九个落地通道经注入委托验证：原生对象直出（同一对象）、入参原样传递、原生异常原样外抛、null 入参前置拦截且不触达委托；PayPal 通道配置传递、注册与注销 |
-| `ClientContractTest` | 4 | 公共类型方法集合与关键签名（返回值 / 声明异常）；通道类型 ↔ 客户端接口绑定、跨类型不匹配、`wxpay` 占位；全部客户端方法的 null 入参提示 |
+| `ClientContractTest` | 4 | 公共类型方法集合与关键签名（返回值 / 声明异常；门面方法名集合为 `use` / `channels` / `notifyUrl` / `returnUrl`，`use` 含按通道名与默认通道两个重载）；通道类型 ↔ 客户端接口绑定、跨类型不匹配、`wxpay` 占位；全部客户端方法的 null 入参提示 |
 
 **门禁用例清单**（必须保留全部方法名与数量，不得 `@Ignore` / 跳过）：
 

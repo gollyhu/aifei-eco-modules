@@ -94,12 +94,12 @@ public class IjpayKitTest {
 
         Alipay3Client alpha = IjpayKit.use("alpha", Alipay3Client.class);
         Alipay3Client beta = IjpayKit.use("beta", Alipay3Client.class);
-        Alipay3Client defaultClient = IjpayKit.defaultClient(Alipay3Client.class);
+        Alipay3Client defaultChannelClient = IjpayKit.use(Alipay3Client.class);
 
         assertNotSame("不同通道应各自持有独立实例", alpha, beta);
         assertEquals("alpha", alpha.channelName());
         assertEquals("beta", beta.channelName());
-        assertSame("默认通道客户端应为 pay.default-channel 对应实例", beta, defaultClient);
+        assertSame("默认通道客户端应为 pay.default-channel 对应实例", beta, defaultChannelClient);
         assertEquals("通道清单应精确等于已声明通道",
                 new LinkedHashSet<String>(Arrays.asList("alpha", "beta")), IjpayKit.channels());
     }
@@ -111,7 +111,7 @@ public class IjpayKitTest {
     public void shouldAutoPickSingleChannelAsDefault() {
         plugin = IjpayTestEnv.start(IjpayTestProps.alipay3Key("solo"));
 
-        assertEquals("solo", IjpayKit.defaultClient(Alipay3Client.class).channelName());
+        assertEquals("solo", IjpayKit.use(Alipay3Client.class).channelName());
         assertEquals("未配置回调地址时为空串", "", IjpayKit.notifyUrl());
         assertEquals("未配置回调地址时为空串", "", IjpayKit.returnUrl());
     }
@@ -126,7 +126,7 @@ public class IjpayKitTest {
         assertEquals(NOT_STARTED,
                 assertThrows(IjpayException.class, () -> IjpayKit.use("main", Alipay3Client.class)).getMessage());
         assertEquals(NOT_STARTED,
-                assertThrows(IjpayException.class, () -> IjpayKit.defaultClient(Alipay3Client.class)).getMessage());
+                assertThrows(IjpayException.class, () -> IjpayKit.use(Alipay3Client.class)).getMessage());
         assertEquals(NOT_STARTED, assertThrows(IjpayException.class, IjpayKit::channels).getMessage());
         assertEquals(NOT_STARTED, assertThrows(IjpayException.class, IjpayKit::notifyUrl).getMessage());
         assertEquals(NOT_STARTED, assertThrows(IjpayException.class, IjpayKit::returnUrl).getMessage());
@@ -169,7 +169,7 @@ public class IjpayKitTest {
         assertEquals("支付入参不能为 null：clientType",
                 assertThrows(IjpayException.class, () -> IjpayKit.use("main", null)).getMessage());
         assertEquals("支付入参不能为 null：clientType",
-                assertThrows(IjpayException.class, () -> IjpayKit.defaultClient(null)).getMessage());
+                assertThrows(IjpayException.class, () -> IjpayKit.use(null)).getMessage());
     }
 
     /**
@@ -184,7 +184,7 @@ public class IjpayKitTest {
         assertEquals("支付通道类型不匹配：main（type=alipay3），期望 cn.hg.aifei.ijpay.client.Alipay3Client",
                 byName.getMessage());
         IjpayException byDefault = assertThrows(IjpayException.class,
-                () -> IjpayKit.defaultClient(QqClient.class));
+                () -> IjpayKit.use(QqClient.class));
         assertEquals("支付通道类型不匹配：main（type=alipay3），期望 cn.hg.aifei.ijpay.client.Alipay3Client",
                 byDefault.getMessage());
     }
@@ -201,7 +201,7 @@ public class IjpayKitTest {
                 () -> IjpayKit.use("wx", Alipay3Client.class));
         assertEquals("支付通道适配器未落地：wx（type=wxpay）", error.getMessage());
         IjpayException defaultError = assertThrows(IjpayException.class,
-                () -> IjpayKit.defaultClient(Alipay3Client.class));
+                () -> IjpayKit.use(Alipay3Client.class));
         assertEquals("支付通道适配器未落地：wx（type=wxpay）", defaultError.getMessage());
     }
 

@@ -95,7 +95,7 @@ public class IjpayPluginTest {
         plugin.start();
 
         IjpayClient injected = Aop.get(IjpayClient.class);
-        Alipay3Client client = IjpayKit.defaultClient(Alipay3Client.class);
+        Alipay3Client client = IjpayKit.use(Alipay3Client.class);
         assertNotNull("@Inject IjpayClient 不应为空", injected);
         assertSame("门面与容器应返回同一实例", injected, client);
         assertEquals("通道名应为 pay.<name> 的 name", "main", client.channelName());
@@ -129,7 +129,7 @@ public class IjpayPluginTest {
         for (IjpayClient client : clients) {
             assertNotNull("客户端通道名不应为空", client.channelName());
         }
-        assertEquals("默认通道为 alipay3", "alipay3", IjpayKit.defaultClient(Alipay3Client.class).channelName());
+        assertEquals("默认通道为 alipay3", "alipay3", IjpayKit.use(Alipay3Client.class).channelName());
     }
 
     /**
@@ -167,7 +167,7 @@ public class IjpayPluginTest {
                 () -> IjpayKit.use("main", Alipay3Client.class));
         assertEquals(NOT_STARTED, notStarted.getMessage());
         IjpayException defaultNotStarted = assertThrows(IjpayException.class,
-                () -> IjpayKit.defaultClient(Alipay3Client.class));
+                () -> IjpayKit.use(Alipay3Client.class));
         assertEquals(NOT_STARTED, defaultNotStarted.getMessage());
     }
 
@@ -199,17 +199,17 @@ public class IjpayPluginTest {
     @Test
     public void shouldBeIdempotentOnStartAndStop() {
         plugin = IjpayTestEnv.start(IjpayTestProps.alipay3Key("main"));
-        Alipay3Client before = IjpayKit.defaultClient(Alipay3Client.class);
+        Alipay3Client before = IjpayKit.use(Alipay3Client.class);
         plugin.start();
 
-        assertSame("重复 start 不改变默认客户端", before, IjpayKit.defaultClient(Alipay3Client.class));
+        assertSame("重复 start 不改变默认客户端", before, IjpayKit.use(Alipay3Client.class));
 
         plugin.stop();
         plugin.stop();
 
         assertEquals("已持有实例仍返回原通道名", "main", before.channelName());
         IjpayException notStarted = assertThrows(IjpayException.class,
-                () -> IjpayKit.defaultClient(Alipay3Client.class));
+                () -> IjpayKit.use(Alipay3Client.class));
         assertEquals(NOT_STARTED, notStarted.getMessage());
         IjpayException channels = assertThrows(IjpayException.class, IjpayKit::channels);
         assertEquals(NOT_STARTED, channels.getMessage());
@@ -224,7 +224,7 @@ public class IjpayPluginTest {
         IjpayTestProps.merge(properties, IjpayTestProps.alipay3Cert("main"));
         plugin = IjpayTestEnv.start(properties);
 
-        Alipay3Client client = IjpayKit.defaultClient(Alipay3Client.class);
+        Alipay3Client client = IjpayKit.use(Alipay3Client.class);
         assertNotNull("证书模式装配后应可取得客户端", client);
         assertEquals("main", client.channelName());
     }
@@ -236,7 +236,7 @@ public class IjpayPluginTest {
     public void shouldAssembleAlipay2Channel() {
         plugin = IjpayTestEnv.start(IjpayTestProps.alipay2Key("main"));
 
-        Alipay2Client client = IjpayKit.defaultClient(Alipay2Client.class);
+        Alipay2Client client = IjpayKit.use(Alipay2Client.class);
         assertNotNull("V2 通道装配后应可取得客户端", client);
         assertEquals("main", client.channelName());
     }

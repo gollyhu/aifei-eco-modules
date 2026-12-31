@@ -113,8 +113,8 @@ Set<String> names = IjpayKit.channels();
 // 按通道名取用（接口类型必须与通道类型匹配）
 Alipay3Client client = IjpayKit.use("alipay-main", Alipay3Client.class);
 
-// 或取默认通道客户端；容器内 @Inject IjpayClient 与它是同一实例
-Alipay3Client defaultClient = IjpayKit.defaultClient(Alipay3Client.class);
+// 或不带通道名取默认通道客户端；容器内 @Inject IjpayClient 与它是同一实例
+Alipay3Client defaultChannelClient = IjpayKit.use(Alipay3Client.class);
 ```
 
 到这里即可观察结果：`names` 含 `alipay-main`，`client.channelName()` 返回 `alipay-main`，同一通道多次取用得到同一实例。
@@ -128,8 +128,8 @@ Alipay3Client defaultClient = IjpayKit.defaultClient(Alipay3Client.class);
 | 写法 | 说明 |
 | --- | --- |
 | `IjpayKit.use("alipay-main", Alipay3Client.class)` | 按通道名取客户端；通道不存在 / 类型不匹配 / 未装配均抛 `IjpayException` |
-| `IjpayKit.defaultClient(Alipay3Client.class)` | 取 `pay.default-channel` 对应客户端；单通道时自动取该通道 |
-| `@Inject IjpayClient client` | 容器注入默认通道客户端（与 `defaultClient` 返回同一对象） |
+| `IjpayKit.use(Alipay3Client.class)` | 不带通道名：取 `pay.default-channel` 对应客户端；单通道时自动取该通道 |
+| `@Inject IjpayClient client` | 容器注入默认通道客户端（与 `use(Alipay3Client.class)` 返回同一对象） |
 | `IjpayKit.channels()` | 已装配通道名（不可变集合，含 `wxpay` 占位） |
 | `IjpayKit.notifyUrl()` / `IjpayKit.returnUrl()` | 读取全局 `pay.notify-url` / `pay.return-url`，未配置为空串 |
 

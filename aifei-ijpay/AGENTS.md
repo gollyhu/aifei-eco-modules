@@ -54,7 +54,7 @@
 
 ## 行为契约红线
 
-- **取用校验顺序**：未装配 / 已停止 → 通道不存在 → `wxpay` 未落地 → `clientType == null` → 接口不匹配（消息见 `docs/design.md`）。同通道多次取用同一实例；`defaultClient` 与容器内 `@Inject IjpayClient` 同对象。`wxpay` 可装配但取用与 `IjpayNotifyKit.verify/verifyAndParse` 均抛未落地。
+- **取用校验顺序**：未装配 / 已停止 → 通道不存在 → `wxpay` 未落地 → `clientType == null` → 接口不匹配（消息见 `docs/design.md`）。同通道多次取用同一实例；`use(clientType)` 与容器内 `@Inject IjpayClient` 同对象。`wxpay` 可装配但取用与 `IjpayNotifyKit.verify/verifyAndParse` 均抛未落地。
 - **验签不改入参**：表单渠道验签前经 `IjpayForms#copy` 防御性拷贝；同一入参 N 次调用结果恒等。
 - **支付宝验签**：`verify.<n>` 轮换任一通过即通过；带 `alipay_cert_sn` 时只匹配序列号相等的 `cert`；未带时仅有一张 `cert` 才使用；`key` 类始终可用；单组异常只淘汰该组。
 - **证书模式**：`sign-mode=cert` 或存在 `cert` 凭据时装配期要求 BouncyCastle（`IjpayDeps.requireBouncyCastle()`）。

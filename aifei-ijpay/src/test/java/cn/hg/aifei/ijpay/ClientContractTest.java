@@ -154,7 +154,7 @@ public class ClientContractTest {
     @Test
     public void shouldDeclareExactRootAndSpiSurface() throws Exception {
         assertTrue(Modifier.isFinal(IjpayKit.class.getModifiers()));
-        assertEquals(new LinkedHashSet<String>(Arrays.asList("use", "defaultClient", "channels", "notifyUrl",
+        assertEquals(new LinkedHashSet<String>(Arrays.asList("use", "channels", "notifyUrl",
                 "returnUrl")), methodNames(IjpayKit.class));
         for (Method method : IjpayKit.class.getDeclaredMethods()) {
             assertTrue("门面方法应为 public static：" + method.getName(),
@@ -162,6 +162,7 @@ public class ClientContractTest {
         }
         Method use = IjpayKit.class.getMethod("use", String.class, Class.class);
         assertEquals(IjpayClient.class, use.getReturnType());
+        assertEquals(IjpayClient.class, IjpayKit.class.getMethod("use", Class.class).getReturnType());
         assertEquals(Set.class, IjpayKit.class.getMethod("channels").getReturnType());
         assertEquals(String.class, IjpayKit.class.getMethod("notifyUrl").getReturnType());
         assertEquals(String.class, IjpayKit.class.getMethod("returnUrl").getReturnType());
@@ -213,7 +214,7 @@ public class ClientContractTest {
         clients.add(assertUse("fuiou", FuiyouClient.class, FuiyouClient.class));
         clients.add(assertUse("xpay", XpayClient.class, XpayClient.class));
         assertEquals(9, clients.size());
-        assertEquals("alipay3", IjpayKit.defaultClient(Alipay3Client.class).channelName());
+        assertEquals("alipay3", IjpayKit.use(Alipay3Client.class).channelName());
 
         assertMismatch("alipay3", "alipay3", Alipay3Client.class, StripeClient.class);
         assertMismatch("alipay2", "alipay2", Alipay2Client.class, Alipay3Client.class);
