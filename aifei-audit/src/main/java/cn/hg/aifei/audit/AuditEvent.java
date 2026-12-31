@@ -107,14 +107,14 @@ public final class AuditEvent {
      */
     public enum Channel {
         WEB_BROWSER("Web 浏览器"),
-        MOBILE_APP("移动端"),
+        MOBILE_APP("手机 App"),
         MINI_PROGRAM("小程序"),
         OPEN_API("开放 API"),
         BATCH_JOB("批量任务"),
         MQ_CONSUMER("消息消费"),
         SCHEDULER("定时任务"),
-        OTHER("其他"),
-        PC_APP("PC 端");
+        PC_APP("PC 客户端"),
+        OTHER("其他");
 
         private final String label;
 

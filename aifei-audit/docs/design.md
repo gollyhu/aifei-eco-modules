@@ -48,9 +48,9 @@ result errorCode errorMessage elapsedMillis traceId tenantId terminal access ser
 - `tenantId` 只由 `Identity` 承载并经 `tenantId()` 读取，`extensions` 为 `null` 视同空 map；`extensions` 防御性拷贝、空白键值丢弃、保留插入序、返回不可修改视图
 - 访问器命名：按根 `AGENTS.md`「值对象访问器默认不带 `get` 前缀」，21 个扁平访问器与 21 个字段一一对应且不带 `get` 前缀（`action` 字段的访问器为 `actionCode()`，如 `eventId()` / `actionCode()` / `inSummary()`）；8 个值对象的访问器同样与字段同名、不带 `get` 前缀（如 `ip()` / `channel()` / `actorName()`）；枚举的 `code()` / `label()` 与 `Result.isFailure()` 保持原样；不保留 `getXxx()` 兼容重载
 - `toString()` 逐项输出 21 个要素（`actionType` / `result` 取 `code()`，`traceId` 之后为 `tenantId` 段，扩展渲染为 `{k=v; ...}` 或 `{}`）
-- 渠道闭集：`Channel` 9 个取值的声明顺序即码值快照顺序：`WEB_BROWSER`（Web 浏览器）/ `MOBILE_APP`（移动端）/ `MINI_PROGRAM`（小程序）/ `OPEN_API`（开放 API）/ `BATCH_JOB`（批量任务）/ `MQ_CONSUMER`（消息消费）/ `SCHEDULER`（定时任务）/ `OTHER`（其他）/ `PC_APP`（PC 端）
-- 渠道语义：浏览器访问不分设备，PC 与手机浏览器同归 `WEB_BROWSER`；`MOBILE_APP` 仅指手机 App；`PC_APP` 指 PC 客户端；OS 差异看 `Terminal.os`，与渠道一样由落点侧补齐
-- 渠道码值变更：封版前（`1.0.0-SNAPSHOT`，无已发布消费者）将 `WEB_CONSOLE` 改为 `WEB_BROWSER`（label 改「Web 浏览器」）、`MOBILE` 改为 `MOBILE_APP`，并在末尾新增 `PC_APP`，其余 6 值名称、label 与 ordinal 不变；本地若已按旧码值 `WEB_CONSOLE` / `MOBILE` 落库，需清理或迁移
+- 渠道闭集：`Channel` 9 个取值的声明顺序即码值快照顺序：`WEB_BROWSER`（Web 浏览器）/ `MOBILE_APP`（手机 App）/ `MINI_PROGRAM`（小程序）/ `OPEN_API`（开放 API）/ `BATCH_JOB`（批量任务）/ `MQ_CONSUMER`（消息消费）/ `SCHEDULER`（定时任务）/ `PC_APP`（PC 客户端）/ `OTHER`（其他）
+- 渠道语义：浏览器访问不分设备，PC 与手机浏览器同归 `WEB_BROWSER`；`MOBILE_APP` 仅指手机 App；`PC_APP` 指 PC 客户端；OS 差异看 `Terminal.os`，与渠道一样由落点侧补齐；无法归类的入口统一记 `OTHER`
+- 渠道码值变更：封版前（`1.0.0-SNAPSHOT`，无已发布消费者）将 `WEB_CONSOLE` 改为 `WEB_BROWSER`（label「Web 浏览器」）、`MOBILE` 改为 `MOBILE_APP`（label「手机 App」），新增 `PC_APP`（label「PC 客户端」）并置于 `OTHER` 之前使 `OTHER` 居末（`OTHER` / `PC_APP` 的 ordinal 互换，`code()` 不变），其余 5 值名称、label 与顺序不变；本地若已按旧码值 `WEB_CONSOLE` / `MOBILE` 落库，需清理或迁移
 
 ### 3.2 采集口径
 
