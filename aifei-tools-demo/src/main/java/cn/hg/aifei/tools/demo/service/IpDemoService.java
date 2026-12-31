@@ -82,16 +82,16 @@ public class IpDemoService {
         }
         long cost = System.currentTimeMillis() - begin;
 
-        boolean matched = !(isEmpty(region.getCountry()) && isEmpty(region.getProvince())
-                && isEmpty(region.getCity()) && isEmpty(region.getIsp()) && isEmpty(region.getIsoCode()));
+        boolean matched = !(isEmpty(region.country()) && isEmpty(region.province())
+                && isEmpty(region.city()) && isEmpty(region.isp()) && isEmpty(region.isoCode()));
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("ip", value);
-        data.put("country", region.getCountry());
-        data.put("province", region.getProvince());
-        data.put("city", region.getCity());
-        data.put("isp", region.getIsp());
-        data.put("isoCode", region.getIsoCode());
+        data.put("country", region.country());
+        data.put("province", region.province());
+        data.put("city", region.city());
+        data.put("isp", region.isp());
+        data.put("isoCode", region.isoCode());
         data.put("matched", Boolean.valueOf(matched));
         data.put("geoIpEnabled", Boolean.valueOf(IpGeoKit.isGeoIpEnabled()));
         data.put("costMillis", cost);

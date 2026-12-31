@@ -422,7 +422,7 @@ static void setBlendFactory(Function<SupplierConfig, SmsBlend> factory) { ... }
 
 - 注入对象是 sms4j 的 `SmsBlend` 接口（测试自行实现 mock，返回预设 `SmsResponse`），不涉及真实短信。
 - 注入点位于 `internal`，不进入公共面（门禁不计数）；注入时机在 `SmsPlugin.start()` 之前。
-- 测试与模块同包（`cn.hg.aifei.sms.internal.sms4j` 测试包）直调该注入点，不用反射；示例工程（`aifei-sms-demo`）不同包，经反射调用。
+- 测试与模块同包（`cn.hg.aifei.sms.internal.sms4j` 测试包）直调该注入点，不用反射；示例工程（`aifei-sms-demo`）不同包，经反射调用（`aifei-sms-demo` 穿透库 `internal` 的已登记例外，登记与边界见本模块 `AGENTS.md`）。
 
 ## 6. 回执接收设计
 
@@ -599,7 +599,7 @@ javap -verbose target/classes/cn/hg/aifei/sms/SmsClient.class | findstr "major v
 - 位置：仓库根 `aifei-sms-demo/`（与 `aifei-sms/` 平级）；依赖 `io.github.gollyhu:aifei-sms:1.0.0-SNAPSHOT` + `org.dromara.sms4j:sms4j-core:3.3.6`（demo 以 `compile` 自带，验证 optional 口径）+ `cn.aifei:aifei`（demo 以 `compile` 自带，验证 provided 口径）。
 - 端口 18180（18100 mq / 18110 job / 18120 http / 18130 trace / 18140 id / 18150 excel / 18160 audit / 18170 i18n / 18190 email / 18200 tools 已占用）。
 - 形态：官方同步 HIO 件（`cn/aifei/eco/arch/**`）+ `console/**`（自带日志）+ `service/**`（`SmsDemoService` / 根路径跳转页）+ `mock/**`（mock 发送内核、回执记录、回执传输桥接）+ `DemoAppConfig` + `start-demo.bat` / `start-demo.sh`；离线可跑、零外网。
-- mock：demo 经 §5.6 注入点设 `MockSmsBlend`（返回预设 `SmsResponse`），不真实发短信（反射调用包级注入点，允许）。
+- mock：demo 经 §5.6 注入点设 `MockSmsBlend`（返回预设 `SmsResponse`），不真实发短信（反射调用包级注入点，属已登记的 demo 穿透 `internal` 例外）。
 - 端点契约（信封 `code` / `data` / `msg`，HTTP 状态恒 200，语义由 `code` 承载；`/sms/demo/...` 命名空间；回执 Handler 端点除外）：
 
 | 端点 | 方法 | 请求 | `data` 内容 | 对应场景 |

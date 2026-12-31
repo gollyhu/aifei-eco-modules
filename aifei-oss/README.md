@@ -62,12 +62,12 @@ public class FileService {
 
     public String save(InputStream in, String name) {
         OssFileInfo info = oss.upload(in, "upload/" + name, "image/png");
-        return info.getUrl();                          // 文件访问地址
+        return info.url();                             // 文件访问地址
     }
 }
 ```
 
-看到结果：`info.getUrl()` 是该文件的可访问地址、`info.getPath()` 为 `upload/<name>`、`info.getPlatform()` 为声明的平台标识 `local-1`。
+看到结果：`info.url()` 是该文件的可访问地址、`info.path()` 为 `upload/<name>`、`info.platform()` 为声明的平台标识 `local-1`。
 
 ## 3. 常用用法
 
@@ -124,12 +124,12 @@ public class AvatarService {
     public String uploadAvatar(Long userId, InputStream png) {
         String path = "avatar/" + userId + ".png";
         OssFileInfo info = oss.upload(png, path, "image/png");   // 同一用户重复上传即覆盖
-        return info.getUrl();
+        return info.url();
     }
 }
 ```
 
-会影响这段业务的语义：上传固定文件名，同名路径覆盖（不产生多版本）；`getUrl()` 取决于平台的访问域名，换平台后 URL 会随之改变——需要长期稳定的定位就用对象路径 `path` 而不是 URL。
+会影响这段业务的语义：上传固定文件名，同名路径覆盖（不产生多版本）；`url()` 取决于平台的访问域名，换平台后 URL 会随之改变——需要长期稳定的定位就用对象路径 `path` 而不是 URL。
 
 ### 4.2 合同归档到阿里云 OSS：只改配置
 
@@ -153,12 +153,12 @@ public class ContractService {
     @Inject OssClient oss;
 
     public String archive(Long contractId, InputStream pdf) {
-        return oss.upload(pdf, "contract/" + contractId + ".pdf", "application/pdf").getUrl();
+        return oss.upload(pdf, "contract/" + contractId + ".pdf", "application/pdf").url();
     }
 }
 ```
 
-需要自带云 SDK（本场景为阿里云 `com.aliyun.oss:aliyun-sdk-oss`）。会影响这段业务的语义：平台类型不同，`getUrl()` 的域名来自该平台的 `domain`（或平台默认规则）；缺 SDK 时不是运行期失败，而是**启动失败**（见 [6](#6-注意事项与技术难点)）。
+需要自带云 SDK（本场景为阿里云 `com.aliyun.oss:aliyun-sdk-oss`）。会影响这段业务的语义：平台类型不同，`url()` 的域名来自该平台的 `domain`（或平台默认规则）；缺 SDK 时不是运行期失败，而是**启动失败**（见 [6](#6-注意事项与技术难点)）。
 
 ### 4.3 私有文件限时分享
 
@@ -224,7 +224,7 @@ public class BackupService {
   - `oss.<name>.type` 不在 20 项白名单内、必填项缺失：启动失败。
 - 运行期失败位置：`generatePresignedUrl` 抛 `OssException`（平台不支持签名 URL，或 `ttlSeconds` 不大于 0）；`download(...)` 返回的 `OssObject` 在读取内容时对象不存在才抛 `OssException`（构造 `OssObject` 本身不访问存储）。
 - 同名路径覆盖：上传固定文件名，重复上传即覆盖，不产生多版本；需要留版本请在路径里带版本号。
-- 对象定位用路径：`getUrl()` 随平台访问域名变化，业务长期存储请存路径而不是 URL。
+- 对象定位用路径：`url()` 随平台访问域名变化，业务长期存储请存路径而不是 URL。
 - 只用本地存储时零云 SDK；换平台只加对应云 SDK，不改业务代码。
 - 云厂商 SDK 由消费方自带；本模块公共 API 不暴露 X File Storage 与任何云厂商 SDK 类型，底层异常统一翻译为 `OssException`（消息不含第三方类型名）。
 

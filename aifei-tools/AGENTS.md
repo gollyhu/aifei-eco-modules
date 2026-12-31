@@ -23,7 +23,7 @@
 - 公共签名零第三方、零框架类型（只含 JDK + 本模块类型）；无 Plugin、无配置键、无 SPI、无 `aifei` 接入包、零 `cn.aifei.*`、零日志绑定、零 DB、零 Web 面；`internal` 为非承诺 API。
 - **包边界**：`org.lionsoul.*` / `com.maxmind.*` 只在 `ipdb/internal/`；`cn.hg.aifei.cache.*` 只在 `captcha/internal/`；`com.google.zxing.*` 只在 `qr/internal/`；`javax.crypto.*` / `java.security.*` 只在 `kdf/internal/`、`captcha/internal/`、`crypto/internal/`、`random/internal/`；`javax.xml.parsers.*` / `org.w3c.dom.*` 只在 `xml/internal/`；`java.util.zip.*` 只在 `codec/internal/`。工具之间零互引、无跨工具抽象层。
 - **规则落点**：`Class.forName` 仅 `IpDeps` / `CaptchaDeps`；九组异常消息前缀只允许在对应 `*Errors`（`ip: ` / `captcha: ` / `qr: ` / `mask: ` / `kdf: ` / `crypto: ` / `random: ` / `xml: ` / `codec: `）；region 五段解析与 `"0"` / `Reserved`→空串只在 `RegionParser`；无 `ServiceLoader` / `META-INF/services`。
-- **命名**：无状态工具 `XxxUtil`（全 static，结果只由入参决定）；有状态门面 `XxxKit`；值对象 / 会话用名词；`internal` 用 `Deps/Errors/Session/Parser/Store/Generator/Manager/Codec/Registry`。
+- **命名**：无状态工具 `XxxUtil`（全 static，结果只由入参决定）；有状态门面 `XxxKit`；值对象 / 会话用名词；`internal` 用 `Deps/Errors/Session/Parser/Store/Generator/Manager/Codec/Registry`。值对象访问器不带 `get` 前缀、与字段同名（`IpRegion.country()` / `Captcha.token()` / `QrOptions.size()` / `KdfSpec.algorithm()` 等，含 internal 值对象，不保留 `getXxx()` 兼容重载；见 `docs/design.md` §6.1）。
 
 ## 门禁（`ArchitectureBoundaryTest`，不得删改放宽）
 

@@ -13,7 +13,7 @@ import cn.hg.aifei.tools.kdf.internal.KdfErrors;
  * <p>三个静态工厂是构造唯一入口，私有构造器、值对象不可变。
  * HKDF：salt 可空（RFC 5869 默认全 0 HashLen 字节）、info 可空（作空字节）；
  * PBKDF2：salt 不可空、iterations &gt; 0；
- * HMAC：无 salt / iterations（getSalt 返回 null、getIterations 返回 0）。
+ * HMAC：无 salt / iterations（salt() 返回 null、iterations() 返回 0）。
  * 校验在工厂内完成，{@link KdfUtil#derive} 不重复校验 spec 合法性。</p>
  */
 public final class KdfSpec {
@@ -110,42 +110,42 @@ public final class KdfSpec {
     /**
      * @return 算法名（HKDF / PBKDF2 / HMAC）
      */
-    public String getAlgorithm() {
+    public String algorithm() {
         return algorithm;
     }
 
     /**
      * @return 哈希档位
      */
-    public KdfHash getHash() {
+    public KdfHash hash() {
         return hash;
     }
 
     /**
      * @return HKDF 可空；PBKDF2 非空；HMAC 返回 null（返回副本，外部修改不影响本对象）
      */
-    public byte[] getSalt() {
+    public byte[] salt() {
         return salt == null ? null : salt.clone();
     }
 
     /**
      * @return 仅 PBKDF2 有效；HKDF / HMAC 返回 0
      */
-    public int getIterations() {
+    public int iterations() {
         return iterations;
     }
 
     /**
      * @return 仅 HKDF 有效；PBKDF2 / HMAC 返回 null（返回副本，外部修改不影响本对象）
      */
-    public byte[] getInfo() {
+    public byte[] info() {
         return info == null ? null : info.clone();
     }
 
     /**
      * @return 输出密钥字节长度，恒大于 0
      */
-    public int getKeyLen() {
+    public int keyLen() {
         return keyLen;
     }
 }

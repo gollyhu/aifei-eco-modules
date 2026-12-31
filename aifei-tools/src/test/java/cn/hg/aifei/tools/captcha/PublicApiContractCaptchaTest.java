@@ -42,9 +42,9 @@ public class PublicApiContractCaptchaTest {
     @Test
     public void captcha_signaturesExactly() {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
-                "java.lang.String getToken()",
-                "byte[] getImageBytes()",
-                "long getExpireAt()")), publicDeclared(Captcha.class));
+                "java.lang.String token()",
+                "byte[] imageBytes()",
+                "long expireAt()")), publicDeclared(Captcha.class));
         Constructor<?>[] ctors = Captcha.class.getDeclaredConstructors();
         assertEquals("Captcha 仅 1 个构造", 1, ctors.length);
         assertFalse("Captcha 构造须非 public（包级）", Modifier.isPublic(ctors[0].getModifiers()));

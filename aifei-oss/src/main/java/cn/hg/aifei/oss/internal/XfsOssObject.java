@@ -63,7 +63,7 @@ public final class XfsOssObject implements OssObject {
      * {@inheritDoc}
      */
     @Override
-    public String getPath() {
+    public String path() {
         return path;
     }
 
@@ -71,7 +71,7 @@ public final class XfsOssObject implements OssObject {
      * {@inheritDoc}
      */
     @Override
-    public long getSize() {
+    public long size() {
         return contentLength;
     }
 
@@ -79,7 +79,7 @@ public final class XfsOssObject implements OssObject {
      * {@inheritDoc}
      */
     @Override
-    public String getContentType() {
+    public String contentType() {
         return contentType;
     }
 

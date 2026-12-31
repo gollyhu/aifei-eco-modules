@@ -73,11 +73,11 @@ public class PublicApiContractIpTest {
     public void ipRegion_signaturesExactly() {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static cn.hg.aifei.tools.ipdb.IpRegion of(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String)",
-                "java.lang.String getCountry()",
-                "java.lang.String getProvince()",
-                "java.lang.String getCity()",
-                "java.lang.String getIsp()",
-                "java.lang.String getIsoCode()")), publicDeclared(IpRegion.class));
+                "java.lang.String country()",
+                "java.lang.String province()",
+                "java.lang.String city()",
+                "java.lang.String isp()",
+                "java.lang.String isoCode()")), publicDeclared(IpRegion.class));
         Constructor<?>[] ctors = IpRegion.class.getDeclaredConstructors();
         assertEquals("IpRegion 仅 1 个私有构造", 1, ctors.length);
         assertTrue("IpRegion 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));

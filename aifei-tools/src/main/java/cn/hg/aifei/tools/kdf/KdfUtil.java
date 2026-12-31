@@ -62,7 +62,7 @@ public final class KdfUtil {
         if (ikm == null) {
             throw KdfErrors.nullIkm();
         }
-        String alg = spec.getAlgorithm();
+        String alg = spec.algorithm();
         if (KdfSpec.HKDF.equals(alg)) {
             // HKDF 忽略 data，info 在 spec
             return HkdfEngine.derive(spec, ikm);

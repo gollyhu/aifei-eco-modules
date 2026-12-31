@@ -125,9 +125,9 @@ public class OssDemoService {
 
     private static Map<String, Object> describe(OssFileInfo info) {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("path", info.getPath());
-        data.put("size", info.getSize());
-        data.put("url", info.getUrl());
+        data.put("path", info.path());
+        data.put("size", info.size());
+        data.put("url", info.url());
         return data;
     }
 }

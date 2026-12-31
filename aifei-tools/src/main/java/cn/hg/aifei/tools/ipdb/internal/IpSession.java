@@ -124,7 +124,7 @@ public final class IpSession {
             }
             if (entry != null) {
                 IpRegion geoIpRegion = GeoIpMapper.toRegion(entry);
-                if (!COUNTRY_CN.equals(geoIpRegion.getIsoCode())) {
+                if (!COUNTRY_CN.equals(geoIpRegion.isoCode())) {
                     return geoIpRegion;
                 }
             }

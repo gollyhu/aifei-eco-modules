@@ -41,8 +41,8 @@ import cn.hg.aifei.tools.captcha.CaptchaKit;
 
 // 登录页生成验证码，把 token 下发前端、把图片字节写给浏览器
 Captcha captcha = CaptchaKit.generate();
-String token = captcha.getToken();
-byte[] png = captcha.getImageBytes();
+String token = captcha.token();
+byte[] png = captcha.imageBytes();
 
 // 用户提交后校验：同一个 token 校验成功一次即失效
 boolean passed = CaptchaKit.verify(token, userInput);
@@ -81,7 +81,7 @@ import cn.hg.aifei.tools.ipdb.IpRegion;
 
 // v4 / v6 数据文件由你自备、显式传路径；本模块不打包、不联网下载
 IpRegion region = IpKit.search("/data/ip2region_v4.xdb", "/data/ip2region_v6.xdb", "1.2.3.4");
-String country = region.getCountry();   // 中国
+String country = region.country();      // 中国
 ```
 
 GeoLite2 双源增强（可选，需显式引入 `com.maxmind.db:maxmind-db:2.1.0`；mmdb 数据文件同样自备、显式传路径）：
@@ -142,10 +142,10 @@ import cn.hg.aifei.tools.captcha.*;
 
 Captcha chart = CaptchaKit.generate();                 // 默认字符型
 Captcha math = CaptchaKit.generate(CaptchaType.ARITHMETIC);  // 算式型
-byte[] png = chart.getImageBytes();
-long expireAt = chart.getExpireAt();                   // 过期时刻（毫秒时间戳）
+byte[] png = chart.imageBytes();
+long expireAt = chart.expireAt();                      // 过期时刻（毫秒时间戳）
 
-boolean ok = CaptchaKit.verify(chart.getToken(), userInput);  // 一次性消费
+boolean ok = CaptchaKit.verify(chart.token(), userInput);     // 一次性消费
 ```
 
 ### IP 归属地：`IpSearcher` / `IpKit`
@@ -158,7 +158,7 @@ import cn.hg.aifei.tools.ipdb.*;
 try (IpSearcher searcher = IpSearcher.open("/data/ip2region_v4.xdb", "/data/ip2region_v6.xdb")) {
     IpRegion a = searcher.search("1.2.3.4");       // 境内，中文五段
     IpRegion b = searcher.search("8.8.8.8");       // 境外，英文五段
-    // 五段：getCountry / getProvince / getCity / getIsp / getIsoCode
+    // 五段：country / province / city / isp / isoCode
 }
 ```
 
@@ -322,7 +322,7 @@ public class AccessLogService {
 
     public String regionOf(String clientIp) {
         IpRegion r = searcher.search(clientIp);
-        return r.getCountry() + r.getProvince();
+        return r.country() + r.province();
     }
     // 应用退出时调用 searcher.close()
 }

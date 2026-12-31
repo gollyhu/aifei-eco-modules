@@ -41,53 +41,53 @@ public class CaptchaKitTest {
     public void generateAndVerify_success_thenSecondTimeFails() throws Exception {
         Captcha c = CaptchaKit.generate();
         assertNotNull(c);
-        assertNotNull(c.getToken());
-        assertTrue(c.getToken().length() > 0);
-        assertNotNull(c.getImageBytes());
-        assertTrue(c.getImageBytes().length > 0);
-        assertTrue("过期时刻应在将来", c.getExpireAt() > System.currentTimeMillis());
+        assertNotNull(c.token());
+        assertTrue(c.token().length() > 0);
+        assertNotNull(c.imageBytes());
+        assertTrue(c.imageBytes().length > 0);
+        assertTrue("过期时刻应在将来", c.expireAt() > System.currentTimeMillis());
 
-        String answer = peekAnswer(c.getToken());
+        String answer = peekAnswer(c.token());
         assertNotNull(answer);
-        assertTrue("正确输入应校验通过", CaptchaKit.verify(c.getToken(), answer));
-        assertFalse("同一 token 二次校验须失败（一次性消费）", CaptchaKit.verify(c.getToken(), answer));
+        assertTrue("正确输入应校验通过", CaptchaKit.verify(c.token(), answer));
+        assertFalse("同一 token 二次校验须失败（一次性消费）", CaptchaKit.verify(c.token(), answer));
     }
 
     @Test
     public void generate_arithmeticType_verifiesWithAnswer() throws Exception {
         Captcha c = CaptchaKit.generate(CaptchaType.ARITHMETIC);
-        String answer = peekAnswer(c.getToken());
+        String answer = peekAnswer(c.token());
         assertNotNull(answer);
         assertTrue("算式题答案应为整数文本", answer.matches("\\d+"));
-        assertTrue(CaptchaKit.verify(c.getToken(), answer));
+        assertTrue(CaptchaKit.verify(c.token(), answer));
     }
 
     @Test
     public void verify_wrongInput_failsButDoesNotConsume() throws Exception {
         Captcha c = CaptchaKit.generate();
-        String answer = peekAnswer(c.getToken());
-        assertFalse(CaptchaKit.verify(c.getToken(), "definitely_wrong"));
-        assertTrue("错误输入不应消费 token", CaptchaKit.verify(c.getToken(), answer));
+        String answer = peekAnswer(c.token());
+        assertFalse(CaptchaKit.verify(c.token(), "definitely_wrong"));
+        assertTrue("错误输入不应消费 token", CaptchaKit.verify(c.token(), answer));
     }
 
     @Test
     public void verify_ttlExpired_fails() throws Exception {
         CaptchaKit.setTtlSeconds(1);
         Captcha c = CaptchaKit.generate();
-        String answer = peekAnswer(c.getToken());
+        String answer = peekAnswer(c.token());
         Thread.sleep(1200L);
-        assertFalse("TTL 到期后校验须失败", CaptchaKit.verify(c.getToken(), answer));
+        assertFalse("TTL 到期后校验须失败", CaptchaKit.verify(c.token(), answer));
     }
 
     @Test
     public void verify_exceedMaxFailures_failsEvenWithCorrectAnswer() throws Exception {
         CaptchaKit.setMaxFailures(2);
         Captcha c = CaptchaKit.generate();
-        String answer = peekAnswer(c.getToken());
-        assertFalse(CaptchaKit.verify(c.getToken(), "wrong1"));
-        assertFalse(CaptchaKit.verify(c.getToken(), "wrong2"));
+        String answer = peekAnswer(c.token());
+        assertFalse(CaptchaKit.verify(c.token(), "wrong1"));
+        assertFalse(CaptchaKit.verify(c.token(), "wrong2"));
         assertFalse("超过错误次数上限后即便答案正确也须失败",
-                CaptchaKit.verify(c.getToken(), answer));
+                CaptchaKit.verify(c.token(), answer));
     }
 
     @Test
@@ -102,11 +102,11 @@ public class CaptchaKitTest {
         Set<String> tokens = new HashSet<String>();
         for (int i = 0; i < n; i++) {
             Captcha c = CaptchaKit.generate();
-            String token = c.getToken();
+            String token = c.token();
             assertTrue("token 应是 Base64 URL 无填充形式", token.matches("[A-Za-z0-9_-]+"));
             assertEquals("token 长度应稳定（32 字节 Base64 无填充）", 43, token.length());
             assertTrue("token 不得可从图片字节文本反推",
-                    new String(c.getImageBytes(), java.nio.charset.StandardCharsets.ISO_8859_1)
+                    new String(c.imageBytes(), java.nio.charset.StandardCharsets.ISO_8859_1)
                             .indexOf(token) < 0);
             tokens.add(token);
         }

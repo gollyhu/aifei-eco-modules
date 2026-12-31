@@ -45,17 +45,17 @@ public class LocalStorageTest {
 
         OssFileInfo info = client.upload(new ByteArrayInputStream(content), path, "text/plain");
         assertNotNull(info);
-        assertEquals(path, info.getPath());
-        assertEquals("local-1", info.getPlatform());
-        assertEquals("text/plain", info.getContentType());
-        assertEquals("对象大小应与上传字节数一致", content.length, info.getSize());
-        assertNotNull(info.getUrl());
-        assertNotNull(info.getMetadata());
+        assertEquals(path, info.path());
+        assertEquals("local-1", info.platform());
+        assertEquals("text/plain", info.contentType());
+        assertEquals("对象大小应与上传字节数一致", content.length, info.size());
+        assertNotNull(info.url());
+        assertNotNull(info.metadata());
 
         OssObject object = client.download(path);
         assertNotNull(object);
         assertArrayEquals(content, object.bytes());
-        assertTrue("下载对象大小应为 -1 或实际字节数", object.getSize() == -1L || object.getSize() == content.length);
+        assertTrue("下载对象大小应为 -1 或实际字节数", object.size() == -1L || object.size() == content.length);
 
         assertTrue("删除应成功", client.delete(path));
     }

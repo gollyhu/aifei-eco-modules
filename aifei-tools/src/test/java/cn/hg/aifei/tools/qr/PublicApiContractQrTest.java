@@ -56,18 +56,18 @@ public class PublicApiContractQrTest {
         assertEquals(new LinkedHashSet<String>(Arrays.asList(
                 "static cn.hg.aifei.tools.qr.QrOptions defaults()",
                 "static cn.hg.aifei.tools.qr.QrOptions of(int, int, cn.hg.aifei.tools.qr.QrErrorCorrection)",
-                "int getSize()",
-                "int getMargin()",
-                "cn.hg.aifei.tools.qr.QrErrorCorrection getErrorCorrection()")),
+                "int size()",
+                "int margin()",
+                "cn.hg.aifei.tools.qr.QrErrorCorrection errorCorrection()")),
                 publicDeclared(QrOptions.class));
         Constructor<?>[] ctors = QrOptions.class.getDeclaredConstructors();
         assertEquals("QrOptions 仅 1 个私有构造", 1, ctors.length);
         assertTrue("QrOptions 构造须 private", Modifier.isPrivate(ctors[0].getModifiers()));
 
         QrOptions def = QrOptions.defaults();
-        assertEquals("默认 size 须为 300", 300, def.getSize());
-        assertEquals("默认 margin 须为 4", 4, def.getMargin());
-        assertEquals("默认纠错等级须为 M", QrErrorCorrection.M, def.getErrorCorrection());
+        assertEquals("默认 size 须为 300", 300, def.size());
+        assertEquals("默认 margin 须为 4", 4, def.margin());
+        assertEquals("默认纠错等级须为 M", QrErrorCorrection.M, def.errorCorrection());
     }
 
     @Test

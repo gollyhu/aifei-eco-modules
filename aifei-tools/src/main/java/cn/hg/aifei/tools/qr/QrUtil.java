@@ -49,7 +49,7 @@ public final class QrUtil {
             throw QrErrors.nullArgument("encode", "options");
         }
         QrDeps.requireZxing();
-        return ImageCodec.encodePng(text, options.getSize(), options.getMargin(), options.getErrorCorrection());
+        return ImageCodec.encodePng(text, options.size(), options.margin(), options.errorCorrection());
     }
 
     /**

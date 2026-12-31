@@ -77,13 +77,13 @@ final class SmsConfigLoader {
         String raw = prop.getProperties().getProperty(DEFAULT_CHANNEL_KEY);
         if (blank(raw)) {
             if (configs.size() == 1) {
-                return configs.get(0).getName();
+                return configs.get(0).name();
             }
             throw SmsErrors.invalidConfig(DEFAULT_CHANNEL_KEY, raw, "required when multiple channels are declared");
         }
         String declared = raw.trim();
         for (SmsChannelConfig config : configs) {
-            if (config.getName().equals(declared)) {
+            if (config.name().equals(declared)) {
                 return declared;
             }
         }

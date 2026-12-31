@@ -103,8 +103,8 @@ public final class SmsSuppliers {
      */
     public static SupplierConfig newSupplierConfig(SmsChannelConfig channelConfig) {
         AlibabaConfig config = new AlibabaConfig();
-        config.setConfigId(channelConfig.getName());
-        for (Map.Entry<String, String> entry : channelConfig.getOptions().entrySet()) {
+        config.setConfigId(channelConfig.name());
+        for (Map.Entry<String, String> entry : channelConfig.options().entrySet()) {
             Option option = ALIBABA_OPTIONS.get(entry.getKey());
             String value = entry.getValue();
             if (option == null || value == null || value.trim().isEmpty()) {

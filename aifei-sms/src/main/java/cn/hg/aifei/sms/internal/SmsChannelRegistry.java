@@ -44,7 +44,7 @@ public final class SmsChannelRegistry {
                                String defaultChannel) {
         Map<String, SmsChannelConfig> configMap = new LinkedHashMap<String, SmsChannelConfig>();
         for (SmsChannelConfig config : configs) {
-            configMap.put(config.getName(), config);
+            configMap.put(config.name(), config);
         }
         snapshot = new Snapshot(clients, configMap, defaultChannel);
     }

@@ -56,12 +56,12 @@ public class PublicApiContractKdfTest {
                 "static cn.hg.aifei.tools.kdf.KdfSpec hkdf(cn.hg.aifei.tools.kdf.KdfHash, byte[], byte[], int)",
                 "static cn.hg.aifei.tools.kdf.KdfSpec pbkdf2(cn.hg.aifei.tools.kdf.KdfHash, byte[], int, int)",
                 "static cn.hg.aifei.tools.kdf.KdfSpec hmac(cn.hg.aifei.tools.kdf.KdfHash, int)",
-                "java.lang.String getAlgorithm()",
-                "cn.hg.aifei.tools.kdf.KdfHash getHash()",
-                "byte[] getSalt()",
-                "int getIterations()",
-                "byte[] getInfo()",
-                "int getKeyLen()")),
+                "java.lang.String algorithm()",
+                "cn.hg.aifei.tools.kdf.KdfHash hash()",
+                "byte[] salt()",
+                "int iterations()",
+                "byte[] info()",
+                "int keyLen()")),
                 publicDeclared(KdfSpec.class));
         Constructor<?>[] ctors = KdfSpec.class.getDeclaredConstructors();
         assertEquals("KdfSpec 仅 1 个私有构造", 1, ctors.length);
@@ -76,27 +76,27 @@ public class PublicApiContractKdfTest {
         KdfSpec hkdf = KdfSpec.hkdf(KdfHash.SHA256, salt, info, 32);
         salt[0] = 99;
         info[0] = 99;
-        assertEquals("salt 应为副本", 1, hkdf.getSalt()[0]);
-        assertEquals("info 应为副本", 4, hkdf.getInfo()[0]);
+        assertEquals("salt 应为副本", 1, hkdf.salt()[0]);
+        assertEquals("info 应为副本", 4, hkdf.info()[0]);
 
         // 外部修改 getter 返回值不影响本对象
-        byte[] gotSalt = hkdf.getSalt();
-        byte[] gotInfo = hkdf.getInfo();
+        byte[] gotSalt = hkdf.salt();
+        byte[] gotInfo = hkdf.info();
         gotSalt[0] = 88;
         gotInfo[0] = 88;
-        assertEquals("getSalt 须返回副本", 1, hkdf.getSalt()[0]);
-        assertEquals("getInfo 须返回副本", 4, hkdf.getInfo()[0]);
+        assertEquals("salt() 须返回副本", 1, hkdf.salt()[0]);
+        assertEquals("info() 须返回副本", 4, hkdf.info()[0]);
 
-        // PBKDF2：getInfo 返回 null、getIterations 有效
+        // PBKDF2：info() 返回 null、iterations() 有效
         KdfSpec pbkdf2 = KdfSpec.pbkdf2(KdfHash.SHA512, new byte[]{1}, 1000, 32);
-        assertEquals("PBKDF2 iterations", 1000, pbkdf2.getIterations());
-        assertEquals("PBKDF2 info 须 null", null, pbkdf2.getInfo());
+        assertEquals("PBKDF2 iterations", 1000, pbkdf2.iterations());
+        assertEquals("PBKDF2 info 须 null", null, pbkdf2.info());
 
-        // HMAC：getSalt 返回 null、getIterations 返回 0、getInfo 返回 null
+        // HMAC：salt() 返回 null、iterations() 返回 0、info() 返回 null
         KdfSpec hmac = KdfSpec.hmac(KdfHash.SHA256, 32);
-        assertEquals("HMAC salt 须 null", null, hmac.getSalt());
-        assertEquals("HMAC iterations 须 0", 0, hmac.getIterations());
-        assertEquals("HMAC info 须 null", null, hmac.getInfo());
+        assertEquals("HMAC salt 须 null", null, hmac.salt());
+        assertEquals("HMAC iterations 须 0", 0, hmac.iterations());
+        assertEquals("HMAC info 须 null", null, hmac.info());
     }
 
     @Test

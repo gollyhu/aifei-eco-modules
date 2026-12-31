@@ -43,7 +43,7 @@
 - `captcha`：`generate(type)` → `TokenGenerator`（SecureRandom token + 字符 / 算式题及答案）→ `ImageGenerator`（Graphics2D PNG）→ 存答案进 `CaptchaStore`（默认 LRU / 可切集群）→ 返回 `Captcha`；`verify(token, input)` → 比对答案（一次性消费，成功即删、失败计数超限失效）→ boolean。
 - `qr`：`encode(text[, options])` → `QrDeps.requireZxing()` → `QrOptions`（size=300 / margin=4 / EC=M，UTF-8 内部固定）→ ZXing `MultiFormatWriter` 出 `BitMatrix` → `ImageCodec.toPng`（Graphics2D / ImageIO）→ PNG 字节；`decode(byte[]|InputStream)` → `ImageCodec` 还原 `BitMatrix` → ZXing `MultiFormatReader` → 文本（InputStream 变体不关闭调用方流）。
 - `mask`：`DefaultMasks` 初始化时把九个默认规则注册进 `MaskManager`（唯一 `ConcurrentHashMap`）→ `MaskKit.register/replace/use` 操作注册表 → `MaskKit.maskXxx(x)` 转发 `use("xxx").apply(x)`；`MaskUtil.mask(value, keepLeft, keepRight[, maskChar])` 无状态，按保留位数打码。
-- `kdf`：`KdfUtil.derive(spec, ikm[, data])` 按 `spec.getAlgorithm()` 分派。HKDF 走 `HkdfEngine`（extract `HMAC(salt, IKM)` 得 PRK，expand `HMAC(PRK, info‖counter)`）；PBKDF2 走 `Pbkdf2Engine`（手动 HMAC PRF 循环 RFC 8018 §5.2，`DK = T_1‖…‖T_l`，`U_1 = HMAC(P, S‖INT_32_BE(i))`、`U_j = HMAC(P, U_{j-1})`；不走 `SecretKeyFactory`，因为 SunJCE 的 `PBKDF2SecretKey.getEncoded()` 返回长度受 PBE cipher 约束，无法满足任意 keyLen）；HMAC 走 `HmacEngine`（`HMAC(secret, data)`，secret 取 `ikm`、message 取第三入参，对齐 RFC 2104 `HMAC(K, text)`）。`KdfHash` 决定 `Mac` / `MessageDigest` 的算法名后缀。
+- `kdf`：`KdfUtil.derive(spec, ikm[, data])` 按 `spec.algorithm()` 分派。HKDF 走 `HkdfEngine`（extract `HMAC(salt, IKM)` 得 PRK，expand `HMAC(PRK, info‖counter)`）；PBKDF2 走 `Pbkdf2Engine`（手动 HMAC PRF 循环 RFC 8018 §5.2，`DK = T_1‖…‖T_l`，`U_1 = HMAC(P, S‖INT_32_BE(i))`、`U_j = HMAC(P, U_{j-1})`；不走 `SecretKeyFactory`，因为 SunJCE 的 `PBKDF2SecretKey.getEncoded()` 返回长度受 PBE cipher 约束，无法满足任意 keyLen）；HMAC 走 `HmacEngine`（`HMAC(secret, data)`，secret 取 `ikm`、message 取第三入参，对齐 RFC 2104 `HMAC(K, text)`）。`KdfHash` 决定 `Mac` / `MessageDigest` 的算法名后缀。
 - `crypto`：`Sha1Engine`（`MessageDigest("SHA-1")` → 40 位小写 hex / 标准 Base64）、`HmacEngine`（`Mac("HmacSHA1"|"HmacSHA256")` → 标准 Base64）、`ConstantTimeEngine`（`MessageDigest.isEqual`）。
 - `random`：`RandomEngine` 单例 `SecureRandom`；`randomString` 62 字符集取样，`token` 32 字节转 Base64URL 无填充。
 - `xml`：`XmlParser` 每次新建 `DocumentBuilderFactory` + `DocumentBuilder`，六项 XXE 硬化，取根节点直接子元素为保序 `LinkedHashMap`；`escape` 单次五实体替换。
@@ -122,8 +122,8 @@ public final class IpKit {                                        // 便捷门�
 }
 public final class IpRegion {                                     // 五段值对象，字段永不为 null
     public static IpRegion of(String country, String province, String city, String isp, String isoCode); // 供 ipdb.internal 构造；5 参 null 归一为 ""，空白串原样保留；不暴露构造器
-    public String getCountry();  public String getProvince(); public String getCity();
-    public String getIsp();      public String getIsoCode();
+    public String country();     public String province();    public String city();
+    public String isp();         public String isoCode();
 }
 public enum IpQueryMode { FILE_ONLY, VECTOR_INDEX, CONTENT }     // → 内核 NoCache / VIndexCache / FullCache
 public final class IpException extends RuntimeException {
@@ -138,7 +138,7 @@ public final class IpException extends RuntimeException {
 
 ```java
 public final class Captcha {                                      // 生成结果值对象
-    public String getToken(); public byte[] getImageBytes(); public long getExpireAt();
+    public String token(); public byte[] imageBytes(); public long expireAt();
 }
 public final class CaptchaKit {                                   // 门面（全 static；操作有生命周期的存储）
     private CaptchaKit();
@@ -172,9 +172,9 @@ public final class QrUtil {                                        // 无状态�
 public final class QrOptions {                                    // 值对象；UTF-8 内部固定，不暴露
     public static QrOptions defaults();                           // size=300 / margin=4 / EC=M
     public static QrOptions of(int size, int margin, QrErrorCorrection ec);
-    public int getSize();
-    public int getMargin();
-    public QrErrorCorrection getErrorCorrection();
+    public int size();
+    public int margin();
+    public QrErrorCorrection errorCorrection();
 }
 public enum QrErrorCorrection { L, M, Q, H }
 public final class QrException extends RuntimeException {
@@ -231,12 +231,12 @@ public final class KdfSpec {                                       // 派生参�
     public static KdfSpec hkdf(KdfHash hash, byte[] salt, byte[] info, int keyLen);       // salt 可空（RFC5869 默认全 0 HashLen 字节）、info 可空、keyLen > 0 且 ≤ 255×HashLen
     public static KdfSpec pbkdf2(KdfHash hash, byte[] salt, int iterations, int keyLen);  // salt 不可空、iterations > 0、keyLen > 0
     public static KdfSpec hmac(KdfHash hash, int keyLen);                                 // 只持 hash + keyLen，不持运行期 secret/data
-    public String getAlgorithm();                                  // "HKDF"/"PBKDF2"/"HMAC"
-    public KdfHash getHash();                                      // SHA256/SHA512
-    public byte[] getSalt();                                       // HKDF 可空；PBKDF2 非空；HMAC 返回 null
-    public int getIterations();                                    // 仅 PBKDF2 用；HKDF/HMAC 返回 0
-    public byte[] getInfo();                                       // 仅 HKDF 用；PBKDF2/HMAC 返回 null
-    public int getKeyLen();                                        // > 0；HMAC 模式 keyLen ≤ HashLen 截前 keyLen 字节，超过按 RFC5869 expand 风格循环扩展
+    public String algorithm();                                     // "HKDF"/"PBKDF2"/"HMAC"
+    public KdfHash hash();                                         // SHA256/SHA512
+    public byte[] salt();                                          // HKDF 可空；PBKDF2 非空；HMAC 返回 null
+    public int iterations();                                       // 仅 PBKDF2 用；HKDF/HMAC 返回 0
+    public byte[] info();                                          // 仅 HKDF 用；PBKDF2/HMAC 返回 null
+    public int keyLen();                                           // > 0；HMAC 模式 keyLen ≤ HashLen 截前 keyLen 字节，超过按 RFC5869 expand 风格循环扩展
 }
 public enum KdfHash { SHA256, SHA512 }                             // → HmacSHA256 / HmacSHA512
 public final class KdfException extends RuntimeException {
@@ -245,7 +245,7 @@ public final class KdfException extends RuntimeException {
 }
 ```
 
-三静态工厂 `hkdf` / `pbkdf2` / `hmac` 是构造唯一入口（私有构造器）；`getIterations` / `getInfo` / `getSalt` 在不适用的算法上返回 0 / null / null，便于调用方无差别读取。
+三静态工厂 `hkdf` / `pbkdf2` / `hmac` 是构造唯一入口（私有构造器）；`iterations()` / `info()` / `salt()` 在不适用的算法上返回 0 / null / null，便于调用方无差别读取。
 
 ### 3.6 crypto 子包（N=2）
 
@@ -535,6 +535,7 @@ sequenceDiagram
 - 后缀：无状态工具 `XxxUtil`（全 static，结果只由入参决定）；有状态门面 `XxxKit`（操作有生命周期的会话 / 注册表 / 存储）；值对象 / 会话用名词（`IpSearcher` / `IpRegion` / `Captcha` / `QrOptions` / `KdfSpec`）；枚举与异常按 Java 习惯；internal 用 `Deps` / `Errors` / `Session` / `Parser` / `Store` / `Generator` / `Manager` / `Codec` / `Engine` / `Registry` 类语义，不另立 `Helper` / `Support` / `Tool`。
 - 唯一定义点：依赖探测 = `IpDeps` / `CaptchaDeps`；异常构造与消息 = 各 `*Errors`；region 五段解析 = `RegionParser`；Config 构建与 close 幂等 = `IpSession`；token 随机与题目生成 = `TokenGenerator`；`BitMatrix` ↔ PNG = `ImageCodec`；mask 注册表（唯一 `ConcurrentHashMap`）= `MaskManager`；九个默认规则初始注册 = `DefaultMasks`；三算法引擎 = `HkdfEngine` / `Pbkdf2Engine` / `HmacEngine`（`MacFactory` 收敛 `Mac` 获取）；SHA-1 / HMAC / 常量时间比较 = `Sha1Engine` / `HmacEngine` / `ConstantTimeEngine`；随机取样 = `RandomEngine`；DOM 解析与 XXE 硬化 = `XmlParser`；gzip 解压 = `GzipEngine`。
 - 每类规则只一处；公共 javadoc 简体中文、写全标签；文件头统一版权块；源码 UTF-8、4 空格缩进、`.md` 用 CRLF。
+- 值对象访问器：按根 `AGENTS.md`「值对象访问器默认不带 `get` 前缀」，公共值对象 `IpRegion` / `Captcha` / `QrOptions` / `KdfSpec` 与 internal 值对象（`TokenGenerator.Question`）的访问器一律不带 `get` 前缀、与字段同名（`country()` / `token()` / `size()` / `algorithm()` 等）；不保留 `getXxx()` 兼容重载，公共面门禁按当前方法名逐字断言。
 
 ### 6.2 异常语义表（唯一措辞来源 `*Errors`）
 
@@ -772,7 +773,7 @@ search(ip):
         catch (RuntimeException e) { throw IpErrors.searchFailed(ip, e) }
         if (entry != null) {
             IpRegion geo ← GeoIpMapper.toRegion(entry)
-            if (!"CN".equals(geo.getIsoCode())) return geo    // 非 CN（含空串）直返
+            if (!"CN".equals(geo.isoCode())) return geo    // 非 CN（含空串）直返
         }
         // 记录为 null / IO 回退 / isoCode == "CN" → 落到单源
     }

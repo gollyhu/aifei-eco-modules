@@ -62,14 +62,14 @@ public class CaptchaDemoService {
         }
 
         long now = System.currentTimeMillis();
-        long ttlMillis = captcha.getExpireAt() - now;
+        long ttlMillis = captcha.expireAt() - now;
         long ttlSeconds = Math.max(1L, (ttlMillis + 999L) / 1000L);
 
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("token", captcha.getToken());
+        data.put("token", captcha.token());
         data.put("type", captchaType.name());
-        data.put("imageBase64", Base64.getEncoder().encodeToString(captcha.getImageBytes()));
-        data.put("expireAt", captcha.getExpireAt());
+        data.put("imageBase64", Base64.getEncoder().encodeToString(captcha.imageBytes()));
+        data.put("expireAt", captcha.expireAt());
         data.put("ttlSeconds", ttlSeconds);
         data.put("storeMode", CaptchaModeHolder.storeMode());
         return Out.ok().data(data);

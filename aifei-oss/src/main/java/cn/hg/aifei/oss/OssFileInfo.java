@@ -13,8 +13,8 @@ import java.util.Map;
 /**
  * 上传或查询返回的对象元数据，是适配层把 {@code FileInfo} 收敛后的自有值对象。
  *
- * <p>本类为不可变值对象：字段只读，{@link #getMetadata()} 返回不可修改的副本，可安全地在多线程间传递。
- * 对象路径 {@link #getPath()} 的语义见 {@code OssClient}：它是平台 {@code base-path} 之下的完整逻辑对象
+ * <p>本类为不可变值对象：字段只读，{@link #metadata()} 返回不可修改的副本，可安全地在多线程间传递。
+ * 对象路径 {@link #path()} 的语义见 {@code OssClient}：它是平台 {@code base-path} 之下的完整逻辑对象
  * key，可直接用于下载 / 删除 / 存在性判断。</p>
  */
 public final class OssFileInfo {
@@ -76,7 +76,7 @@ public final class OssFileInfo {
      *
      * @return 平台 {@code base-path} 之下的完整逻辑对象 key
      */
-    public String getPath() {
+    public String path() {
         return path;
     }
 
@@ -85,7 +85,7 @@ public final class OssFileInfo {
      *
      * @return 字节数
      */
-    public long getSize() {
+    public long size() {
         return size;
     }
 
@@ -94,7 +94,7 @@ public final class OssFileInfo {
      *
      * @return MIME 类型；平台无法识别时为 {@code null}
      */
-    public String getContentType() {
+    public String contentType() {
         return contentType;
     }
 
@@ -103,7 +103,7 @@ public final class OssFileInfo {
      *
      * @return 访问地址；平台可生成时为该地址，否则为 {@code null}
      */
-    public String getUrl() {
+    public String url() {
         return url;
     }
 
@@ -112,7 +112,7 @@ public final class OssFileInfo {
      *
      * @return 存储平台标识
      */
-    public String getPlatform() {
+    public String platform() {
         return platform;
     }
 
@@ -121,7 +121,7 @@ public final class OssFileInfo {
      *
      * @return 不可修改的元数据 Map；无元数据时为空 Map
      */
-    public Map<String, String> getMetadata() {
+    public Map<String, String> metadata() {
         return metadata;
     }
 

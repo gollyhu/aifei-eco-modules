@@ -22,7 +22,7 @@
 | `xfsOnlyInAdapterPackage` | `org.dromara.x.file.storage.*` 只出现在 `cn.hg.aifei.oss.internal` |
 | `frameworkOnlyInBridgePackage` | `cn.aifei.*` 只出现在 `cn.hg.aifei.oss.aifei` |
 | `noSqlOrUndertowReference` | 全模块无 `java.sql.*` / `io.undertow.*` |
-| `publicSurfaceExact` | 根包公共类型精确 5 个 |
+| `publicSurfaceExact` | 根包公共类型精确 5 个；`OssObject` / `OssFileInfo` 公共方法签名集合精确相等（访问器不带 `get` 前缀，`OssObject` 的 `bytes()` / `writeTo(OutputStream)` 不变） |
 
 ### 2.2 `ClassFileVersionTest`（1 项）
 
@@ -30,7 +30,7 @@
 
 ### 2.3 `LocalStorageTest`（8 项，默认运行，`local-plus` 平台）
 
-- `uploadDownloadDelete`：流上传 → `OssFileInfo` 六字段断言 → 下载读取字节 → 删除；同时断言 `OssObject#getSize()` 为实际字节数或 `-1`。
+- `uploadDownloadDelete`：流上传 → `OssFileInfo` 六字段断言 → 下载读取字节 → 删除；同时断言 `OssObject#size()` 为实际字节数或 `-1`。
 - `uploadOverwritesExistingPath`：同路径再次上传固定覆盖既有内容。
 - `missingObjectSemantics`：下载不存在对象（读取时）抛 `OssException`；删除幂等（不存在也返回 `true`）。
 - `presignedUrlRejectsNonPositiveTtl`：`generatePresignedUrl` 的 `ttlSeconds` 为 0 或负数时抛 `OssException`。

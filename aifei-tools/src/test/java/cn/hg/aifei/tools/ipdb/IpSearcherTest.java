@@ -69,18 +69,18 @@ public class IpSearcherTest {
         IpSearcher s = IpSearcher.open(V4_PATH, V6_PATH, IpQueryMode.VECTOR_INDEX);
         try {
             IpRegion cn = s.search(IpSampleData.V4_CN_IP);
-            assertEquals("中国", cn.getCountry());
-            assertEquals("北京市", cn.getProvince());
-            assertEquals("北京市", cn.getCity());
-            assertEquals("联通", cn.getIsp());
-            assertEquals("CN", cn.getIsoCode());
+            assertEquals("中国", cn.country());
+            assertEquals("北京市", cn.province());
+            assertEquals("北京市", cn.city());
+            assertEquals("联通", cn.isp());
+            assertEquals("CN", cn.isoCode());
 
             IpRegion us = s.search(IpSampleData.V4_FOREIGN_IP);
-            assertEquals("United States", us.getCountry());
-            assertEquals("California", us.getProvince());
-            assertEquals("Los Angeles", us.getCity());
-            assertEquals("Comcast", us.getIsp());
-            assertEquals("US", us.getIsoCode());
+            assertEquals("United States", us.country());
+            assertEquals("California", us.province());
+            assertEquals("Los Angeles", us.city());
+            assertEquals("Comcast", us.isp());
+            assertEquals("US", us.isoCode());
         } finally {
             s.close();
         }
@@ -92,11 +92,11 @@ public class IpSearcherTest {
         try {
             assertAllEmpty(s.search(IpSampleData.V4_RESERVED_IP));
             IpRegion zero = s.search(IpSampleData.V4_ZERO_IP);
-            assertEquals("中国", zero.getCountry());
-            assertEquals("", zero.getProvince());
-            assertEquals("", zero.getCity());
-            assertEquals("电信", zero.getIsp());
-            assertEquals("CN", zero.getIsoCode());
+            assertEquals("中国", zero.country());
+            assertEquals("", zero.province());
+            assertEquals("", zero.city());
+            assertEquals("电信", zero.isp());
+            assertEquals("CN", zero.isoCode());
         } finally {
             s.close();
         }
@@ -107,11 +107,11 @@ public class IpSearcherTest {
         IpSearcher s = IpSearcher.open(V4_PATH, V6_PATH, IpQueryMode.VECTOR_INDEX);
         try {
             IpRegion cn = s.search(IpSampleData.V6_CN_IP);
-            assertEquals("中国", cn.getCountry());
-            assertEquals("广东省", cn.getProvince());
-            assertEquals("深圳市", cn.getCity());
-            assertEquals("电信", cn.getIsp());
-            assertEquals("CN", cn.getIsoCode());
+            assertEquals("中国", cn.country());
+            assertEquals("广东省", cn.province());
+            assertEquals("深圳市", cn.city());
+            assertEquals("电信", cn.isp());
+            assertEquals("CN", cn.isoCode());
             assertAllEmpty(s.search(IpSampleData.V6_RESERVED_IP));
         } finally {
             s.close();
@@ -265,31 +265,31 @@ public class IpSearcherTest {
 
     private static boolean verifyRegion(String ip, IpRegion r) {
         if (IpSampleData.V4_CN_IP.equals(ip)) {
-            return "中国".equals(r.getCountry()) && "北京市".equals(r.getProvince());
+            return "中国".equals(r.country()) && "北京市".equals(r.province());
         }
         if (IpSampleData.V4_FOREIGN_IP.equals(ip)) {
-            return "United States".equals(r.getCountry()) && "California".equals(r.getProvince());
+            return "United States".equals(r.country()) && "California".equals(r.province());
         }
         if (IpSampleData.V6_CN_IP.equals(ip)) {
-            return "中国".equals(r.getCountry()) && "广东省".equals(r.getProvince());
+            return "中国".equals(r.country()) && "广东省".equals(r.province());
         }
-        return "中国".equals(r.getCountry()) && "".equals(r.getProvince()) && "电信".equals(r.getIsp());
+        return "中国".equals(r.country()) && "".equals(r.province()) && "电信".equals(r.isp());
     }
 
     private static void assertRegionEquals(IpRegion expected, IpRegion actual) {
-        assertEquals(expected.getCountry(), actual.getCountry());
-        assertEquals(expected.getProvince(), actual.getProvince());
-        assertEquals(expected.getCity(), actual.getCity());
-        assertEquals(expected.getIsp(), actual.getIsp());
-        assertEquals(expected.getIsoCode(), actual.getIsoCode());
+        assertEquals(expected.country(), actual.country());
+        assertEquals(expected.province(), actual.province());
+        assertEquals(expected.city(), actual.city());
+        assertEquals(expected.isp(), actual.isp());
+        assertEquals(expected.isoCode(), actual.isoCode());
     }
 
     private static void assertAllEmpty(IpRegion r) {
         assertNotNull("结果不得为 null", r);
-        assertEquals("", r.getCountry());
-        assertEquals("", r.getProvince());
-        assertEquals("", r.getCity());
-        assertEquals("", r.getIsp());
-        assertEquals("", r.getIsoCode());
+        assertEquals("", r.country());
+        assertEquals("", r.province());
+        assertEquals("", r.city());
+        assertEquals("", r.isp());
+        assertEquals("", r.isoCode());
     }
 }

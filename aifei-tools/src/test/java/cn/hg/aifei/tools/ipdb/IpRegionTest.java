@@ -21,31 +21,31 @@ public class IpRegionTest {
     @Test
     public void parse_fiveSegments_allFieldsMapped() {
         IpRegion r = RegionParser.parse("中国|广东省|深圳市|电信|CN");
-        assertEquals("中国", r.getCountry());
-        assertEquals("广东省", r.getProvince());
-        assertEquals("深圳市", r.getCity());
-        assertEquals("电信", r.getIsp());
-        assertEquals("CN", r.getIsoCode());
+        assertEquals("中国", r.country());
+        assertEquals("广东省", r.province());
+        assertEquals("深圳市", r.city());
+        assertEquals("电信", r.isp());
+        assertEquals("CN", r.isoCode());
     }
 
     @Test
     public void parse_zeroAndReserved_normalizedToEmpty() {
         IpRegion r = RegionParser.parse("Reserved|Reserved|Reserved|0|0");
-        assertEquals("", r.getCountry());
-        assertEquals("", r.getProvince());
-        assertEquals("", r.getCity());
-        assertEquals("", r.getIsp());
-        assertEquals("", r.getIsoCode());
+        assertEquals("", r.country());
+        assertEquals("", r.province());
+        assertEquals("", r.city());
+        assertEquals("", r.isp());
+        assertEquals("", r.isoCode());
     }
 
     @Test
     public void parse_partialZero_mixedFields() {
         IpRegion r = RegionParser.parse("中国|0|0|电信|CN");
-        assertEquals("中国", r.getCountry());
-        assertEquals("", r.getProvince());
-        assertEquals("", r.getCity());
-        assertEquals("电信", r.getIsp());
-        assertEquals("CN", r.getIsoCode());
+        assertEquals("中国", r.country());
+        assertEquals("", r.province());
+        assertEquals("", r.city());
+        assertEquals("电信", r.isp());
+        assertEquals("CN", r.isoCode());
     }
 
     @Test
@@ -53,51 +53,51 @@ public class IpRegionTest {
         for (String raw : new String[]{null, ""}) {
             IpRegion r = RegionParser.parse(raw);
             assertNotNull("未命中须返回非 null 对象", r);
-            assertEquals("", r.getCountry());
-            assertEquals("", r.getProvince());
-            assertEquals("", r.getCity());
-            assertEquals("", r.getIsp());
-            assertEquals("", r.getIsoCode());
+            assertEquals("", r.country());
+            assertEquals("", r.province());
+            assertEquals("", r.city());
+            assertEquals("", r.isp());
+            assertEquals("", r.isoCode());
         }
     }
 
     @Test
     public void parse_shortSegments_missingFieldsEmpty() {
         IpRegion r = RegionParser.parse("中国|广东省");
-        assertEquals("中国", r.getCountry());
-        assertEquals("广东省", r.getProvince());
-        assertEquals("", r.getCity());
-        assertEquals("", r.getIsp());
-        assertEquals("", r.getIsoCode());
+        assertEquals("中国", r.country());
+        assertEquals("广东省", r.province());
+        assertEquals("", r.city());
+        assertEquals("", r.isp());
+        assertEquals("", r.isoCode());
     }
 
     @Test
     public void of_allNull_allFieldsEmpty() {
         IpRegion r = IpRegion.of(null, null, null, null, null);
-        assertEquals("", r.getCountry());
-        assertEquals("", r.getProvince());
-        assertEquals("", r.getCity());
-        assertEquals("", r.getIsp());
-        assertEquals("", r.getIsoCode());
+        assertEquals("", r.country());
+        assertEquals("", r.province());
+        assertEquals("", r.city());
+        assertEquals("", r.isp());
+        assertEquals("", r.isoCode());
     }
 
     @Test
     public void of_blankStrings_preservedAsIs() {
         IpRegion r = IpRegion.of(" ", "", "\t", "  ", " ");
-        assertEquals(" ", r.getCountry());
-        assertEquals("", r.getProvince());
-        assertEquals("\t", r.getCity());
-        assertEquals("  ", r.getIsp());
-        assertEquals(" ", r.getIsoCode());
+        assertEquals(" ", r.country());
+        assertEquals("", r.province());
+        assertEquals("\t", r.city());
+        assertEquals("  ", r.isp());
+        assertEquals(" ", r.isoCode());
     }
 
     @Test
     public void of_normalValues_allFieldsPreserved() {
         IpRegion r = IpRegion.of("中国", "北京市", "海淀区", "联通", "CN");
-        assertEquals("中国", r.getCountry());
-        assertEquals("北京市", r.getProvince());
-        assertEquals("海淀区", r.getCity());
-        assertEquals("联通", r.getIsp());
-        assertEquals("CN", r.getIsoCode());
+        assertEquals("中国", r.country());
+        assertEquals("北京市", r.province());
+        assertEquals("海淀区", r.city());
+        assertEquals("联通", r.isp());
+        assertEquals("CN", r.isoCode());
     }
 }

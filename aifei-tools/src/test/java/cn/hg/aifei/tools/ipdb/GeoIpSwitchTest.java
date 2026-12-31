@@ -77,11 +77,11 @@ public class GeoIpSwitchTest {
             IpSearcher s = IpSearcher.open(V4_PATH, V6_PATH);
             try {
                 IpRegion region = s.search(IpSampleData.V4_CN_IP);
-                assertEquals("中国", region.getCountry());
-                assertEquals("北京市", region.getProvince());
-                assertEquals("北京市", region.getCity());
-                assertEquals("联通", region.getIsp());
-                assertEquals("CN", region.getIsoCode());
+                assertEquals("中国", region.country());
+                assertEquals("北京市", region.province());
+                assertEquals("北京市", region.city());
+                assertEquals("联通", region.isp());
+                assertEquals("CN", region.isoCode());
             } finally {
                 s.close();
             }
@@ -248,22 +248,22 @@ public class GeoIpSwitchTest {
         try {
             opened = IpSearcher.open(V4_PATH, V6_PATH);
             IpRegion dual = opened.search(IpSampleData.V4_CN_IP);
-            assertEquals("开关打开时境外结果取自 GeoLite2", "Australia", dual.getCountry());
-            assertEquals("AU", dual.getIsoCode());
+            assertEquals("开关打开时境外结果取自 GeoLite2", "Australia", dual.country());
+            assertEquals("AU", dual.isoCode());
 
             IpKit.disableGeoIp();
             assertNull("disable 后开关路径须为 null", GeoIpState.currentPath());
 
             IpRegion afterDisable = opened.search(IpSampleData.V4_CN_IP);
             assertEquals("已开会话沿用 open 时的快照，disable 后仍走双源",
-                    "Australia", afterDisable.getCountry());
+                    "Australia", afterDisable.country());
             assertEquals("已开会话 disable 后不得新建读取器", 1, stub.openCount());
 
             fresh = IpSearcher.open(V4_PATH, V6_PATH);
             IpRegion single = fresh.search(IpSampleData.V4_CN_IP);
-            assertEquals("disable 后新建会话回到单源", "中国", single.getCountry());
-            assertEquals("北京市", single.getProvince());
-            assertEquals("联通", single.getIsp());
+            assertEquals("disable 后新建会话回到单源", "中国", single.country());
+            assertEquals("北京市", single.province());
+            assertEquals("联通", single.isp());
             assertEquals("新建单源会话不得再建读取器", 1, stub.openCount());
             assertEquals("新建单源会话不得查询 GeoLite2", 2, stub.lookupCount());
         } finally {
@@ -292,8 +292,8 @@ public class GeoIpSwitchTest {
             IpSearcher s = IpSearcher.open(V4_PATH, V6_PATH);
             try {
                 IpRegion region = s.search(IpSampleData.V4_CN_IP);
-                assertEquals("关闭后重开，新会话重新走双源", "Australia", region.getCountry());
-                assertEquals("AU", region.getIsoCode());
+                assertEquals("关闭后重开，新会话重新走双源", "Australia", region.country());
+                assertEquals("AU", region.isoCode());
             } finally {
                 s.close();
             }

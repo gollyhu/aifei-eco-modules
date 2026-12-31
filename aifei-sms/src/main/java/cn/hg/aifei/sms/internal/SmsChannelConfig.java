@@ -36,21 +36,21 @@ public final class SmsChannelConfig {
     /**
      * @return 通道标识
      */
-    public String getName() {
+    public String name() {
         return name;
     }
 
     /**
      * @return 厂商类型字面量
      */
-    public String getType() {
+    public String type() {
         return type;
     }
 
     /**
      * @return 原始配置项（不可变）
      */
-    public Map<String, String> getOptions() {
+    public Map<String, String> options() {
         return options;
     }
 

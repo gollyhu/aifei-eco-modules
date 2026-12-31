@@ -58,7 +58,7 @@
 - `IpSearcherTest`（15）：三模式 FILE_ONLY / VECTOR_INDEX / CONTENT 对同 IP 同 xdb 结果逐字一致；两参 `open` 默认等于 VECTOR_INDEX；境内 IPv4 中文五段 + 境外 IPv4 英文五段命中；保留段与 `"0"` 哨兵归一；IPv6 中文段与保留段；未收录 IP 全空；`close()` 连续三次幂等；关闭后 `search` 抛 `ip: session is closed`；双路径 null / mode null / ip null / 非法 IP（保留 cause）/ xdb 不可读（含路径）均抛可读 `IpException`；隐藏 `org.lionsoul.` 后首次调用抛带坐标的 `IpException`；8 线程 80 次并发查询无串扰。
 - `IpRegionTest`（8）：五段逐字段映射；`"0"` / `"Reserved"` → 空串；部分 `"0"` 混合字段；null / 空 raw 返回非 null 全空对象；短段缺字段补空；`IpRegion.of` 工厂全 null → 五字段全空、正常值保留。
 - `IpKitTest`（3）：便捷门面两参 / 四参重载默认走 VECTOR_INDEX，与会话直查一致。
-- `PublicApiContractIpTest`（9）：`IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode` 类型 final 且形态正确、逐字签名（含 `IpRegion.of` 工厂、5 getter、`IpKit` 两个 GeoLite2 开关方法）、枚举常量精确、异常仅两个公共构造、公共方法无 `throws`、公共签名零第三方类型、class major 52。
+- `PublicApiContractIpTest`（9）：`IpSearcher` / `IpKit` / `IpRegion` / `IpException` / `IpQueryMode` 类型 final 且形态正确、逐字签名（含 `IpRegion.of` 工厂、5 个访问器、`IpKit` 两个 GeoLite2 开关方法）、枚举常量精确、异常仅两个公共构造、公共方法无 `throws`、公共签名零第三方类型、class major 52。
 
 权威口径（design §3.1 / §6.2）：`IpRegion.of` 五参 null → 五字段均为 `""`；空白串属合法内容、原样保留，不 trim、不归一（`" "` / `"\t"` 逐字保留）。region raw 的 `"0"` / `"Reserved"` → 空串；查不到返回五字段全空的非 null 对象。
 
@@ -89,7 +89,7 @@
 - `Pbkdf2Test`（6）：RFC 7914 §B.1 两组 SHA-256 官方向量（passwd / salt / 1 / 64、Password / NaCl / 80000 / 64）逐字比对；SHA-512 档输入同第一组、OKM 为按 RFC 8018 §5.2 用 HmacSHA512 独立计算的参考值；任意 keyLen 输出（跨块 50、整块 64、SHA-512 100）；不同迭代次数输出必然不同；null ikm 抛 `kdf: input key material must not be null`。
 - `HmacTest`（10）：RFC 4231 标准向量验证 JDK `Mac` 实现正确（TC2 / TC3 / TC6 三组，间接证明 HmacEngine 依赖的 Mac 正确）；HmacEngine 输出 = `HMAC(ikm, ikm)` 与 JDK Mac 独立计算逐字一致（SHA-256 / SHA-512 两档）；HMAC 原始输出 HashLen 字节、spec.keyLen 不影响输出长度。
 - `KdfUtilTest`（20）：三算法分派（HKDF / PBKDF2 / HMAC 各档 keyLen 正确，含 HMAC 三参重载 data = message 路径、keyLen 截断与扩展）；参数非法路径全覆盖——null spec / null ikm / HKDF keyLen ≤ 0 / PBKDF2 salt null / iterations ≤ 0 / keyLen ≤ 0 / HMAC keyLen ≤ 0 / 三工厂 hash null（断言 `kdf: hash must not be null`）；HKDF 任意 keyLen 输出（1 / 100 / 500）。
-- `PublicApiContractKdfTest`（9）：`KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException` 类型 final、逐字签名（KdfSpec 三静态工厂 + 6 getter、KdfHash SHA256 / SHA512 常量）、异常仅两公共构造、公共方法无 `throws`、签名零第三方类型、KdfSpec 不可变（salt / info 防御性拷贝、getter 返回副本）、class major 52。
+- `PublicApiContractKdfTest`（9）：`KdfUtil` / `KdfSpec` / `KdfHash` / `KdfException` 类型 final、逐字签名（KdfSpec 三静态工厂 + 6 个访问器、KdfHash SHA256 / SHA512 常量）、异常仅两公共构造、公共方法无 `throws`、签名零第三方类型、KdfSpec 不可变（salt / info 防御性拷贝、访问器返回副本）、class major 52。
 
 权威口径（design §1.3 / §3.5）：当前 JDK（JDK 19 SunJCE）`PBKDF2WithHmacSHA256` / `PBKDF2WithHmacSHA512` / `HmacSHA256` / `HmacSHA512` 四个算法名全部可用；但 SunJCE 的 `SecretKeyFactory.generateSecret(PBEKeySpec).getEncoded()` 返回 key 长度由 PBE cipher 约束决定（默认 8 字节），不等于 `PBEKeySpec` 请求的 keyLen，无法满足「任意 keyLen 输出」契约；故 `Pbkdf2Engine` 用手动 HMAC PRF 循环实现 RFC 8018 §5.2（纯 JDK、零第三方）。
 

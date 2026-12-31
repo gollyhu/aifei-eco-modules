@@ -11,6 +11,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,7 +20,9 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.Test;
@@ -86,6 +90,51 @@ public class ArchitectureBoundaryTest {
                 Arrays.asList("OssClient.java", "OssException.java", "OssFileInfo.java",
                         "OssKit.java", "OssObject.java"),
                 names);
+
+        assertEquals("OssObject 公共方法集合必须精确相等（访问器不带 get 前缀）",
+                new LinkedHashSet<String>(Arrays.asList(
+                        "java.lang.String path()",
+                        "long size()",
+                        "java.lang.String contentType()",
+                        "byte[] bytes()",
+                        "void writeTo(java.io.OutputStream)")),
+                publicDeclared(OssObject.class));
+
+        assertEquals("OssFileInfo 公共方法集合必须精确相等（访问器不带 get 前缀）",
+                new LinkedHashSet<String>(Arrays.asList(
+                        "java.lang.String path()",
+                        "long size()",
+                        "java.lang.String contentType()",
+                        "java.lang.String url()",
+                        "java.lang.String platform()",
+                        "java.util.Map metadata()",
+                        "java.lang.String toString()")),
+                publicDeclared(OssFileInfo.class));
+    }
+
+    private static Set<String> publicDeclared(Class<?> type) {
+        Set<String> result = new LinkedHashSet<String>();
+        for (Method method : type.getDeclaredMethods()) {
+            if (!Modifier.isPublic(method.getModifiers()) || method.isSynthetic() || method.isBridge()) {
+                continue;
+            }
+            StringBuilder signature = new StringBuilder();
+            signature.append(typeName(method.getReturnType())).append(' ').append(method.getName())
+                    .append('(');
+            Class<?>[] parameters = method.getParameterTypes();
+            for (int i = 0; i < parameters.length; i++) {
+                if (i > 0) {
+                    signature.append(", ");
+                }
+                signature.append(typeName(parameters[i]));
+            }
+            result.add(signature.append(')').toString());
+        }
+        return result;
+    }
+
+    private static String typeName(Class<?> type) {
+        return type.isArray() ? typeName(type.getComponentType()) + "[]" : type.getName();
     }
 
     private static List<Path> javaFiles() throws IOException {

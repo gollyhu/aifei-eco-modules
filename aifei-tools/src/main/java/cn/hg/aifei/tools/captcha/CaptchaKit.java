@@ -58,9 +58,9 @@ public final class CaptchaKit {
         }
         String token = TokenGenerator.createToken();
         TokenGenerator.Question question = TokenGenerator.buildQuestion(type);
-        byte[] image = ImageGenerator.draw(question.getText());
+        byte[] image = ImageGenerator.draw(question.text());
         long expireAt = System.currentTimeMillis() + ttlSeconds * 1000L;
-        store.save(token, question.getAnswer(), expireAt);
+        store.save(token, question.answer(), expireAt);
         return new Captcha(token, image, expireAt);
     }
 

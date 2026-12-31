@@ -33,13 +33,13 @@ public final class HmacEngine {
      * @throws cn.hg.aifei.tools.kdf.KdfException 算法不可用或派生失败
      */
     public static byte[] derive(KdfSpec spec, byte[] ikm, byte[] data) {
-        KdfHash hash = spec.getHash();
+        KdfHash hash = spec.hash();
         String macAlg = "Hmac" + hash.name();
         Mac mac = MacFactory.newMac(macAlg, ikm, hash, "HMAC");
         // 原始输出 H0 = HMAC(secret=ikm, data=message)，data=null 视空字节
         byte[] h0 = mac.doFinal(data == null ? new byte[0] : data);
         int hashLen = mac.getMacLength();
-        int keyLen = spec.getKeyLen();
+        int keyLen = spec.keyLen();
         if (keyLen <= hashLen) {
             // keyLen≤HashLen：截取前 keyLen 字节
             byte[] out = new byte[keyLen];

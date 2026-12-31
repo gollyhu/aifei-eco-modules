@@ -24,30 +24,30 @@ public class IpKitTest {
     public void search_defaultMode_equalsExplicitVectorIndex() {
         IpRegion def = IpKit.search(V4_PATH, V6_PATH, IpSampleData.V4_CN_IP);
         IpRegion explicit = IpKit.search(V4_PATH, V6_PATH, IpSampleData.V4_CN_IP, IpQueryMode.VECTOR_INDEX);
-        assertEquals(explicit.getCountry(), def.getCountry());
-        assertEquals(explicit.getProvince(), def.getProvince());
-        assertEquals(explicit.getCity(), def.getCity());
-        assertEquals(explicit.getIsp(), def.getIsp());
-        assertEquals(explicit.getIsoCode(), def.getIsoCode());
-        assertEquals("中国", def.getCountry());
+        assertEquals(explicit.country(), def.country());
+        assertEquals(explicit.province(), def.province());
+        assertEquals(explicit.city(), def.city());
+        assertEquals(explicit.isp(), def.isp());
+        assertEquals(explicit.isoCode(), def.isoCode());
+        assertEquals("中国", def.country());
     }
 
     @Test
     public void search_repeatable_facadeOpensAndClosesEachTime() {
         for (int i = 0; i < 5; i++) {
             IpRegion r = IpKit.search(V4_PATH, V6_PATH, IpSampleData.V4_FOREIGN_IP);
-            assertEquals("United States", r.getCountry());
-            assertEquals("US", r.getIsoCode());
+            assertEquals("United States", r.country());
+            assertEquals("US", r.isoCode());
         }
     }
 
     @Test
     public void search_unknown_allEmpty() {
         IpRegion r = IpKit.search(V4_PATH, V6_PATH, IpSampleData.UNKNOWN_IP);
-        assertEquals("", r.getCountry());
-        assertEquals("", r.getProvince());
-        assertEquals("", r.getCity());
-        assertEquals("", r.getIsp());
-        assertEquals("", r.getIsoCode());
+        assertEquals("", r.country());
+        assertEquals("", r.province());
+        assertEquals("", r.city());
+        assertEquals("", r.isp());
+        assertEquals("", r.isoCode());
     }
 }

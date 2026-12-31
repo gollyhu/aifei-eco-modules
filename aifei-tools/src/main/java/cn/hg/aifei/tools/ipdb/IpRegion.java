@@ -50,7 +50,7 @@ public final class IpRegion {
      *
      * @return 国家名，未命中时为空串
      */
-    public String getCountry() {
+    public String country() {
         return country;
     }
 
@@ -59,7 +59,7 @@ public final class IpRegion {
      *
      * @return 省份名，未命中时为空串
      */
-    public String getProvince() {
+    public String province() {
         return province;
     }
 
@@ -68,7 +68,7 @@ public final class IpRegion {
      *
      * @return 城市名，未命中时为空串
      */
-    public String getCity() {
+    public String city() {
         return city;
     }
 
@@ -77,7 +77,7 @@ public final class IpRegion {
      *
      * @return 运营商名，未命中时为空串
      */
-    public String getIsp() {
+    public String isp() {
         return isp;
     }
 
@@ -86,7 +86,7 @@ public final class IpRegion {
      *
      * @return ISO 国家码，未命中时为空串
      */
-    public String getIsoCode() {
+    public String isoCode() {
         return isoCode;
     }
 }

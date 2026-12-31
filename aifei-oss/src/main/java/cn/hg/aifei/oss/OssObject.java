@@ -25,21 +25,21 @@ public interface OssObject {
      *
      * @return 平台 {@code base-path} 之下的完整逻辑对象 key
      */
-    String getPath();
+    String path();
 
     /**
      * 返回对象大小（字节）。
      *
      * @return 字节数；平台未提供时为 {@code -1}
      */
-    long getSize();
+    long size();
 
     /**
      * 返回对象 MIME 类型。
      *
      * @return MIME 类型；平台未提供时为 {@code null}
      */
-    String getContentType();
+    String contentType();
 
     /**
      * 一次性把对象内容读入字节数组。

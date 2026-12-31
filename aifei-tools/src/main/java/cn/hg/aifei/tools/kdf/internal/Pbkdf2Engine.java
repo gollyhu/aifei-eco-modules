@@ -34,12 +34,12 @@ public final class Pbkdf2Engine {
      * @throws cn.hg.aifei.tools.kdf.KdfException 算法不可用或派生失败
      */
     public static byte[] derive(KdfSpec spec, byte[] ikm) {
-        KdfHash hash = spec.getHash();
+        KdfHash hash = spec.hash();
         String macAlg = "Hmac" + hash.name();
         Mac mac = MacFactory.newMac(macAlg, ikm, hash, "PBKDF2");
-        byte[] salt = spec.getSalt();
-        int iterations = spec.getIterations();
-        int keyLen = spec.getKeyLen();
+        byte[] salt = spec.salt();
+        int iterations = spec.iterations();
+        int keyLen = spec.keyLen();
         int hLen = mac.getMacLength();
         // DK = T_1 || T_2 || ... || T_l，截断到 keyLen
         int blocks = (keyLen + hLen - 1) / hLen;

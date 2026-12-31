@@ -25,7 +25,7 @@ public final class Captcha {
      *
      * @return 安全随机令牌
      */
-    public String getToken() {
+    public String token() {
         return token;
     }
 
@@ -34,7 +34,7 @@ public final class Captcha {
      *
      * @return PNG 图片字节
      */
-    public byte[] getImageBytes() {
+    public byte[] imageBytes() {
         return imageBytes;
     }
 
@@ -43,7 +43,7 @@ public final class Captcha {
      *
      * @return 毫秒时间戳
      */
-    public long getExpireAt() {
+    public long expireAt() {
         return expireAt;
     }
 }

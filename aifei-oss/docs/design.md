@@ -115,8 +115,8 @@ public final class OssKit {
 ### 5.3 `OssFileInfo` / `OssObject`
 
 - `OssFileInfo`：`path`、`size`、`contentType`、`url`、`platform`、`metadata`（不可变）。
-- `OssObject`：`getPath()`、`getSize()`、`getContentType()`、`byte[] bytes()`、`void writeTo(OutputStream)`；惰性，无需关闭；`getSize()` 与 `OssFileInfo.getSize()` 同名同义（未知为 `-1`）。
-- 访问器风格：本模块公共值对象（`OssFileInfo` / `OssObject`）沿用 JavaBean 风格 `getXxx()` 与公有构造。
+- `OssObject`：`path()`、`size()`、`contentType()`、`byte[] bytes()`、`void writeTo(OutputStream)`；惰性，无需关闭；`size()` 与 `OssFileInfo.size()` 同名同义（未知为 `-1`）。
+- 访问器风格：按根 `AGENTS.md`「值对象访问器默认不带 `get` 前缀」，`OssFileInfo` / `OssObject` 的访问器与字段同名且不带 `get` 前缀（`path()` / `size()` / `contentType()` / `url()` / `platform()` / `metadata()`），不保留 `getXxx()` 兼容重载；`OssFileInfo` 保留公有构造。
 
 ### 5.4 `OssException`
 

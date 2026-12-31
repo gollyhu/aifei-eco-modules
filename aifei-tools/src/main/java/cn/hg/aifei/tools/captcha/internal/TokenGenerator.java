@@ -89,7 +89,7 @@ public final class TokenGenerator {
          *
          * @return 绘制到图片上的题目
          */
-        public String getText() {
+        public String text() {
             return text;
         }
 
@@ -98,7 +98,7 @@ public final class TokenGenerator {
          *
          * @return 与题目匹配的答案
          */
-        public String getAnswer() {
+        public String answer() {
             return answer;
         }
     }

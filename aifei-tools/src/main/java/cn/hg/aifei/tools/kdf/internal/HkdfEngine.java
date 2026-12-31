@@ -30,23 +30,23 @@ public final class HkdfEngine {
      * @throws cn.hg.aifei.tools.kdf.KdfException 算法不可用或派生失败
      */
     public static byte[] derive(KdfSpec spec, byte[] ikm) {
-        KdfHash hash = spec.getHash();
+        KdfHash hash = spec.hash();
         String macAlg = macAlgorithm(hash);
         Mac mac = newMac(macAlg, hash, "HKDF");
         int hashLen = mac.getMacLength();
-        byte[] salt = spec.getSalt();
+        byte[] salt = spec.salt();
         if (salt == null) {
             salt = new byte[hashLen];
         }
         // extract: PRK = HMAC(salt, IKM)
         byte[] prk = hmac(macAlg, salt, ikm, hash, "HKDF");
-        int keyLen = spec.getKeyLen();
+        int keyLen = spec.keyLen();
         int max = 255 * hashLen;
         if (keyLen > max) {
             throw KdfErrors.hkdfKeyLenExceedsMax(keyLen, max, hash.name());
         }
         // expand: T(0)=空; T(i)=HMAC(PRK, T(i-1)‖info‖counter); OKM=前 keyLen 字节
-        byte[] info = spec.getInfo();
+        byte[] info = spec.info();
         if (info == null) {
             info = new byte[0];
         }

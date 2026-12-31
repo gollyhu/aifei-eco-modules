@@ -83,31 +83,31 @@ public class GeoIpIntegrationTest {
         GeoIpReader reader = MmdbReader.open(mmdbPath);
         try {
             IpRegion us = GeoIpMapper.toRegion(reader.lookup("128.101.101.101"));
-            assertEquals("United States", us.getCountry());
-            assertEquals("Minnesota", us.getProvince());
-            assertEquals("Minneapolis", us.getCity());
-            assertEquals("isp 恒为空串", "", us.getIsp());
-            assertEquals("US", us.getIsoCode());
+            assertEquals("United States", us.country());
+            assertEquals("Minnesota", us.province());
+            assertEquals("Minneapolis", us.city());
+            assertEquals("isp 恒为空串", "", us.isp());
+            assertEquals("US", us.isoCode());
 
             IpRegion cn = GeoIpMapper.toRegion(reader.lookup("223.5.5.5"));
-            assertEquals("China", cn.getCountry());
-            assertEquals("Zhejiang", cn.getProvince());
-            assertEquals("Hangzhou", cn.getCity());
-            assertEquals("", cn.getIsp());
-            assertEquals("CN", cn.getIsoCode());
+            assertEquals("China", cn.country());
+            assertEquals("Zhejiang", cn.province());
+            assertEquals("Hangzhou", cn.city());
+            assertEquals("", cn.isp());
+            assertEquals("CN", cn.isoCode());
 
             IpRegion cnNoCity = GeoIpMapper.toRegion(reader.lookup("114.114.114.114"));
-            assertEquals("China", cnNoCity.getCountry());
-            assertEquals("该网段无 subdivisions，省份须为空串", "", cnNoCity.getProvince());
-            assertEquals("该网段无 city，城市须为空串", "", cnNoCity.getCity());
-            assertEquals("CN", cnNoCity.getIsoCode());
+            assertEquals("China", cnNoCity.country());
+            assertEquals("该网段无 subdivisions，省份须为空串", "", cnNoCity.province());
+            assertEquals("该网段无 city，城市须为空串", "", cnNoCity.city());
+            assertEquals("CN", cnNoCity.isoCode());
 
             IpRegion au = GeoIpMapper.toRegion(reader.lookup("1.2.3.4"));
             assertEquals("内嵌 xdb 把该 IP 记为 中国，真实库记为 Australia，两侧刻意相反",
-                    "Australia", au.getCountry());
-            assertEquals("", au.getProvince());
-            assertEquals("", au.getCity());
-            assertEquals("AU", au.getIsoCode());
+                    "Australia", au.country());
+            assertEquals("", au.province());
+            assertEquals("", au.city());
+            assertEquals("AU", au.isoCode());
 
             Map<String, Object> reserved = reader.lookup("10.1.1.1");
             assertTrue("保留段在真实库中无记录，须返回 null（不抛异常）", reserved == null);
@@ -119,17 +119,17 @@ public class GeoIpIntegrationTest {
     @Test
     public void realMmdb_endToEnd_routing() {
         IpRegion us = IpKit.search(V4_PATH, V6_PATH, "128.101.101.101");
-        assertEquals("United States", us.getCountry());
-        assertEquals("Minnesota", us.getProvince());
-        assertEquals("Minneapolis", us.getCity());
-        assertEquals("非 CN 直返时 isp 恒为空串", "", us.getIsp());
-        assertEquals("US", us.getIsoCode());
+        assertEquals("United States", us.country());
+        assertEquals("Minnesota", us.province());
+        assertEquals("Minneapolis", us.city());
+        assertEquals("非 CN 直返时 isp 恒为空串", "", us.isp());
+        assertEquals("US", us.isoCode());
 
         IpRegion au = IpKit.search(V4_PATH, V6_PATH, "1.2.3.4");
-        assertEquals("非 CN 须直返 GeoLite2 值", "Australia", au.getCountry());
-        assertEquals("AU", au.getIsoCode());
+        assertEquals("非 CN 须直返 GeoLite2 值", "Australia", au.country());
+        assertEquals("AU", au.isoCode());
         assertFalse("若误走 ip2region 必为 中国/北京市/北京市/联通/CN",
-                "中国".equals(au.getCountry()));
+                "中国".equals(au.country()));
 
         IpRegion expectedOff;
         IpKit.disableGeoIp();
@@ -141,9 +141,9 @@ public class GeoIpIntegrationTest {
         IpRegion actual = IpKit.search(V4_PATH, V6_PATH, "223.5.5.5");
         assertRegionEquals("CN 判定后最终结果须与开关关闭态逐字段相等", expectedOff, actual);
         assertEquals("真实库判 CN 后必须切到 ip2region；内嵌样本未收录该 IP → 五段全空（isoCode 亦为空）",
-                "", actual.getIsoCode());
-        assertFalse("不得直接返回 GeoLite2 的 China 值", "China".equals(actual.getCountry()));
-        assertFalse("不得直接返回 GeoLite2 的 Hangzhou 值", "Hangzhou".equals(actual.getCity()));
+                "", actual.isoCode());
+        assertFalse("不得直接返回 GeoLite2 的 China 值", "China".equals(actual.country()));
+        assertFalse("不得直接返回 GeoLite2 的 Hangzhou 值", "Hangzhou".equals(actual.city()));
 
         IpRegion reserved = IpKit.search(V4_PATH, V6_PATH, "10.1.1.1");
         assertAllEmpty(reserved);
@@ -153,19 +153,19 @@ public class GeoIpIntegrationTest {
 
     private static void assertRegionEquals(String message, IpRegion expected, IpRegion actual) {
         assertNotNull(message + "（实际为 null）", actual);
-        assertEquals(message + " [country]", expected.getCountry(), actual.getCountry());
-        assertEquals(message + " [province]", expected.getProvince(), actual.getProvince());
-        assertEquals(message + " [city]", expected.getCity(), actual.getCity());
-        assertEquals(message + " [isp]", expected.getIsp(), actual.getIsp());
-        assertEquals(message + " [isoCode]", expected.getIsoCode(), actual.getIsoCode());
+        assertEquals(message + " [country]", expected.country(), actual.country());
+        assertEquals(message + " [province]", expected.province(), actual.province());
+        assertEquals(message + " [city]", expected.city(), actual.city());
+        assertEquals(message + " [isp]", expected.isp(), actual.isp());
+        assertEquals(message + " [isoCode]", expected.isoCode(), actual.isoCode());
     }
 
     private static void assertAllEmpty(IpRegion region) {
         assertNotNull("结果不得为 null", region);
-        assertEquals("", region.getCountry());
-        assertEquals("", region.getProvince());
-        assertEquals("", region.getCity());
-        assertEquals("", region.getIsp());
-        assertEquals("", region.getIsoCode());
+        assertEquals("", region.country());
+        assertEquals("", region.province());
+        assertEquals("", region.city());
+        assertEquals("", region.isp());
+        assertEquals("", region.isoCode());
     }
 }

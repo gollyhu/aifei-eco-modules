@@ -75,11 +75,11 @@ public class GeoIpDualSourceTest {
                 GeoIpStub.subdivisions(GeoIpStub.placeNode(GeoIpStub.names("Minnesota", "明尼苏达州"))),
                 GeoIpStub.placeNode(GeoIpStub.names("Minneapolis", "明尼阿波利斯")));
         IpRegion region = GeoIpMapper.toRegion(data);
-        assertEquals("United States", region.getCountry());
-        assertEquals("Minnesota", region.getProvince());
-        assertEquals("Minneapolis", region.getCity());
-        assertEquals("", region.getIsp());
-        assertEquals("US", region.getIsoCode());
+        assertEquals("United States", region.country());
+        assertEquals("Minnesota", region.province());
+        assertEquals("Minneapolis", region.city());
+        assertEquals("", region.isp());
+        assertEquals("US", region.isoCode());
     }
 
     @Test
@@ -89,11 +89,11 @@ public class GeoIpDualSourceTest {
                 GeoIpStub.subdivisions(GeoIpStub.placeNode(GeoIpStub.names(null, "浙江省"))),
                 GeoIpStub.placeNode(GeoIpStub.names(null, "杭州市")));
         IpRegion region = GeoIpMapper.toRegion(data);
-        assertEquals("中国", region.getCountry());
-        assertEquals("浙江省", region.getProvince());
-        assertEquals("杭州市", region.getCity());
-        assertEquals("", region.getIsp());
-        assertEquals("CN", region.getIsoCode());
+        assertEquals("中国", region.country());
+        assertEquals("浙江省", region.province());
+        assertEquals("杭州市", region.city());
+        assertEquals("", region.isp());
+        assertEquals("CN", region.isoCode());
     }
 
     @Test
@@ -104,11 +104,11 @@ public class GeoIpDualSourceTest {
                 GeoIpStub.placeNode(null));
         IpRegion region = GeoIpMapper.toRegion(data);
         assertNotNull("映射结果不得为 null", region);
-        assertEquals("names 缺失时国家须为空串而不是 null / \"0\"", "", region.getCountry());
-        assertEquals("", region.getProvince());
-        assertEquals("", region.getCity());
-        assertEquals("", region.getIsp());
-        assertEquals("省份 / 城市 names 缺失不影响 iso_code 取值", "US", region.getIsoCode());
+        assertEquals("names 缺失时国家须为空串而不是 null / \"0\"", "", region.country());
+        assertEquals("", region.province());
+        assertEquals("", region.city());
+        assertEquals("", region.isp());
+        assertEquals("省份 / 城市 names 缺失不影响 iso_code 取值", "US", region.isoCode());
     }
 
     @Test
@@ -119,12 +119,12 @@ public class GeoIpDualSourceTest {
                         GeoIpStub.placeNode(GeoIpStub.names("Minnesota", null)),
                         GeoIpStub.placeNode(GeoIpStub.names("Ignored", null))),
                 null);
-        assertEquals("省份取 subdivisions[0]", "Minnesota", GeoIpMapper.toRegion(data).getProvince());
-        assertEquals("城市节点缺失须为空串", "", GeoIpMapper.toRegion(data).getCity());
+        assertEquals("省份取 subdivisions[0]", "Minnesota", GeoIpMapper.toRegion(data).province());
+        assertEquals("城市节点缺失须为空串", "", GeoIpMapper.toRegion(data).city());
 
         Map<String, Object> noSubs = GeoIpStub.entry(
                 GeoIpStub.countryNode("US", GeoIpStub.names("United States", null)), null, null);
-        assertEquals("无 subdivisions 时省份须为空串", "", GeoIpMapper.toRegion(noSubs).getProvince());
+        assertEquals("无 subdivisions 时省份须为空串", "", GeoIpMapper.toRegion(noSubs).province());
     }
 
     @Test
@@ -133,8 +133,8 @@ public class GeoIpDualSourceTest {
                 GeoIpStub.countryNode("US", GeoIpStub.names("United States", null)), null, null);
         data.put("isp", "Comcast");
         IpRegion region = GeoIpMapper.toRegion(data);
-        assertEquals("isp 恒为空串：GeoLite2-City 无该字段，不得读同名顶层键", "", region.getIsp());
-        assertEquals("United States", region.getCountry());
+        assertEquals("isp 恒为空串：GeoLite2-City 无该字段，不得读同名顶层键", "", region.isp());
+        assertEquals("United States", region.country());
     }
 
     @Test
@@ -154,8 +154,8 @@ public class GeoIpDualSourceTest {
         try {
             IpRegion actual = dualSource(stub, IpSampleData.V4_CN_IP);
             assertRegionEquals("isoCode=CN 须回落到 ip2region 结果", expected, actual);
-            assertEquals("中国", actual.getCountry());
-            assertEquals("联通", actual.getIsp());
+            assertEquals("中国", actual.country());
+            assertEquals("联通", actual.isp());
             assertEquals("每次 search 的 GeoLite2 查询恰好 1 次", 1, stub.lookupCount());
         } finally {
             reset();
@@ -168,11 +168,11 @@ public class GeoIpDualSourceTest {
                 GeoIpStub.entry("Nowhere", "CN", "NowhereProvince", "NowhereCity"));
         try {
             IpRegion region = dualSource(stub, IpSampleData.V4_ZERO_IP);
-            assertEquals("中国", region.getCountry());
-            assertEquals("省份须来自 ip2region 而不是桩值", "", region.getProvince());
-            assertEquals("", region.getCity());
-            assertEquals("ISP 须来自 ip2region", "电信", region.getIsp());
-            assertEquals("CN", region.getIsoCode());
+            assertEquals("中国", region.country());
+            assertEquals("省份须来自 ip2region 而不是桩值", "", region.province());
+            assertEquals("", region.city());
+            assertEquals("ISP 须来自 ip2region", "电信", region.isp());
+            assertEquals("CN", region.isoCode());
         } finally {
             reset();
         }
@@ -185,12 +185,12 @@ public class GeoIpDualSourceTest {
         try {
             IpRegion region = dualSource(stub, IpSampleData.V4_CN_IP);
             assertEquals("isoCode=US 即为非 CN，不得按 country 字符串匹配",
-                    "China", region.getCountry());
-            assertEquals("Somewhere", region.getProvince());
-            assertEquals("Metropolis", region.getCity());
-            assertEquals("非 CN 直返时 isp 恒为空串", "", region.getIsp());
-            assertEquals("US", region.getIsoCode());
-            assertFalse("不得出现 ip2region 的中文结果", "中国".equals(region.getCountry()));
+                    "China", region.country());
+            assertEquals("Somewhere", region.province());
+            assertEquals("Metropolis", region.city());
+            assertEquals("非 CN 直返时 isp 恒为空串", "", region.isp());
+            assertEquals("US", region.isoCode());
+            assertFalse("不得出现 ip2region 的中文结果", "中国".equals(region.country()));
         } finally {
             reset();
         }
@@ -205,14 +205,14 @@ public class GeoIpDualSourceTest {
         try {
             IpRegion empty = dualSource(emptyIso, IpSampleData.V4_CN_IP);
             assertEquals("iso_code 为空串须视为非 CN，直返 GeoLite2 五段",
-                    "Nowhereland", empty.getCountry());
-            assertEquals("", empty.getIsoCode());
-            assertEquals("", empty.getIsp());
-            assertFalse("不得出现 ip2region 的中文结果", "中国".equals(empty.getCountry()));
+                    "Nowhereland", empty.country());
+            assertEquals("", empty.isoCode());
+            assertEquals("", empty.isp());
+            assertFalse("不得出现 ip2region 的中文结果", "中国".equals(empty.country()));
 
             IpRegion missing = dualSource(missingIso, IpSampleData.V4_CN_IP);
-            assertEquals("iso_code 键缺失同样视为非 CN", "Nowhereland", missing.getCountry());
-            assertEquals("", missing.getIsoCode());
+            assertEquals("iso_code 键缺失同样视为非 CN", "Nowhereland", missing.country());
+            assertEquals("", missing.isoCode());
         } finally {
             reset();
         }
@@ -223,13 +223,13 @@ public class GeoIpDualSourceTest {
         GeoIpStub stub = GeoIpStub.returning(GeoIpStub.entry("Australia", "AU", null, null));
         try {
             IpRegion region = dualSource(stub, IpSampleData.V4_CN_IP);
-            assertEquals("Australia", region.getCountry());
-            assertEquals("", region.getProvince());
-            assertEquals("", region.getCity());
-            assertEquals("", region.getIsp());
-            assertEquals("AU", region.getIsoCode());
+            assertEquals("Australia", region.country());
+            assertEquals("", region.province());
+            assertEquals("", region.city());
+            assertEquals("", region.isp());
+            assertEquals("AU", region.isoCode());
             assertFalse("若误走 ip2region 必为 中国/北京市/北京市/联通/CN",
-                    "中国".equals(region.getCountry()));
+                    "中国".equals(region.country()));
             assertEquals(1, stub.lookupCount());
         } finally {
             reset();
@@ -243,7 +243,7 @@ public class GeoIpDualSourceTest {
         try {
             IpRegion actual = dualSource(stub, IpSampleData.V4_ZERO_IP);
             assertRegionEquals("记录为 null 须回退单源，结果与开关关闭态逐字段相等", expected, actual);
-            assertEquals("回退后可观测的命中锚点", "电信", actual.getIsp());
+            assertEquals("回退后可观测的命中锚点", "电信", actual.isp());
             assertEquals("回退判据：GeoLite2 查询确实被调用过 1 次", 1, stub.lookupCount());
         } finally {
             reset();
@@ -269,7 +269,7 @@ public class GeoIpDualSourceTest {
         try {
             IpRegion actual = dualSource(stub, IpSampleData.V4_CN_IP);
             assertRegionEquals("单条查询 IOException 须回退单源且不向上抛", expected, actual);
-            assertEquals("中国", actual.getCountry());
+            assertEquals("中国", actual.country());
             assertEquals(1, stub.lookupCount());
         } finally {
             reset();
@@ -395,38 +395,38 @@ public class GeoIpDualSourceTest {
 
     private static boolean verifyDualSource(String ip, IpRegion region) {
         if (IpSampleData.V4_CN_IP.equals(ip)) {
-            return "中国".equals(region.getCountry()) && "北京市".equals(region.getProvince())
-                    && "联通".equals(region.getIsp()) && "CN".equals(region.getIsoCode());
+            return "中国".equals(region.country()) && "北京市".equals(region.province())
+                    && "联通".equals(region.isp()) && "CN".equals(region.isoCode());
         }
         if (IpSampleData.V4_FOREIGN_IP.equals(ip)) {
-            return "United States".equals(region.getCountry())
-                    && "California".equals(region.getProvince())
-                    && "Los Angeles".equals(region.getCity())
-                    && "".equals(region.getIsp()) && "US".equals(region.getIsoCode());
+            return "United States".equals(region.country())
+                    && "California".equals(region.province())
+                    && "Los Angeles".equals(region.city())
+                    && "".equals(region.isp()) && "US".equals(region.isoCode());
         }
         if (IpSampleData.V6_CN_IP.equals(ip)) {
-            return "中国".equals(region.getCountry()) && "广东省".equals(region.getProvince())
-                    && "深圳市".equals(region.getCity()) && "电信".equals(region.getIsp());
+            return "中国".equals(region.country()) && "广东省".equals(region.province())
+                    && "深圳市".equals(region.city()) && "电信".equals(region.isp());
         }
-        return "中国".equals(region.getCountry()) && "".equals(region.getProvince())
-                && "".equals(region.getCity()) && "电信".equals(region.getIsp());
+        return "中国".equals(region.country()) && "".equals(region.province())
+                && "".equals(region.city()) && "电信".equals(region.isp());
     }
 
     private static void assertRegionEquals(String message, IpRegion expected, IpRegion actual) {
         assertNotNull(message + "（实际为 null）", actual);
-        assertEquals(message + " [country]", expected.getCountry(), actual.getCountry());
-        assertEquals(message + " [province]", expected.getProvince(), actual.getProvince());
-        assertEquals(message + " [city]", expected.getCity(), actual.getCity());
-        assertEquals(message + " [isp]", expected.getIsp(), actual.getIsp());
-        assertEquals(message + " [isoCode]", expected.getIsoCode(), actual.getIsoCode());
+        assertEquals(message + " [country]", expected.country(), actual.country());
+        assertEquals(message + " [province]", expected.province(), actual.province());
+        assertEquals(message + " [city]", expected.city(), actual.city());
+        assertEquals(message + " [isp]", expected.isp(), actual.isp());
+        assertEquals(message + " [isoCode]", expected.isoCode(), actual.isoCode());
     }
 
     private static void assertAllEmpty(IpRegion region) {
         assertNotNull("结果不得为 null", region);
-        assertEquals("", region.getCountry());
-        assertEquals("", region.getProvince());
-        assertEquals("", region.getCity());
-        assertEquals("", region.getIsp());
-        assertEquals("", region.getIsoCode());
+        assertEquals("", region.country());
+        assertEquals("", region.province());
+        assertEquals("", region.city());
+        assertEquals("", region.isp());
+        assertEquals("", region.isoCode());
     }
 }

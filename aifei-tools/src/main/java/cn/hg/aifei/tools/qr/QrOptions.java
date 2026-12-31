@@ -55,7 +55,7 @@ public final class QrOptions {
      *
      * @return 边长
      */
-    public int getSize() {
+    public int size() {
         return size;
     }
 
@@ -64,7 +64,7 @@ public final class QrOptions {
      *
      * @return 边距
      */
-    public int getMargin() {
+    public int margin() {
         return margin;
     }
 
@@ -73,7 +73,7 @@ public final class QrOptions {
      *
      * @return 纠错等级
      */
-    public QrErrorCorrection getErrorCorrection() {
+    public QrErrorCorrection errorCorrection() {
         return errorCorrection;
     }
 }
