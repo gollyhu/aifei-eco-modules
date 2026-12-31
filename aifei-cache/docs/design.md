@@ -37,7 +37,7 @@
 
 底层是 `java.util.Properties`，由 `PropKit.use("app-config.txt")` 载入；全部解析与校验发生在 `CachePlugin.start()` 内。
 
-**逐键说明见 `README.md` 的「配置」（主推 8 键）与 `docs/advanced.md` 的「配置全表」（其余 30 键 + 扩展实例 36 键）**；本节只记录设计级规则：
+**逐键说明见 `README.md` 的「配置键总表」（主推 8 键）与 `docs/advanced.md` 的「配置全表」（其余 30 键 + 扩展实例 36 键）**；本节只记录设计级规则：
 
 - jedis 键的 `jedis` 分段：jedis 专有键统一为 `cache.jedis.*`（扩展实例 `cache.{name}.jedis.*`）。分段名的唯一定义点是 `RedisConfig.JEDIS_KEY_SEGMENT`，读取侧（`RedisConfig.read`）与报错侧（各键规则、`requirePoolBounds`）都走 `RedisConfig.jedisKey`，键名不会两侧漂移。
 - URI 与显式项的优先级：`cache.jedis.uri` 提供连接信息；配置后 `host` / `port` 一律取自 URI，而显式配置的 `ssl` / `resp3` / `database` / `user` / `password` 与各项超时仍优先于 URI 中的对应项。`resp3` 是三态：**未配置**由 Jedis 自动协商（默认尝试 RESP3，服务端不支持时回落 RESP2），`true` 强制 RESP3，`false` 强制 RESP2；URI 中的 `protocol` 参数属基线，显式 `resp3` 优先。唯一名的计算沿用同一套语义。
@@ -258,7 +258,7 @@
 
 ## 异常模型
 
-- 读路径走「不可能命中」，写路径抛 `IllegalArgumentException`；逐场景见 `README.md` 的「异常」。
+- 读路径走「不可能命中」，写路径抛 `IllegalArgumentException`；逐场景见 `README.md` 的「异常对照」。
 - 配置校验失败抛 `IllegalArgumentException`，消息格式 `cache config invalid: <键>=<值>, reason=<原因>`；注册期冲突抛 `IllegalArgumentException`（`duplicate key space`）；同名重复注册抛 `IllegalStateException`。
 - 计数溢出抛 `ArithmeticException`；Redis 端类型不符按 `IllegalStateException` 或原样传播；底层运行时异常按原始类型传播。
 - 条件操作：不支持的后端抛 `UnsupportedOperationException`，且**永远后于**参数校验。

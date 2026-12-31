@@ -1,6 +1,6 @@
 # aifei-cache 进阶与原理
 
-本文承接 [README](../README.md) 的「进阶与原理」：主叙事之外的能力、边界与全量配置键。契约细节以 [design.md](design.md) 为准。
+本文承接 [README](../README.md) 的「高级使用」：主叙事之外的能力、边界与全量配置键。契约细节以 [design.md](design.md) 为准。
 
 ## 1. 多实例与生命周期
 
