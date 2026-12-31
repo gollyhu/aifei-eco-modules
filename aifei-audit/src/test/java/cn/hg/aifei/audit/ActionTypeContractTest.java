@@ -203,8 +203,8 @@ public class ActionTypeContractTest {
         String[] expectedResults = {"SUCCESS", "FAILURE"};
         String[] expectedActionTypes = {"LOGIN", "LOGOUT", "QUERY", "CREATE", "UPDATE", "DELETE",
                 "EXPORT", "IMPORT", "GRANT", "REVOKE", "OTHER"};
-        String[] expectedChannels = {"WEB_CONSOLE", "MOBILE", "MINI_PROGRAM", "OPEN_API", "BATCH_JOB",
-                "MQ_CONSUMER", "SCHEDULER", "OTHER"};
+        String[] expectedChannels = {"WEB_BROWSER", "MOBILE_APP", "MINI_PROGRAM", "OPEN_API",
+                "BATCH_JOB", "MQ_CONSUMER", "SCHEDULER", "OTHER", "PC_APP"};
 
         AuditEvent.Result[] results = AuditEvent.Result.values();
         Assert.assertEquals("结果常量数应与码值快照条数相等", expectedResults.length, results.length);
@@ -238,6 +238,10 @@ public class ActionTypeContractTest {
                     channelCodes.add(channels[i].code()));
         }
         Assert.assertEquals("去重后渠道码值数应等于常量数", channels.length, channelCodes.size());
+
+        Assert.assertEquals("Web 浏览器", AuditEvent.Channel.WEB_BROWSER.label());
+        Assert.assertEquals("移动端", AuditEvent.Channel.MOBILE_APP.label());
+        Assert.assertEquals("PC 端", AuditEvent.Channel.PC_APP.label());
     }
 
     /**

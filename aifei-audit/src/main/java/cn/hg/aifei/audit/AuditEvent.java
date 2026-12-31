@@ -106,14 +106,15 @@ public final class AuditEvent {
      * 访问渠道（闭集）：渠道由接入方给出，业务不可扩。
      */
     public enum Channel {
-        WEB_CONSOLE("Web 控制台"),
-        MOBILE("移动端"),
+        WEB_BROWSER("Web 浏览器"),
+        MOBILE_APP("移动端"),
         MINI_PROGRAM("小程序"),
         OPEN_API("开放 API"),
         BATCH_JOB("批量任务"),
         MQ_CONSUMER("消息消费"),
         SCHEDULER("定时任务"),
-        OTHER("其他");
+        OTHER("其他"),
+        PC_APP("PC 端");
 
         private final String label;
 

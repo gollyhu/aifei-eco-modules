@@ -17,6 +17,7 @@
 - 事件模型：`AuditEvent` 恰 21 个 `private final` 字段、21 个一一对应扁平访问器（不带 `get` 前缀，`action` → `actionCode()`）、唯一 7 参 public 分类构造、11 个嵌套类型（3 枚举 + `Terminal` / `Access` + 6 分类值对象）；不设分组访问器、setter、Builder，不覆写 `equals` / `hashCode`。字段顺序、校验消息、`toString` 格式与 `tenantId` 落位以 `docs/design.md` §3 为准。
 - 唯一定义点：事件号（`UUID`）、时钟、失败隔离与告警、摘要与截断、事件组装（唯一 `new AuditEvent(`）全部在 `AuditKit`；门禁对 `System.currentTimeMillis` / `System.nanoTime` / `UUID` / `new AuditEvent(` 做单点断言。
 - 摘要口径：入参 `#i=渲染值` 以 `;` 分隔，命中 `mask` 记 `<masked>`、null 记 `<null>`；返回值只记标量文本或 `类型名[size=N]`，`null` / `File` / `Path` / `byte[]` / `ByteBuffer` / 流不记；超 512 截断为前 509 + `...`。
+- 渠道闭集：`Channel` 9 个常量的名称与声明顺序由 `ActionTypeContractTest` 的码值快照逐字锁定（label 由同一用例对关键取值断言）；增删改须同步快照断言与 `docs/design.md` §3.1。
 
 ### 装配、隔离与交付
 

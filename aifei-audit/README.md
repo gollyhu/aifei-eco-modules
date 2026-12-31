@@ -117,6 +117,7 @@ AuditKit.recordFailure("order.batch", "批量任务项", error);    // 失败事
 - 业务异常即 `FAILURE`（`errorCode` 取异常类全名、`errorMessage` 取 `getMessage()`），正常返回即 `SUCCESS`
 - 默认只填动作码、描述、动作类型、结果、错误、事件号、时刻、耗时、`actorId`、`traceId`、`tenantId` 与显式声明的摘要，其余维度为 `null` 或空 map；`extensions` 永不为 `null`（空白键值条目丢弃、保留插入序、不可修改视图），`tenantId` 只经 `tenantId()` 读取
 - 统计、检索与落库键一律取 `code()`（如 `DELETE` / `SUCCESS`），`label()` 只进展示层
+- 渠道 `access().channel()` 取 9 值闭集，由落点侧赋值：`WEB_BROWSER`（Web 浏览器）、`MOBILE_APP`（移动端，仅手机 App）、`MINI_PROGRAM`（小程序）、`OPEN_API`（开放 API）、`BATCH_JOB`（批量任务）、`MQ_CONSUMER`（消息消费）、`SCHEDULER`（定时任务）、`OTHER`（其他）、`PC_APP`（PC 端）；浏览器访问不分设备（PC 与手机浏览器同归 `WEB_BROWSER`），OS 差异记在 `Terminal.os`
 - 消费方不得自行 `new AuditEvent(...)`（测试除外）。7 参分类构造器为 `public` 只是 Java 跨包可见性的硬约束，自行构造会绕过模块对事件号与发生时刻的管控；事件只能经 `@Audit` 或 `AuditKit` 产生
 
 ## 4. 深入使用
