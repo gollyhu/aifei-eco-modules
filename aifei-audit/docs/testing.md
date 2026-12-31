@@ -23,7 +23,7 @@
 | `EventModelAndDeliveryTest` | 8 | 耗时与开始时刻、空白描述归一、注解与手动同形、并发事件号、落点同线程同步单次、落点失败只调用一次、委托落点切换、`toString` |
 | `ContextAndIsolationTest` | 6 | 注入值落地、未注入为空、supplier 抛异常隔离、落点异常隔离（成功 / 失败路径）、空白动作码告警 |
 | `LifecycleAndFrameworkTest` | 7 | 启动 / 停止 / 重启幂等、无落点启动告警一次、停旧插件不影响当前生效插件、未启动行为、容器二次注册被拒、框架接口真实实现、拦截器顺序对失败观测的影响 |
-| `AuditEventModelTest` | 13 | 唯一 7 参分类构造与 11 个嵌套类型、21 字段顺序与 getter 签名锁定、无 setter / 分组访问器、反射写入被拒、21 要素逐个取值、`client` 面彻底移除、必填与分组校验消息、租户只落 getter、`toString` 固定格式与采集事件脱敏、8 个值对象只读、并发事件号唯一、扩展防御性拷贝 / 不可修改 / 空值归一 / 空白丢弃与插入序 |
+| `AuditEventModelTest` | 13 | 唯一 7 参分类构造与 11 个嵌套类型、21 字段顺序与访问器签名锁定（不带 `get` 前缀）、无 setter / 分组访问器、反射写入被拒、21 要素逐个取值、`client` 面彻底移除、必填与分组校验消息、租户只落 `tenantId` 访问器、`toString` 固定格式与采集事件脱敏、8 个值对象只读、并发事件号唯一、扩展防御性拷贝 / 不可修改 / 空值归一 / 空白丢弃与插入序 |
 | `ActionTypeContractTest` | 7 | 枚举闭集与 `code()`/`label()` 唯一性、码值快照、注解缺省恒 `OTHER` 不推导、注解 `type` 显式声明 |
 | `PathEquivalenceTest` | 4 | 注解路径与手动路径字段口径一致、失败事件、落点失败单条告警、租户 supplier 对两条路径同时生效且不入 `extensions` |
 

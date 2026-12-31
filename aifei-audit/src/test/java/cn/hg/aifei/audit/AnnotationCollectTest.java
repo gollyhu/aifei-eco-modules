@@ -187,28 +187,28 @@ public class AnnotationCollectTest {
 
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertTrue("事件号应为 32 位十六进制: " + event.getEventId(),
-                event.getEventId().matches("[0-9a-f]{32}"));
-        Assert.assertTrue("发生时刻应大于 0", event.getOccurredAt() > 0L);
-        Assert.assertEquals("order.cancel", event.getActionCode());
-        Assert.assertEquals(AuditEvent.ActionType.OTHER, event.getActionType());
-        Assert.assertEquals("取消订单", event.getDesc());
-        Assert.assertEquals(AuditEvent.Result.SUCCESS, event.getResult());
-        Assert.assertNull(event.getErrorCode());
-        Assert.assertNull(event.getErrorMessage());
-        Assert.assertTrue("耗时不得为负", event.getElapsedMillis() >= 0L);
-        Assert.assertEquals("u-1", event.getActorId());
-        Assert.assertEquals("trace-1", event.getTraceId());
-        Assert.assertEquals("T-01", event.getTenantId());
-        Assert.assertNull("默认不填模块", event.getModule());
-        Assert.assertNull("默认不填目标对象", event.getTarget());
-        Assert.assertNull("默认不记录入参摘要", event.getInSummary());
-        Assert.assertNull("默认不记录返回值摘要", event.getOutSummary());
-        Assert.assertNull("默认不填操作人名", event.getActorName());
-        Assert.assertNull("默认不填终端", event.getTerminal());
-        Assert.assertNull("默认不填访问入口", event.getAccess());
-        Assert.assertNull("默认不填实例", event.getServerInstance());
-        Assert.assertTrue("默认无扩展", event.getExtensions().isEmpty());
+        Assert.assertTrue("事件号应为 32 位十六进制: " + event.eventId(),
+                event.eventId().matches("[0-9a-f]{32}"));
+        Assert.assertTrue("发生时刻应大于 0", event.occurredAt() > 0L);
+        Assert.assertEquals("order.cancel", event.actionCode());
+        Assert.assertEquals(AuditEvent.ActionType.OTHER, event.actionType());
+        Assert.assertEquals("取消订单", event.desc());
+        Assert.assertEquals(AuditEvent.Result.SUCCESS, event.result());
+        Assert.assertNull(event.errorCode());
+        Assert.assertNull(event.errorMessage());
+        Assert.assertTrue("耗时不得为负", event.elapsedMillis() >= 0L);
+        Assert.assertEquals("u-1", event.actorId());
+        Assert.assertEquals("trace-1", event.traceId());
+        Assert.assertEquals("T-01", event.tenantId());
+        Assert.assertNull("默认不填模块", event.module());
+        Assert.assertNull("默认不填目标对象", event.target());
+        Assert.assertNull("默认不记录入参摘要", event.inSummary());
+        Assert.assertNull("默认不记录返回值摘要", event.outSummary());
+        Assert.assertNull("默认不填操作人名", event.actorName());
+        Assert.assertNull("默认不填终端", event.terminal());
+        Assert.assertNull("默认不填访问入口", event.access());
+        Assert.assertNull("默认不填实例", event.serverInstance());
+        Assert.assertTrue("默认无扩展", event.extensions().isEmpty());
         Assert.assertEquals("ok", inv.getReturnValue());
     }
 
@@ -234,9 +234,9 @@ public class AnnotationCollectTest {
         Assert.assertSame("业务异常必须原样上抛同一实例", Service.thrown, caught);
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertEquals(AuditEvent.Result.FAILURE, event.getResult());
-        Assert.assertEquals(IllegalStateException.class.getName(), event.getErrorCode());
-        Assert.assertEquals("boom:o-3", event.getErrorMessage());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, event.result());
+        Assert.assertEquals(IllegalStateException.class.getName(), event.errorCode());
+        Assert.assertEquals("boom:o-3", event.errorMessage());
     }
 
     /**
@@ -259,8 +259,8 @@ public class AnnotationCollectTest {
         java.util.Set<String> ids = new java.util.HashSet<String>();
         for (int i = 0; i < sink.events().size(); i++) {
             AuditEvent event = sink.events().get(i);
-            Assert.assertEquals("order.cancel", event.getActionCode());
-            ids.add(event.getEventId());
+            Assert.assertEquals("order.cancel", event.actionCode());
+            ids.add(event.eventId());
         }
         Assert.assertEquals("3 次调用事件号应两两不同", 3, ids.size());
     }
@@ -280,10 +280,10 @@ public class AnnotationCollectTest {
         inv.invoke();
 
         Assert.assertEquals("两层调用各产 1 条", 2, sink.count());
-        Assert.assertEquals("order.inner", sink.events().get(0).getActionCode());
-        Assert.assertEquals("order.outer", sink.events().get(1).getActionCode());
+        Assert.assertEquals("order.inner", sink.events().get(0).actionCode());
+        Assert.assertEquals("order.outer", sink.events().get(1).actionCode());
         Assert.assertFalse("事件号不得去重",
-                sink.events().get(0).getEventId().equals(sink.events().get(1).getEventId()));
+                sink.events().get(0).eventId().equals(sink.events().get(1).eventId()));
     }
 
     /**
@@ -308,7 +308,7 @@ public class AnnotationCollectTest {
         Assert.assertNotNull("内层否决异常应上抛", caught);
         Assert.assertEquals("veto", caught.getMessage());
         Assert.assertEquals("采集在外层，仍应产 1 条失败事件", 1, sink.count());
-        Assert.assertEquals(AuditEvent.Result.FAILURE, sink.first().getResult());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, sink.first().result());
     }
 
     /**

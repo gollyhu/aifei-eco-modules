@@ -34,7 +34,7 @@
 
 ### 3.1 字段与构造
 
-`AuditEvent` 恰 21 个 `private final` 实例字段，声明顺序与 21 个扁平 getter 一一对应：
+`AuditEvent` 恰 21 个 `private final` 实例字段，声明顺序与 21 个扁平访问器一一对应：
 
 ```
 eventId occurredAt action actionType module desc actorId actorName target inSummary outSummary
@@ -45,7 +45,8 @@ result errorCode errorMessage elapsedMillis traceId tenantId terminal access ser
 - 嵌套类型恰 11 个：枚举 `Result` / `ActionType` / `Channel`；值对象 `Terminal` / `Access`；构造分类 `Identity` / `Actor` / `ActionInfo` / `Source` / `Outcome` / `Params`
 - 6 个分类值对象只作构造参数载体，不设分组访问器；均为叶子：无嵌套类型、无 Builder、无 setter、不覆写 `equals` / `hashCode`
 - 构造校验：6 个分组 `null` 抛 `<name> 不能为 null`；`Identity` 校验 `eventId 不能为空白`；`ActionInfo` 校验 `action 不能为空白` / `actionType 不能为 null`；`Outcome` 校验 `result 不能为 null`
-- `tenantId` 只由 `Identity` 承载并经 `getTenantId()` 读取，`extensions` 为 `null` 视同空 map；`extensions` 防御性拷贝、空白键值丢弃、保留插入序、返回不可修改视图
+- `tenantId` 只由 `Identity` 承载并经 `tenantId()` 读取，`extensions` 为 `null` 视同空 map；`extensions` 防御性拷贝、空白键值丢弃、保留插入序、返回不可修改视图
+- 访问器命名：按根 `AGENTS.md`「值对象访问器默认不带 `get` 前缀」，21 个扁平访问器与 21 个字段一一对应且不带 `get` 前缀（`action` 字段的访问器为 `actionCode()`，如 `eventId()` / `actionCode()` / `inSummary()`）；8 个值对象的访问器同样与字段同名、不带 `get` 前缀（如 `ip()` / `channel()` / `actorName()`）；枚举的 `code()` / `label()` 与 `Result.isFailure()` 保持原样；不保留 `getXxx()` 兼容重载
 - `toString()` 逐项输出 21 个要素（`actionType` / `result` 取 `code()`，`traceId` 之后为 `tenantId` 段，扩展渲染为 `{k=v; ...}` 或 `{}`）
 
 ### 3.2 采集口径

@@ -42,7 +42,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * 21 字段事件模型契约用例：唯一 7 参分类构造、字段与 getter 锁定、只读值对象、租户落位、
+ * 21 字段事件模型契约用例：唯一 7 参分类构造、字段与访问器签名锁定、只读值对象、租户落位、
  * toString 呈现、必填校验、扩展不可变性与并发采集事件号唯一。
  */
 public class AuditEventModelTest {
@@ -61,18 +61,19 @@ public class AuditEventModelTest {
             "extensions");
 
     /**
-     * 与字段顺序一一对应的 21 个 getter 名称（{@code action} 字段的 getter 为 {@code getActionCode}）。
+     * 与字段顺序一一对应的 21 个访问器名称（不带 {@code get} 前缀；{@code action} 字段的访问器为
+     * {@code actionCode}）。
      */
-    private static final List<String> GETTER_ORDER = Arrays.asList(
-            "getEventId", "getOccurredAt", "getActionCode", "getActionType", "getModule", "getDesc",
-            "getActorId", "getActorName", "getTarget", "getInSummary", "getOutSummary", "getResult",
-            "getErrorCode", "getErrorMessage", "getElapsedMillis", "getTraceId", "getTenantId",
-            "getTerminal", "getAccess", "getServerInstance", "getExtensions");
+    private static final List<String> ACCESSOR_ORDER = Arrays.asList(
+            "eventId", "occurredAt", "actionCode", "actionType", "module", "desc", "actorId",
+            "actorName", "target", "inSummary", "outSummary", "result", "errorCode", "errorMessage",
+            "elapsedMillis", "traceId", "tenantId", "terminal", "access", "serverInstance",
+            "extensions");
 
     /**
-     * 与 21 个 getter 一一对应的返回类型。
+     * 与 21 个访问器一一对应的返回类型。
      */
-    private static final Class<?>[] GETTER_TYPES = {String.class, long.class, String.class,
+    private static final Class<?>[] ACCESSOR_TYPES = {String.class, long.class, String.class,
             AuditEvent.ActionType.class, String.class, String.class, String.class, String.class,
             String.class, String.class, String.class, AuditEvent.Result.class, String.class,
             String.class, long.class, String.class, String.class, AuditEvent.Terminal.class,
@@ -114,8 +115,8 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 唯一 7 参分类构造器、21 个字段声明顺序、21 个扁平 getter 及其返回类型、无 setter / 分组访问器、
-     * 嵌套类型恰 11 个。
+     * 唯一 7 参分类构造器、21 个字段声明顺序、21 个扁平访问器及其返回类型、无 get 前缀方法 /
+     * setter / 分组访问器、嵌套类型恰 11 个。
      *
      * @throws Exception 反射取构造器 / 字段 / 方法失败
      */
@@ -143,34 +144,43 @@ public class AuditEventModelTest {
         }
         Assert.assertEquals("字段声明顺序必须与契约顺序一致", FIELD_ORDER, fieldNames);
 
-        int getterCount = 0;
+        int accessorCount = 0;
         Method[] methods = AuditEvent.class.getDeclaredMethods();
         for (int i = 0; i < methods.length; i++) {
             Method method = methods[i];
             Assert.assertFalse("不得存在 setter: " + method.getName(),
                     method.getName().startsWith("set") && method.getParameterTypes().length == 1);
-            if (method.getName().startsWith("get") && method.getParameterTypes().length == 0
+            Assert.assertFalse("访问器不得带 get 前缀: " + method.getName(),
+                    method.getName().startsWith("get") && method.getParameterTypes().length == 0
+                            && !Modifier.isStatic(method.getModifiers()));
+            if (ACCESSOR_ORDER.contains(method.getName())
+                    && method.getParameterTypes().length == 0
                     && !Modifier.isStatic(method.getModifiers())) {
-                getterCount++;
+                accessorCount++;
             }
         }
-        Assert.assertEquals("扁平 getter 应恰为 21 个", GETTER_ORDER.size(), getterCount);
-        for (int i = 0; i < GETTER_ORDER.size(); i++) {
-            Method method = AuditEvent.class.getMethod(GETTER_ORDER.get(i));
-            Assert.assertEquals("扁平 getter 不得有参数: " + GETTER_ORDER.get(i), 0,
+        Assert.assertEquals("扁平访问器应恰为 21 个", ACCESSOR_ORDER.size(), accessorCount);
+        for (int i = 0; i < ACCESSOR_ORDER.size(); i++) {
+            Method method = AuditEvent.class.getMethod(ACCESSOR_ORDER.get(i));
+            Assert.assertEquals("扁平访问器不得有参数: " + ACCESSOR_ORDER.get(i), 0,
                     method.getParameterTypes().length);
-            Assert.assertEquals("扁平 getter 返回类型不得变: " + GETTER_ORDER.get(i),
-                    GETTER_TYPES[i], method.getReturnType());
-            Assert.assertFalse("扁平 getter 不得为静态: " + GETTER_ORDER.get(i),
+            Assert.assertEquals("扁平访问器返回类型不得变: " + ACCESSOR_ORDER.get(i),
+                    ACCESSOR_TYPES[i], method.getReturnType());
+            Assert.assertFalse("扁平访问器不得为静态: " + ACCESSOR_ORDER.get(i),
                     Modifier.isStatic(method.getModifiers()));
         }
 
         String[] absent = {"getArgsSummary", "getIdentity", "getActor", "getActionInfo",
-                "getSource", "getOutcome", "getParams", "getAction"};
+                "getSource", "getOutcome", "getParams", "getAction", "getEventId", "getOccurredAt",
+                "getActionCode", "getActionType", "getModule", "getDesc", "getActorId",
+                "getActorName", "getTarget", "getInSummary", "getOutSummary", "getResult",
+                "getErrorCode", "getErrorMessage", "getElapsedMillis", "getTraceId",
+                "getTenantId", "getTerminal", "getAccess", "getServerInstance", "getExtensions",
+                "action"};
         for (int i = 0; i < absent.length; i++) {
             try {
                 AuditEvent.class.getMethod(absent[i]);
-                Assert.fail("旧访问器必须已删除: " + absent[i]);
+                Assert.fail("不得存在该访问器: " + absent[i]);
             } catch (NoSuchMethodException expected) {
                 // 期望路径：访问器已删除
             }
@@ -210,14 +220,14 @@ public class AuditEventModelTest {
             }
             Assert.assertTrue("反射置值应抛异常（无访问权）: " + field.getName(), blocked);
         }
-        Assert.assertEquals("反射尝试不得改变事件内容", "order.cancel", event.getActionCode());
+        Assert.assertEquals("反射尝试不得改变事件内容", "order.cancel", event.actionCode());
     }
 
     /**
-     * 21 个要素取互不相同的值：每个 getter 返回对应要素，不串位；终端与入口按引用持有。
+     * 21 个要素取互不相同的值：每个访问器返回对应要素，不串位；终端与入口按引用持有。
      */
     @Test
-    public void flatGettersExposeEachOfTwentyOneElements() {
+    public void flatAccessorsExposeEachOfTwentyOneElements() {
         AuditEvent.Terminal terminal = new AuditEvent.Terminal("ip-1", "browser-2",
                 "browserVersion-3", "os-4", "deviceId-5", "appVersion-6", "userAgent-7");
         AuditEvent.Access access = new AuditEvent.Access(AuditEvent.Channel.SCHEDULER, "entry-8");
@@ -235,37 +245,37 @@ public class AuditEventModelTest {
                 new AuditEvent.Params("inSummary-1", "outSummary-2"),
                 extensions);
 
-        Assert.assertEquals("evt-delegate-1", event.getEventId());
-        Assert.assertEquals(1700000000123L, event.getOccurredAt());
-        Assert.assertEquals("action-code-9", event.getActionCode());
-        Assert.assertEquals(AuditEvent.ActionType.REVOKE, event.getActionType());
-        Assert.assertEquals("module-3", event.getModule());
-        Assert.assertEquals("desc-4", event.getDesc());
-        Assert.assertEquals("actor-7", event.getActorId());
-        Assert.assertEquals("Actor Seven", event.getActorName());
-        Assert.assertEquals("target-5", event.getTarget());
-        Assert.assertEquals("inSummary-1", event.getInSummary());
-        Assert.assertEquals("outSummary-2", event.getOutSummary());
-        Assert.assertEquals(AuditEvent.Result.FAILURE, event.getResult());
-        Assert.assertEquals("errorCode-1", event.getErrorCode());
-        Assert.assertEquals("errorMessage-2", event.getErrorMessage());
-        Assert.assertEquals(4242L, event.getElapsedMillis());
-        Assert.assertEquals("trace-delegate-1", event.getTraceId());
-        Assert.assertEquals("tenant-10", event.getTenantId());
-        Assert.assertSame(terminal, event.getTerminal());
-        Assert.assertEquals("ip-1", event.getTerminal().getIp());
-        Assert.assertEquals("browser-2", event.getTerminal().getBrowser());
-        Assert.assertEquals("browserVersion-3", event.getTerminal().getBrowserVersion());
-        Assert.assertEquals("os-4", event.getTerminal().getOs());
-        Assert.assertEquals("deviceId-5", event.getTerminal().getDeviceId());
-        Assert.assertEquals("appVersion-6", event.getTerminal().getAppVersion());
-        Assert.assertEquals("userAgent-7", event.getTerminal().getUserAgent());
-        Assert.assertSame(access, event.getAccess());
-        Assert.assertEquals(AuditEvent.Channel.SCHEDULER, event.getAccess().getChannel());
-        Assert.assertEquals("entry-8", event.getAccess().getEntry());
-        Assert.assertEquals("instance-6", event.getServerInstance());
-        Assert.assertEquals("extValue-1", event.getExtensions().get("extKey-1"));
-        Assert.assertFalse("租户不写入扩展槽", event.getExtensions().containsKey("tenant"));
+        Assert.assertEquals("evt-delegate-1", event.eventId());
+        Assert.assertEquals(1700000000123L, event.occurredAt());
+        Assert.assertEquals("action-code-9", event.actionCode());
+        Assert.assertEquals(AuditEvent.ActionType.REVOKE, event.actionType());
+        Assert.assertEquals("module-3", event.module());
+        Assert.assertEquals("desc-4", event.desc());
+        Assert.assertEquals("actor-7", event.actorId());
+        Assert.assertEquals("Actor Seven", event.actorName());
+        Assert.assertEquals("target-5", event.target());
+        Assert.assertEquals("inSummary-1", event.inSummary());
+        Assert.assertEquals("outSummary-2", event.outSummary());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, event.result());
+        Assert.assertEquals("errorCode-1", event.errorCode());
+        Assert.assertEquals("errorMessage-2", event.errorMessage());
+        Assert.assertEquals(4242L, event.elapsedMillis());
+        Assert.assertEquals("trace-delegate-1", event.traceId());
+        Assert.assertEquals("tenant-10", event.tenantId());
+        Assert.assertSame(terminal, event.terminal());
+        Assert.assertEquals("ip-1", event.terminal().ip());
+        Assert.assertEquals("browser-2", event.terminal().browser());
+        Assert.assertEquals("browserVersion-3", event.terminal().browserVersion());
+        Assert.assertEquals("os-4", event.terminal().os());
+        Assert.assertEquals("deviceId-5", event.terminal().deviceId());
+        Assert.assertEquals("appVersion-6", event.terminal().appVersion());
+        Assert.assertEquals("userAgent-7", event.terminal().userAgent());
+        Assert.assertSame(access, event.access());
+        Assert.assertEquals(AuditEvent.Channel.SCHEDULER, event.access().channel());
+        Assert.assertEquals("entry-8", event.access().entry());
+        Assert.assertEquals("instance-6", event.serverInstance());
+        Assert.assertEquals("extValue-1", event.extensions().get("extKey-1"));
+        Assert.assertFalse("租户不写入扩展槽", event.extensions().containsKey("tenant"));
 
         String text = event.toString();
         Assert.assertTrue("toString 应含入参摘要段: " + text, text.contains("inSummary=inSummary-1"));
@@ -274,7 +284,7 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 客户端维度已彻底移除：无 {@code client} 字段 / getter / supplier，主源码无残留，toString 无 client 段；
+     * 客户端维度已彻底移除：无 {@code client} 字段 / 访问器 / supplier，主源码无残留，toString 无 client 段；
      * 正向对照为租户 supplier 仍在。
      *
      * @throws Exception 反射取方法失败
@@ -368,27 +378,27 @@ public class AuditEventModelTest {
 
         AuditEvent event = new AuditEvent(identity, actor, actionInfo, source, outcome, params,
                 null);
-        Assert.assertTrue("扩展为 null 时视同空 map", event.getExtensions().isEmpty());
+        Assert.assertTrue("扩展为 null 时视同空 map", event.extensions().isEmpty());
     }
 
     /**
-     * 租户标识只由 Identity 承载并经 getTenantId() 读取，不写入扩展 map，也不做空白归一或非空校验。
+     * 租户标识只由 Identity 承载并经 tenantId() 读取，不写入扩展 map，也不做空白归一或非空校验。
      */
     @Test
-    public void tenantIdLandsOnlyInGetterAndNeverInExtensions() {
+    public void tenantIdLandsOnlyInAccessorAndNeverInExtensions() {
         Map<String, String> extensions = new LinkedHashMap<String, String>();
         extensions.put("orderNo", "SO-9");
         AuditEvent withTenant = event("T-01", extensions);
-        Assert.assertEquals("T-01", withTenant.getTenantId());
-        Assert.assertFalse("租户不得写入扩展 map", withTenant.getExtensions().containsKey("tenant"));
-        Assert.assertEquals("SO-9", withTenant.getExtensions().get("orderNo"));
+        Assert.assertEquals("T-01", withTenant.tenantId());
+        Assert.assertFalse("租户不得写入扩展 map", withTenant.extensions().containsKey("tenant"));
+        Assert.assertEquals("SO-9", withTenant.extensions().get("orderNo"));
 
         AuditEvent withoutTenant = event(null, null);
-        Assert.assertNull("未提供租户时为 null", withoutTenant.getTenantId());
-        Assert.assertTrue(withoutTenant.getExtensions().isEmpty());
+        Assert.assertNull("未提供租户时为 null", withoutTenant.tenantId());
+        Assert.assertTrue(withoutTenant.extensions().isEmpty());
 
         AuditEvent blankTenant = event("   ", null);
-        Assert.assertEquals("租户不做空白归一", "   ", blankTenant.getTenantId());
+        Assert.assertEquals("租户不做空白归一", "   ", blankTenant.tenantId());
     }
 
     /**
@@ -427,9 +437,9 @@ public class AuditEventModelTest {
             inv.invoke();
             AuditEvent event = sink.first();
             Assert.assertNotNull(event);
-            Assert.assertNull("默认不记录入参", event.getInSummary());
+            Assert.assertNull("默认不记录入参", event.inSummary());
             String text = event.toString();
-            Assert.assertTrue("toString 应含事件号", text.contains(event.getEventId()));
+            Assert.assertTrue("toString 应含事件号", text.contains(event.eventId()));
             Assert.assertTrue("toString 应含动作码", text.contains("order.cancel"));
             Assert.assertFalse("toString 不得出现入参原文", text.contains("SECRET-XYZ"));
         } finally {
@@ -438,7 +448,8 @@ public class AuditEventModelTest {
     }
 
     /**
-     * 6 个分类值对象与既有 Terminal / Access 全 final 字段、只读 getter、无 setter / Builder / 嵌套类型。
+     * 6 个分类值对象与既有 Terminal / Access 全 final 字段、与字段同名且不带 {@code get} 前缀的只读访问器
+     * （覆盖全部字段）、无 setter / Builder / 嵌套类型。
      *
      * @throws Exception 反射取类失败
      */
@@ -464,6 +475,12 @@ public class AuditEventModelTest {
                         && Modifier.isFinal(fieldModifiers) && !Modifier.isStatic(fieldModifiers));
             }
 
+            Set<String> fieldNames = new HashSet<String>();
+            for (int j = 0; j < fields.length; j++) {
+                fieldNames.add(fields[j].getName());
+            }
+
+            Set<String> accessorNames = new HashSet<String>();
             Method[] methods = type.getDeclaredMethods();
             for (int j = 0; j < methods.length; j++) {
                 String methodName = methods[j].getName();
@@ -471,10 +488,21 @@ public class AuditEventModelTest {
                         methodName.startsWith("set") && methods[j].getParameterTypes().length == 1);
                 Assert.assertFalse("值对象不得有 Builder: " + names[i] + "." + methodName,
                         "builder".equals(methodName));
-                Assert.assertTrue("值对象只允许只读 getter 与 toString: " + names[i] + "."
+                Assert.assertFalse("值对象访问器不得带 get 前缀: " + names[i] + "." + methodName,
+                        methodName.startsWith("get"));
+                Assert.assertTrue("值对象只允许与字段同名的只读访问器与 toString: " + names[i] + "."
                                 + methodName,
-                        "toString".equals(methodName) || methodName.startsWith("get"));
+                        "toString".equals(methodName) || fieldNames.contains(methodName));
+                if (!"toString".equals(methodName)) {
+                    Assert.assertTrue("值对象访问器必须 public: " + names[i] + "." + methodName,
+                            Modifier.isPublic(methods[j].getModifiers()));
+                    Assert.assertEquals("值对象访问器必须无参: " + names[i] + "." + methodName, 0,
+                            methods[j].getParameterTypes().length);
+                    accessorNames.add(methodName);
+                }
             }
+            Assert.assertEquals("值对象每个字段都应有同名访问器: " + names[i], fieldNames,
+                    accessorNames);
         }
     }
 
@@ -529,7 +557,7 @@ public class AuditEventModelTest {
         Assert.assertEquals(threads * perThread, events.size());
         Set<String> ids = new HashSet<String>();
         for (int i = 0; i < events.size(); i++) {
-            ids.add(events.get(i).getEventId());
+            ids.add(events.get(i).eventId());
         }
         Assert.assertEquals("100 次采集事件号去重后应恰为 100", threads * perThread, ids.size());
     }
@@ -544,16 +572,16 @@ public class AuditEventModelTest {
         source.put("orderNo", "SO-9");
         AuditEvent event = event("T-01", source);
 
-        Assert.assertEquals("事件应只保留原 2 个条目", 2, event.getExtensions().size());
+        Assert.assertEquals("事件应只保留原 2 个条目", 2, event.extensions().size());
         source.put("sourceSystem", "crm");
         source.put("extra", "leaked");
         source.remove("orderNo");
 
-        Assert.assertEquals("外部改值不得影响事件", "erp", event.getExtensions().get("sourceSystem"));
-        Assert.assertEquals("外部追加键不得进入事件", 2, event.getExtensions().size());
+        Assert.assertEquals("外部改值不得影响事件", "erp", event.extensions().get("sourceSystem"));
+        Assert.assertEquals("外部追加键不得进入事件", 2, event.extensions().size());
         Assert.assertEquals("外部删除键不得影响事件", "SO-9",
-                event.getExtensions().get("orderNo"));
-        Assert.assertNull("外部追加键不得进入事件", event.getExtensions().get("extra"));
+                event.extensions().get("orderNo"));
+        Assert.assertNull("外部追加键不得进入事件", event.extensions().get("extra"));
     }
 
     /**
@@ -565,7 +593,7 @@ public class AuditEventModelTest {
         source.put("sourceSystem", "erp");
         source.put("orderNo", "SO-9");
         AuditEvent event = event("T-01", source);
-        Map<String, String> view = event.getExtensions();
+        Map<String, String> view = event.extensions();
 
         UnsupportedOperationException putFailure = null;
         try {
@@ -601,7 +629,7 @@ public class AuditEventModelTest {
             }
         }
         Assert.assertNotNull("条目视图不得可写（无活视图）", entryFailure);
-        Assert.assertEquals("写尝试后事件内容不得改变", 2, event.getExtensions().size());
+        Assert.assertEquals("写尝试后事件内容不得改变", 2, event.extensions().size());
     }
 
     /**
@@ -611,16 +639,16 @@ public class AuditEventModelTest {
     public void nullEmptyAndBlankExtensionsDegradeToEmptyMap() {
         AuditEvent nullEvent = event("T-01", null);
         AuditEvent emptyEvent = event("T-01", new LinkedHashMap<String, String>());
-        Assert.assertNotNull("extensions 永不为 null", nullEvent.getExtensions());
-        Assert.assertTrue("null 应视同空 map", nullEvent.getExtensions().isEmpty());
-        Assert.assertTrue("空 map 仍为空 map", emptyEvent.getExtensions().isEmpty());
+        Assert.assertNotNull("extensions 永不为 null", nullEvent.extensions());
+        Assert.assertTrue("null 应视同空 map", nullEvent.extensions().isEmpty());
+        Assert.assertTrue("空 map 仍为空 map", emptyEvent.extensions().isEmpty());
         Assert.assertTrue("toString 应渲染空扩展: " + nullEvent,
                 nullEvent.toString().contains("extensions={}"));
 
         Map<String, String> allBlank = new LinkedHashMap<String, String>();
         allBlank.put(" ", "x");
         allBlank.put("y", "  ");
-        Assert.assertTrue("全空白条目等价于未提供", event("T-01", allBlank).getExtensions().isEmpty());
+        Assert.assertTrue("全空白条目等价于未提供", event("T-01", allBlank).extensions().isEmpty());
 
         Map<String, String> mixed = new LinkedHashMap<String, String>();
         mixed.put("  ", "blank-key");
@@ -630,7 +658,7 @@ public class AuditEventModelTest {
         mixed.put("null-value", null);
         mixed.put("b", "2");
         mixed.put("a", "1");
-        Map<String, String> extensions = event("T-01", mixed).getExtensions();
+        Map<String, String> extensions = event("T-01", mixed).extensions();
         Assert.assertEquals("只应保留 b / a 两个条目", 2, extensions.size());
         Assert.assertEquals("2", extensions.get("b"));
         Assert.assertEquals("1", extensions.get("a"));

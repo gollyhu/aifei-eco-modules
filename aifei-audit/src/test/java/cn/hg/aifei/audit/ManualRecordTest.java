@@ -84,17 +84,17 @@ public class ManualRecordTest {
         AuditEvent manual = sink.events().get(0);
         AuditEvent annotation = sink.events().get(1);
         Assert.assertSame("两路径事件类型一致", annotation.getClass(), manual.getClass());
-        Assert.assertEquals("order.batch", manual.getActionCode());
-        Assert.assertEquals("order-1", manual.getDesc());
-        Assert.assertEquals(0L, manual.getElapsedMillis());
-        Assert.assertTrue(manual.getOccurredAt() > 0L);
-        Assert.assertTrue(manual.getEventId().matches("[0-9a-f]{32}"));
-        Assert.assertEquals(AuditEvent.Result.SUCCESS, manual.getResult());
-        Assert.assertNull(manual.getErrorCode());
-        Assert.assertNull(manual.getErrorMessage());
-        Assert.assertNull("手动埋点不带方法现场", manual.getInSummary());
-        Assert.assertNull(manual.getOutSummary());
-        Assert.assertNull(manual.getTarget());
+        Assert.assertEquals("order.batch", manual.actionCode());
+        Assert.assertEquals("order-1", manual.desc());
+        Assert.assertEquals(0L, manual.elapsedMillis());
+        Assert.assertTrue(manual.occurredAt() > 0L);
+        Assert.assertTrue(manual.eventId().matches("[0-9a-f]{32}"));
+        Assert.assertEquals(AuditEvent.Result.SUCCESS, manual.result());
+        Assert.assertNull(manual.errorCode());
+        Assert.assertNull(manual.errorMessage());
+        Assert.assertNull("手动埋点不带方法现场", manual.inSummary());
+        Assert.assertNull(manual.outSummary());
+        Assert.assertNull(manual.target());
     }
 
     /**
@@ -109,12 +109,12 @@ public class ManualRecordTest {
 
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertEquals("order.batch", event.getActionCode());
-        Assert.assertEquals("order-1", event.getDesc());
-        Assert.assertEquals(AuditEvent.Result.FAILURE, event.getResult());
-        Assert.assertEquals(IllegalStateException.class.getName(), event.getErrorCode());
-        Assert.assertEquals("biz", event.getErrorMessage());
-        Assert.assertEquals(0L, event.getElapsedMillis());
+        Assert.assertEquals("order.batch", event.actionCode());
+        Assert.assertEquals("order-1", event.desc());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, event.result());
+        Assert.assertEquals(IllegalStateException.class.getName(), event.errorCode());
+        Assert.assertEquals("biz", event.errorMessage());
+        Assert.assertEquals(0L, event.elapsedMillis());
     }
 
     /**

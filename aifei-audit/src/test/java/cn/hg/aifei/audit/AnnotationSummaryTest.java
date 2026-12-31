@@ -337,8 +337,8 @@ public class AnnotationSummaryTest {
         invoke("multi", new Object[]{"o-1", Integer.valueOf(42)});
 
         Assert.assertEquals(1, sink.count());
-        Assert.assertEquals("#0=o-1;#1=42", sink.first().getInSummary());
-        Assert.assertNull("未声明 out 不记录返回值摘要", sink.first().getOutSummary());
+        Assert.assertEquals("#0=o-1;#1=42", sink.first().inSummary());
+        Assert.assertNull("未声明 out 不记录返回值摘要", sink.first().outSummary());
         Assert.assertEquals("采集不应产生告警", 0, RecordingLogFactory.count("warn"));
     }
 
@@ -354,7 +354,7 @@ public class AnnotationSummaryTest {
 
         invoke("masked", new Object[]{"visible-0", "SECRET-XYZ"});
 
-        String summary = sink.first().getInSummary();
+        String summary = sink.first().inSummary();
         Assert.assertEquals("#0=visible-0;#1=<masked>", summary);
         Assert.assertFalse("被剔除位原文不得出现: " + summary, summary.contains("SECRET-XYZ"));
     }
@@ -371,7 +371,7 @@ public class AnnotationSummaryTest {
 
         invoke("weirdMask", new Object[]{"alpha-0", "visible-1", "gamma-2"});
 
-        String summary = sink.first().getInSummary();
+        String summary = sink.first().inSummary();
         Assert.assertEquals("#0=<masked>;#1=visible-1;#2=<masked>", summary);
         Assert.assertFalse("越界下标不影响第一位脱敏", summary.contains("alpha-0"));
         Assert.assertFalse("越界下标不影响第三位脱敏", summary.contains("gamma-2"));
@@ -392,8 +392,8 @@ public class AnnotationSummaryTest {
         invoke("noArg", new Object[0]);
 
         Assert.assertEquals(2, sink.count());
-        Assert.assertEquals("#0=<null>", sink.events().get(0).getInSummary());
-        Assert.assertNull("无入参不记摘要", sink.events().get(1).getInSummary());
+        Assert.assertEquals("#0=<null>", sink.events().get(0).inSummary());
+        Assert.assertNull("无入参不记摘要", sink.events().get(1).inSummary());
     }
 
     /**
@@ -409,7 +409,7 @@ public class AnnotationSummaryTest {
         invoke("argsAbsent", new Object[]{"o-9"});
 
         Assert.assertEquals(1, sink.count());
-        Assert.assertNull("args 缺省不记入参摘要", sink.first().getInSummary());
+        Assert.assertNull("args 缺省不记入参摘要", sink.first().inSummary());
     }
 
     /**
@@ -429,11 +429,11 @@ public class AnnotationSummaryTest {
         invoke("stringsOut", new Object[0]);
 
         Assert.assertEquals(5, sink.count());
-        Assert.assertEquals("ok", sink.events().get(0).getOutSummary());
-        Assert.assertEquals("ArrayList[size=2]", sink.events().get(1).getOutSummary());
-        Assert.assertEquals("HashMap[size=1]", sink.events().get(2).getOutSummary());
-        Assert.assertEquals("int[size=3]", sink.events().get(3).getOutSummary());
-        Assert.assertEquals("String[size=2]", sink.events().get(4).getOutSummary());
+        Assert.assertEquals("ok", sink.events().get(0).outSummary());
+        Assert.assertEquals("ArrayList[size=2]", sink.events().get(1).outSummary());
+        Assert.assertEquals("HashMap[size=1]", sink.events().get(2).outSummary());
+        Assert.assertEquals("int[size=3]", sink.events().get(3).outSummary());
+        Assert.assertEquals("String[size=2]", sink.events().get(4).outSummary());
     }
 
     /**
@@ -456,7 +456,7 @@ public class AnnotationSummaryTest {
         Assert.assertEquals(6, sink.count());
         for (int i = 0; i < sink.events().size(); i++) {
             Assert.assertNull("第 " + i + " 条不应记返回值摘要",
-                    sink.events().get(i).getOutSummary());
+                    sink.events().get(i).outSummary());
         }
         Assert.assertEquals("不可记内容不应产生告警", 0, RecordingLogFactory.count("warn"));
     }
@@ -485,11 +485,11 @@ public class AnnotationSummaryTest {
         Assert.assertEquals("biz", failure.getMessage());
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertEquals(AuditEvent.Result.FAILURE, event.getResult());
-        Assert.assertEquals(IllegalStateException.class.getName(), event.getErrorCode());
-        Assert.assertEquals("biz", event.getErrorMessage());
-        Assert.assertNull("失败路径不记返回值摘要", event.getOutSummary());
-        Assert.assertEquals("#0=o-1", event.getInSummary());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, event.result());
+        Assert.assertEquals(IllegalStateException.class.getName(), event.errorCode());
+        Assert.assertEquals("biz", event.errorMessage());
+        Assert.assertNull("失败路径不记返回值摘要", event.outSummary());
+        Assert.assertEquals("#0=o-1", event.inSummary());
     }
 
     /**
@@ -505,8 +505,8 @@ public class AnnotationSummaryTest {
         invoke("longIn", new Object[]{repeat('a', 600)});
         invoke("longOut", new Object[0]);
 
-        String inSummary = sink.events().get(0).getInSummary();
-        String outSummary = sink.events().get(1).getOutSummary();
+        String inSummary = sink.events().get(0).inSummary();
+        String outSummary = sink.events().get(1).outSummary();
         Assert.assertNotNull(inSummary);
         Assert.assertEquals("入参摘要超限应截断到 512 字符", 512, inSummary.length());
         Assert.assertTrue("入参摘要截断应以 ... 结尾: " + inSummary,
@@ -548,15 +548,15 @@ public class AnnotationSummaryTest {
 
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertEquals(AuditEvent.ActionType.DELETE, event.getActionType());
-        Assert.assertEquals("typed.delete", event.getActionCode());
-        Assert.assertNull("默认不填业务模块", event.getModule());
-        Assert.assertNull("默认不填目标对象", event.getTarget());
-        Assert.assertNull("默认不填来源终端", event.getTerminal());
-        Assert.assertNull("默认不填访问入口", event.getAccess());
-        Assert.assertNull("默认不填操作人名", event.getActorName());
-        Assert.assertNull("默认不填实例标识", event.getServerInstance());
-        Assert.assertTrue("默认无扩展", event.getExtensions().isEmpty());
+        Assert.assertEquals(AuditEvent.ActionType.DELETE, event.actionType());
+        Assert.assertEquals("typed.delete", event.actionCode());
+        Assert.assertNull("默认不填业务模块", event.module());
+        Assert.assertNull("默认不填目标对象", event.target());
+        Assert.assertNull("默认不填来源终端", event.terminal());
+        Assert.assertNull("默认不填访问入口", event.access());
+        Assert.assertNull("默认不填操作人名", event.actorName());
+        Assert.assertNull("默认不填实例标识", event.serverInstance());
+        Assert.assertTrue("默认无扩展", event.extensions().isEmpty());
     }
 
     /**

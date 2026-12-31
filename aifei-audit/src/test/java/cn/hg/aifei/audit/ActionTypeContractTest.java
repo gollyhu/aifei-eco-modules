@@ -261,14 +261,14 @@ public class ActionTypeContractTest {
         AuditEvent cancelEvent = sink.events().get(0);
         AuditEvent loginEvent = sink.events().get(1);
         Assert.assertEquals("未声明 type 应兜底 OTHER", AuditEvent.ActionType.OTHER,
-                cancelEvent.getActionType());
-        Assert.assertEquals("order.cancel", cancelEvent.getActionCode());
+                cancelEvent.actionType());
+        Assert.assertEquals("order.cancel", cancelEvent.actionCode());
         Assert.assertEquals("cancelled-o-1", cancel.getReturnValue());
         Assert.assertEquals("未声明 type 应兜底 OTHER", AuditEvent.ActionType.OTHER,
-                loginEvent.getActionType());
+                loginEvent.actionType());
         Assert.assertNotSame("action=login 不得被推导为登录", AuditEvent.ActionType.LOGIN,
-                loginEvent.getActionType());
-        Assert.assertEquals("动作码原样保留", "login", loginEvent.getActionCode());
+                loginEvent.actionType());
+        Assert.assertEquals("动作码原样保留", "login", loginEvent.actionCode());
         Assert.assertEquals("ok:alice", login.getReturnValue());
         Assert.assertEquals("兜底不得产生告警", 0, RecordingLogFactory.count("warn"));
     }
@@ -290,18 +290,18 @@ public class ActionTypeContractTest {
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
         Assert.assertEquals("actionType 取注解声明值", AuditEvent.ActionType.DELETE,
-                event.getActionType());
+                event.actionType());
         Assert.assertEquals("action 码不得被 actionType 改写", "order.delete",
-                event.getActionCode());
+                event.actionCode());
         Assert.assertEquals("removed-o-1", inv.getReturnValue());
-        Assert.assertNull("默认不填模块", event.getModule());
-        Assert.assertNull("默认不填目标", event.getTarget());
-        Assert.assertNull("默认不记录入参摘要", event.getInSummary());
-        Assert.assertNull("默认不记录返回值摘要", event.getOutSummary());
-        Assert.assertNull("默认不填终端", event.getTerminal());
-        Assert.assertNull("默认不填访问入口", event.getAccess());
-        Assert.assertNull("默认不填实例标识", event.getServerInstance());
-        Assert.assertNull("默认不填操作人名", event.getActorName());
-        Assert.assertTrue("默认无扩展", event.getExtensions().isEmpty());
+        Assert.assertNull("默认不填模块", event.module());
+        Assert.assertNull("默认不填目标", event.target());
+        Assert.assertNull("默认不记录入参摘要", event.inSummary());
+        Assert.assertNull("默认不记录返回值摘要", event.outSummary());
+        Assert.assertNull("默认不填终端", event.terminal());
+        Assert.assertNull("默认不填访问入口", event.access());
+        Assert.assertNull("默认不填实例标识", event.serverInstance());
+        Assert.assertNull("默认不填操作人名", event.actorName());
+        Assert.assertTrue("默认无扩展", event.extensions().isEmpty());
     }
 }

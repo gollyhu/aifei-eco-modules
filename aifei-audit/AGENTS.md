@@ -14,7 +14,7 @@
 
 ### 事件与采集
 
-- 事件模型：`AuditEvent` 恰 21 个 `private final` 字段、21 个一一对应扁平 getter（`action` → `getActionCode()`）、唯一 7 参 public 分类构造、11 个嵌套类型（3 枚举 + `Terminal` / `Access` + 6 分类值对象）；不设分组访问器、setter、Builder，不覆写 `equals` / `hashCode`。字段顺序、校验消息、`toString` 格式与 `tenantId` 落位以 `docs/design.md` §3 为准。
+- 事件模型：`AuditEvent` 恰 21 个 `private final` 字段、21 个一一对应扁平访问器（不带 `get` 前缀，`action` → `actionCode()`）、唯一 7 参 public 分类构造、11 个嵌套类型（3 枚举 + `Terminal` / `Access` + 6 分类值对象）；不设分组访问器、setter、Builder，不覆写 `equals` / `hashCode`。字段顺序、校验消息、`toString` 格式与 `tenantId` 落位以 `docs/design.md` §3 为准。
 - 唯一定义点：事件号（`UUID`）、时钟、失败隔离与告警、摘要与截断、事件组装（唯一 `new AuditEvent(`）全部在 `AuditKit`；门禁对 `System.currentTimeMillis` / `System.nanoTime` / `UUID` / `new AuditEvent(` 做单点断言。
 - 摘要口径：入参 `#i=渲染值` 以 `;` 分隔，命中 `mask` 记 `<masked>`、null 记 `<null>`；返回值只记标量文本或 `类型名[size=N]`，`null` / `File` / `Path` / `byte[]` / `ByteBuffer` / 流不记；超 512 截断为前 509 + `...`。
 
@@ -31,12 +31,12 @@
 | --- | --- |
 | 改 `pom.xml`、依赖 scope、Java 8 基线或门禁断言 | [定位与边界](docs/design.md#1-定位与边界)、[门禁与验证](docs/design.md#7-门禁与验证)、[门禁（`MinimalBoundaryTest`）](docs/testing.md#3-门禁minimalboundarytest)、[本地验证](../docs/本地验证与发布.md#2-本地验证) |
 | 改公共面、`@Audit` 属性、`AuditEvent` 字段 / 嵌套类型 / 构造 | [公共面](docs/design.md#2-公共面6-个文件单包)、[事件模型](docs/design.md#3-事件模型)（§3.1 字段与构造、§3.2 采集口径） |
-| 改入参 / 返回值摘要、脱敏 `mask`、512 截断 | [摘要口径](docs/design.md#33-摘要口径)、[采集范围：`@Audit` 六属性](README.md#12-采集范围audit-六属性) |
+| 改入参 / 返回值摘要、脱敏 `mask`、512 截断 | [摘要口径](docs/design.md#33-摘要口径)、[声明采集范围：`@Audit` 六属性](README.md#31-声明采集范围audit-六属性) |
 | 改注解采集、手动埋点、拦截器或事件组装（唯一 `new AuditEvent(`） | [采集链路](docs/design.md#4-采集链路)（§4.1 注解路径 / §4.2 手动埋点路径 / §4.3 共用组装与交付） |
-| 改 `AuditPlugin` 装配、三个 supplier、`start()` / `stop()` 或两态语义 | [装配与状态](docs/design.md#5-装配与状态)、[两态语义](README.md#5-两态语义) |
-| 改失败隔离、告警条数或异常上抛语义 | [失败隔离](docs/design.md#6-失败隔离)、[失败诊断要点](docs/testing.md#4-失败诊断要点)、[落点契约](README.md#3-落点契约必读) |
+| 改 `AuditPlugin` 装配、三个 supplier、`start()` / `stop()` 或两态语义 | [装配与状态](docs/design.md#5-装配与状态)、[两态语义](README.md#63-两态语义) |
+| 改失败隔离、告警条数或异常上抛语义 | [失败隔离](docs/design.md#6-失败隔离)、[失败诊断要点](docs/testing.md#4-失败诊断要点)、[落点契约](README.md#62-落点契约必读) |
 | 改测试支撑、用例或严格度登记 | [测试支撑](docs/testing.md#1-测试支撑)、[测试类与覆盖](docs/testing.md#2-测试类与覆盖)、[模块验证严格度登记](../docs/本地验证与发布.md#21-模块验证严格度登记唯一登记处) |
-| 改 `README.md` 接入、能力边界或下线步骤 | [接入三步](README.md#1-接入三步)、[启动验证](README.md#6-启动验证)、[能力边界与已知限制](README.md#7-能力边界与已知限制)、[下线与回滚](README.md#8-下线与回滚) |
+| 改 `README.md` 接入、能力边界或下线步骤 | [5 分钟快速开始](README.md#2-5-分钟快速开始)、[启动验证清单](README.md#72-启动验证清单)、[能力边界与已知限制](README.md#64-能力边界与已知限制)、[下线与回滚](README.md#65-下线与回滚) |
 | 审查架构极简取舍或做交付前复核 | [极简设计取舍](docs/design.md#极简设计取舍)、[极简设计](README.md#极简设计)、[极简设计准则](../docs/极简设计准则.md) |
 
 ## 验证与交付
@@ -44,7 +44,7 @@
 - 在 `aifei-audit/` 目录执行 `mvn -o clean verify`（门禁扫描依赖模块根下的相对路径）；`MinimalBoundaryTest`（6 组门禁，逐条断言见 `docs/testing.md` §3）必须通过。库模块严格度（用例总数、门禁 / 专项例数、更严要求）统一见 [docs/本地验证与发布.md](../docs/本地验证与发布.md) §2.1。
 - 告警计数用 `RecordingLogFactory`（`@BeforeClass` 安装、`@AfterClass` 还原、用例前 `clear()`）；装配用 `AuditTestUtil.start(...)` / `startWithoutSink(...)`，`@After` 调 `reset()`，不引静态 Holder。
 - 注解路径单测用 `AuditTestUtil.invocation(...)`（不经 HTTP）；事件模型口径以 `AuditEventModelTest` 为准，摘要与类型口径以 `AnnotationSummaryTest` / `ActionTypeContractTest` 为准。
-- 按 [README §6 启动验证](README.md#6-启动验证) 核对落点收到的事件；端到端按 `aifei-audit-demo/start-demo.bat` 启动实测。交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
+- 按 [README 启动验证清单](README.md#72-启动验证清单) 核对落点收到的事件；端到端按 `aifei-audit-demo/start-demo.bat` 启动实测。交付时说明实际验证结果与未验证项，测试通过不代替设计与正确性审查。
 
 ## 极简约束
 

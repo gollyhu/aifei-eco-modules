@@ -223,7 +223,7 @@
     card.appendChild(grid);
 
     var foot = el("div", "event-foot");
-    foot.appendChild(el("span", null, "字段 21/21 · 平铺 getter"));
+    foot.appendChild(el("span", null, "字段 21/21 · 平铺访问器"));
     foot.appendChild(el("span", null, "traceId " + (item.traceId ? "已携带" : "为空")));
     card.appendChild(foot);
 

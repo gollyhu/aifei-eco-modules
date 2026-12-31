@@ -110,27 +110,27 @@ public final class EventFeed {
     private static Map<String, Object> view(long seq, AuditEvent event) {
         Map<String, Object> item = new LinkedHashMap<String, Object>();
         item.put("seq", seq);
-        item.put("eventId", event.getEventId());
-        item.put("occurredAt", event.getOccurredAt());
-        item.put("action", event.getActionCode());
-        item.put("actionType", event.getActionType() == null ? null : event.getActionType().code());
-        item.put("module", event.getModule());
-        item.put("desc", event.getDesc());
-        item.put("actorId", event.getActorId());
-        item.put("actorName", event.getActorName());
-        item.put("target", event.getTarget());
-        item.put("inSummary", event.getInSummary());
-        item.put("outSummary", event.getOutSummary());
-        item.put("result", event.getResult() == null ? null : event.getResult().code());
-        item.put("errorCode", event.getErrorCode());
-        item.put("errorMessage", event.getErrorMessage());
-        item.put("elapsedMillis", event.getElapsedMillis());
-        item.put("traceId", event.getTraceId());
-        item.put("tenantId", event.getTenantId());
-        item.put("terminal", terminalView(event.getTerminal()));
-        item.put("access", accessView(event.getAccess()));
-        item.put("serverInstance", event.getServerInstance());
-        item.put("extensions", extensionsView(event.getExtensions()));
+        item.put("eventId", event.eventId());
+        item.put("occurredAt", event.occurredAt());
+        item.put("action", event.actionCode());
+        item.put("actionType", event.actionType() == null ? null : event.actionType().code());
+        item.put("module", event.module());
+        item.put("desc", event.desc());
+        item.put("actorId", event.actorId());
+        item.put("actorName", event.actorName());
+        item.put("target", event.target());
+        item.put("inSummary", event.inSummary());
+        item.put("outSummary", event.outSummary());
+        item.put("result", event.result() == null ? null : event.result().code());
+        item.put("errorCode", event.errorCode());
+        item.put("errorMessage", event.errorMessage());
+        item.put("elapsedMillis", event.elapsedMillis());
+        item.put("traceId", event.traceId());
+        item.put("tenantId", event.tenantId());
+        item.put("terminal", terminalView(event.terminal()));
+        item.put("access", accessView(event.access()));
+        item.put("serverInstance", event.serverInstance());
+        item.put("extensions", extensionsView(event.extensions()));
         return item;
     }
 
@@ -142,13 +142,13 @@ public final class EventFeed {
             return null;
         }
         Map<String, Object> view = new LinkedHashMap<String, Object>();
-        view.put("ip", terminal.getIp());
-        view.put("browser", terminal.getBrowser());
-        view.put("browserVersion", terminal.getBrowserVersion());
-        view.put("os", terminal.getOs());
-        view.put("deviceId", terminal.getDeviceId());
-        view.put("appVersion", terminal.getAppVersion());
-        view.put("userAgent", terminal.getUserAgent());
+        view.put("ip", terminal.ip());
+        view.put("browser", terminal.browser());
+        view.put("browserVersion", terminal.browserVersion());
+        view.put("os", terminal.os());
+        view.put("deviceId", terminal.deviceId());
+        view.put("appVersion", terminal.appVersion());
+        view.put("userAgent", terminal.userAgent());
         return view;
     }
 
@@ -160,8 +160,8 @@ public final class EventFeed {
             return null;
         }
         Map<String, Object> view = new LinkedHashMap<String, Object>();
-        view.put("channel", access.getChannel() == null ? null : access.getChannel().code());
-        view.put("entry", access.getEntry());
+        view.put("channel", access.channel() == null ? null : access.channel().code());
+        view.put("entry", access.entry());
         return view;
     }
 

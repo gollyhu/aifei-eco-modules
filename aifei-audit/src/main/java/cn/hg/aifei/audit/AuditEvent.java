@@ -14,7 +14,7 @@ import java.util.Map;
  * 审计事件：21 个要素平铺持有，构造完成即不可变，可直接交付落点。
  *
  * <p>唯一构造器按语义分为 6 个分类值对象 + 扩展 map 共 7 参；6 个分类值对象只作构造参数载体，
- * 事件自身仍是 21 个 {@code final} 字段与一一对应的只读 getter，不设分组访问器。</p>
+ * 事件自身仍是 21 个 {@code final} 字段与一一对应的只读访问器（不带 {@code get} 前缀），不设分组访问器。</p>
  *
  * <p>不覆写 {@code equals} / {@code hashCode}：事件是流水记录，无业务等价语义。</p>
  */
@@ -183,49 +183,49 @@ public final class AuditEvent {
         /**
          * @return 客户端 IP，可空
          */
-        public String getIp() {
+        public String ip() {
             return ip;
         }
 
         /**
          * @return 浏览器名，可空
          */
-        public String getBrowser() {
+        public String browser() {
             return browser;
         }
 
         /**
          * @return 浏览器版本，可空
          */
-        public String getBrowserVersion() {
+        public String browserVersion() {
             return browserVersion;
         }
 
         /**
          * @return 操作系统，可空
          */
-        public String getOs() {
+        public String os() {
             return os;
         }
 
         /**
          * @return 设备标识，可空
          */
-        public String getDeviceId() {
+        public String deviceId() {
             return deviceId;
         }
 
         /**
          * @return 客户端版本，可空
          */
-        public String getAppVersion() {
+        public String appVersion() {
             return appVersion;
         }
 
         /**
          * @return User-Agent 原文，可空
          */
-        public String getUserAgent() {
+        public String userAgent() {
             return userAgent;
         }
 
@@ -267,14 +267,14 @@ public final class AuditEvent {
         /**
          * @return 访问渠道
          */
-        public Channel getChannel() {
+        public Channel channel() {
             return channel;
         }
 
         /**
          * @return 具体入口，可空
          */
-        public String getEntry() {
+        public String entry() {
             return entry;
         }
 
@@ -322,28 +322,28 @@ public final class AuditEvent {
         /**
          * @return 事件号
          */
-        public String getEventId() {
+        public String eventId() {
             return eventId;
         }
 
         /**
          * @return 发生时刻（epoch 毫秒）
          */
-        public long getOccurredAt() {
+        public long occurredAt() {
             return occurredAt;
         }
 
         /**
          * @return 链路标识，可空
          */
-        public String getTraceId() {
+        public String traceId() {
             return traceId;
         }
 
         /**
          * @return 租户标识，可空
          */
-        public String getTenantId() {
+        public String tenantId() {
             return tenantId;
         }
 
@@ -380,14 +380,14 @@ public final class AuditEvent {
         /**
          * @return 操作人 id，可空
          */
-        public String getActorId() {
+        public String actorId() {
             return actorId;
         }
 
         /**
          * @return 操作人名，可空
          */
-        public String getActorName() {
+        public String actorName() {
             return actorName;
         }
 
@@ -443,35 +443,35 @@ public final class AuditEvent {
         /**
          * @return 动作码
          */
-        public String getAction() {
+        public String action() {
             return action;
         }
 
         /**
          * @return 动作类型
          */
-        public ActionType getActionType() {
+        public ActionType actionType() {
             return actionType;
         }
 
         /**
          * @return 业务模块，可空
          */
-        public String getModule() {
+        public String module() {
             return module;
         }
 
         /**
          * @return 描述，可空
          */
-        public String getDesc() {
+        public String desc() {
             return desc;
         }
 
         /**
          * @return 目标对象标识，可空
          */
-        public String getTarget() {
+        public String target() {
             return target;
         }
 
@@ -512,21 +512,21 @@ public final class AuditEvent {
         /**
          * @return 来源终端，可空
          */
-        public Terminal getTerminal() {
+        public Terminal terminal() {
             return terminal;
         }
 
         /**
          * @return 访问入口，可空
          */
-        public Access getAccess() {
+        public Access access() {
             return access;
         }
 
         /**
          * @return 服务端实例标识，可空
          */
-        public String getServerInstance() {
+        public String serverInstance() {
             return serverInstance;
         }
 
@@ -575,28 +575,28 @@ public final class AuditEvent {
         /**
          * @return 结果（SUCCESS / FAILURE）
          */
-        public Result getResult() {
+        public Result result() {
             return result;
         }
 
         /**
          * @return 错误码，可空
          */
-        public String getErrorCode() {
+        public String errorCode() {
             return errorCode;
         }
 
         /**
          * @return 错误消息，可空
          */
-        public String getErrorMessage() {
+        public String errorMessage() {
             return errorMessage;
         }
 
         /**
          * @return 耗时毫秒
          */
-        public long getElapsedMillis() {
+        public long elapsedMillis() {
             return elapsedMillis;
         }
 
@@ -633,14 +633,14 @@ public final class AuditEvent {
         /**
          * @return 脱敏后的入参摘要，可空
          */
-        public String getInSummary() {
+        public String inSummary() {
             return inSummary;
         }
 
         /**
          * @return 返回值摘要，可空
          */
-        public String getOutSummary() {
+        public String outSummary() {
             return outSummary;
         }
 
@@ -729,173 +729,173 @@ public final class AuditEvent {
         if (params == null) {
             throw new IllegalArgumentException("params 不能为 null");
         }
-        this.eventId = identity.getEventId();
-        this.occurredAt = identity.getOccurredAt();
-        this.action = actionInfo.getAction();
-        this.actionType = actionInfo.getActionType();
-        this.module = actionInfo.getModule();
-        this.desc = actionInfo.getDesc();
-        this.actorId = actor.getActorId();
-        this.actorName = actor.getActorName();
-        this.target = actionInfo.getTarget();
-        this.inSummary = params.getInSummary();
-        this.outSummary = params.getOutSummary();
-        this.result = outcome.getResult();
-        this.errorCode = outcome.getErrorCode();
-        this.errorMessage = outcome.getErrorMessage();
-        this.elapsedMillis = outcome.getElapsedMillis();
-        this.traceId = identity.getTraceId();
-        this.tenantId = identity.getTenantId();
-        this.terminal = source.getTerminal();
-        this.access = source.getAccess();
-        this.serverInstance = source.getServerInstance();
+        this.eventId = identity.eventId();
+        this.occurredAt = identity.occurredAt();
+        this.action = actionInfo.action();
+        this.actionType = actionInfo.actionType();
+        this.module = actionInfo.module();
+        this.desc = actionInfo.desc();
+        this.actorId = actor.actorId();
+        this.actorName = actor.actorName();
+        this.target = actionInfo.target();
+        this.inSummary = params.inSummary();
+        this.outSummary = params.outSummary();
+        this.result = outcome.result();
+        this.errorCode = outcome.errorCode();
+        this.errorMessage = outcome.errorMessage();
+        this.elapsedMillis = outcome.elapsedMillis();
+        this.traceId = identity.traceId();
+        this.tenantId = identity.tenantId();
+        this.terminal = source.terminal();
+        this.access = source.access();
+        this.serverInstance = source.serverInstance();
         this.extensions = copyExtensions(extensions);
     }
 
     /**
      * @return 事件号
      */
-    public String getEventId() {
+    public String eventId() {
         return eventId;
     }
 
     /**
      * @return 发生时刻（epoch 毫秒）
      */
-    public long getOccurredAt() {
+    public long occurredAt() {
         return occurredAt;
     }
 
     /**
      * @return 动作码
      */
-    public String getActionCode() {
+    public String actionCode() {
         return action;
     }
 
     /**
      * @return 动作类型
      */
-    public ActionType getActionType() {
+    public ActionType actionType() {
         return actionType;
     }
 
     /**
      * @return 业务模块，可空
      */
-    public String getModule() {
+    public String module() {
         return module;
     }
 
     /**
      * @return 描述，可空
      */
-    public String getDesc() {
+    public String desc() {
         return desc;
     }
 
     /**
      * @return 操作人 id，可空
      */
-    public String getActorId() {
+    public String actorId() {
         return actorId;
     }
 
     /**
      * @return 操作人名，可空
      */
-    public String getActorName() {
+    public String actorName() {
         return actorName;
     }
 
     /**
      * @return 目标对象标识，可空
      */
-    public String getTarget() {
+    public String target() {
         return target;
     }
 
     /**
      * @return 脱敏后的入参摘要，可空
      */
-    public String getInSummary() {
+    public String inSummary() {
         return inSummary;
     }
 
     /**
      * @return 返回值摘要，可空
      */
-    public String getOutSummary() {
+    public String outSummary() {
         return outSummary;
     }
 
     /**
      * @return 结果（SUCCESS / FAILURE）
      */
-    public Result getResult() {
+    public Result result() {
         return result;
     }
 
     /**
      * @return 错误码，可空
      */
-    public String getErrorCode() {
+    public String errorCode() {
         return errorCode;
     }
 
     /**
      * @return 错误消息，可空
      */
-    public String getErrorMessage() {
+    public String errorMessage() {
         return errorMessage;
     }
 
     /**
      * @return 耗时毫秒
      */
-    public long getElapsedMillis() {
+    public long elapsedMillis() {
         return elapsedMillis;
     }
 
     /**
      * @return 链路标识，可空
      */
-    public String getTraceId() {
+    public String traceId() {
         return traceId;
     }
 
     /**
      * @return 租户标识，可空
      */
-    public String getTenantId() {
+    public String tenantId() {
         return tenantId;
     }
 
     /**
      * @return 来源终端，可空
      */
-    public Terminal getTerminal() {
+    public Terminal terminal() {
         return terminal;
     }
 
     /**
      * @return 访问入口，可空
      */
-    public Access getAccess() {
+    public Access access() {
         return access;
     }
 
     /**
      * @return 服务端实例标识，可空
      */
-    public String getServerInstance() {
+    public String serverInstance() {
         return serverInstance;
     }
 
     /**
      * @return 业务私有扩展；空表示无，永不为 {@code null}
      */
-    public Map<String, String> getExtensions() {
+    public Map<String, String> extensions() {
         return extensions;
     }
 
@@ -906,27 +906,27 @@ public final class AuditEvent {
      */
     @Override
     public String toString() {
-        return "AuditEvent{eventId=" + getEventId()
-                + ", occurredAt=" + getOccurredAt()
-                + ", action=" + getActionCode()
-                + ", actionType=" + getActionType().code()
-                + ", module=" + getModule()
-                + ", desc=" + getDesc()
-                + ", actorId=" + getActorId()
-                + ", actorName=" + getActorName()
-                + ", target=" + getTarget()
-                + ", inSummary=" + getInSummary()
-                + ", outSummary=" + getOutSummary()
-                + ", result=" + getResult().code()
-                + ", errorCode=" + getErrorCode()
-                + ", errorMessage=" + getErrorMessage()
-                + ", elapsedMillis=" + getElapsedMillis()
-                + ", traceId=" + getTraceId()
-                + ", tenantId=" + getTenantId()
-                + ", terminal=" + getTerminal()
-                + ", access=" + getAccess()
-                + ", serverInstance=" + getServerInstance()
-                + ", extensions=" + renderExtensions(getExtensions())
+        return "AuditEvent{eventId=" + eventId()
+                + ", occurredAt=" + occurredAt()
+                + ", action=" + actionCode()
+                + ", actionType=" + actionType().code()
+                + ", module=" + module()
+                + ", desc=" + desc()
+                + ", actorId=" + actorId()
+                + ", actorName=" + actorName()
+                + ", target=" + target()
+                + ", inSummary=" + inSummary()
+                + ", outSummary=" + outSummary()
+                + ", result=" + result().code()
+                + ", errorCode=" + errorCode()
+                + ", errorMessage=" + errorMessage()
+                + ", elapsedMillis=" + elapsedMillis()
+                + ", traceId=" + traceId()
+                + ", tenantId=" + tenantId()
+                + ", terminal=" + terminal()
+                + ", access=" + access()
+                + ", serverInstance=" + serverInstance()
+                + ", extensions=" + renderExtensions(extensions())
                 + "}";
     }
 

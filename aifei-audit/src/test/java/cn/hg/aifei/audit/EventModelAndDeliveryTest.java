@@ -133,12 +133,12 @@ public class EventModelAndDeliveryTest {
 
         AuditEvent event = sink.first();
         Assert.assertNotNull(event);
-        Assert.assertTrue("发生时刻应不早于调用开始: " + event.getOccurredAt(),
-                event.getOccurredAt() >= before);
-        Assert.assertTrue("发生时刻应不晚于调用结束: " + event.getOccurredAt(),
-                event.getOccurredAt() <= after);
-        Assert.assertTrue("耗时至少覆盖业务休眠 30ms: " + event.getElapsedMillis(),
-                event.getElapsedMillis() >= 30L);
+        Assert.assertTrue("发生时刻应不早于调用开始: " + event.occurredAt(),
+                event.occurredAt() >= before);
+        Assert.assertTrue("发生时刻应不晚于调用结束: " + event.occurredAt(),
+                event.occurredAt() <= after);
+        Assert.assertTrue("耗时至少覆盖业务休眠 30ms: " + event.elapsedMillis(),
+                event.elapsedMillis() >= 30L);
     }
 
     /**
@@ -157,8 +157,8 @@ public class EventModelAndDeliveryTest {
         AuditKit.record("order.batch", "   ");
 
         Assert.assertEquals(2, sink.count());
-        Assert.assertNull("注解空白 desc 归一为 null", sink.events().get(0).getDesc());
-        Assert.assertNull("手动空白 desc 归一为 null", sink.events().get(1).getDesc());
+        Assert.assertNull("注解空白 desc 归一为 null", sink.events().get(0).desc());
+        Assert.assertNull("手动空白 desc 归一为 null", sink.events().get(1).desc());
     }
 
     /**
@@ -181,25 +181,25 @@ public class EventModelAndDeliveryTest {
         AuditEvent annotation = sink.events().get(0);
         AuditEvent manual = sink.events().get(1);
         Assert.assertSame(annotation.getClass(), manual.getClass());
-        Assert.assertEquals(annotation.getActionCode(), manual.getActionCode());
-        Assert.assertEquals(annotation.getActionType(), manual.getActionType());
-        Assert.assertEquals(annotation.getModule(), manual.getModule());
-        Assert.assertEquals(annotation.getDesc(), manual.getDesc());
-        Assert.assertEquals(annotation.getActorId(), manual.getActorId());
-        Assert.assertEquals(annotation.getActorName(), manual.getActorName());
-        Assert.assertEquals(annotation.getTarget(), manual.getTarget());
-        Assert.assertEquals(annotation.getInSummary(), manual.getInSummary());
-        Assert.assertEquals(annotation.getOutSummary(), manual.getOutSummary());
-        Assert.assertEquals(annotation.getResult(), manual.getResult());
-        Assert.assertEquals(annotation.getErrorCode(), manual.getErrorCode());
-        Assert.assertEquals(annotation.getErrorMessage(), manual.getErrorMessage());
-        Assert.assertEquals(annotation.getTraceId(), manual.getTraceId());
-        Assert.assertEquals(annotation.getTenantId(), manual.getTenantId());
-        Assert.assertEquals(annotation.getTerminal(), manual.getTerminal());
-        Assert.assertEquals(annotation.getAccess(), manual.getAccess());
-        Assert.assertEquals(annotation.getServerInstance(), manual.getServerInstance());
-        Assert.assertEquals(annotation.getExtensions(), manual.getExtensions());
-        Assert.assertEquals("手动埋点耗时恒 0", 0L, manual.getElapsedMillis());
+        Assert.assertEquals(annotation.actionCode(), manual.actionCode());
+        Assert.assertEquals(annotation.actionType(), manual.actionType());
+        Assert.assertEquals(annotation.module(), manual.module());
+        Assert.assertEquals(annotation.desc(), manual.desc());
+        Assert.assertEquals(annotation.actorId(), manual.actorId());
+        Assert.assertEquals(annotation.actorName(), manual.actorName());
+        Assert.assertEquals(annotation.target(), manual.target());
+        Assert.assertEquals(annotation.inSummary(), manual.inSummary());
+        Assert.assertEquals(annotation.outSummary(), manual.outSummary());
+        Assert.assertEquals(annotation.result(), manual.result());
+        Assert.assertEquals(annotation.errorCode(), manual.errorCode());
+        Assert.assertEquals(annotation.errorMessage(), manual.errorMessage());
+        Assert.assertEquals(annotation.traceId(), manual.traceId());
+        Assert.assertEquals(annotation.tenantId(), manual.tenantId());
+        Assert.assertEquals(annotation.terminal(), manual.terminal());
+        Assert.assertEquals(annotation.access(), manual.access());
+        Assert.assertEquals(annotation.serverInstance(), manual.serverInstance());
+        Assert.assertEquals(annotation.extensions(), manual.extensions());
+        Assert.assertEquals("手动埋点耗时恒 0", 0L, manual.elapsedMillis());
     }
 
     /**
@@ -252,7 +252,7 @@ public class EventModelAndDeliveryTest {
         Assert.assertEquals(threads * perThread, sink.count());
         Set<String> ids = new HashSet<String>();
         for (int i = 0; i < sink.events().size(); i++) {
-            ids.add(sink.events().get(i).getEventId());
+            ids.add(sink.events().get(i).eventId());
         }
         Assert.assertEquals("事件号去重后应恰为 100", threads * perThread, ids.size());
     }
@@ -331,10 +331,10 @@ public class EventModelAndDeliveryTest {
         Assert.assertEquals("切换前 3 条全进 A", 3, sinkA.count());
         Assert.assertEquals("切换后 2 条全进 B", 2, sinkB.count());
         for (int i = 0; i < sinkA.events().size(); i++) {
-            Assert.assertEquals("order.done", sinkA.events().get(i).getActionCode());
+            Assert.assertEquals("order.done", sinkA.events().get(i).actionCode());
         }
         for (int i = 0; i < sinkB.events().size(); i++) {
-            Assert.assertEquals("order.done", sinkB.events().get(i).getActionCode());
+            Assert.assertEquals("order.done", sinkB.events().get(i).actionCode());
         }
     }
 
@@ -354,9 +354,9 @@ public class EventModelAndDeliveryTest {
 
         AuditEvent event = sink.first();
         Assert.assertNotNull(event);
-        Assert.assertNull("默认不记录入参", event.getInSummary());
+        Assert.assertNull("默认不记录入参", event.inSummary());
         String text = event.toString();
-        Assert.assertTrue("toString 应含事件号", text.contains(event.getEventId()));
+        Assert.assertTrue("toString 应含事件号", text.contains(event.eventId()));
         Assert.assertTrue("toString 应含动作码", text.contains("order.secret"));
         Assert.assertTrue("toString 应含租户段", text.contains("tenantId=T-01"));
         Assert.assertTrue("toString 应含结果段", text.contains("result=SUCCESS"));

@@ -105,28 +105,28 @@ public class PathEquivalenceTest {
 
         Assert.assertEquals("落点应恰收 1 条", 1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertTrue("事件号应为 32 位十六进制: " + event.getEventId(),
-                event.getEventId().matches("[0-9a-f]{32}"));
-        Assert.assertTrue("发生时刻应在动作开始处采样", event.getOccurredAt() > 0);
-        Assert.assertEquals("order.cancel", event.getActionCode());
-        Assert.assertEquals(AuditEvent.ActionType.OTHER, event.getActionType());
-        Assert.assertNull("默认不采集模块", event.getModule());
-        Assert.assertEquals("取消订单", event.getDesc());
-        Assert.assertEquals("alice", event.getActorId());
-        Assert.assertNull("默认不采集操作人姓名", event.getActorName());
-        Assert.assertNull("注解路径不填目标对象", event.getTarget());
-        Assert.assertNull("默认不采集入参摘要", event.getInSummary());
-        Assert.assertNull("默认不采集出参摘要", event.getOutSummary());
-        Assert.assertEquals(AuditEvent.Result.SUCCESS, event.getResult());
-        Assert.assertNull(event.getErrorCode());
-        Assert.assertNull(event.getErrorMessage());
-        Assert.assertTrue("耗时应为单调差值且非负", event.getElapsedMillis() >= 0);
-        Assert.assertEquals("trace-9", event.getTraceId());
-        Assert.assertNull("未注入租户 supplier 时为 null", event.getTenantId());
-        Assert.assertNull("默认不采集终端", event.getTerminal());
-        Assert.assertNull("默认不采集访问入口", event.getAccess());
-        Assert.assertNull("默认不采集实例标识", event.getServerInstance());
-        Assert.assertTrue("注解路径扩展恒空", event.getExtensions().isEmpty());
+        Assert.assertTrue("事件号应为 32 位十六进制: " + event.eventId(),
+                event.eventId().matches("[0-9a-f]{32}"));
+        Assert.assertTrue("发生时刻应在动作开始处采样", event.occurredAt() > 0);
+        Assert.assertEquals("order.cancel", event.actionCode());
+        Assert.assertEquals(AuditEvent.ActionType.OTHER, event.actionType());
+        Assert.assertNull("默认不采集模块", event.module());
+        Assert.assertEquals("取消订单", event.desc());
+        Assert.assertEquals("alice", event.actorId());
+        Assert.assertNull("默认不采集操作人姓名", event.actorName());
+        Assert.assertNull("注解路径不填目标对象", event.target());
+        Assert.assertNull("默认不采集入参摘要", event.inSummary());
+        Assert.assertNull("默认不采集出参摘要", event.outSummary());
+        Assert.assertEquals(AuditEvent.Result.SUCCESS, event.result());
+        Assert.assertNull(event.errorCode());
+        Assert.assertNull(event.errorMessage());
+        Assert.assertTrue("耗时应为单调差值且非负", event.elapsedMillis() >= 0);
+        Assert.assertEquals("trace-9", event.traceId());
+        Assert.assertNull("未注入租户 supplier 时为 null", event.tenantId());
+        Assert.assertNull("默认不采集终端", event.terminal());
+        Assert.assertNull("默认不采集访问入口", event.access());
+        Assert.assertNull("默认不采集实例标识", event.serverInstance());
+        Assert.assertTrue("注解路径扩展恒空", event.extensions().isEmpty());
         Assert.assertEquals("未采集维度不应产生告警", 0, RecordingLogFactory.count("warn"));
     }
 
@@ -154,10 +154,10 @@ public class PathEquivalenceTest {
         Assert.assertEquals("业务异常消息应保留", "biz", failure.getMessage());
         Assert.assertEquals(1, sink.count());
         AuditEvent event = sink.first();
-        Assert.assertEquals(AuditEvent.Result.FAILURE, event.getResult());
-        Assert.assertEquals(IllegalStateException.class.getName(), event.getErrorCode());
-        Assert.assertEquals("biz", event.getErrorMessage());
-        Assert.assertNull("异常路径不记录返回值摘要", event.getOutSummary());
+        Assert.assertEquals(AuditEvent.Result.FAILURE, event.result());
+        Assert.assertEquals(IllegalStateException.class.getName(), event.errorCode());
+        Assert.assertEquals("biz", event.errorMessage());
+        Assert.assertNull("异常路径不记录返回值摘要", event.outSummary());
         Assert.assertEquals("失败路径不应产生告警", 0, RecordingLogFactory.count("warn"));
     }
 
@@ -200,16 +200,16 @@ public class PathEquivalenceTest {
         Assert.assertEquals(2, sink.count());
         AuditEvent annotationEvent = sink.events().get(0);
         AuditEvent manualEvent = sink.events().get(1);
-        Assert.assertEquals("注解路径应带租户", "T-01", annotationEvent.getTenantId());
-        Assert.assertEquals("手动路径应带租户", "T-01", manualEvent.getTenantId());
+        Assert.assertEquals("注解路径应带租户", "T-01", annotationEvent.tenantId());
+        Assert.assertEquals("手动路径应带租户", "T-01", manualEvent.tenantId());
         Assert.assertFalse("注解事件扩展不得含 tenant 键",
-                annotationEvent.getExtensions().containsKey("tenant"));
+                annotationEvent.extensions().containsKey("tenant"));
         Assert.assertFalse("手动事件扩展不得含 tenant 键",
-                manualEvent.getExtensions().containsKey("tenant"));
-        Assert.assertTrue(annotationEvent.getExtensions().isEmpty());
-        Assert.assertTrue(manualEvent.getExtensions().isEmpty());
-        Assert.assertEquals("手动事件动作码不变", "order.batch", manualEvent.getActionCode());
-        Assert.assertEquals("手动事件描述不变", "批量任务项", manualEvent.getDesc());
+                manualEvent.extensions().containsKey("tenant"));
+        Assert.assertTrue(annotationEvent.extensions().isEmpty());
+        Assert.assertTrue(manualEvent.extensions().isEmpty());
+        Assert.assertEquals("手动事件动作码不变", "order.batch", manualEvent.actionCode());
+        Assert.assertEquals("手动事件描述不变", "批量任务项", manualEvent.desc());
 
         sink.reset();
         AuditTestUtil.start(new AuditPlugin(), sink);
@@ -219,9 +219,9 @@ public class PathEquivalenceTest {
         AuditKit.record("order.batch", "批量任务项");
 
         Assert.assertEquals(2, sink.count());
-        Assert.assertNull("未注入时注解路径租户为 null", sink.events().get(0).getTenantId());
-        Assert.assertNull("未注入时手动路径租户为 null", sink.events().get(1).getTenantId());
-        Assert.assertTrue(sink.events().get(0).getExtensions().isEmpty());
+        Assert.assertNull("未注入时注解路径租户为 null", sink.events().get(0).tenantId());
+        Assert.assertNull("未注入时手动路径租户为 null", sink.events().get(1).tenantId());
+        Assert.assertTrue(sink.events().get(0).extensions().isEmpty());
     }
 
     /**

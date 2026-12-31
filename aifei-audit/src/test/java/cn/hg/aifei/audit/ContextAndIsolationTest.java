@@ -115,9 +115,9 @@ public class ContextAndIsolationTest {
         Assert.assertEquals(2, sink.count());
         for (int i = 0; i < sink.events().size(); i++) {
             AuditEvent event = sink.events().get(i);
-            Assert.assertEquals("u-1", event.getActorId());
-            Assert.assertEquals("trace-1", event.getTraceId());
-            Assert.assertEquals("T-01", event.getTenantId());
+            Assert.assertEquals("u-1", event.actorId());
+            Assert.assertEquals("trace-1", event.traceId());
+            Assert.assertEquals("T-01", event.tenantId());
         }
     }
 
@@ -140,9 +140,9 @@ public class ContextAndIsolationTest {
         Assert.assertEquals("ok", inv.getReturnValue());
         for (int i = 0; i < sink.events().size(); i++) {
             AuditEvent event = sink.events().get(i);
-            Assert.assertNull(event.getActorId());
-            Assert.assertNull(event.getTraceId());
-            Assert.assertNull(event.getTenantId());
+            Assert.assertNull(event.actorId());
+            Assert.assertNull(event.traceId());
+            Assert.assertNull(event.tenantId());
         }
     }
 
@@ -161,7 +161,7 @@ public class ContextAndIsolationTest {
         inv.invoke();
 
         Assert.assertEquals(1, sink.count());
-        Assert.assertNull("取值失败字段为 null", sink.first().getActorId());
+        Assert.assertNull("取值失败字段为 null", sink.first().actorId());
         Assert.assertEquals("ok", inv.getReturnValue());
         Assert.assertEquals("恰记一条 WARN", 1, RecordingLogFactory.count("warn"));
     }
